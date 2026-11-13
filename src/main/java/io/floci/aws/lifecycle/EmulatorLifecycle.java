@@ -84,6 +84,21 @@ public class EmulatorLifecycle {
         this.persistentPathValidator = persistentPathValidator;
     }
 
+    private static void logTestCredential(EmulatorConfig.AuthConfig auth) {
+        if (auth.testCredentialEnabled()) {
+            LOG.info("Test key:  test/test accepted as the account root"
+                    + " (set FLOCI_AUTH_TEST_CREDENTIAL_ENABLED=false to refuse it)");
+            return;
+        }
+        LOG.info("Test key:  refused");
+        if (!auth.validateSignatures()) {
+            // Without signatures, refusing one well-known key authenticates nobody else.
+            LOG.warn("The test credential is refused, but signatures are not validated: a caller can still"
+                    + " sign with any access key ID Floci knows, without its secret, or with a bare 12-digit"
+                    + " account ID as that account's root. Set FLOCI_AUTH_VALIDATE_SIGNATURES=true to verify them.");
+        }
+    }
+
     void onStart(@Observes StartupEvent ignored) {
         LOG.infof("=== AWS Local Emulator %s Starting ===", appVersion.orElse(""));
         LOG.infof("Endpoint:  http://0.0.0.0:%d", config.port());
@@ -93,6 +108,7 @@ public class EmulatorLifecycle {
         for (String line : contributedBannerLines()) {
             LOG.info(line);
         }
+        logTestCredential(config.auth());
 
         for (StartupStep step : startupSteps()) {
             step.action().run();

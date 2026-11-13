@@ -228,6 +228,7 @@ class EmulatorLifecycleTest {
     @Mock private PersistentPathValidator persistentPathValidator;
     @Mock private EmulatorConfig.TlsConfig tlsConfig;
     @Mock private EmulatorConfig.IamServiceConfig iamServiceConfig;
+    @Mock private EmulatorConfig.AuthConfig authConfig;
     @Mock private SchemaCreationWorker schemaCreationWorker;
     @Mock private StepFunctionsService stepFunctionsService;
     @Mock private DurableExecutionService durableExecutionService;
@@ -320,6 +321,8 @@ class EmulatorLifecycleTest {
         Mockito.lenient().when(timestreamInfluxDbServiceConfig.enabled()).thenReturn(true);
         Mockito.lenient().when(servicesConfig.iam()).thenReturn(iamServiceConfig);
         Mockito.lenient().when(iamServiceConfig.enforcementEnabled()).thenReturn(false);
+        Mockito.lenient().when(config.auth()).thenReturn(authConfig);
+        Mockito.lenient().when(authConfig.testCredentialEnabled()).thenReturn(true);
         Mockito.lenient().when(config.tls()).thenReturn(tlsConfig);
         Mockito.lenient().when(tlsConfig.enabled()).thenReturn(false);
         Mockito.lenient().when(config.port()).thenReturn(4566);
@@ -1982,6 +1985,45 @@ class EmulatorLifecycleTest {
     }
 
     @Test
+    @DisplayName("Should report in the banner that the test credential is accepted by default")
+    void shouldReportTestCredentialAcceptedInBanner() {
+        stubStorageConfig();
+        when(initializationHooksRunner.hasHooks(InitializationHook.START)).thenReturn(false);
+        when(initializationHooksRunner.hasHooks(InitializationHook.READY)).thenReturn(false);
+
+        List<String> messages =
+                lifecycleLogMessages(() -> emulatorLifecycle.onStart(Mockito.mock(StartupEvent.class)));
+
+        assertTrue(messages.contains("Test key:  test/test accepted as the account root"
+                        + " (set FLOCI_AUTH_TEST_CREDENTIAL_ENABLED=false to refuse it)"),
+                "The banner must say the test credential is accepted and name the flag that refuses it");
+    }
+
+    @Test
+    @DisplayName("Should report a refused test credential, and warn while signatures are not validated")
+    void shouldReportTestCredentialRefusedAndWarnWithoutSignatureValidation() {
+        stubStorageConfig();
+        when(authConfig.testCredentialEnabled()).thenReturn(false);
+        when(initializationHooksRunner.hasHooks(InitializationHook.START)).thenReturn(false);
+        when(initializationHooksRunner.hasHooks(InitializationHook.READY)).thenReturn(false);
+
+        List<String> messages =
+                lifecycleLogMessages(() -> emulatorLifecycle.onStart(Mockito.mock(StartupEvent.class)));
+
+        assertTrue(messages.contains("Test key:  refused"), "The banner must say the test credential is refused");
+        assertTrue(messages.stream().anyMatch(message -> message.startsWith("The test credential is refused, but")
+                        && message.contains("FLOCI_AUTH_VALIDATE_SIGNATURES=true")),
+                "Without signature validation, refusing test alone does not authenticate callers: say so");
+
+        when(authConfig.validateSignatures()).thenReturn(true);
+        messages = lifecycleLogMessages(() -> emulatorLifecycle.onStart(Mockito.mock(StartupEvent.class)));
+
+        assertTrue(messages.contains("Test key:  refused"));
+        assertFalse(messages.stream().anyMatch(message -> message.startsWith("The test credential is refused, but")),
+                "With signatures validated there is nothing to warn about");
+    }
+
+    @Test
     @DisplayName("Should emit the parity \"Ready.\" line on the deferred onHttpStart ready path too")
     void shouldEmitParityReadyLineOnHttpStartPath() throws IOException, InterruptedException {
         when(initializationHooksRunner.hasHooks(InitializationHook.START)).thenReturn(true);
@@ -2119,6 +2161,8 @@ class EmulatorLifecycleTest {
 
     private static final String IAM_DISABLED_LINE =
             "IAM:       policy enforcement disabled (set FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true to enforce)";
+    private static final String TEST_KEY_LINE = "log INFO Test key:  test/test accepted as the account root"
+            + " (set FLOCI_AUTH_TEST_CREDENTIAL_ENABLED=false to refuse it)";
 
     /** The banner, line for line and level for level, as onStart logged it before IAM contributed its own line. */
     private static List<String> bannerBefore(String iamLine) {
@@ -2149,11 +2193,12 @@ class EmulatorLifecycleTest {
 
         List<String> expected = new ArrayList<>(bannerBefore(enforced
                 ? "IAM:       policy enforcement enabled" : IAM_DISABLED_LINE));
+        expected.add(TEST_KEY_LINE);
         expected.add("BOOT hooks");
         assertEquals(expected, calls.subList(0, expected.size()));
         // Nothing else is logged until the startup is ready.
         assertEquals(List.of("log INFO === AWS Local Emulator Ready ===", "log INFO Ready."),
-                calls.stream().filter(c -> c.startsWith("log ")).skip(6).toList());
+                calls.stream().filter(c -> c.startsWith("log ")).skip(7).toList());
     }
 
     @Test
@@ -2170,7 +2215,7 @@ class EmulatorLifecycleTest {
 
         List<String> expected = new ArrayList<>(bannerBefore(IAM_DISABLED_LINE).subList(0, 5));
         expected.addAll(List.of("log INFO Early:     x", "log INFO " + IAM_DISABLED_LINE, "log INFO Late:      a",
-                "log INFO Late:      b", "BOOT hooks"));
+                "log INFO Late:      b", TEST_KEY_LINE, "BOOT hooks"));
         assertEquals(expected, calls.subList(0, expected.size()));
     }
 

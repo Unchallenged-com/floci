@@ -47,8 +47,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 @ApplicationScoped
 public class CloudTrailService implements StoredResourceArns, Resettable {
 
@@ -1189,7 +1187,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             identity.put("userName", "root");
             return identity;
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(accessKeyId) || AccountResolver.isAccountId(accessKeyId)) {
+        if (iamService.isTestCredential(accessKeyId) || AccountResolver.isAccountId(accessKeyId)) {
             return rootIdentity(identity, AccountResolver.isAccountId(accessKeyId) ? accessKeyId : accountId,
                     accessKeyId);
         }

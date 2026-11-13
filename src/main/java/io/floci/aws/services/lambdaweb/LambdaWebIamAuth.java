@@ -35,8 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 /**
  * The checks an {@code IamAuth} endpoint makes before a request reaches the function: a SigV4
  * signature for the service {@code lambda} in the endpoint's region, or a SigV4a one whose region
@@ -176,7 +174,7 @@ public class LambdaWebIamAuth {
     }
 
     private boolean authorize(String accessKeyId, WebFunctionTarget target) {
-        if (!config.services().iam().enforcementEnabled() || LEGACY_ACCESS_KEY_ID.equals(accessKeyId)) {
+        if (!config.services().iam().enforcementEnabled() || iamService.isTestCredential(accessKeyId)) {
             return true;
         }
         Optional<String> callerAccount = iamService.resolveAccountId(accessKeyId);
