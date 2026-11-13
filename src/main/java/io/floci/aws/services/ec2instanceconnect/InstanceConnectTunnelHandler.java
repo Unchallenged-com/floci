@@ -37,7 +37,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
 import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_SECRET_KEY;
 
 /**
@@ -283,7 +282,7 @@ public class InstanceConnectTunnelHandler {
      */
     private void authorize(String akid, String accountId, String credential, String endpointArn,
                            Function<String, String> parameter) {
-        if (!config.services().iam().enforcementEnabled() || LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (!config.services().iam().enforcementEnabled() || iamService.isTestCredential(akid)) {
             return;
         }
         if (!akid.equals(accountId) && !iamService.isKnownAccessKey(akid)
@@ -308,7 +307,7 @@ public class InstanceConnectTunnelHandler {
         if (!SigV4RequestValidator.containsHeader(signed.signedHeaders(), "host")) {
             throw new Refusal(403, "X-Amz-SignedHeaders must include host");
         }
-        String secret = LEGACY_ACCESS_KEY_ID.equals(scope.accessKeyId()) ? LEGACY_SECRET_KEY
+        String secret = iamService.isTestCredential(scope.accessKeyId()) ? LEGACY_SECRET_KEY
                 : iamService.findSecretKey(scope.accessKeyId(), sessionToken).orElse(null);
         if (secret == null) {
             throw new Refusal(403, "The security token included in the request is invalid.");
