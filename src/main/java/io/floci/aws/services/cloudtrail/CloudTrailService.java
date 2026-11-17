@@ -1170,15 +1170,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if (in.bucketName() != null) reqParams.put("bucketName", in.bucketName());
         reqParams.put("Host", s3Host);
         if (in.key() != null) reqParams.put("key", in.key());
+        in.queryParameters().forEach(reqParams::put);
         record.set("requestParameters", reqParams);
         record.set("responseElements", mapper.nullNode());
 
-        ObjectNode addl = mapper.createObjectNode();
-        addl.put("SignatureVersion", "SigV4");
-        addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
-        addl.put("bytesTransferredIn", in.bytesIn());
-        addl.put("AuthenticationMethod", "AuthHeader");
-        addl.put("bytesTransferredOut", in.bytesOut());
+        ObjectNode addl = s3AdditionalEventData(in.bytesIn(), in.bytesOut());
+        if (in.objectRetentionInfo() != null) {
+            addl.set("objectRetentionInfo", in.objectRetentionInfo().deepCopy());
+        }
         record.set("additionalEventData", addl);
 
         record.put("requestID", UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
@@ -1217,6 +1216,17 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     /** The {@code userIdentity} a record names the caller signing with {@code accessKeyId} by, as IAM holds it now. */
     public ObjectNode userIdentity(String accessKeyId) {
         return buildUserIdentity(accessKeyId);
+    }
+
+    /** The {@code additionalEventData} S3 records carry for a request signed in its header. */
+    public ObjectNode s3AdditionalEventData(long bytesIn, long bytesOut) {
+        ObjectNode addl = mapper.createObjectNode();
+        addl.put("SignatureVersion", "SigV4");
+        addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
+        addl.put("bytesTransferredIn", bytesIn);
+        addl.put("AuthenticationMethod", "AuthHeader");
+        addl.put("bytesTransferredOut", bytesOut);
+        return addl;
     }
 
     private ObjectNode buildUserIdentity(String accessKeyId) {
@@ -1350,7 +1360,13 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             long bytesOut,
             String errorCode,
             String errorMessage,
-            long eventTimeMillis) {
+            long eventTimeMillis,
+            Map<String, String> queryParameters,
+            ObjectNode objectRetentionInfo) {
+
+        public S3EventInput {
+            queryParameters = queryParameters == null ? Map.of() : Map.copyOf(queryParameters);
+        }
 
         public static Builder builder() { return new Builder(); }
 
@@ -1367,6 +1383,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             private String errorCode;
             private String errorMessage;
             private long eventTimeMillis;
+            private Map<String, String> queryParameters;
+            private ObjectNode objectRetentionInfo;
 
             public Builder region(String v) { this.region = v; return this; }
             public Builder eventName(String v) { this.eventName = v; return this; }
@@ -1380,11 +1398,15 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             public Builder errorCode(String v) { this.errorCode = v; return this; }
             public Builder errorMessage(String v) { this.errorMessage = v; return this; }
             public Builder eventTimeMillis(long v) { this.eventTimeMillis = v; return this; }
+            /** The request's query parameters, which {@code requestParameters} carries, a sub-resource with an empty value. */
+            public Builder queryParameters(Map<String, String> v) { this.queryParameters = v; return this; }
+            /** The retention and legal hold an Object Lock call left, carried in {@code additionalEventData}. */
+            public Builder objectRetentionInfo(ObjectNode v) { this.objectRetentionInfo = v; return this; }
 
             public S3EventInput build() {
                 return new S3EventInput(region, eventName, bucketName, key, accessKeyId,
                         sourceIp, userAgent, bytesIn, bytesOut,
-                        errorCode, errorMessage, eventTimeMillis);
+                        errorCode, errorMessage, eventTimeMillis, queryParameters, objectRetentionInfo);
             }
         }
     }
