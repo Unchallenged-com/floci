@@ -3,6 +3,7 @@ package io.floci.aws.core.common;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.RequestOperationResolver.ResolvedOperation;
+import io.floci.aws.services.cloudtrail.CloudTrailApiEvents;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.floci.aws.services.cloudtrail.S3DataEvents;
@@ -1791,12 +1792,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * service records for the calls it runs, with the code, message and request ID the refusal answers with.
      * The operation is the one the request names, in its {@code X-Amz-Target} or its Query {@code Action},
      * an RPC v2 CBOR request's path, or a REST request's route; the service's {@link ManagementEventSource}
-     * says whether, and how, it is recorded.
+     * says whether, and how, it is recorded. A CloudTrail API call is recorded by {@link CloudTrailApiEvents}.
      */
     private void abortRecorded(ContainerRequestContext ctx, Response refusal, String akid, String action,
                                String credentialScope, String region) {
-        if (managementEventSources != null) {
-            try {
+        try {
+            if (managementEventSources != null) {
                 for (ManagementEventSource source : managementEventSources) {
                     if (!source.credentialScope().equals(credentialScope)) {
                         continue;
@@ -1819,10 +1820,15 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                         cloudTrailService.emitManagementEvent(event);
                     }
                 }
-            } catch (RuntimeException e) {
-                // The request is refused either way; a record that could not be written is logged, not raised.
-                LOG.warnv(e, "CloudTrail denial emission failed for {0}", action);
             }
+            if ("cloudtrail".equals(credentialScope)) {
+                cloudTrailService.emitManagementEvent(CloudTrailApiEvents.denied(
+                        action.substring(action.indexOf(':') + 1), akid, region, currentVertxRequest.getCurrent(),
+                        refusal));
+            }
+        } catch (RuntimeException e) {
+            // The request is refused either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "CloudTrail denial emission failed for {0}", action);
         }
         ctx.abortWith(refusal);
     }
