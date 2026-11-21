@@ -41,6 +41,13 @@ and `AWS::S3::Object` data resource ARNs in any of these forms:
 - `arn:aws:s3:::bucket/prefix` — keys with the given prefix
 - `arn:aws:s3:::bucket/prefix/key` — exact key match
 
+Advanced event selectors for S3 data events evaluate the fields the
+[`AdvancedFieldSelector`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html)
+reference lists for data events, against the values the event's record carries: `eventCategory` (`Data`),
+`eventSource` (`s3.amazonaws.com`), `eventName`, `eventType` (`AwsApiCall`), `readOnly` (`true` or `false`),
+`resources.type`, `resources.ARN` and `userIdentity.arn`, with every operator. `sessionCredentialFromConsole` never
+matches, since Floci has no console sessions.
+
 ## Source address
 
 `sourceIPAddress` is "the IP address that the request was made from"
