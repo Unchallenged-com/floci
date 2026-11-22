@@ -1154,7 +1154,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String partition = AwsRegions.partitionFor(region);
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
-        record.set("userIdentity", buildUserIdentity(in.accessKeyId()));
+        boolean anonymous = in.accessKeyId() == null;
+        record.set("userIdentity", anonymous ? anonymousS3Identity(in.errorCode() != null)
+                : buildUserIdentity(in.accessKeyId()));
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(
                 Instant.ofEpochMilli((in.eventTimeMillis() == 0L
                         ? System.currentTimeMillis() : in.eventTimeMillis()))
@@ -1189,8 +1191,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.set("responseElements", in.responseElements() == null
                 ? mapper.nullNode() : in.responseElements().deepCopy());
 
-        ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, in.bytesIn(), in.bytesOut(),
-                in.exchange(), in.objectDetails());
+        ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, !anonymous, in.bytesIn(),
+                in.bytesOut(), in.exchange(), in.objectDetails());
         if (in.objectRetentionInfo() != null) {
             addl.set("objectRetentionInfo", in.objectRetentionInfo().deepCopy());
         }
@@ -1198,6 +1200,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
         record.put("requestID", AwsRequestIds.s3());
         record.put("eventID", UUID.randomUUID().toString());
+        if (anonymous && in.errorCode() == null) {
+            record.put("sharedEventID", UUID.randomUUID().toString());
+        }
         record.put("readOnly", isReadOnlyEvent(in.eventName()));
 
         if (in.bucketName() != null) {
@@ -1248,14 +1253,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * A successful call's record carries the {@code details} of its object.
      *
      * @param failed whether the call failed, which decides whether the event's record carries {@code turnAroundTime}
+     * @param signed whether the request was signed: an unsigned one has no signature to describe, and its record
+     *               carries neither {@code SignatureVersion} nor {@code AuthenticationMethod}
      */
-    public ObjectNode s3AdditionalEventData(String eventName, boolean failed, long bytesIn, long bytesOut,
+    public ObjectNode s3AdditionalEventData(String eventName, boolean failed, boolean signed, long bytesIn,
+                                            long bytesOut,
                                             S3RequestTrace.Exchange exchange,
                                             S3CloudTrailEvents.ObjectDetails details) {
         S3CloudTrailEvents.ObjectDetails recorded = failed || details == null
                 ? S3CloudTrailEvents.ObjectDetails.NONE : details;
         ObjectNode addl = mapper.createObjectNode();
-        addl.put("SignatureVersion", "SigV4");
+        if (signed) {
+            addl.put("SignatureVersion", "SigV4");
+        }
         if (recorded.aclRequired()) {
             addl.put("aclRequired", "Yes");
         }
@@ -1270,7 +1280,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if (exchange != null) {
             addl.put("startTime", exchange.startTime());
         }
-        addl.put("AuthenticationMethod", "AuthHeader");
+        if (signed) {
+            addl.put("AuthenticationMethod", "AuthHeader");
+        }
         if (exchange != null) {
             addl.put("endTime", exchange.endTime());
             addl.put("x-amz-id-2", exchange.extendedRequestId());
@@ -1281,6 +1293,25 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
         addl.put("bytesTransferredOut", bytesOut);
         return addl;
+    }
+
+    /**
+     * The caller of an unsigned S3 request. A record of one S3 answered, captured in 2025, names it
+     * {@code {"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}}, with no ARN, as the
+     * S3 User Guide's query for anonymous requests ({@code userIdentity.accountId = 'anonymous'},
+     * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html)
+     * and the Athena guide's ({@code useridentity.accountid = 'anonymous' AND useridentity.arn IS
+     * NULL}, https://docs.aws.amazon.com/athena/latest/ug/query-examples-cloudtrail-logs.html) read
+     * it; that record also carries a {@code sharedEventID}, and no {@code SignatureVersion} or
+     * {@code AuthenticationMethod}. One S3 answers with an error is named {@code ANONYMOUS_PRINCIPAL},
+     * the account that detection rules reading failed and refused anonymous requests match on.
+     */
+    private ObjectNode anonymousS3Identity(boolean failed) {
+        ObjectNode identity = mapper.createObjectNode();
+        identity.put("type", "AWSAccount");
+        identity.put("principalId", "");
+        identity.put("accountId", failed ? "ANONYMOUS_PRINCIPAL" : "anonymous");
+        return identity;
     }
 
     /**
