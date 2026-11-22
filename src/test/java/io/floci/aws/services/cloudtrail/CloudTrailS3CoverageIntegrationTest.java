@@ -6,6 +6,7 @@ import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -42,6 +43,8 @@ import static org.hamcrest.Matchers.nullValue;
 @QuarkusTest
 class CloudTrailS3CoverageIntegrationTest {
 
+    /** Signs a request whose record's signature fields are checked: an unsigned one's carries none. */
+    private static final S3RequestSigner SIGNED = S3RequestSigner.signedAs("test", "test");
 
     @Inject
     CloudTrailLogWriter writer;
@@ -563,7 +566,7 @@ class CloudTrailS3CoverageIntegrationTest {
         String logs = startTrail(suffix, bucket);
         long before = System.currentTimeMillis();
         List<String> hostIds = List.of(
-                given().body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200)
+                given().filter(SIGNED).body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200)
                         .extract().header("x-amz-id-2"),
                 given().when().get("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
                 given().when().head("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
@@ -653,7 +656,8 @@ class CloudTrailS3CoverageIntegrationTest {
                 .when().put("/" + bucket + "/owner.txt").then().statusCode(200);
         given().header("x-amz-acl", "bucket-owner-read").body("a")
                 .when().put("/" + bucket + "/granted.txt").then().statusCode(200);
-        given().header("x-amz-acl", "private").when().put("/" + bucket + "/granted.txt?acl").then().statusCode(200);
+        given().filter(SIGNED).header("x-amz-acl", "private").when().put("/" + bucket + "/granted.txt?acl")
+                .then().statusCode(200);
         given().header("x-amz-acl", "private").when().put("/" + bucket + "?acl").then().statusCode(200);
         given().header("x-amz-copy-source", "/" + bucket + "/default.txt").when().put("/" + bucket + "/copy.txt")
                 .then().statusCode(200);
