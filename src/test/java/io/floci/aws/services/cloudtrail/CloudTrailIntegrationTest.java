@@ -171,7 +171,8 @@ class CloudTrailIntegrationTest {
                     "Bad eventType: " + rec);
             assertNotNull(rec.path("eventID").asString(null), "Missing eventID");
             assertNotNull(rec.path("requestID").asString(null), "Missing requestID");
-            assertEquals("IAMUser", rec.path("userIdentity").path("type").asString(),
+            // The test's requests are unsigned: anonymous callers.
+            assertEquals("AWSAccount", rec.path("userIdentity").path("type").asString(),
                     "Bad userIdentity.type: " + rec);
 
             String name = rec.path("eventName").asString();
