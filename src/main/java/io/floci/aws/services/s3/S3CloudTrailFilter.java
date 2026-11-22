@@ -259,7 +259,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
                     region, accessKeyId, parameters, null, event.readOnly(), sourceIp, userAgent,
                     response.getHeaderString("x-amz-request-id"), errorCode, errorMessage, false, null,
-                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, bytesIn, bytesOut, exchange,
+                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, true, bytesIn, bytesOut, exchange,
                             details),
                     resources));
             return;
