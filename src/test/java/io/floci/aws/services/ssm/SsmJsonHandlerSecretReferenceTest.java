@@ -37,7 +37,8 @@ class SsmJsonHandlerSecretReferenceTest {
         doThrow(new AwsException("AccessDenied", "denied", 403)).when(iamEnforcementFilter)
             .authorizeAdditionalResource("auth", "secretsmanager:GetSecretValue", REPLACEMENT_ARN);
         SsmJsonHandler handler = new SsmJsonHandler(ssmService, null, mock(SsmStateManagerService.class),
-                objectMapper, iamEnforcementFilter, null, null, null, null, null, null);
+                objectMapper, iamEnforcementFilter, null, null, null, null, null, null,
+                mock(SsmCloudTrailEvents.class));
 
         ObjectNode getParameter = objectMapper.createObjectNode().put("Name", NAME).put("WithDecryption", true);
         ObjectNode getParameters = objectMapper.createObjectNode().put("WithDecryption", true);

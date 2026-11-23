@@ -84,13 +84,15 @@ public class SsmJsonHandler {
     private final RequestContext requestContext;
     private final SsmSecureStringReads secureStrings;
     private final RoleResourceAccessAuthorizer roleAccess;
+    private final SsmCloudTrailEvents cloudTrailEvents;
 
     @Inject
     public SsmJsonHandler(SsmService ssmService, SsmCommandService commandService,
                           SsmStateManagerService stateManagerService, ObjectMapper objectMapper,
                           IamEnforcementFilter iamEnforcementFilter, SsmSessionJsonHandler sessionHandler,
                           IamService iamService, RegionResolver regionResolver, RequestContext requestContext,
-                          SsmSecureStringReads secureStrings, RoleResourceAccessAuthorizer roleAccess) {
+                          SsmSecureStringReads secureStrings, RoleResourceAccessAuthorizer roleAccess,
+                          SsmCloudTrailEvents cloudTrailEvents) {
         this.ssmService = ssmService;
         this.commandService = commandService;
         this.stateManagerService = stateManagerService;
@@ -102,14 +104,24 @@ public class SsmJsonHandler {
         this.requestContext = requestContext;
         this.secureStrings = secureStrings;
         this.roleAccess = roleAccess;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
     /**
      * Serves {@code action}'s request for the caller signing it, whose {@code Authorization} header is
-     * {@code authorization}; null where the request is made for no caller, who is checked for nothing.
+     * {@code authorization}; null where the request is made for no caller, who is checked for nothing. The call is recorded in CloudTrail ({@link SsmCloudTrailEvents}) as that
+     * caller.
      */
     public Response handle(String action, JsonNode request, String region, String authorization, URI baseUri) {
-        return handle(action, request, region, SsmCaller.signer(authorization), baseUri);
+        Response response;
+        try {
+            response = handle(action, request, region, SsmCaller.signer(authorization), baseUri);
+        } catch (AwsException e) {
+            cloudTrailEvents.record(action, request, region, authorization, null, e);
+            throw e;
+        }
+        cloudTrailEvents.record(action, request, region, authorization, response, null);
+        return response;
     }
 
     /**
