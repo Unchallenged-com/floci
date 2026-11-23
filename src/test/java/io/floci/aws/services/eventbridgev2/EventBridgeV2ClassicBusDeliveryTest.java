@@ -59,7 +59,7 @@ class EventBridgeV2ClassicBusDeliveryTest {
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         ManualClock clock = new ManualClock(Instant.parse("2026-12-11T10:00:00.000Z"));
         SqsService sqsService = mock(SqsService.class);
-        delivery = new EventBridgeV2Delivery(sqsService, new SqsJsonHandler(sqsService, MAPPER),
+        delivery = new EventBridgeV2Delivery(sqsService, new SqsJsonHandler(sqsService, MAPPER, null),
                 mock(SnsService.class), mock(LambdaService.class), config, clock, new JsonataEvaluator(MAPPER), role, (duration, scope) -> {
                     clock.advance(duration);
                     return false;

@@ -34,8 +34,9 @@ import java.util.regex.Pattern;
  * {@code sensitive}, and the code each modeled error answers with ({@code errors}). A
  * member is named with a lower first letter ({@code userName}, {@code tags: [{"key", "value"}]}),
  * a number, a boolean or a timestamp is written as one because its shape says so, and a sensitive
- * member is left out. {@code make aws-data-check} fails when a file is stale against the pinned
- * botocore.
+ * member is left out. A Query request ({@code IAM}) is read from its form parameters and its XML
+ * result, a JSON one ({@code SQS}) from its body and its result, a map keeping its keys as sent.
+ * {@code make aws-data-check} fails when a file is stale against the pinned botocore.
  *
  * <p>A missing or malformed resource is a build defect, not a runtime condition, so loading fails
  * with {@link IllegalStateException}.
@@ -126,6 +127,81 @@ public final class CloudTrailShapes {
     /** The name of the error shape that answers {@code code}; a code the service does not model is kept. */
     public String recordedErrorCode(String code) {
         return code == null ? null : JsonNodes.asText(errors.path(code), code);
+    }
+
+    /**
+     * The members a JSON {@code request} body carries for {@code operation}, without the sensitive
+     * ones; null for an operation the model does not carry and for a request that carries none of
+     * its members.
+     */
+    public ObjectNode requestParameters(String operation, JsonNode request) {
+        return readJsonStructure(JsonNodes.asText(operations.path(operation), ""), request);
+    }
+
+    /**
+     * The JSON {@code result} {@code operation} answered with, without the sensitive members; null
+     * for an operation without a result and for a result that carries nothing.
+     */
+    public ObjectNode result(String operation, JsonNode result) {
+        return readJsonStructure(JsonNodes.asText(results.path(operation).path("shape"), ""), result);
+    }
+
+    private ObjectNode readJsonStructure(String shapeName, JsonNode value) {
+        if (shapeName.isEmpty() || value == null || !value.isObject()) {
+            return null;
+        }
+        JsonNode read = readJson(shapeName, value);
+        return read instanceof ObjectNode object && !object.isEmpty() ? object : null;
+    }
+
+    private JsonNode readJson(String shapeName, JsonNode value) {
+        JsonNode shape = shapes.path(shapeName);
+        if (value == null || value.isNull() || JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+            return null;
+        }
+        return switch (JsonNodes.asText(shape.path("type"))) {
+            case "structure" -> {
+                if (!value.isObject()) {
+                    yield null;
+                }
+                ObjectNode read = MAPPER.createObjectNode();
+                JsonNode members = shape.path("members");
+                for (Map.Entry<String, JsonNode> member : value.properties()) {
+                    JsonNode memberShape = members.path(member.getKey());
+                    JsonNode memberValue = memberShape.isString() ? readJson(JsonNodes.asText(memberShape), member.getValue())
+                            : null;
+                    if (memberValue != null) {
+                        read.set(lowerFirst(member.getKey()), memberValue);
+                    }
+                }
+                yield read;
+            }
+            case "list" -> {
+                if (!value.isArray()) {
+                    yield null;
+                }
+                ArrayNode read = MAPPER.createArrayNode();
+                for (JsonNode element : value) {
+                    JsonNode elementValue = readJson(JsonNodes.asText(shape.path("member")), element);
+                    if (elementValue != null) {
+                        read.add(elementValue);
+                    }
+                }
+                yield read;
+            }
+            case "map" -> {
+                if (!value.isObject()) {
+                    yield null;
+                }
+                ObjectNode read = MAPPER.createObjectNode();
+                for (Map.Entry<String, JsonNode> entry : value.properties()) {
+                    JsonNode entryValue = readJson(JsonNodes.asText(shape.path("value")), entry.getValue());
+                    read.set(entry.getKey(), entryValue == null ? MAPPER.nullNode() : entryValue);
+                }
+                yield read;
+            }
+            default -> value.isValueNode() ? value : null;
+        };
     }
 
     private ObjectNode readStructure(JsonNode structure, String prefix, MultivaluedMap<String, String> params) {
