@@ -513,17 +513,18 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * leader Region" (botocore's CloudTrail model, {@code IncludeGlobalServiceEvents}).
      * {@code userIdentity} is the caller as {@link #userIdentity} read it before the call ran, for a call
      * that can remove the key it was signed with; when null it is read from {@code accessKeyId} here.
-     * {@code resources} is left out of the record when null.
+     * {@code additionalEventData} and {@code resources} are left out of the record when null.
      */
     public record ManagementEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                        ObjectNode requestParameters, ObjectNode responseElements,
                                        boolean readOnly, String sourceIp, String userAgent, String requestId,
                                        String errorCode, String errorMessage, boolean globalService,
-                                       ObjectNode userIdentity, ArrayNode resources) {
+                                       ObjectNode userIdentity, ObjectNode additionalEventData,
+                                       ArrayNode resources) {
 
         /**
          * A call to a Regional service, read as its caller's when it is recorded, whose record carries no
-         * {@code resources}.
+         * {@code additionalEventData} or {@code resources}.
          */
         public ManagementEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                     ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
@@ -542,7 +543,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                                     String sourceIp, String userAgent, String requestId, String errorCode,
                                     String errorMessage, ArrayNode resources) {
             this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly,
-                    sourceIp, userAgent, requestId, errorCode, errorMessage, false, null, resources);
+                    sourceIp, userAgent, requestId, errorCode, errorMessage, false, null, null, resources);
         }
 
         /** A successful write, from a caller whose address and agent are not known. */
@@ -593,6 +594,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                     ? mapper.nullNode() : in.requestParameters().deepCopy());
             record.set("responseElements", in.responseElements() == null
                     ? mapper.nullNode() : in.responseElements().deepCopy());
+            if (in.additionalEventData() != null) {
+                record.set("additionalEventData", in.additionalEventData().deepCopy());
+            }
             if (in.resources() != null) {
                 record.set("resources", in.resources().deepCopy());
             }
