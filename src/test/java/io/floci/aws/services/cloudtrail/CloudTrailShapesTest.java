@@ -1,19 +1,24 @@
-package io.floci.aws.services.iam;
+package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.core.common.JacksonConfig;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 
-class IamCloudTrailShapesTest {
+class CloudTrailShapesTest {
 
-    private static final IamCloudTrailShapes SHAPES = IamCloudTrailShapes.get();
+    private static final CloudTrailShapes SHAPES = CloudTrailShapes.of("iam");
+    private static final CloudTrailShapes SQS = CloudTrailShapes.of("sqs");
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     private static MultivaluedMap<String, String> params(String... pairs) {
         MultivaluedMap<String, String> params = new MultivaluedHashMap<>();
@@ -145,5 +150,38 @@ class IamCloudTrailShapesTest {
         assertThat(role.path("tags").get(0).path("key").asString(), equalTo("a"));
         assertThat(role.path("tags").get(0).path("value").asString(), equalTo("1"));
         assertThat(role.path("maxSessionDuration").isNumber(), equalTo(true));
+    }
+
+    @Test
+    void aJsonRequestKeepsItsMembersWithALowerFirstLetterAndItsMapKeysAsSent() throws Exception {
+        JsonNode request = MAPPER.readTree("""
+                {"QueueName": "orders", "Attributes": {"VisibilityTimeout": "60", "Policy": "{}"},
+                 "tags": {"Team": "ops"}, "Unmodeled": "x"}""");
+        ObjectNode read = SQS.requestParameters("CreateQueue", request);
+        assertThat(read.path("queueName").asString(), equalTo("orders"));
+        assertThat(read.path("attributes").path("VisibilityTimeout").asString(), equalTo("60"));
+        assertThat(read.path("attributes").path("Policy").asString(), equalTo("{}"));
+        assertThat(read.path("tags").path("Team").asString(), equalTo("ops"));
+        assertThat(read.has("unmodeled"), equalTo(false));
+    }
+
+    @Test
+    void aJsonListIsAnArrayAndANumberStaysOne() throws Exception {
+        ObjectNode read = SQS.requestParameters("AddPermission", MAPPER.readTree("""
+                {"QueueUrl": "http://localhost/000000000000/q", "Label": "l",
+                 "AWSAccountIds": ["111122223333"], "Actions": ["SendMessage"]}"""));
+        assertThat(read.path("aWSAccountIds").get(0).asString(), equalTo("111122223333"));
+        assertThat(read.path("actions").get(0).asString(), equalTo("SendMessage"));
+        ObjectNode moved = SQS.result("CancelMessageMoveTask",
+                MAPPER.readTree("{\"ApproximateNumberOfMessagesMoved\": 3}"));
+        assertThat(moved.path("approximateNumberOfMessagesMoved").isNumber(), equalTo(true));
+    }
+
+    @Test
+    void aJsonResultIsNamedAsTheRequestAndAnEmptyOneIsNull() throws Exception {
+        assertThat(SQS.result("CreateQueue", MAPPER.readTree("{\"QueueUrl\": \"http://q\"}"))
+                .path("queueUrl").asString(), equalTo("http://q"));
+        assertThat(SQS.result("DeleteQueue", MAPPER.readTree("{}")), nullValue());
+        assertThat(SQS.requestParameters("ListMessageMoveTasks", MAPPER.readTree("{}")), nullValue());
     }
 }
