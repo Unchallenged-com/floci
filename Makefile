@@ -72,6 +72,8 @@
 # under and whether it is read-only, is generated from botocore's S3 model, the S3 user guide's data
 # events table, which tools/aws/fetch_cloudtrail_s3_data_events.py vendors, and AWS's S3 service
 # reference by tools/aws/regen_cloudtrail_s3_data_events.py (make cloudtrail-s3-data-events-sync).
+# src/main/resources/aws/sts-cloudtrail-shapes.json, how a CloudTrail record names and types an STS
+# call's members, is generated from botocore's STS model by tools/aws/regen_sts_cloudtrail_shapes.py.
 
 PYTHON ?= python3
 
@@ -336,6 +338,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_rest_routes.py
 	$(PYTHON) tools/aws/regen_iam_paginators.py
 	$(PYTHON) tools/aws/regen_iam_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_sts_cloudtrail_shapes.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -551,6 +554,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		exit 1; \
 	}
 	@$(MAKE) --no-print-directory cloudtrail-s3-data-events-check
+	@$(PYTHON) tools/aws/regen_sts_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/sts-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(MAKE) --no-print-directory iam-passed-roles-check
 	@$(MAKE) --no-print-directory iam-passed-network-connectors-check
 	@$(MAKE) --no-print-directory iam-tag-on-create-check
