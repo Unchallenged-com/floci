@@ -62,11 +62,13 @@ public class SsmJsonHandler {
     private final IamService iamService;
     private final RegionResolver regionResolver;
     private final RequestContext requestContext;
+    private final SsmCloudTrailEvents cloudTrailEvents;
 
     @Inject
     public SsmJsonHandler(SsmService ssmService, SsmCommandService commandService, ObjectMapper objectMapper,
                           IamEnforcementFilter iamEnforcementFilter, SsmSessionJsonHandler sessionHandler,
-                          IamService iamService, RegionResolver regionResolver, RequestContext requestContext) {
+                          IamService iamService, RegionResolver regionResolver, RequestContext requestContext,
+                          SsmCloudTrailEvents cloudTrailEvents) {
         this.ssmService = ssmService;
         this.commandService = commandService;
         this.sessionHandler = sessionHandler;
@@ -75,9 +77,26 @@ public class SsmJsonHandler {
         this.iamService = iamService;
         this.regionResolver = regionResolver;
         this.requestContext = requestContext;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
+    /**
+     * Handles a call, and records it in CloudTrail ({@link SsmCloudTrailEvents}) as the caller
+     * {@code authorization} names.
+     */
     public Response handle(String action, JsonNode request, String region, String authorization, URI baseUri) {
+        Response response;
+        try {
+            response = dispatch(action, request, region, authorization, baseUri);
+        } catch (AwsException e) {
+            cloudTrailEvents.record(action, request, region, authorization, null, e);
+            throw e;
+        }
+        cloudTrailEvents.record(action, request, region, authorization, response, null);
+        return response;
+    }
+
+    private Response dispatch(String action, JsonNode request, String region, String authorization, URI baseUri) {
         return switch (action) {
             // Parameter Store
             case "PutParameter" -> handlePutParameter(request, region);
