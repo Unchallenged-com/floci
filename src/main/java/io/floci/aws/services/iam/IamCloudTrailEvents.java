@@ -111,7 +111,7 @@ public class IamCloudTrailEvents implements ManagementEventSource {
     }
 
     /** The request ID a Query response answered with, and for a failed one its error's code and message. */
-    private record Answer(String requestId, String errorCode, String errorMessage) {
+    record Answer(String requestId, String errorCode, String errorMessage) {
 
         static Answer of(String xml, boolean failed) {
             String code = failed ? XmlParser.extractFirst(xml, "Code", null) : null;

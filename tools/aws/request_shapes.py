@@ -11,7 +11,8 @@ reachable from one, its type and the shapes of its members, list elements or map
 result shape and the element it is wrapped in with `results=True`, the shapes the model marks
 `sensitive` with `sensitive=True`, and the shape each modeled error code is answered by with
 `errors=True`, holding every shape it keeps to what the record can read through `check`, which
-`record_check` builds for any service's CloudTrail shapes.
+`record_check` builds for any service's CloudTrail shapes; `regen_sts_cloudtrail_shapes.py` keeps the
+same for STS but its errors.
 A generator that names its operations instead switches `main()` to `build_constraints()`, as
 `regen_iam_shapes.py`, `regen_sts_shapes.py`, `regen_ecr_shapes.py`, `regen_resource_groups_shapes.py` and
 `regen_logs_delivery_shapes.py` do, and so does one passing `constraints=True` for every operation with an input.

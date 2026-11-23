@@ -56,14 +56,25 @@ public final class CloudTrailShapes {
     private static final DateTimeFormatter RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
+    /**
+     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}, with a comma after
+     * the year, as the STS events of the IAM User Guide's CloudTrail page do
+     * ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
+     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
+     */
+    private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
+            DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
+    private final DateTimeFormatter recordTimestamp;
     private final JsonNode operations;
     private final JsonNode results;
     private final JsonNode shapes;
     private final JsonNode errors;
 
-    private CloudTrailShapes(String resourceName, JsonNode model) {
+    private CloudTrailShapes(String resourceName, JsonNode model, DateTimeFormatter recordTimestamp) {
+        this.recordTimestamp = recordTimestamp;
         this.operations = model.path("operations");
         this.results = model.path("results");
         this.shapes = model.path("shapes");
@@ -79,7 +90,8 @@ public final class CloudTrailShapes {
         return LOADED.computeIfAbsent(service, name -> {
             String resourceName = "aws/" + name + "-cloudtrail-shapes.json";
             return VendoredResources.read(resourceName, name + " CloudTrail shapes",
-                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in)));
+                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in),
+                            "sts".equals(name) ? STS_RECORD_TIMESTAMP : RECORD_TIMESTAMP));
         });
     }
 
@@ -574,7 +586,7 @@ public final class CloudTrailShapes {
      * A scalar as its shape types it; a value that does not read as its type is kept as the text
      * sent. A timestamp is rewritten only in a result, as CloudTrail writes one there.
      */
-    private static JsonNode scalar(String type, String value, boolean inResult) {
+    private JsonNode scalar(String type, String value, boolean inResult) {
         if (value == null) {
             return null;
         }
@@ -600,7 +612,7 @@ public final class CloudTrailShapes {
             case "timestamp" -> {
                 if (inResult) {
                     try {
-                        return MAPPER.getNodeFactory().textNode(RECORD_TIMESTAMP.format(Instant.parse(trimmed)));
+                        return MAPPER.getNodeFactory().textNode(recordTimestamp.format(Instant.parse(trimmed)));
                     } catch (DateTimeParseException expected) {
                         // Not an ISO 8601 instant: kept as the text sent.
                     }

@@ -27,6 +27,7 @@ import io.floci.aws.services.iam.ResourceArnBuilder;
 import io.floci.aws.services.iam.ResourcePolicyProvider;
 import io.floci.aws.services.iam.ResourcePolicyProviders;
 import io.floci.aws.services.iam.ScpProvider;
+import io.floci.aws.services.iam.StsCloudTrailEvents;
 import io.floci.aws.services.iam.model.CallerContext;
 import io.floci.aws.services.s3.S3CloudTrailEvents;
 import io.floci.aws.services.s3.S3CloudTrailFilter;
@@ -42,6 +43,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
@@ -1792,7 +1794,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * service records for the calls it runs, with the code, message and request ID the refusal answers with.
      * The operation is the one the request names, in its {@code X-Amz-Target} or its Query {@code Action},
      * an RPC v2 CBOR request's path, or a REST request's route; the service's {@link ManagementEventSource}
-     * says whether, and how, it is recorded. A CloudTrail API call is recorded by {@link CloudTrailApiEvents}.
+     * says whether, and how, it is recorded; a CloudTrail call is recorded by {@link CloudTrailApiEvents}
+     * and an STS call by {@link StsCloudTrailEvents}.
      */
     private void abortRecorded(ContainerRequestContext ctx, Response refusal, String akid, String action,
                                String credentialScope, String region) {
@@ -1819,6 +1822,15 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     if (event != null) {
                         cloudTrailService.emitManagementEvent(event);
                     }
+                }
+            }
+            if ("sts".equals(credentialScope)) {
+                MultivaluedMap<String, String> params = new MultivaluedHashMap<>();
+                IamConditionContextResolver.formParameters(ctx).forEach(params::putSingle);
+                CloudTrailService.ManagementEventInput event = StsCloudTrailEvents.denied(params, akid, region,
+                        currentVertxRequest.getCurrent(), refusal);
+                if (event != null) {
+                    cloudTrailService.emitManagementEvent(event);
                 }
             }
             if ("cloudtrail".equals(credentialScope)) {
