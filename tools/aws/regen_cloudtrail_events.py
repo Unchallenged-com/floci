@@ -39,6 +39,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
   "Systems Manager logs all control plane operations to CloudTrail as management events", so every
   operation of botocore's SSM model Floci serves. CreateControlChannel, OpenControlChannel and
   RequestManagedInstanceRoleToken are data events.
+- SNS (https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html): "AWS SNS logs the following
+  SNS control plane operations to CloudTrail as management events", followed by the list. `Publish` and
+  `PublishBatch` are data events of the `AWS::SNS::Topic` and `AWS::SNS::PlatformEndpoint` resource types.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -320,6 +323,24 @@ SERVICES: dict[str, Service] = {
             "ValidateResourcePolicy",
         ),
         read_only_anchors={"GetSecretValue": True, "DeleteSecret": False},
+    ),
+    "sns": Service(
+        guide="https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html",
+        management_events=(
+            "AddPermission", "CheckIfPhoneNumberIsOptedOut", "ConfirmSubscription", "CreatePlatformApplication",
+            "CreatePlatformEndpoint", "CreateSMSSandboxPhoneNumber", "CreateTopic", "DeleteEndpoint",
+            "DeletePlatformApplication", "DeleteSMSSandboxPhoneNumber", "DeleteTopic", "GetDataProtectionPolicy",
+            "GetEndpointAttributes", "GetPlatformApplicationAttributes", "GetSMSAttributes",
+            "GetSMSSandboxAccountStatus", "GetSubscriptionAttributes", "GetTopicAttributes",
+            "ListEndpointsByPlatformApplication", "ListOriginationNumbers", "ListPhoneNumbersOptedOut",
+            "ListPlatformApplications", "ListSMSSandboxPhoneNumbers", "ListSubscriptions",
+            "ListSubscriptionsByTopic", "ListTagsForResource", "ListTopics", "OptInPhoneNumber",
+            "PutDataProtectionPolicy", "RemovePermission", "SetEndpointAttributes",
+            "SetPlatformApplicationAttributes", "SetSMSAttributes", "SetSubscriptionAttributes",
+            "SetTopicAttributes", "Subscribe", "TagResource", "Unsubscribe", "UntagResource",
+            "VerifySMSSandboxPhoneNumber",
+        ),
+        read_only_anchors={"ListTopics": True, "DeleteTopic": False},
     ),
 }
 
