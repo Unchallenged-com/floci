@@ -2770,7 +2770,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                         operation = AwsQueryServiceResolver.action(params);
                     }
                     CloudTrailService.ManagementEventInput event = source.refused(operation, akid, region,
-                            currentVertxRequest.getCurrent(), refusal);
+                            currentVertxRequest.getCurrent(), refusal, IamConditionContextResolver.formParameters(ctx));
                     if (event != null) {
                         cloudTrailService.emitManagementEvent(event);
                     }
