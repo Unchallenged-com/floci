@@ -325,8 +325,8 @@ class IamDataVerifyTest(unittest.TestCase):
         ), fail_target="iam-namespaces-verify")
         self.assertNotEqual(0, result.returncode)
         # The S3 data event generator reads its read-only flags through the action resource generator it imports,
-        # and so does the SQS CloudTrail event table's generator.
-        self.assertEqual(["iam-namespaces-verify", "iam-action-resources-verify", "sqs-cloudtrail-events-verify",
+        # and so does the CloudTrail event tables' generator.
+        self.assertEqual(["iam-namespaces-verify", "iam-action-resources-verify", "cloudtrail-events-verify",
                           "cloudtrail-s3-data-events-verify"], calls)
         self.assertIn("the service namespace list", result.stdout)
 
