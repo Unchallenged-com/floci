@@ -179,7 +179,7 @@ public class EventBridgeHandler {
         String busName = JsonNodes.asText(request.path("EventBusName"), null);
         String eventPattern = JsonNodes.asText(request.path("EventPattern"), null);
         String scheduleExpression = JsonNodes.asText(request.path("ScheduleExpression"), null);
-        RuleState state = parseRuleState(JsonNodes.asText(request.path("State"), null));
+        RuleState state = RuleState.named(JsonNodes.asText(request.path("State"), null));
         String description = JsonNodes.asText(request.path("Description"), null);
         String roleArn = JsonNodes.asText(request.path("RoleArn"), null);
         Map<String, String> tags = parseTagsArray(request.path("Tags"));
@@ -882,16 +882,6 @@ public class EventBridgeHandler {
             node.put("ManagedBy", rule.getManagedBy());
         }
         return node;
-    }
-
-    private RuleState parseRuleState(String state) {
-        if (state == null || state.isBlank()) {
-            return RuleState.ENABLED;
-        }
-        return switch (state.toUpperCase()) {
-            case "DISABLED" -> RuleState.DISABLED;
-            default -> RuleState.ENABLED;
-        };
     }
 
     private Map<String, String> parseTagsArray(JsonNode tagsNode) {
