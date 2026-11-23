@@ -79,7 +79,7 @@ def record_check(member_traits: set[str]) -> Callable[[str, dict], None]:
 def build(model: dict, provenance: str, generator: str, outputs: bool = False, required: bool = False,
           results: bool = False, sensitive: bool = False, errors: bool = False,
           check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
-          xml_names: bool = False) -> dict:
+          xml_names: bool = False, located: bool = False) -> dict:
     """The input shape of every operation and every shape reachable from one, reduced to its type and
     the shapes of its members, list elements or map values.
 
@@ -90,7 +90,10 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     declares it, and raises for one the file's reader cannot read. `subset` keeps those operations
     alone, for a model too large to vendor whole. `xml_names` keys each structure's members by the name
     its XML gives them (`locationName`) and keeps only results, for a reader of XML results whose
-    requests it reads some other way: `operations` then names each input shape without vendoring it."""
+    requests it reads some other way: `operations` then names each input shape without vendoring it.
+    `located` keeps the members a REST model binds to the URI, the query string or a header, which a
+    record writes as members all the same (Lambda's `"functionName"`), and gives the structure
+    `locations`: each such member's `location` and the name it has there."""
     shapes = model["shapes"]
     kept: dict[str, dict] = {}
 
@@ -107,11 +110,15 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
         kept[name] = entry
         if kind == "structure":
             members = {member: spec for member, spec in shape.get("members", {}).items()
-                       if not (body_only and "location" in spec)}
+                       if located or not (body_only and "location" in spec)}
             if required and "required" in shape:
                 entry["required"] = [member for member in shape["required"] if member in members]
             entry["members"] = {(spec.get("locationName", member) if xml_names else member): spec["shape"]
                                 for member, spec in members.items()}
+            if located and any("location" in spec for spec in members.values()):
+                entry["locations"] = {member: {"location": spec["location"],
+                                               "name": spec.get("locationName", member)}
+                                      for member, spec in members.items() if "location" in spec}
             for spec in members.values():
                 keep(spec["shape"])
         elif kind == "list":
@@ -249,7 +256,7 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
          prepare: Callable[[dict], dict] | None = None,
          results: bool = False, sensitive: bool = False, errors: bool = False,
          check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
-         xml_names: bool = False) -> int:
+         xml_names: bool = False, located: bool = False) -> int:
     """Drives one generator: parse the flags, read the model, write or check the vendored file.
 
     `operations` picks the constraints flavour, keeping those operations' declared constraints
@@ -265,8 +272,8 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
     it vendors in part: IAM reduces a paged request to its paging members, the rest of it keeping
     the reading it has today.
 
-    `results`, `errors`, `check`, `subset` and `xml_names` are `build`'s, for a generator that keeps
-    every operation's member types. `sensitive` is `build`'s and `build_constraints`'s."""
+    `results`, `errors`, `check`, `subset`, `xml_names` and `located` are `build`'s, for a generator
+    that keeps every operation's member types. `sensitive` is `build`'s and `build_constraints`'s."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="exit 1 when the vendored file differs from a fresh generation")
     parser.add_argument("--botocore-data", type=Path, help="botocore data directory")
@@ -284,7 +291,7 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
                    if operations is not None
                    else build(loaded, provenance, generator, outputs, required,
                               results=results, sensitive=sensitive, errors=errors, check=check,
-                              subset=subset, xml_names=xml_names))
+                              subset=subset, xml_names=xml_names, located=located))
 
     if args.check:
         current = args.output.read_text(encoding="utf-8") if args.output.exists() else ""
