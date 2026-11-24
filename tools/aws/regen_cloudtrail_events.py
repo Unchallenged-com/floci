@@ -49,6 +49,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
   "CloudTrail captures all API calls for AWS Backup as events", so every call Floci serves, under its
   own name, as the guide's examples record StartBackupJob and DeleteRecoveryPoint. The events the
   guide lists by name are the ones AWS Backup logs on its own (`AwsServiceEvent`), not API calls.
+- DynamoDB (https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html):
+  "The following API actions are logged by default as events in CloudTrail files", followed by the
+  DynamoDB and DynamoDB Streams lists. The item calls, PartiQL, transactions and the Streams reads
+  (`GetRecords`, `GetShardIterator`) are data events. The list's reserved capacity, Application Auto
+  Scaling and DAX calls are not DynamoDB API operations, so they are not in it here.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -140,6 +145,19 @@ SERVICES: dict[str, Service] = {
             "UntagResource",
         ),
         read_only_anchors={"DescribeAlarms": True, "DeleteAlarms": False},
+    ),
+    "dynamodb": Service(
+        guide="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html",
+        # The guide's Amazon DynamoDB list, then its DynamoDB Streams one.
+        management_events=(
+            "CreateBackup", "CreateGlobalTable", "CreateTable", "DeleteBackup", "DeleteTable", "DescribeBackup",
+            "DescribeContinuousBackups", "DescribeGlobalTable", "DescribeLimits", "DescribeTable",
+            "DescribeTimeToLive", "ListBackups", "ListGlobalTables", "ListTables", "ListTagsOfResource",
+            "RestoreTableFromBackup", "RestoreTableToPointInTime", "TagResource", "UntagResource",
+            "UpdateGlobalTable", "UpdateTable", "UpdateTimeToLive",
+            "DescribeStream", "ListStreams",
+        ),
+        read_only_anchors={"DescribeTable": True, "DescribeStream": True, "DeleteTable": False},
     ),
     "ec2": Service(
         guide="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html",
