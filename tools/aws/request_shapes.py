@@ -88,7 +88,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
           results: bool = False, sensitive: bool = False, errors: bool = False,
           check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
           xml_names: bool = False, located: bool = False, ambiguous_errors_dropped: bool = False,
-          list_member_names: bool = False, json_names: bool = False) -> dict:
+          list_member_names: bool = False, json_names: bool = False,
+          documents: bool = False) -> dict:
     """The input shape of every operation and every shape reachable from one, reduced to its type and
     the shapes of its members, list elements or map values.
 
@@ -109,7 +110,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     `ValuesToAdd.member.1` form. `json_names` keys each
     structure's body members by the name its JSON gives them (`locationName`), for a REST-JSON model
     whose body names differ from its member names (GuardDuty's `"detectorId"`, `"dnsLogs"` for
-    `DNSLogs`); the members it locates elsewhere keep their own names."""
+    `DNSLogs`); the members it locates elsewhere keep their own names. `documents` marks the
+    shapes the model marks `document`, whose value is any JSON a record writes as sent."""
     shapes = model["shapes"]
     kept: dict[str, dict] = {}
 
@@ -123,6 +125,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
         entry: dict = {"type": kind}
         if sensitive and shape.get("sensitive"):
             entry["sensitive"] = True
+        if documents and shape.get("document"):
+            entry["document"] = True
         kept[name] = entry
         if kind == "structure":
             members = {member: spec for member, spec in shape.get("members", {}).items()
@@ -276,7 +280,8 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
          results: bool = False, sensitive: bool = False, errors: bool = False,
          check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
          xml_names: bool = False, located: bool = False, ambiguous_errors_dropped: bool = False,
-         list_member_names: bool = False, json_names: bool = False) -> int:
+         list_member_names: bool = False, json_names: bool = False,
+         documents: bool = False) -> int:
     """Drives one generator: parse the flags, read the model, write or check the vendored file.
 
     `operations` picks the constraints flavour, keeping those operations' declared constraints
@@ -293,7 +298,8 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
     the reading it has today.
 
     `results`, `errors`, `check`, `subset`, `xml_names`, `located`, `ambiguous_errors_dropped`,
-    `list_member_names` and `json_names` are `build`'s, for a generator that keeps every operation's member types.
+    `list_member_names`, `json_names` and `documents` are `build`'s, for a generator that keeps every operation's
+    member types.
     `sensitive` is `build`'s and `build_constraints`'s."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="exit 1 when the vendored file differs from a fresh generation")
@@ -314,7 +320,8 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
                               results=results, sensitive=sensitive, errors=errors, check=check,
                               subset=subset, xml_names=xml_names, located=located,
                               ambiguous_errors_dropped=ambiguous_errors_dropped,
-                              list_member_names=list_member_names, json_names=json_names))
+                              list_member_names=list_member_names, json_names=json_names,
+                              documents=documents))
 
     if args.check:
         current = args.output.read_text(encoding="utf-8") if args.output.exists() else ""
