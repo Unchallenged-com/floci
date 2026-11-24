@@ -28,6 +28,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - RDS (https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/logging-using-cloudtrail.html): "All Amazon
   RDS actions are logged by CloudTrail", so every operation of botocore's RDS model. Neptune and DocumentDB
   calls are "logged as calls made to the Amazon RDS API" (their guides' CloudTrail pages), under these names.
+- EventBridge (https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html):
+  "All Amazon EventBridge API operations except PutEvents and PutPartnerEvents are control plane
+  operations", so every other operation of botocore's EventBridge model (`events/2015-10-07/`).
 - Lambda (https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html): "Lambda supports
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
@@ -203,6 +206,25 @@ SERVICES: dict[str, Service] = {
             "TagResource", "UntagResource", "UpdateBackupPlan",
         ),
         read_only_anchors={"DescribeBackupVault": True, "ListBackupVaults": True, "DeleteRecoveryPoint": False},
+    ),
+    "events": Service(
+        guide="https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html",
+        # Every operation of botocore's EventBridge model but PutEvents and PutPartnerEvents, the data events.
+        management_events=(
+            "ActivateEventSource", "CancelReplay", "CreateApiDestination", "CreateArchive", "CreateConnection",
+            "CreateEndpoint", "CreateEventBus", "CreatePartnerEventSource", "DeactivateEventSource",
+            "DeauthorizeConnection", "DeleteApiDestination", "DeleteArchive", "DeleteConnection", "DeleteEndpoint",
+            "DeleteEventBus", "DeletePartnerEventSource", "DeleteRule", "DescribeApiDestination", "DescribeArchive",
+            "DescribeConnection", "DescribeEndpoint", "DescribeEventBus", "DescribeEventSource",
+            "DescribePartnerEventSource", "DescribeReplay", "DescribeRule", "DisableRule", "EnableRule",
+            "ListApiDestinations", "ListArchives", "ListConnections", "ListEndpoints", "ListEventBuses",
+            "ListEventSources", "ListPartnerEventSourceAccounts", "ListPartnerEventSources", "ListReplays",
+            "ListRuleNamesByTarget", "ListRules", "ListTagsForResource", "ListTargetsByRule", "PutPermission",
+            "PutRule", "PutTargets", "RemovePermission", "RemoveTargets", "StartReplay", "TagResource",
+            "TestEventPattern", "UntagResource", "UpdateApiDestination", "UpdateArchive", "UpdateConnection",
+            "UpdateEndpoint", "UpdateEventBus",
+        ),
+        read_only_anchors={"DescribeRule": True, "ListRules": True, "DeleteRule": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
