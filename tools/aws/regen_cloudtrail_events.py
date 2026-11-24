@@ -76,6 +76,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
   identitystore.amazonaws.com, followed by each list. IAM Identity Center's operations the list does not
   name are recorded too: "CloudTrail captures API calls for IAM Identity Center as events"
   (https://docs.aws.amazon.com/singlesignon/latest/userguide/logging-using-cloudtrail.html).
+- Route 53 (https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html): "All
+  Route 53 actions are logged by CloudTrail", Route 53 Resolver's among them (the page's example records
+  CreateResolverEndpoint from `route53resolver.amazonaws.com`), so every call; each file lists the ones
+  Floci serves, which regen_route53_cloudtrail_shapes.py and regen_route53resolver_cloudtrail_shapes.py
+  vendor the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -537,6 +542,39 @@ SERVICES: dict[str, Service] = {
             "ListGroupMembershipsForMember", "ListGroups", "ListUsers", "UpdateGroup", "UpdateUser",
         ),
         read_only_anchors={"DescribeUser": True, "CreateUser": False},
+    ),
+    "route53": Service(
+        guide="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html",
+        # Every Route 53 call is a management event; these are the ones Floci serves. Records since 2024 name
+        # each by its own name (CreateHostedZone, ChangeResourceRecordSets, ListHostedZones).
+        management_events=(
+            "AssociateVPCWithHostedZone", "ChangeResourceRecordSets", "ChangeTagsForResource", "CreateHealthCheck",
+            "CreateHostedZone", "CreateReusableDelegationSet", "CreateVPCAssociationAuthorization",
+            "DeleteHealthCheck", "DeleteHostedZone", "DeleteReusableDelegationSet",
+            "DeleteVPCAssociationAuthorization", "DisassociateVPCFromHostedZone", "GetAccountLimit", "GetChange",
+            "GetDNSSEC", "GetHealthCheck", "GetHealthCheckStatus", "GetHostedZone", "GetHostedZoneCount",
+            "GetHostedZoneLimit", "GetReusableDelegationSet", "ListHealthChecks", "ListHostedZones",
+            "ListHostedZonesByName", "ListHostedZonesByVPC", "ListResourceRecordSets", "ListReusableDelegationSets",
+            "ListTagsForResource", "ListVPCAssociationAuthorizations", "UpdateHealthCheck",
+            "UpdateHostedZoneComment",
+        ),
+        read_only_anchors={"ListHostedZones": True, "GetChange": True, "ChangeResourceRecordSets": False},
+    ),
+    "route53resolver": Service(
+        guide="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html",
+        # Every Route 53 Resolver call is a management event; these are the ones Floci serves. Records since
+        # 2024 name each by its own name (DeleteResolverQueryLogConfig).
+        management_events=(
+            "AssociateResolverRule", "CreateFirewallDomainList", "CreateResolverEndpoint", "CreateResolverRule",
+            "DeleteFirewallDomainList", "DeleteResolverEndpoint", "DeleteResolverRule", "DisassociateResolverRule",
+            "GetFirewallDomainList", "GetResolverDnssecConfig", "GetResolverEndpoint", "GetResolverRule",
+            "GetResolverRuleAssociation", "ListFirewallDomainLists", "ListResolverDnssecConfigs",
+            "ListResolverEndpointIpAddresses", "ListResolverEndpoints", "ListResolverRuleAssociations",
+            "ListResolverRules", "ListTagsForResource", "TagResource", "UntagResource",
+            "UpdateResolverDnssecConfig", "UpdateResolverEndpoint", "UpdateResolverRule",
+        ),
+        read_only_anchors={"GetFirewallDomainList": True, "ListResolverRules": True,
+                           "DeleteFirewallDomainList": False},
     ),
     "secretsmanager": Service(
         guide="https://docs.aws.amazon.com/secretsmanager/latest/userguide/cloudtrail_log_entries.html",
