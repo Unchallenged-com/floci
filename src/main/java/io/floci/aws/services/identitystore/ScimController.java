@@ -72,6 +72,10 @@ public class ScimController {
     private static final List<String> PATCH_USER_ATTRIBUTES = List.of(
             "userName", "active", "externalId", "displayName", "nickName", "profileUrl", "title", "userType",
             "preferredLanguage", "locale", "timezone", "name", "enterprise", "emails", "addresses", "phoneNumbers");
+    private static final Map<String, String> PATCH_REQUEST_NAMES = Map.of(
+            "schemas", "schemas", "operations", "Operations");
+    private static final Map<String, String> PATCH_OPERATION_NAMES = Map.of(
+            "op", "op", "path", "path", "value", "value");
     private static final Pattern PREFIXED_TENANT = Pattern.compile(
             "([0-9a-f]{10})-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
             Pattern.CASE_INSENSITIVE);
@@ -315,7 +319,7 @@ public class ScimController {
         return recorded("PatchUser", tenantId, userId, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
-            JsonNode request = parseObject(body);
+            JsonNode request = patchRequest(body);
             validatePatchSchema(request);
             validatePatchUser(identityStoreId, userId, request);
             applyPatchUser(identityStoreId, userId, request);
@@ -335,7 +339,7 @@ public class ScimController {
         return recorded("PatchGroup", tenantId, groupId, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
-            JsonNode request = parseObject(body);
+            JsonNode request = patchRequest(body);
             validatePatchSchema(request);
             validatePatchGroup(identityStoreId, groupId, request);
             applyPatchGroup(identityStoreId, groupId, request);
@@ -748,6 +752,35 @@ public class ScimController {
                 }
             }
         }
+    }
+
+    /**
+     * The PatchOp request with its own attribute names ({@code schemas}, {@code Operations} and each operation's
+     * {@code op}, {@code path} and {@code value}) spelled as RFC 7644 section 3.5.2 spells them, whatever case they
+     * were sent in: "Attribute names are case insensitive" (RFC 7643 section 2.1), and IAM Identity Center's
+     * CloudTrail examples record a patch's Operations as "operations"
+     * (https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html).
+     */
+    private ObjectNode patchRequest(String body) {
+        ObjectNode request = withPatchNames(parseObject(body), PATCH_REQUEST_NAMES);
+        JsonNode operations = request.get("Operations");
+        if (operations != null && operations.isArray()) {
+            ArrayNode named = mapper.createArrayNode();
+            for (JsonNode operation : operations) {
+                named.add(operation.isObject() ? withPatchNames(operation, PATCH_OPERATION_NAMES) : operation);
+            }
+            request.set("Operations", named);
+        }
+        return request;
+    }
+
+    private ObjectNode withPatchNames(JsonNode source, Map<String, String> names) {
+        ObjectNode out = mapper.createObjectNode();
+        for (Map.Entry<String, JsonNode> member : source.properties()) {
+            String name = names.getOrDefault(member.getKey().toLowerCase(Locale.ROOT), member.getKey());
+            out.set(name, member.getValue());
+        }
+        return out;
     }
 
     private void validatePatchSchema(JsonNode request) {
