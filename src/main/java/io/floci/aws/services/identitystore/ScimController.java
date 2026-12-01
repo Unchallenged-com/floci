@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -57,6 +58,7 @@ public class ScimController {
     private static final String RESOURCE_TYPE_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ResourceType";
     private static final String SERVICE_PROVIDER_CONFIG_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig";
     private static final String PATCH_OP_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
+    private static final String DUPLICATE_GROUP_DISPLAY_NAME = "Duplicate GroupDisplayName";
     private static final Pattern CURSOR_PATTERN = Pattern.compile("[-a-zA-Z0-9+=/:_]*");
     private static final Pattern SINGLE_GROUP_FILTER = Pattern.compile(
             "^(displayName|externalId|members\\.value|id) eq \\\"([^\\\"]*)\\\"$");
@@ -438,7 +440,8 @@ public class ScimController {
                 createRequest.putArray("ExternalIds").addObject().put("Issuer", GROUP_SCHEMA).put("Id", externalId);
             }
 
-            Group group = identityStoreService.createGroup(createRequest);
+            Group group = withScimConflict(() -> identityStoreService.createGroup(createRequest),
+                    DUPLICATE_GROUP_DISPLAY_NAME);
             try {
                 if (members != null && members.isArray()) {
                     for (JsonNode member : members) {
@@ -507,6 +510,9 @@ public class ScimController {
         JsonNode values = request.get(field);
         if (values == null || values.isNull()) {
             return;
+        }
+        if (values.isArray() && values.size() > 1) {
+            throw validation("List attribute " + field + " exceeds allowed limit of 1");
         }
         if (!values.isArray() || values.size() != 1 || !values.get(0).isObject()) {
             throw validation(field + " must contain exactly one value when specified.");
@@ -710,11 +716,11 @@ public class ScimController {
         try {
             JsonNode node = mapper.readTree(body == null ? "" : body);
             if (node == null || !node.isObject()) {
-                throw validation("Request is unparsable, syntactically incorrect, or violates schema.");
+                throw validation("Invalid JSON from RequestBody");
             }
             return node;
         } catch (JacksonException exception) {
-            throw validation("Request is unparsable, syntactically incorrect, or violates schema.");
+            throw validation("Invalid JSON from RequestBody");
         }
     }
 
@@ -1025,7 +1031,10 @@ public class ScimController {
                 throw validation("Each patch operation must be an object.");
             }
             String op = requiredText(operation, "op");
-            String path = requiredText(operation, "path");
+            String path = optionalText(operation, "path");
+            if (path == null || path.isBlank()) {
+                throw validation("Missing path in PATCH request");
+            }
             if (!List.of("add", "replace", "remove").contains(op)) {
                 throw validation("Unsupported patch operation: " + op);
             }
@@ -1236,7 +1245,7 @@ public class ScimController {
         List<User> users = identityStoreService.listUsersForScim(identityStoreId);
         if (filter == null || filter.isBlank()) {
             if (filter != null && !filter.isEmpty()) {
-                throw validation("filter is invalid.");
+                throw validation("Invalid Filter format");
             }
             return users;
         }
@@ -1256,13 +1265,13 @@ public class ScimController {
                         .filter(user -> value.equals(user.userId()))
                         .toList();
                 case "groups.value" -> usersForGroup(identityStoreId, users, value);
-                default -> throw validation("filter is invalid.");
+                default -> throw validation("Invalid Filter format");
             };
         }
 
         Matcher combined = DOUBLE_USER_FILTER.matcher(filter);
         if (!combined.matches() || combined.group(1).equals(combined.group(3))) {
-            throw validation("filter is invalid.");
+            throw validation("Invalid Filter format");
         }
         String userId = "id".equals(combined.group(1)) ? combined.group(2) : combined.group(4);
         String managerId = "manager".equals(combined.group(1)) ? combined.group(2) : combined.group(4);
@@ -1296,7 +1305,7 @@ public class ScimController {
         List<Group> groups = identityStoreService.listGroupsForScim(identityStoreId);
         if (filter == null || filter.isBlank()) {
             if (filter != null && !filter.isEmpty()) {
-                throw validation("filter is invalid.");
+                throw validation("Invalid Filter format");
             }
             return groups;
         }
@@ -1316,13 +1325,13 @@ public class ScimController {
                         .filter(group -> value.equals(group.groupId()))
                         .toList();
                 case "members.value" -> groupsForMember(identityStoreId, groups, value);
-                default -> throw validation("filter is invalid.");
+                default -> throw validation("Invalid Filter format");
             };
         }
 
         Matcher combined = DOUBLE_GROUP_FILTER.matcher(filter);
         if (!combined.matches() || combined.group(1).equals(combined.group(3))) {
-            throw validation("filter is invalid.");
+            throw validation("Invalid Filter format");
         }
         String groupId = "id".equals(combined.group(1)) ? combined.group(2) : combined.group(4);
         String memberId = "member".equals(combined.group(1)) ? combined.group(2) : combined.group(4);
@@ -1455,6 +1464,21 @@ public class ScimController {
 
     private static AwsException validation(String message) {
         return new AwsException("ValidationException", message, 400);
+    }
+
+    private static AwsException conflict(String message) {
+        return new AwsException("ConflictException", message, 409);
+    }
+
+    private static <T> T withScimConflict(Supplier<T> call, String message) {
+        try {
+            return call.get();
+        } catch (AwsException exception) {
+            if ("ConflictException".equals(exception.getErrorCode())) {
+                throw conflict(message);
+            }
+            throw exception;
+        }
     }
 
     private static AwsException unauthorized(String message) {

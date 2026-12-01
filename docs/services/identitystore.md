@@ -80,7 +80,7 @@ Floci also accepts IAM Identity Center SCIM v2 requests under `/{tenant_id}/scim
 
 `PutUser` is supported through `PUT /{tenant_id}/scim/v2/Users/{id}`. It applies IAM Identity Center's replacement semantics: create-time user validation is reused, the existing resource ID and creation timestamp are preserved, omitted mutable attributes are removed, `userName` conflicts return SCIM `409`, the shared Identity Store record is replaced atomically after validation, and the response is HTTP `201` with the replacement SCIM user representation.
 
-SCIM validation failures use the standard `urn:ietf:params:scim:api:messages:2.0:Error` response shape. See the [IAM Identity Center SCIM implementation](https://docs.aws.amazon.com/singlesignon/latest/developerguide/what-is-scim.html) and [CreateGroup](https://docs.aws.amazon.com/singlesignon/latest/developerguide/creategroup.html) documentation.
+SCIM validation failures use the standard `urn:ietf:params:scim:api:messages:2.0:Error` response shape. Where IAM Identity Center documents an error's message, the `detail` carries it: `Duplicate GroupDisplayName` (`409`) for a group whose display name is taken, `Missing path in PATCH request` for a group patch operation without `path`, `List attribute <name> exceeds allowed limit of 1` for more than one email, address or phone number, `Invalid JSON from RequestBody` for a body that is not a JSON object, and `Invalid Filter format` for a filter outside the supported forms. See the [IAM Identity Center SCIM implementation](https://docs.aws.amazon.com/singlesignon/latest/developerguide/what-is-scim.html) and [CreateGroup](https://docs.aws.amazon.com/singlesignon/latest/developerguide/creategroup.html) documentation.
 
 ## AWS-compatible failures
 
