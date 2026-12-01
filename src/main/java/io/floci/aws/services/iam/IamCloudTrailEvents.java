@@ -79,9 +79,6 @@ public class IamCloudTrailEvents implements ManagementEventSource {
             return;
         }
         Answer answer = Answer.of(xml, response.getStatus() >= 400);
-        if ("UnsupportedOperation".equals(answer.errorCode())) {
-            return;
-        }
         // A read-only call's result is left out: "When logging a read-only event, CloudTrail redacts
         // the responseElements information".
         ObjectNode result = answer.errorCode() == null && !IamActionResources.isReadOnly(action)
