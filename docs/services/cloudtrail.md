@@ -3,9 +3,12 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
-AWS-shaped key path:
+Floci emulates a CloudTrail trail's full life cycle. It records S3 data and management events and the calls of IAM,
+STS, CloudTrail itself, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2
+Instance Connect, SNS, RDS, AWS Backup, DynamoDB and DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account
+Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, Route 53 and Route 53 Resolver,
+each as its section below describes, and writes them to the trail's destination bucket as gzipped JSON log files at
+the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
