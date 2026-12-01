@@ -34,7 +34,8 @@ import org.jboss.logging.Logger;
  *   <li>{@code requestParameters} are the request's members with a lower first letter ({@code "creatorRequestId"},
  *   {@code "ipAddresses": [{"subnetId"}]}, {@code "tags": []}), and {@code responseElements} the answer in the
  *   same form ({@code "resolverEndpoint"}, its {@code "creationTime"} as answered), typed as botocore's model
- *   types them; {@code responseElements} is null for a read-only call;</li>
+ *   types them, a {@code DeleteResolverQueryLogConfig} record's with {@code "originSequenceNumber": 0} besides, as
+ *   its records have it; {@code responseElements} is null for a read-only call;</li>
  *   <li>a call that fails keeps its members and is recorded under its error's type, with its message;</li>
  *   <li>a call IAM enforcement refuses is recorded as {@code AccessDenied} with {@code "requestParameters": null}
  *   and the refusal's message, as Route 53's refused calls are.</li>
@@ -47,6 +48,12 @@ public class Route53ResolverCloudTrailEvents implements ManagementEventSource {
     private static final Logger LOG = Logger.getLogger(Route53ResolverCloudTrailEvents.class);
     private static final String SERVICE = "route53resolver";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
+    /**
+     * The call whose records carry {@code "originSequenceNumber": 0} beside the request's members: every
+     * {@code DeleteResolverQueryLogConfig} record of 2024 does, from the AWS CLI and from other clients alike, though
+     * neither the API reference nor botocore's model has the member, so it is Resolver's and not the caller's.
+     */
+    private static final String ORIGIN_SEQUENCE_NUMBERED = "DeleteResolverQueryLogConfig";
 
     private final CloudTrailService cloudTrail;
     private final RequestContext requestContext;
@@ -82,9 +89,12 @@ public class Route53ResolverCloudTrailEvents implements ManagementEventSource {
             }
             ObjectNode result = errorCode == null && !catalog.isReadOnly(action) && response.getEntity() != null
                     ? shapes.result(action, mapper.valueToTree(response.getEntity())) : null;
-            cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request),
-                    requestContext.getAccessKeyId(), region, request(currentRequest.getCurrent()), result, errorCode,
-                    errorMessage));
+            ObjectNode requestParameters = shapes.requestParameters(action, request);
+            if (ORIGIN_SEQUENCE_NUMBERED.equals(action) && requestParameters != null) {
+                requestParameters.put("originSequenceNumber", 0);
+            }
+            cloudTrail.emitManagementEvent(event(action, requestParameters, requestContext.getAccessKeyId(), region,
+                    request(currentRequest.getCurrent()), result, errorCode, errorMessage));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);

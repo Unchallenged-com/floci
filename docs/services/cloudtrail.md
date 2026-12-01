@@ -787,7 +787,7 @@ refused. Each reaches the account's event history whether or not a trail records
 
 Resolver's calls are among Route 53's
 ([Route 53 Developer Guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html)),
-so the 25 Resolver calls Floci serves are recorded (`route53resolver-cloudtrail-events.json`), under their own names,
+so the 33 Resolver calls Floci serves are recorded (`route53resolver-cloudtrail-events.json`), under their own names,
 as Route 53's are: answered, failed and refused.
 
 - `eventSource` is `route53resolver.amazonaws.com` and `awsRegion` the Region the call was made in: Resolver is a
@@ -798,10 +798,14 @@ as Route 53's are: answered, failed and refused.
   typed as botocore's Resolver model types them (`"creatorRequestId"`, `"ipAddresses": [{"subnetId": ...}]`,
   `"resolverEndpoint": {...}`, `route53resolver-cloudtrail-shapes.json`). `responseElements` is `null` for a
   read-only call and a failed one.
+- A `DeleteResolverQueryLogConfig` record's `requestParameters` also carry `"originSequenceNumber": 0`, a member
+  neither the API reference nor botocore's model has, which every record of that call from 2024 carries, whatever
+  client made it, beside `"resolverQueryLogConfigId"`; its `responseElements` are the configuration it deleted,
+  `"status": "DELETING"`.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement
   refuses is recorded as `AccessDenied` with `"requestParameters": null`.
-- Query logging (`CreateResolverQueryLogConfig`, `DeleteResolverQueryLogConfig`, ...) and the DNS Firewall rule
-  groups are not served by Floci, so not recorded.
+- The DNS Firewall rule groups and the query logging policy calls are not served by Floci, so not recorded. The
+  query logs themselves are not written ([Route 53 Resolver](route53resolver.md#query-logging)).
 
 ## STS Coverage
 

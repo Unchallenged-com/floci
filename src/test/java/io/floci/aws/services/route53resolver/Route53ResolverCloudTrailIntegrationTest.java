@@ -113,6 +113,63 @@ class Route53ResolverCloudTrailIntegrationTest {
     }
 
     @Test
+    void queryLoggingCallsAreRecordedAsResolverRecordsShowThem() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-r53r-qlog-" + suffix;
+        startTrail(account, "ct-r53r-qlog-" + suffix, logs);
+
+        String destination = "arn:aws:s3:::" + logs + "/queries";
+        JsonPath created = call(account, "CreateResolverQueryLogConfig", "{\"CreatorRequestId\":\"" + suffix
+                + "\",\"Name\":\"ql-" + suffix + "\",\"DestinationArn\":\"" + destination + "\"}", 200);
+        String config = created.getString("ResolverQueryLogConfig.Id");
+        cleanup.register(() -> Route53ResolverRequests.call("DeleteResolverQueryLogConfig",
+                "{\"ResolverQueryLogConfigId\":\"" + config + "\"}", auth(account, REGION, "route53resolver")));
+        String association = call(account, "AssociateResolverQueryLogConfig", "{\"ResolverQueryLogConfigId\":\""
+                + config + "\",\"ResourceId\":\"vpc-0a1b2c3d4e5f60001\"}", 200)
+                .getString("ResolverQueryLogConfigAssociation.Id");
+        call(account, "ListResolverQueryLogConfigs", "{}", 200);
+        call(account, "DisassociateResolverQueryLogConfig", "{\"ResolverQueryLogConfigId\":\"" + config
+                + "\",\"ResourceId\":\"vpc-0a1b2c3d4e5f60001\"}", 200);
+        call(account, "DeleteResolverQueryLogConfig", "{\"ResolverQueryLogConfigId\":\"" + config + "\"}", 200);
+
+        List<JsonNode> records = resolverRecords(account, logs);
+        JsonNode create = only(records, "CreateResolverQueryLogConfig");
+        assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(create.path("requestParameters").path("destinationArn").asText(), equalTo(destination));
+        assertThat(create.path("responseElements").path("resolverQueryLogConfig").path("id").asText(),
+                equalTo(config));
+
+        JsonNode associate = only(records, "AssociateResolverQueryLogConfig");
+        assertThat(associate.path("requestParameters").path("resourceId").asText(),
+                equalTo("vpc-0a1b2c3d4e5f60001"));
+        assertThat(associate.path("responseElements").path("resolverQueryLogConfigAssociation").path("id").asText(),
+                equalTo(association));
+
+        JsonNode list = only(records, "ListResolverQueryLogConfigs");
+        assertThat(list.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(list.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode disassociate = only(records, "DisassociateResolverQueryLogConfig");
+        assertThat(disassociate.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(disassociate.path("responseElements").path("resolverQueryLogConfigAssociation").path("status")
+                .asText(), equalTo("DELETING"));
+
+        JsonNode delete = only(records, "DeleteResolverQueryLogConfig");
+        assertThat(delete.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(delete.path("requestParameters").path("resolverQueryLogConfigId").asText(), equalTo(config));
+        assertThat(delete.path("requestParameters").path("originSequenceNumber").isInt(), equalTo(true));
+        assertThat(delete.path("requestParameters").path("originSequenceNumber").asInt(), equalTo(0));
+        JsonNode deleted = delete.path("responseElements").path("resolverQueryLogConfig");
+        assertThat(deleted.path("id").asText(), equalTo(config));
+        assertThat(deleted.path("status").asText(), equalTo("DELETING"));
+        assertThat(deleted.path("associationCount").isInt(), equalTo(true));
+        assertThat(deleted.path("associationCount").asInt(), equalTo(0));
+        assertThat(deleted.path("shareStatus").asText(), equalTo("NOT_SHARED"));
+        assertThat(deleted.path("destinationArn").asText(), equalTo(destination));
+    }
+
+    @Test
     void aRefusedCallIsRecordedWithoutItsMembers() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -125,8 +182,18 @@ class Route53ResolverCloudTrailIntegrationTest {
         Route53ResolverRequests.call("DeleteFirewallDomainList",
                 "{\"FirewallDomainListId\":\"rslvr-fdl-0000000000000000\"}", auth(key, REGION, "route53resolver"))
                 .statusCode(400).body("__type", equalTo("AccessDeniedException"));
+        Route53ResolverRequests.call("DeleteResolverQueryLogConfig",
+                "{\"ResolverQueryLogConfigId\":\"rqlc-0000000000000000\"}", auth(key, REGION, "route53resolver"))
+                .statusCode(400).body("__type", equalTo("AccessDeniedException"));
 
-        JsonNode refused = only(resolverRecords(account, logs), "DeleteFirewallDomainList");
+        List<JsonNode> records = resolverRecords(account, logs);
+        JsonNode refusedLogging = only(records, "DeleteResolverQueryLogConfig");
+        assertThat(refusedLogging.path("errorCode").asText(), equalTo("AccessDenied"));
+        assertThat(refusedLogging.path("errorMessage").asText(),
+                containsString("route53resolver:DeleteResolverQueryLogConfig"));
+        assertThat(refusedLogging.path("requestParameters").isNull(), equalTo(true));
+
+        JsonNode refused = only(records, "DeleteFirewallDomainList");
         assertThat(refused.path("errorCode").asText(), equalTo("AccessDenied"));
         assertThat(refused.path("errorMessage").asText(), containsString("route53resolver:DeleteFirewallDomainList"));
         assertThat(refused.path("awsRegion").asText(), equalTo(REGION));

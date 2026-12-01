@@ -566,12 +566,15 @@ SERVICES: dict[str, Service] = {
         # Every Route 53 Resolver call is a management event; these are the ones Floci serves. Records since
         # 2024 name each by its own name (DeleteResolverQueryLogConfig).
         management_events=(
-            "AssociateResolverRule", "CreateFirewallDomainList", "CreateResolverEndpoint", "CreateResolverRule",
-            "DeleteFirewallDomainList", "DeleteResolverEndpoint", "DeleteResolverRule", "DisassociateResolverRule",
-            "GetFirewallDomainList", "GetResolverDnssecConfig", "GetResolverEndpoint", "GetResolverRule",
-            "GetResolverRuleAssociation", "ListFirewallDomainLists", "ListResolverDnssecConfigs",
-            "ListResolverEndpointIpAddresses", "ListResolverEndpoints", "ListResolverRuleAssociations",
-            "ListResolverRules", "ListTagsForResource", "TagResource", "UntagResource",
+            "AssociateResolverQueryLogConfig", "AssociateResolverRule", "CreateFirewallDomainList",
+            "CreateResolverEndpoint", "CreateResolverQueryLogConfig", "CreateResolverRule", "DeleteFirewallDomainList",
+            "DeleteResolverEndpoint", "DeleteResolverQueryLogConfig", "DeleteResolverRule",
+            "DisassociateResolverQueryLogConfig", "DisassociateResolverRule", "GetFirewallDomainList",
+            "GetResolverDnssecConfig", "GetResolverEndpoint", "GetResolverQueryLogConfig",
+            "GetResolverQueryLogConfigAssociation", "GetResolverRule", "GetResolverRuleAssociation",
+            "ListFirewallDomainLists", "ListResolverDnssecConfigs", "ListResolverEndpointIpAddresses",
+            "ListResolverEndpoints", "ListResolverQueryLogConfigAssociations", "ListResolverQueryLogConfigs",
+            "ListResolverRuleAssociations", "ListResolverRules", "ListTagsForResource", "TagResource", "UntagResource",
             "UpdateResolverDnssecConfig", "UpdateResolverEndpoint", "UpdateResolverRule",
         ),
         read_only_anchors={"GetFirewallDomainList": True, "ListResolverRules": True,
