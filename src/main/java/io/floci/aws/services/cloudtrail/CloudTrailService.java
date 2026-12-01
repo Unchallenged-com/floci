@@ -587,7 +587,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link CloudTrailEventBridgeDelivery}).
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null);
+        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null, true);
     }
 
     /**
@@ -596,7 +596,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * of the AWS access portal's ListAccounts, ListAccountRoles and GetRoleCredentials show.
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
-        return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails);
+        return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails, true);
     }
 
     /**
@@ -613,10 +613,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String sharedEventId = UUID.randomUUID().toString();
         String requestId = in.requestId() != null ? in.requestId() : AwsRequestIds.current();
         emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId, "AwsApiCall",
-                null);
+                null, true);
         RequestScopes.runAs(otherAccount, () ->
                 emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId,
-                        "AwsApiCall", null));
+                        "AwsApiCall", null, true));
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -627,9 +627,29 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 in.resources());
     }
 
+    /**
+     * Records an event {@code eventSource} emits on its own in the current account, outside any request, such as
+     * the end of work a call started: an {@code AwsServiceEvent} with {@code serviceEventDetails}, null request
+     * parameters and response elements and no {@code requestID}, whose {@code userIdentity} is the account and
+     * {@code invokedBy}, which is also its {@code sourceIPAddress} and {@code userAgent}, as the Organizations
+     * guide's {@code CloseAccountResult}, {@code CreateAccountResult} and {@code EffectivePolicyValidation} records
+     * show them (https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html).
+     * {@code globalService} as in {@link ManagementEventInput}.
+     */
+    public Optional<ObjectNode> emitServiceEvent(String eventSource, String eventName, String region,
+                                                 boolean globalService, boolean readOnly, String invokedBy,
+                                                 ObjectNode serviceEventDetails) {
+        ObjectNode identity = mapper.createObjectNode()
+                .put("accountId", regionResolver.getAccountId())
+                .put("invokedBy", invokedBy);
+        return emitManagementEvent(new ManagementEventInput(eventSource, eventName, region, null, null, null,
+                readOnly, invokedBy, invokedBy, null, null, null, globalService, identity, null, null), Instant.now(),
+                null, "AwsServiceEvent", serviceEventDetails, false);
+    }
+
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
                                                      String sharedEventId, String eventType,
-                                                     ObjectNode serviceEventDetails) {
+                                                     ObjectNode serviceEventDetails, boolean requested) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -648,7 +668,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("managementEvent", true);
             record.put("readOnly", in.readOnly());
             record.put("eventID", UUID.randomUUID().toString());
-            record.put("requestID", in.requestId() != null ? in.requestId() : AwsRequestIds.current());
+            if (requested) {
+                record.put("requestID", in.requestId() != null ? in.requestId() : AwsRequestIds.current());
+            }
             if (sharedEventId != null) {
                 record.put("sharedEventID", sharedEventId);
             }
