@@ -52,9 +52,9 @@ public class Route53ResolverStoredResourceArns implements StoredResourceArns {
     /**
      * {@inheritDoc}
      *
-     * <p>The tags of the caller's resolver endpoint, resolver rule, firewall domain list or query logging configuration
-     * the ARN names, as Route 53 Resolver stores them; none for an ARN of another account, whose resources it keeps
-     * none of for the caller.
+     * <p>The tags of the caller's resolver endpoint, resolver rule, firewall domain list, query logging configuration,
+     * firewall rule group or firewall rule group association the ARN names, as Route 53 Resolver stores them; none
+     * for an ARN of another account, whose resources it keeps none of for the caller.
      */
     @Override
     public Map<String, String> storedTags(String arn) {
