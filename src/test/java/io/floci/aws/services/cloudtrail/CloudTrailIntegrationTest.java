@@ -2,19 +2,25 @@ package io.floci.aws.services.cloudtrail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.zip.GZIPInputStream;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -39,6 +45,12 @@ class CloudTrailIntegrationTest {
     @Inject
     CloudTrailLogWriter writer;
 
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
     @BeforeAll
     static void configureRestAssured() {
         RestAssuredJsonUtils.configureAwsContentTypes();
@@ -54,6 +66,8 @@ class CloudTrailIntegrationTest {
         // 1. Buckets
         createBucket(sourceBucket);
         createBucket(destBucket);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), sourceBucket));
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), destBucket));
 
         // 2. CreateTrail
         invokeCloudTrail("CreateTrail", String.format("""
@@ -68,6 +82,10 @@ class CloudTrailIntegrationTest {
             .then()
                 .statusCode(200)
                 .body(containsString("\"TrailARN\""));
+        // A logging trail outlives the class on the shared emulator and records every later class's
+        // matching calls. Registered after the buckets, so it is deleted before they are emptied.
+        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
+            .then().statusCode(200));
 
         // 3. PutEventSelectors — match all S3 objects in the source bucket
         invokeCloudTrail("PutEventSelectors", String.format("""

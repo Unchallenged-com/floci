@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.floci.aws.services.cloudtrail.model.DataResource;
 import io.floci.aws.services.cloudtrail.model.EventSelector;
 import io.floci.aws.services.cloudtrail.model.Trail;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,6 +48,9 @@ class CloudTrailLogWriterBatchingIntegrationTest {
 
     @Inject
     CloudTrailService realService;
+
+    @TestHTTPResource("/")
+    static URI baseUri;
 
     @AfterEach
     void restoreRealService() {
@@ -131,27 +138,37 @@ class CloudTrailLogWriterBatchingIntegrationTest {
 
         realService.createTrail(region, trailName, destinationBucket, null,
                 null, true, false, false, false);
-        realService.putEventSelectors(region, trailName, List.of(new EventSelector(
-                "All",
-                false,
-                List.of(new DataResource("AWS::S3::Object",
-                        List.of("arn:aws:s3:::" + sourceBucket + "/"))),
-                List.of())));
-        realService.startLogging(region, trailName);
-        emitS3Events(sourceBucket, region, 0, 1_000);
+        // A logging trail outlives the class on the shared emulator and records every later class's
+        // matching calls. Deleted here rather than with PartitionCleanup, whose steps run after
+        // restoreRealService has installed the service's own proxy as its mock, where every call
+        // recurses. The trail goes first, so that nothing is delivered into the bucket being removed.
+        try {
+            realService.putEventSelectors(region, trailName, List.of(new EventSelector(
+                    "All",
+                    false,
+                    List.of(new DataResource("AWS::S3::Object",
+                            List.of("arn:aws:s3:::" + sourceBucket + "/"))),
+                    List.of())));
+            realService.startLogging(region, trailName);
+            emitS3Events(sourceBucket, region, 0, 1_000);
 
-        writer.flushNow();
+            writer.flushNow();
 
-        createBucket(destinationBucket);
-        emitS3Events(sourceBucket, region, 1_001, 1_005);
+            createBucket(destinationBucket);
+            emitS3Events(sourceBucket, region, 1_001, 1_005);
 
-        writer.flushNow();
+            writer.flushNow();
 
-        List<List<JsonNode>> recordGroups = new ArrayList<>(readCloudTrailRecordGroups(destinationBucket));
-        recordGroups.sort(Comparator.comparingInt(CloudTrailLogWriterBatchingIntegrationTest::firstRecordIndex));
-        assertEquals(2, recordGroups.size());
-        assertRecordRange(recordGroups.get(0), 0, 999);
-        assertRecordRange(recordGroups.get(1), 1_000, 1_005);
+            List<List<JsonNode>> recordGroups = new ArrayList<>(readCloudTrailRecordGroups(destinationBucket));
+            recordGroups.sort(
+                    Comparator.comparingInt(CloudTrailLogWriterBatchingIntegrationTest::firstRecordIndex));
+            assertEquals(2, recordGroups.size());
+            assertRecordRange(recordGroups.get(0), 0, 999);
+            assertRecordRange(recordGroups.get(1), 1_000, 1_005);
+        } finally {
+            realService.deleteTrail(region, trailName);
+            EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), destinationBucket);
+        }
     }
 
     @Test
