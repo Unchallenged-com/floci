@@ -51,7 +51,9 @@ strings, or, for an ARN, a member of a structure or of each element of a list of
   The variables nothing fills are left open as `*`: a resource the request creates has the id its
   service mints, so `CreateTargetGroup` names `targetgroup/<Name>/*`.
 - names neither, but the type is the one the operation is named after (`CreateCapacityReservation`
-  and `capacity-reservation`): the request creates one, every variable open.
+  and `capacity-reservation`): the request creates one, every variable open. An `Associate` operation whose action
+  acts on the association of what it is named after creates that association (`AssociateFirewallRuleGroup` and
+  `firewall-rule-group-association`), its bare `Name` the new association's.
 
 A member whose botocore shape is an account id (a string of pattern `[0-9]{12}`), in a request's body or where a
 REST request locates it, its path or its query, gives the account of the types the request names by their
@@ -141,8 +143,10 @@ Beyond the members' names, botocore's shapes and documentation say what a member
 - the id a create answers beside another type's ARN is that type's (`RunJobFlow`: `JobFlowId`, `ClusterArn`), an
   account id member fills a type's `AccountId`, a member qualified by the type's name fills it first
   (`SnapshotClusterIdentifier` for a snapshot), and a variable the reference names `ResourceId` is the type's own
-  id; a type whose one variable is `ResourceId`, in a REST request, is found by its path's labels and the member
-  named after it (a QuickSight user);
+  id, a member named after the type filling it before a `ResourceId` member naming something else
+  (`AssociateResolverQueryLogConfig`'s `ResolverQueryLogConfigId`, beside the `ResourceId` of a VPC); a type whose
+  one variable is `ResourceId`, in a REST request, is found by its path's labels and the member named after it (a
+  QuickSight user);
 - an ARN member whose pattern takes another service's ARNs names none of the action's resources;
 - the type a non-create is about, which its action does not act on, reaches the acted-on types through their
   service (`through`: a CodeBuild build id, its project), and so does a `ResourceId` naming whatever the action acts
@@ -775,6 +779,9 @@ BARE = {"name", "names", "id", "ids", "identifier", "identifiers"}
 ACCOUNT_ID_PATTERNS = {"[0-9]{12}", "^[0-9]{12}$", r"\d{12}", r"^\d{12}$"}
 # The verbs an operation that creates the resource it is named after starts with.
 CREATING_RE = re.compile(r"^(Create|Run|Allocate|Register|Put|Import|Copy|Request|Start|Add|Enable)")
+# An operation associating what it is named after with something else, which makes the association of it when its
+# action acts on a type named so: AssociateFirewallRuleGroup makes a `firewall-rule-group-association`.
+ASSOCIATING_RE = re.compile(r"^Associate(?=[A-Z])")
 # An operation's verb: what follows is what it acts on.
 SUBJECT_RE = re.compile(r"^[A-Z][a-z]+")
 # The protocols whose requests RequestResources reads: form parameters or a JSON or CBOR body.
@@ -802,6 +809,20 @@ def stem(name: str) -> str:
 def related(a: str, b: str) -> bool:
     """Whether two stems name the same thing: equal, or one ends with the other, four letters at least."""
     return a == b or (min(len(a), len(b)) >= 4 and (a.endswith(b) or b.endswith(a)))
+
+
+def made_stem(name: str, kinds: list[str]) -> str | None:
+    """The stem of what the operation makes: what follows a creating verb (`CreateFirewallRuleGroup`, a firewall rule
+    group), or the association of what follows `Associate` when one of the types its action acts on is named so
+    (`AssociateFirewallRuleGroup`, a `firewall-rule-group-association`, whose id its service mints). An `Associate`
+    acting on what it is named after makes nothing: AssociateResolverRule acts on the rule its id names."""
+    if CREATING_RE.match(name):
+        return stem(CREATING_RE.sub("", name))
+    if ASSOCIATING_RE.match(name):
+        association = stem(ASSOCIATING_RE.sub("", name) + "Association")
+        if any(stem(kind) == association for kind in kinds):
+            return association
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -1250,7 +1271,7 @@ def with_documented(operation: str, types: list[str], formats: dict[str, str], m
     - A bare id of the type a non-create operation is about, which its action does not act on, names the types the
       action acts on through their service (`through`): a CodeBuild build id, its project."""
     name = operation.split(":", 1)[1]
-    made = stem(CREATING_RE.sub("", name)) if CREATING_RE.match(name) else None
+    made = made_stem(name, [kind for kind in types if kind in formats])
     # A create makes a type of its namespace: `AddTags` makes no tag, `RegisterUser` a user.
     creating = made is not None and any(related(made, stem(kind)) or related(made, stem(word.group(1)))
                                         for kind in formats for word in [RESOURCE_PART_RE.match(formats[kind])] if word)
@@ -2484,7 +2505,7 @@ def resources_for(operation: str, types: list[str], formats: dict[str, str], mem
     before each path label (`route_segments`)."""
     members = {member: path for member, path in members.items() if member not in (foreign or set())}
     name = operation.split(":", 1)[1]
-    created = stem(CREATING_RE.sub("", name)) if CREATING_RE.match(name) else None
+    created = made_stem(name, [kind for kind in types if kind in formats])
     subject = stem(SUBJECT_RE.sub("", name))
     arns = {member: path for member, path in members.items() if re.search(r"arn(s|list)?$", member, re.IGNORECASE)
             or member in (arn_members or set())}
@@ -2835,8 +2856,12 @@ def _filling(variable: str, kind_stem: str, variables: int, names: dict[str, str
                 if shape == variable[len(ENCODED_VARIABLE):] and member in names and not names[member].endswith("[]")]
         return held[0] if len(held) == 1 else None
     # A `ResourceId` variable is filled by a member named so (CreateOpsMetadata's, `opsmetadata/${ResourceId}`) before
-    # one named after the type; a bare `Id` is not, being whatever the operation is about.
-    if stem(variable) == "resource" and variable in names and not names[variable].endswith("[]"):
+    # one whose name only ends as the type's (its `Metadata`), and after one named after the type itself, whose
+    # `ResourceId` then names something else (AssociateResolverQueryLogConfig's is a VPC's, its configuration its
+    # `ResolverQueryLogConfigId`); a bare `Id` is not, being whatever the operation is about.
+    if stem(variable) == "resource" and variable in names and not names[variable].endswith("[]") \
+            and not any(stem(member) == kind_stem and compatible(member, variable) and not path.endswith("[]")
+                        for member, path in names.items()):
         return variable
     variable_stem = kind_stem if stem(variable) == "resource" else stem(variable)
     candidates = [member for member in names

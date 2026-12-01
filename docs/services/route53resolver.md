@@ -243,13 +243,14 @@ configuration by its `ResolverQueryLogConfigId`, a firewall rule group by its `F
 `arn:aws:route53resolver:<region>:<account>:<type>/<id>`, the ARN this service mints, and a tag call
 on its `ResourceArn`. The reference's DNSSEC configuration format takes a `ResourceId`, which the
 request gives as the VPC's id, so `GetResolverDnssecConfig` and `UpdateResolverDnssecConfig` are
-checked on `resolver-dnssec-config/<vpc-id>`. The query logging configuration format takes a
-`ResourceId` too, which `AssociateResolverQueryLogConfig` and `DisassociateResolverQueryLogConfig`
-give as the VPC's id, so they are checked on `resolver-query-log-config/<vpc-id>`. A managed domain list, which AWS owns, is checked on
+checked on `resolver-dnssec-config/<vpc-id>`. `AssociateResolverQueryLogConfig` and
+`DisassociateResolverQueryLogConfig` are checked on the configuration their `ResolverQueryLogConfigId`
+names, not on the VPC their `ResourceId` names. A managed domain list, which AWS owns, is checked on
 the ARN this service gives it, the one `ListFirewallDomainLists` returns, not under the caller's
 account. `CreateOutpostResolver` is checked on `outpost-resolver/*`, `CreateFirewallRuleGroup` on
-`firewall-rule-group/*`. `AssociateFirewallRuleGroup` names no association before it makes one, so
-it is checked on `*`, with its `Tags` as `aws:RequestTag`. The list actions name no
+`firewall-rule-group/*`. `AssociateFirewallRuleGroup` acts on the rule group association it makes,
+whose id this service mints, so it is checked on `firewall-rule-group-association/*`, with its `Tags`
+as `aws:RequestTag`; a grant on the rule group alone does not allow it. The list actions name no
 resource and are checked on `*`.
 
 ## Limitations

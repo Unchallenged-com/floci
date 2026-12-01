@@ -3740,6 +3740,85 @@ class IamRequestResourceEnforcementIntegrationTest {
     }
 
     /**
+     * Associating a VPC with a Route 53 Resolver query logging configuration, and disassociating it, is checked on the
+     * configuration its {@code ResolverQueryLogConfigId} names, {@code resolver-query-log-config/<id>}, not on the VPC
+     * its {@code ResourceId} names, so a grant on one configuration lets the caller associate a VPC with it and not
+     * with another.
+     */
+    @Test
+    void aRoute53ResolverQueryLogConfigIsCheckedOnTheIdItsAssociationNames() {
+        String vpc = "vpc-0a1b2c3d4e5f60001";
+        String allowed = queryLogConfig("res-qlc-" + suffix(), vpc);
+        String other = queryLogConfig("res-qlc-other-" + suffix(), vpc);
+        String arn = "arn:aws:route53resolver:" + REGION + ":" + ACCOUNT + ":resolver-query-log-config/" + allowed;
+        User user = user("res-qlc");
+        user.policy(allowOn("route53resolver:AssociateResolverQueryLogConfig", arn) + ","
+                + allowOn("route53resolver:DisassociateResolverQueryLogConfig", arn));
+        String association = "{\"ResolverQueryLogConfigId\":\"%s\",\"ResourceId\":\"" + vpc + "\"}";
+        send(user, "route53resolver", "Route53Resolver.AssociateResolverQueryLogConfig", "1.1",
+                association.formatted(allowed)).statusCode(200);
+        refusedJson(send(user, "route53resolver", "Route53Resolver.AssociateResolverQueryLogConfig", "1.1",
+                association.formatted(other)), "route53resolver:AssociateResolverQueryLogConfig");
+        send(user, "route53resolver", "Route53Resolver.DisassociateResolverQueryLogConfig", "1.1",
+                association.formatted(allowed)).statusCode(200);
+        refusedJson(send(user, "route53resolver", "Route53Resolver.DisassociateResolverQueryLogConfig", "1.1",
+                association.formatted(other)), "route53resolver:DisassociateResolverQueryLogConfig");
+    }
+
+    /**
+     * Associating a firewall rule group with a VPC makes a rule group association, the one type
+     * {@code route53resolver:AssociateFirewallRuleGroup} acts on, whose id Route 53 Resolver mints: the call is checked
+     * on {@code firewall-rule-group-association/*}, so a grant there lets the caller associate a rule group, and a grant
+     * on the rule group alone does not.
+     */
+    @Test
+    void aRoute53ResolverRuleGroupAssociationIsCheckedOnTheAssociationItMakes() {
+        String group = firewallRuleGroup("res-frg-" + suffix());
+        String resolver = "arn:aws:route53resolver:" + REGION + ":" + ACCOUNT + ":";
+        User user = user("res-frg-assoc");
+        String name = "res-frga-" + suffix();
+        String association = "{\"FirewallRuleGroupId\":\"" + group + "\",\"VpcId\":\"vpc-0a1b2c3d4e5f60002\","
+                + "\"Priority\":101,\"Name\":\"" + name + "\",\"CreatorRequestId\":\"" + name + "\"}";
+        user.policy(allowOn("route53resolver:AssociateFirewallRuleGroup", resolver + "firewall-rule-group/" + group));
+        refusedJson(send(user, "route53resolver", "Route53Resolver.AssociateFirewallRuleGroup", "1.1", association),
+                "route53resolver:AssociateFirewallRuleGroup");
+        user.policy(allowOn("route53resolver:AssociateFirewallRuleGroup",
+                resolver + "firewall-rule-group-association/*"));
+        String id = send(user, "route53resolver", "Route53Resolver.AssociateFirewallRuleGroup", "1.1", association)
+                .statusCode(200).extract().path("FirewallRuleGroupAssociation.Id");
+        cleanup.register(() -> adminJson("route53resolver", "Route53Resolver.DisassociateFirewallRuleGroup")
+                .body("{\"FirewallRuleGroupAssociationId\":\"" + id + "\"}").post("/"));
+    }
+
+    /**
+     * A query logging configuration of the name, created as the admin and deleted after the test, the VPC disassociated
+     * from it first; its id.
+     */
+    private String queryLogConfig(String name, String vpc) {
+        String id = adminJson("route53resolver", "Route53Resolver.CreateResolverQueryLogConfig")
+                .body("{\"CreatorRequestId\":\"" + name + "\",\"Name\":\"" + name + "\","
+                        + "\"DestinationArn\":\"arn:aws:s3:::query-logs-bucket\"}")
+                .post("/").then().statusCode(200).extract().path("ResolverQueryLogConfig.Id");
+        cleanup.register(() -> {
+            adminJson("route53resolver", "Route53Resolver.DisassociateResolverQueryLogConfig")
+                    .body("{\"ResolverQueryLogConfigId\":\"" + id + "\",\"ResourceId\":\"" + vpc + "\"}").post("/");
+            adminJson("route53resolver", "Route53Resolver.DeleteResolverQueryLogConfig")
+                    .body("{\"ResolverQueryLogConfigId\":\"" + id + "\"}").post("/");
+        });
+        return id;
+    }
+
+    /** A firewall rule group of the name, created as the admin and deleted after the test; its id. */
+    private String firewallRuleGroup(String name) {
+        String id = adminJson("route53resolver", "Route53Resolver.CreateFirewallRuleGroup")
+                .body("{\"CreatorRequestId\":\"" + name + "\",\"Name\":\"" + name + "\"}")
+                .post("/").then().statusCode(200).extract().path("FirewallRuleGroup.Id");
+        cleanup.register(() -> adminJson("route53resolver", "Route53Resolver.DeleteFirewallRuleGroup")
+                .body("{\"FirewallRuleGroupId\":\"" + id + "\"}").post("/"));
+        return id;
+    }
+
+    /**
      * A SageMaker model is checked on the ARN its name gives, {@code model/<name>}, so a grant on one lets the request
      * reach SageMaker, which answers that the model does not exist, and the same grant refuses another.
      */
