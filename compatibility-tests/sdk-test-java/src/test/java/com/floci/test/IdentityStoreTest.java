@@ -5,6 +5,8 @@ import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.services.identitystore.IdentitystoreClient;
 import software.amazon.awssdk.services.identitystore.model.AlternateIdentifier;
 import software.amazon.awssdk.services.identitystore.model.AttributeOperation;
+import software.amazon.awssdk.services.identitystore.model.ConflictException;
+import software.amazon.awssdk.services.identitystore.model.ConflictExceptionReason;
 import software.amazon.awssdk.services.identitystore.model.CreateGroupMembershipRequest;
 import software.amazon.awssdk.services.identitystore.model.CreateGroupMembershipResponse;
 import software.amazon.awssdk.services.identitystore.model.CreateGroupRequest;
@@ -35,9 +37,12 @@ import software.amazon.awssdk.services.identitystore.model.UniqueAttribute;
 import software.amazon.awssdk.services.identitystore.model.UpdateGroupRequest;
 import software.amazon.awssdk.services.identitystore.model.UpdateUserRequest;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IdentityStoreTest {
@@ -156,5 +161,66 @@ class IdentityStoreTest {
             assertTrue(client.listUsers(ListUsersRequest.builder().identityStoreId(STORE).build()).users().isEmpty());
             assertTrue(client.listGroups(ListGroupsRequest.builder().identityStoreId(STORE).build()).groups().isEmpty());
         }
+    }
+
+    @Test
+    void conflictsNameNeitherTheUserNorTheGroup() {
+        String store = "d-5555555555";
+        String userName = "conflict-" + UUID.randomUUID() + "@example.com";
+        String displayName = "Conflict Group " + UUID.randomUUID();
+        try (IdentitystoreClient client = TestFixtures.identityStoreClient()) {
+            String user = client.createUser(CreateUserRequest.builder()
+                    .identityStoreId(store).userName(userName).displayName("Conflict User").build()).userId();
+            String otherUser = client.createUser(CreateUserRequest.builder()
+                    .identityStoreId(store).userName("other-" + userName).displayName("Other User").build()).userId();
+            String group = client.createGroup(CreateGroupRequest.builder()
+                    .identityStoreId(store).displayName(displayName).build()).groupId();
+            String otherGroup = client.createGroup(CreateGroupRequest.builder()
+                    .identityStoreId(store).displayName("Other " + displayName).build()).groupId();
+            try {
+                assertUniquenessConflict("Duplicate UserName", userName, assertThrows(ConflictException.class,
+                        () -> client.createUser(CreateUserRequest.builder()
+                                .identityStoreId(store).userName(userName).displayName("Second").build())));
+                assertUniquenessConflict("Duplicate UserName", userName, assertThrows(ConflictException.class,
+                        () -> client.updateUser(UpdateUserRequest.builder()
+                                .identityStoreId(store).userId(otherUser)
+                                .operations(AttributeOperation.builder()
+                                        .attributePath("userName").attributeValue(Document.fromString(userName)).build())
+                                .build())));
+                assertUniquenessConflict("Duplicate GroupDisplayName", displayName, assertThrows(ConflictException.class,
+                        () -> client.createGroup(CreateGroupRequest.builder()
+                                .identityStoreId(store).displayName(displayName).build())));
+                assertUniquenessConflict("Duplicate GroupDisplayName", displayName, assertThrows(ConflictException.class,
+                        () -> client.updateGroup(UpdateGroupRequest.builder()
+                                .identityStoreId(store).groupId(otherGroup)
+                                .operations(AttributeOperation.builder()
+                                        .attributePath("displayName").attributeValue(Document.fromString(displayName))
+                                        .build())
+                                .build())));
+
+                MemberId member = MemberId.builder().userId(user).build();
+                String membership = client.createGroupMembership(CreateGroupMembershipRequest.builder()
+                        .identityStoreId(store).groupId(group).memberId(member).build()).membershipId();
+                ConflictException duplicateMembership = assertThrows(ConflictException.class,
+                        () -> client.createGroupMembership(CreateGroupMembershipRequest.builder()
+                                .identityStoreId(store).groupId(group).memberId(member).build()));
+                client.deleteGroupMembership(DeleteGroupMembershipRequest.builder()
+                        .identityStoreId(store).membershipId(membership).build());
+                assertUniquenessConflict("Member and Group relationship already exists", userName,
+                        duplicateMembership);
+            } finally {
+                client.deleteUser(DeleteUserRequest.builder().identityStoreId(store).userId(user).build());
+                client.deleteUser(DeleteUserRequest.builder().identityStoreId(store).userId(otherUser).build());
+                client.deleteGroup(DeleteGroupRequest.builder().identityStoreId(store).groupId(group).build());
+                client.deleteGroup(DeleteGroupRequest.builder().identityStoreId(store).groupId(otherGroup).build());
+            }
+        }
+    }
+
+    private static void assertUniquenessConflict(String message, String name, ConflictException conflict) {
+        assertEquals(400, conflict.statusCode());
+        assertEquals(message, conflict.awsErrorDetails().errorMessage());
+        assertEquals(ConflictExceptionReason.UNIQUENESS_CONSTRAINT_VIOLATION, conflict.reason());
+        assertFalse(conflict.getMessage().contains(name), conflict.getMessage());
     }
 }

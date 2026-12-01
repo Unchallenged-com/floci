@@ -86,6 +86,8 @@ SCIM validation failures use the standard `urn:ietf:params:scim:api:messages:2.0
 
 Floci validates identity store and resource identifier formats, filter shapes, pagination bounds, membership references, alternate-identifier unions, duplicate user/group names, duplicate memberships, reserved names, operation counts, and local user/group quotas. Deterministic failures use modeled AWS errors including `ValidationException`, `ConflictException`, `ResourceNotFoundException`, and `ServiceQuotaExceededException`.
 
+A user created or updated with a `UserName` already taken is refused with `ConflictException`, message `Duplicate UserName`, and a group created or updated with a `DisplayName` already taken with `Duplicate GroupDisplayName`; a group membership created twice is refused with `Member and Group relationship already exists`. All three carry `Reason` `UNIQUENESS_CONSTRAINT_VIOLATION` and repeat no name.
+
 AWS also models provider-side errors such as `AccessDeniedException`, `InternalServerException`, and `ThrottlingException`. Floci does not synthesize those failures without a request or emulator-state condition that causes them.
 
 See the [AWS Identity Store API Reference](https://docs.aws.amazon.com/singlesignon/latest/IdentityStoreAPIReference/welcome.html).

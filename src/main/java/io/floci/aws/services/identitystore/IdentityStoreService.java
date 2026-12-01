@@ -47,6 +47,10 @@ public class IdentityStoreService implements Resettable {
             "(?:\\p{L}+:\\p{L}+:\\p{L}+(?:\\.\\p{L}+){0,3}|\\p{L}+(?:\\.\\p{L}+){0,2})");
     private static final int MAX_GROUPS = 100_000;
     private static final int MAX_USERS = 200_000;
+    // IAM Identity Center answers a uniqueness conflict with these fixed messages, which name nothing.
+    private static final String DUPLICATE_USER_NAME = "Duplicate UserName";
+    private static final String DUPLICATE_GROUP_DISPLAY_NAME = "Duplicate GroupDisplayName";
+    private static final String DUPLICATE_MEMBERSHIP = "Member and Group relationship already exists";
 
     private final AccountAwareStorageBackend<Group> groups;
     private final AccountAwareStorageBackend<User> users;
@@ -82,7 +86,7 @@ public class IdentityStoreService implements Resettable {
         if (displayName != null) {
             requireNotReserved(displayName);
             if (!listGroupsAll(storeId, displayName).isEmpty()) {
-                throw conflict("A group with DisplayName " + displayName + " already exists.");
+                throw conflict(DUPLICATE_GROUP_DISPLAY_NAME);
             }
         }
         optionalTextLength(attributes, "Description", 1, 1024);
@@ -129,7 +133,7 @@ public class IdentityStoreService implements Resettable {
             boolean duplicate = listGroupsAll(storeId, newDisplayName).stream()
                     .anyMatch(candidate -> !candidate.groupId().equals(groupId));
             if (duplicate) {
-                throw conflict("A group with DisplayName " + newDisplayName + " already exists.");
+                throw conflict(DUPLICATE_GROUP_DISPLAY_NAME);
             }
         }
         group.setAttributes(updated);
@@ -161,7 +165,7 @@ public class IdentityStoreService implements Resettable {
         if (userName != null) {
             requireNotReserved(userName);
             if (!listUsersAll(storeId, userName).isEmpty()) {
-                throw conflict("A user with UserName " + userName + " already exists.");
+                throw conflict(DUPLICATE_USER_NAME);
             }
         }
         optionalTextLength(attributes, "DisplayName", 1, 1024);
@@ -197,7 +201,7 @@ public class IdentityStoreService implements Resettable {
             boolean duplicate = listUsersAll(storeId, userName).stream()
                     .anyMatch(candidate -> !candidate.userId().equals(finalUserId));
             if (duplicate) {
-                throw conflict("A user with UserName " + userName + " already exists.");
+                throw conflict(DUPLICATE_USER_NAME);
             }
         }
         optionalTextLength(attributes, "DisplayName", 1, 1024);
@@ -256,7 +260,7 @@ public class IdentityStoreService implements Resettable {
             boolean duplicate = listUsersAll(storeId, newUserName).stream()
                     .anyMatch(candidate -> !candidate.userId().equals(userId));
             if (duplicate) {
-                throw conflict("A user with UserName " + newUserName + " already exists.");
+                throw conflict(DUPLICATE_USER_NAME);
             }
         }
         user.setAttributes(updated);
@@ -290,7 +294,7 @@ public class IdentityStoreService implements Resettable {
         boolean exists = listMembershipsAll(storeId).stream()
                 .anyMatch(membership -> groupId.equals(membership.groupId()) && userId.equals(membership.userId()));
         if (exists) {
-            throw conflict("The user is already a member of the group.");
+            throw conflict(DUPLICATE_MEMBERSHIP);
         }
         String now = Instant.now().toString();
         Membership membership = new Membership(resourceId(storeId), storeId, groupId, userId, now, now);
@@ -743,7 +747,8 @@ public class IdentityStoreService implements Resettable {
     }
 
     private static AwsException conflict(String message) {
-        return new AwsException("ConflictException", message, 400);
+        return new AwsException("ConflictException", message, 400,
+                Map.of("Reason", "UNIQUENESS_CONSTRAINT_VIOLATION"));
     }
 
     private static AwsException quota(String message) {
