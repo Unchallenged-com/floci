@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -53,8 +54,25 @@ import java.util.Optional;
  *   as the 2024 records of refused DescribeOrganization, ListAccounts and LeaveOrganization calls show.</li>
  * </ul>
  * Every call is recorded in the account that made it ("CloudTrail will log events in the account that takes a
- * given action"), a trail or not, since event history keeps every management event. The service events
- * Organizations logs on its own ({@code CreateAccountResult}, {@code CloseAccountResult}) are not recorded.
+ * given action"), a trail or not, since event history keeps every management event.
+ *
+ * <p>The account creations and closures Floci completes within the call also end with the service event the
+ * guide shows for the end of AWS's background work, recorded in the same Region as the call, in the management
+ * account that made it, after the call's own record:
+ * <ul>
+ *   <li>{@code CreateAccountResult} for {@code CreateAccount} and {@code CreateGovCloudAccount}, whose references
+ *   both say "Check the CloudTrail log for the {@code CreateAccountResult} event", succeeded or failed, with the
+ *   call's {@code createAccountStatus} in {@code serviceEventDetails} and {@code "invokedBy": "AWS Internal"}, as
+ *   the guide's failed CreateAccountResult example writes it (the successful one elides it);</li>
+ *   <li>{@code CloseAccountResult} for a {@code CloseAccount} that closed the account ("the
+ *   {@code CloseAccountResult} event that gets published after the account closes successfully", CloseAccount
+ *   reference), with {@code closeAccountStatus} {@code accountId}, {@code state} {@code SUCCEEDED},
+ *   {@code requestedTimestamp} and {@code completedTimestamp}, invoked by {@code organizations.amazonaws.com}, as
+ *   the guide's example.</li>
+ * </ul>
+ * Their timestamps are written {@code "Jun 9, 2026 8:51:38 AM"}, as 2026 records of both write them.
+ * {@code EffectivePolicyValidation} is not recorded: Floci does not validate effective policies, so no update makes
+ * one invalid, or valid again.
  */
 @ApplicationScoped
 public class OrganizationsCloudTrailEvents implements ManagementEventSource {
@@ -62,8 +80,16 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
     private static final Logger LOG = Logger.getLogger(OrganizationsCloudTrailEvents.class);
     private static final String SERVICE = "organizations";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
+    /** Who invokes a service event AWS raises from its own systems, as the guide's records write it. */
+    private static final String AWS_INTERNAL = "AWS Internal";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC), "****");
+    /**
+     * {@link #STYLE} with timestamps written {@code "Jun 9, 2026 8:51:38 AM"}, no comma after the year, as 2026
+     * CreateAccountResult and CloseAccountResult records and the guide's examples of both write them.
+     */
+    private static final CloudTrailShapes.JsonStyle SERVICE_EVENT_STYLE = new CloudTrailShapes.JsonStyle(false,
+            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC), "****");
 
     private final CloudTrailService cloudTrail;
     private final RequestContext requestContext;
@@ -99,13 +125,51 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
             }
             ObjectNode result = errorCode == null && !catalog.isReadOnly(action) && response.getEntity() != null
                     ? shapes.result(action, mapper.valueToTree(response.getEntity()), STYLE) : null;
-            cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request, STYLE),
-                    requestContext.getAccessKeyId(), region, request(currentRequest.getCurrent()), result, errorCode,
-                    errorMessage));
+            CloudTrailService.ManagementEventInput call = event(action, shapes.requestParameters(action, request,
+                    STYLE), requestContext.getAccessKeyId(), region, request(currentRequest.getCurrent()), result,
+                    errorCode, errorMessage);
+            cloudTrail.emitManagementEvent(call);
+            if (errorCode == null) {
+                recordResult(action, request, call, response.getEntity());
+            }
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    /** The service event that ends the work {@code call} completed, if it is a creation or a closure. */
+    private void recordResult(String action, JsonNode request, CloudTrailService.ManagementEventInput call,
+                              Object answer) {
+        ObjectNode details;
+        String eventName;
+        String invokedBy;
+        switch (action) {
+            case "CreateAccount", "CreateGovCloudAccount" -> {
+                if (answer == null) {
+                    return;
+                }
+                eventName = "CreateAccountResult";
+                invokedBy = AWS_INTERNAL;
+                details = CloudTrailShapes.of(SERVICE).result(action, mapper.valueToTree(answer), SERVICE_EVENT_STYLE);
+            }
+            case "CloseAccount" -> {
+                eventName = "CloseAccountResult";
+                invokedBy = EVENT_SOURCE;
+                String closedAt = SERVICE_EVENT_STYLE.timestamps().format(Instant.now());
+                details = mapper.createObjectNode();
+                details.putObject("closeAccountStatus")
+                        .put("accountId", request.path("AccountId").asText())
+                        .put("state", "SUCCEEDED")
+                        .put("requestedTimestamp", closedAt)
+                        .put("completedTimestamp", closedAt);
+            }
+            default -> {
+                return;
+            }
+        }
+        cloudTrail.emitServiceEvent(EVENT_SOURCE, eventName, call.region(), call.globalService(), false, invokedBy,
+                details);
     }
 
     @Override
