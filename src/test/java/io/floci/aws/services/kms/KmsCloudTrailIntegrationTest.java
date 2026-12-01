@@ -29,6 +29,7 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
@@ -156,6 +157,22 @@ class KmsCloudTrailIntegrationTest {
         assertThat(scheduled.path("requestParameters").path("pendingWindowInDays").asInt(), equalTo(7));
         assertThat(scheduled.path("responseElements").path("keyId").asString(), equalTo(keyArn));
         assertThat(scheduled.path("responseElements").path("deletionDate").asString(), matchesPattern(RECORD_TIME));
+    }
+
+    /** AWS never answers a call with Floci's own UnsupportedOperation, so a call Floci does not serve is not recorded. */
+    @Test
+    void aCallKmsDoesNotServeIsNotRecorded() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-kms-logs-" + suffix;
+        startTrail(account, "ct-kms-" + suffix, logs);
+
+        kms(account, "DescribeCustomKeyStores", "{}").statusCode(400);
+        kms(account, "ListKeys", "{}").statusCode(200);
+
+        List<String> recorded = kmsRecords(account, logs).stream()
+                .map(record -> record.path("eventName").asString()).toList();
+        assertThat(recorded, contains("ListKeys"));
     }
 
     @Test
