@@ -798,9 +798,10 @@ public class ScimController {
             if (operation == null || !operation.isObject()) {
                 throw validation("Each patch operation must be an object.");
             }
-            String op = requiredText(operation, "op");
+            String sentOp = requiredText(operation, "op");
+            String op = patchOp(operation);
             if (!List.of("add", "replace", "remove").contains(op)) {
-                throw validation("Unsupported patch operation: " + op);
+                throw validation("Unsupported patch operation: " + sentOp);
             }
             String path = optionalText(operation, "path");
             JsonNode value = operation.get("value");
@@ -919,7 +920,7 @@ public class ScimController {
 
     private void applyPatchUser(String identityStoreId, String userId, JsonNode request) {
         for (JsonNode operation : request.get("Operations")) {
-            String op = operation.path("op").stringValue(null);
+            String op = patchOp(operation);
             String path = optionalText(operation, "path");
             JsonNode value = operation.get("value");
             if (path == null) {
@@ -1030,13 +1031,14 @@ public class ScimController {
             if (operation == null || !operation.isObject()) {
                 throw validation("Each patch operation must be an object.");
             }
-            String op = requiredText(operation, "op");
+            String sentOp = requiredText(operation, "op");
+            String op = patchOp(operation);
             String path = optionalText(operation, "path");
             if (path == null || path.isBlank()) {
                 throw validation("Missing path in PATCH request");
             }
             if (!List.of("add", "replace", "remove").contains(op)) {
-                throw validation("Unsupported patch operation: " + op);
+                throw validation("Unsupported patch operation: " + sentOp);
             }
             if (!List.of("displayName", "members", "externalId").contains(path)) {
                 throw validation("Only displayName, members, and externalId can be patched on groups.");
@@ -1086,7 +1088,7 @@ public class ScimController {
 
     private void applyPatchGroup(String identityStoreId, String groupId, JsonNode request) {
         for (JsonNode operation : request.get("Operations")) {
-            String op = operation.path("op").stringValue(null);
+            String op = patchOp(operation);
             String path = operation.path("path").stringValue(null);
             if ("members".equals(path)) {
                 for (JsonNode member : operation.get("value")) {
@@ -1407,6 +1409,16 @@ public class ScimController {
                 throw validation("Unsupported query parameter: " + parameter);
             }
         }
+    }
+
+    /**
+     * The operation's {@code op} in lowercase, so that any case is accepted: IAM Identity Center's CloudTrail
+     * examples record a PatchUser operation "REPLACE" refused on its emails value and a PatchGroup operation
+     * "REMOVE" refused on its missing path, not on their op
+     * (https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html).
+     */
+    private static String patchOp(JsonNode operation) {
+        return operation.path("op").asText().toLowerCase(Locale.ROOT);
     }
 
     private static String requiredText(JsonNode node, String field) {
