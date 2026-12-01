@@ -4,23 +4,31 @@
     "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
+    "AssociateResolverQueryLogConfig": "AssociateResolverQueryLogConfigRequest",
     "AssociateResolverRule": "AssociateResolverRuleRequest",
     "CreateFirewallDomainList": "CreateFirewallDomainListRequest",
     "CreateResolverEndpoint": "CreateResolverEndpointRequest",
+    "CreateResolverQueryLogConfig": "CreateResolverQueryLogConfigRequest",
     "CreateResolverRule": "CreateResolverRuleRequest",
     "DeleteFirewallDomainList": "DeleteFirewallDomainListRequest",
     "DeleteResolverEndpoint": "DeleteResolverEndpointRequest",
+    "DeleteResolverQueryLogConfig": "DeleteResolverQueryLogConfigRequest",
     "DeleteResolverRule": "DeleteResolverRuleRequest",
+    "DisassociateResolverQueryLogConfig": "DisassociateResolverQueryLogConfigRequest",
     "DisassociateResolverRule": "DisassociateResolverRuleRequest",
     "GetFirewallDomainList": "GetFirewallDomainListRequest",
     "GetResolverDnssecConfig": "GetResolverDnssecConfigRequest",
     "GetResolverEndpoint": "GetResolverEndpointRequest",
+    "GetResolverQueryLogConfig": "GetResolverQueryLogConfigRequest",
+    "GetResolverQueryLogConfigAssociation": "GetResolverQueryLogConfigAssociationRequest",
     "GetResolverRule": "GetResolverRuleRequest",
     "GetResolverRuleAssociation": "GetResolverRuleAssociationRequest",
     "ListFirewallDomainLists": "ListFirewallDomainListsRequest",
     "ListResolverDnssecConfigs": "ListResolverDnssecConfigsRequest",
     "ListResolverEndpointIpAddresses": "ListResolverEndpointIpAddressesRequest",
     "ListResolverEndpoints": "ListResolverEndpointsRequest",
+    "ListResolverQueryLogConfigAssociations": "ListResolverQueryLogConfigAssociationsRequest",
+    "ListResolverQueryLogConfigs": "ListResolverQueryLogConfigsRequest",
     "ListResolverRuleAssociations": "ListResolverRuleAssociationsRequest",
     "ListResolverRules": "ListResolverRulesRequest",
     "ListTagsForResource": "ListTagsForResourceRequest",
@@ -31,6 +39,10 @@
     "UpdateResolverRule": "UpdateResolverRuleRequest"
   },
   "results": {
+    "AssociateResolverQueryLogConfig": {
+      "shape": "AssociateResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
     "AssociateResolverRule": {
       "shape": "AssociateResolverRuleResponse",
       "resultWrapper": null
@@ -41,6 +53,10 @@
     },
     "CreateResolverEndpoint": {
       "shape": "CreateResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "CreateResolverQueryLogConfig": {
+      "shape": "CreateResolverQueryLogConfigResponse",
       "resultWrapper": null
     },
     "CreateResolverRule": {
@@ -55,8 +71,16 @@
       "shape": "DeleteResolverEndpointResponse",
       "resultWrapper": null
     },
+    "DeleteResolverQueryLogConfig": {
+      "shape": "DeleteResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
     "DeleteResolverRule": {
       "shape": "DeleteResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "DisassociateResolverQueryLogConfig": {
+      "shape": "DisassociateResolverQueryLogConfigResponse",
       "resultWrapper": null
     },
     "DisassociateResolverRule": {
@@ -73,6 +97,14 @@
     },
     "GetResolverEndpoint": {
       "shape": "GetResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "GetResolverQueryLogConfig": {
+      "shape": "GetResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "GetResolverQueryLogConfigAssociation": {
+      "shape": "GetResolverQueryLogConfigAssociationResponse",
       "resultWrapper": null
     },
     "GetResolverRule": {
@@ -97,6 +129,14 @@
     },
     "ListResolverEndpoints": {
       "shape": "ListResolverEndpointsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverQueryLogConfigAssociations": {
+      "shape": "ListResolverQueryLogConfigAssociationsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverQueryLogConfigs": {
+      "shape": "ListResolverQueryLogConfigsResponse",
       "resultWrapper": null
     },
     "ListResolverRuleAssociations": {
@@ -139,6 +179,19 @@
     "Arn": {
       "type": "string"
     },
+    "AssociateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId"
+      }
+    },
+    "AssociateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
+      }
+    },
     "AssociateResolverRuleRequest": {
       "type": "structure",
       "members": {
@@ -155,6 +208,9 @@
     },
     "Category": {
       "type": "string"
+    },
+    "Count": {
+      "type": "integer"
     },
     "CreateFirewallDomainListRequest": {
       "type": "structure",
@@ -193,6 +249,21 @@
       "type": "structure",
       "members": {
         "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "CreateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "Name": "ResolverQueryLogConfigName",
+        "DestinationArn": "DestinationArn",
+        "CreatorRequestId": "CreatorRequestId",
+        "Tags": "TagList"
+      }
+    },
+    "CreateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
       }
     },
     "CreateResolverRuleRequest": {
@@ -244,6 +315,18 @@
         "ResolverEndpoint": "ResolverEndpoint"
       }
     },
+    "DeleteResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId"
+      }
+    },
+    "DeleteResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
+      }
+    },
     "DeleteResolverRuleRequest": {
       "type": "structure",
       "members": {
@@ -254,6 +337,22 @@
       "type": "structure",
       "members": {
         "ResolverRule": "ResolverRule"
+      }
+    },
+    "DestinationArn": {
+      "type": "string"
+    },
+    "DisassociateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId"
+      }
+    },
+    "DisassociateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
       }
     },
     "DisassociateResolverRuleRequest": {
@@ -374,6 +473,30 @@
       "type": "structure",
       "members": {
         "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "GetResolverQueryLogConfigAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociationId": "ResourceId"
+      }
+    },
+    "GetResolverQueryLogConfigAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
+      }
+    },
+    "GetResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId"
+      }
+    },
+    "GetResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
       }
     },
     "GetResolverRuleAssociationRequest": {
@@ -505,6 +628,44 @@
         "ResolverEndpoints": "ResolverEndpoints"
       }
     },
+    "ListResolverQueryLogConfigAssociationsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters",
+        "SortBy": "SortByKey",
+        "SortOrder": "SortOrder"
+      }
+    },
+    "ListResolverQueryLogConfigAssociationsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "TotalCount": "Count",
+        "TotalFilteredCount": "Count",
+        "ResolverQueryLogConfigAssociations": "ResolverQueryLogConfigAssociationList"
+      }
+    },
+    "ListResolverQueryLogConfigsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters",
+        "SortBy": "SortByKey",
+        "SortOrder": "SortOrder"
+      }
+    },
+    "ListResolverQueryLogConfigsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "TotalCount": "Count",
+        "TotalFilteredCount": "Count",
+        "ResolverQueryLogConfigs": "ResolverQueryLogConfigList"
+      }
+    },
     "ListResolverRuleAssociationsRequest": {
       "type": "structure",
       "members": {
@@ -631,6 +792,56 @@
       "type": "list",
       "member": "ResolverEndpoint"
     },
+    "ResolverQueryLogConfig": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "OwnerId": "AccountId",
+        "Status": "ResolverQueryLogConfigStatus",
+        "ShareStatus": "ShareStatus",
+        "AssociationCount": "Count",
+        "Arn": "Arn",
+        "Name": "ResolverQueryLogConfigName",
+        "DestinationArn": "DestinationArn",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString"
+      }
+    },
+    "ResolverQueryLogConfigAssociation": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId",
+        "Status": "ResolverQueryLogConfigAssociationStatus",
+        "Error": "ResolverQueryLogConfigAssociationError",
+        "ErrorMessage": "ResolverQueryLogConfigAssociationErrorMessage",
+        "CreationTime": "Rfc3339TimeString"
+      }
+    },
+    "ResolverQueryLogConfigAssociationError": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigAssociationErrorMessage": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigAssociationList": {
+      "type": "list",
+      "member": "ResolverQueryLogConfigAssociation"
+    },
+    "ResolverQueryLogConfigAssociationStatus": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigList": {
+      "type": "list",
+      "member": "ResolverQueryLogConfig"
+    },
+    "ResolverQueryLogConfigName": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigStatus": {
+      "type": "string"
+    },
     "ResolverRule": {
       "type": "structure",
       "members": {
@@ -707,6 +918,12 @@
       "type": "string"
     },
     "ShareStatus": {
+      "type": "string"
+    },
+    "SortByKey": {
+      "type": "string"
+    },
+    "SortOrder": {
       "type": "string"
     },
     "StatusMessage": {

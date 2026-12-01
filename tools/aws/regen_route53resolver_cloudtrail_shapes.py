@@ -37,13 +37,15 @@ MODEL = Path("route53resolver/2018-04-01")
 
 # The Route 53 Resolver calls Floci serves, whose shapes are vendored.
 OPERATIONS = (
-    "AssociateResolverRule", "CreateFirewallDomainList", "CreateResolverEndpoint", "CreateResolverRule",
-    "DeleteFirewallDomainList", "DeleteResolverEndpoint", "DeleteResolverRule", "DisassociateResolverRule",
-    "GetFirewallDomainList", "GetResolverDnssecConfig", "GetResolverEndpoint", "GetResolverRule",
+    "AssociateResolverQueryLogConfig", "AssociateResolverRule", "CreateFirewallDomainList", "CreateResolverEndpoint",
+    "CreateResolverQueryLogConfig", "CreateResolverRule", "DeleteFirewallDomainList", "DeleteResolverEndpoint",
+    "DeleteResolverQueryLogConfig", "DeleteResolverRule", "DisassociateResolverQueryLogConfig",
+    "DisassociateResolverRule", "GetFirewallDomainList", "GetResolverDnssecConfig", "GetResolverEndpoint",
+    "GetResolverQueryLogConfig", "GetResolverQueryLogConfigAssociation", "GetResolverRule",
     "GetResolverRuleAssociation", "ListFirewallDomainLists", "ListResolverDnssecConfigs",
-    "ListResolverEndpointIpAddresses", "ListResolverEndpoints", "ListResolverRuleAssociations",
-    "ListResolverRules", "ListTagsForResource", "TagResource", "UntagResource", "UpdateResolverDnssecConfig",
-    "UpdateResolverEndpoint", "UpdateResolverRule",
+    "ListResolverEndpointIpAddresses", "ListResolverEndpoints", "ListResolverQueryLogConfigAssociations",
+    "ListResolverQueryLogConfigs", "ListResolverRuleAssociations", "ListResolverRules", "ListTagsForResource",
+    "TagResource", "UntagResource", "UpdateResolverDnssecConfig", "UpdateResolverEndpoint", "UpdateResolverRule",
 )
 
 MEMBER_TRAITS = {"shape", "documentation", "idempotencyToken", "box"}
