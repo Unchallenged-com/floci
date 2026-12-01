@@ -142,9 +142,6 @@ public class StsCloudTrailEvents {
     private void emit(String action, MultivaluedMap<String, String> params, String authorization,
                       IamCloudTrailEvents.Answer answer, String xml) {
         String errorCode = answer.errorCode();
-        if ("UnsupportedOperation".equals(errorCode)) {
-            return;
-        }
         if (errorCode == null ? NOT_RECORDED_WHEN_ANSWERED.contains(action) : "GetDelegatedAccessToken".equals(action)) {
             return;
         }
