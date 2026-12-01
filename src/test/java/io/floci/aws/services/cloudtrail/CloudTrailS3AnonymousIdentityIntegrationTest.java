@@ -1,22 +1,28 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.JacksonConfig;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testutil.S3RequestSigner;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.xml.XmlPath;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,6 +42,12 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
 
     @Inject
     CloudTrailLogWriter writer;
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -101,10 +113,15 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
         assertFalse(put.has("sharedEventID"), put.toString());
     }
 
-    private static void startTrail(String trailName, String destBucket, String sourceBucket) {
-        given().when().put("/" + sourceBucket).then().statusCode(200);
-        given().when().put("/" + destBucket).then().statusCode(200);
+    private void startTrail(String trailName, String destBucket, String sourceBucket) {
+        for (String bucket : List.of(sourceBucket, destBucket)) {
+            given().when().put("/" + bucket).then().statusCode(200);
+            cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), bucket));
+        }
         cloudTrail("CreateTrail", "{\"Name\":\"" + trailName + "\",\"S3BucketName\":\"" + destBucket + "\"}");
+        // The trail records every management event of the account: it outlives the class on the shared
+        // emulator unless deleted, which runs before its buckets are emptied.
+        cleanup.register(() -> cloudTrail("DeleteTrail", "{\"Name\":\"" + trailName + "\"}"));
         cloudTrail("PutEventSelectors", "{\"TrailName\":\"" + trailName + "\",\"EventSelectors\":[{\"ReadWriteType\":"
                 + "\"All\",\"DataResources\":[{\"Type\":\"AWS::S3::Object\",\"Values\":[\"arn:aws:s3:::"
                 + sourceBucket + "/\"]}]}]}");
