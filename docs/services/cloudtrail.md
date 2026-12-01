@@ -389,8 +389,19 @@ the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganiz
   `"Jul 17, 2025, 2:53:40 PM"`.
 - A failed call keeps its members and is recorded under its error's type (`OrganizationalUnitNotFoundException`) with its
   message; a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
-- The service events Organizations logs on its own (`CreateAccountResult`, `CloseAccountResult`,
-  `EffectivePolicyValidation`) are not recorded.
+- Floci creates and closes an account within the call, so the call's record is followed by the service event AWS
+  logs when its background work ends, in the same Region and in the management account that made the call:
+  `CreateAccountResult` after `CreateAccount` and `CreateGovCloudAccount` ("Check the CloudTrail log for the
+  `CreateAccountResult` event", their references), succeeded or failed, and `CloseAccountResult` after a
+  `CloseAccount` that closed the account ("the `CloseAccountResult` event that gets published after the account
+  closes successfully"). Each is an `AwsServiceEvent` with `"requestParameters": null`, `"responseElements": null` and
+  no `requestID`; its `userIdentity` is the account and `invokedBy`, also its `sourceIPAddress` and `userAgent`:
+  `"AWS Internal"` for `CreateAccountResult`, `organizations.amazonaws.com` for `CloseAccountResult`, as the guide's
+  examples. `serviceEventDetails` is the call's `createAccountStatus` (`accountName` written `"****"`), or
+  `"closeAccountStatus": {"accountId", "state": "SUCCEEDED", "requestedTimestamp", "completedTimestamp"}`, their
+  timestamps written `"Jun 9, 2026 8:51:38 AM"`, as 2026 records of both write them.
+- `EffectivePolicyValidation` is not recorded: Floci does not validate effective policies, so no update makes one
+  invalid, or valid again.
 
 ## Account Management Coverage
 
