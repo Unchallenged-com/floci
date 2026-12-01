@@ -37,15 +37,19 @@ MODEL = Path("route53resolver/2018-04-01")
 
 # The Route 53 Resolver calls Floci serves, whose shapes are vendored.
 OPERATIONS = (
-    "AssociateResolverQueryLogConfig", "AssociateResolverRule", "CreateFirewallDomainList", "CreateResolverEndpoint",
-    "CreateResolverQueryLogConfig", "CreateResolverRule", "DeleteFirewallDomainList", "DeleteResolverEndpoint",
-    "DeleteResolverQueryLogConfig", "DeleteResolverRule", "DisassociateResolverQueryLogConfig",
-    "DisassociateResolverRule", "GetFirewallDomainList", "GetResolverDnssecConfig", "GetResolverEndpoint",
-    "GetResolverQueryLogConfig", "GetResolverQueryLogConfigAssociation", "GetResolverRule",
-    "GetResolverRuleAssociation", "ListFirewallDomainLists", "ListResolverDnssecConfigs",
-    "ListResolverEndpointIpAddresses", "ListResolverEndpoints", "ListResolverQueryLogConfigAssociations",
-    "ListResolverQueryLogConfigs", "ListResolverRuleAssociations", "ListResolverRules", "ListTagsForResource",
-    "TagResource", "UntagResource", "UpdateResolverDnssecConfig", "UpdateResolverEndpoint", "UpdateResolverRule",
+    "AssociateFirewallRuleGroup", "AssociateResolverQueryLogConfig", "AssociateResolverRule",
+    "CreateFirewallDomainList", "CreateFirewallRule", "CreateFirewallRuleGroup", "CreateResolverEndpoint",
+    "CreateResolverQueryLogConfig", "CreateResolverRule", "DeleteFirewallDomainList", "DeleteFirewallRule",
+    "DeleteFirewallRuleGroup", "DeleteResolverEndpoint", "DeleteResolverQueryLogConfig", "DeleteResolverRule",
+    "DisassociateFirewallRuleGroup", "DisassociateResolverQueryLogConfig", "DisassociateResolverRule",
+    "GetFirewallDomainList", "GetFirewallRuleGroup", "GetFirewallRuleGroupAssociation", "GetResolverDnssecConfig",
+    "GetResolverEndpoint", "GetResolverQueryLogConfig", "GetResolverQueryLogConfigAssociation", "GetResolverRule",
+    "GetResolverRuleAssociation", "ListFirewallDomainLists", "ListFirewallRuleGroupAssociations",
+    "ListFirewallRuleGroups", "ListFirewallRules", "ListResolverDnssecConfigs", "ListResolverEndpointIpAddresses",
+    "ListResolverEndpoints", "ListResolverQueryLogConfigAssociations", "ListResolverQueryLogConfigs",
+    "ListResolverRuleAssociations", "ListResolverRules", "ListTagsForResource", "TagResource", "UntagResource",
+    "UpdateFirewallRule", "UpdateFirewallRuleGroupAssociation", "UpdateResolverDnssecConfig", "UpdateResolverEndpoint",
+    "UpdateResolverRule",
 )
 
 MEMBER_TRAITS = {"shape", "documentation", "idempotencyToken", "box"}
