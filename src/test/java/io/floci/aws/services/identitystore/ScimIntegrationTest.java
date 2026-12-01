@@ -1164,4 +1164,129 @@ class ScimIntegrationTest {
                 .body("status", equalTo("400"))
                 .body("detail", equalTo("List attribute emails exceeds allowed limit of 1"));
     }
+
+    @Test
+    void patchUserReadsPatchAttributeNamesInAnyCase() {
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"attribute-case-user@example.com\",\"displayName\":\"Attribute Case Old\","
+                        + "\"title\":\"Old Title\",\"name\":{\"givenName\":\"Attribute\",\"familyName\":\"Case\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"Schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"operations\":["
+                        + "{\"OP\":\"replace\",\"Path\":\"displayName\",\"Value\":\"Attribute Case New\"},"
+                        + "{\"Op\":\"add\",\"VALUE\":{\"nickName\":\"attributecase\"}},"
+                        + "{\"op\":\"remove\",\"PATH\":\"title\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(200)
+                .body("displayName", equalTo("Attribute Case New"))
+                .body("nickName", equalTo("attributecase"))
+                .body("title", nullValue());
+    }
+
+    @Test
+    void patchGroupReadsPatchAttributeNamesInAnyCase() {
+        String firstUserId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"attribute-case-one@example.com\",\"displayName\":\"Attribute Case One\","
+                        + "\"name\":{\"givenName\":\"Attribute\",\"familyName\":\"One\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+        String secondUserId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"attribute-case-two@example.com\",\"displayName\":\"Attribute Case Two\","
+                        + "\"name\":{\"givenName\":\"Attribute\",\"familyName\":\"Two\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"Attribute Case Group Old\",\"members\":[{\"value\":\"" + firstUserId + "\"}]}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"SCHEMAS\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"OPERATIONS\":["
+                        + "{\"OP\":\"replace\",\"Path\":\"displayName\",\"Value\":\"Attribute Case Group New\"},"
+                        + "{\"Op\":\"add\",\"PATH\":\"members\",\"VALUE\":[{\"value\":\"" + secondUserId + "\"}]},"
+                        + "{\"oP\":\"remove\",\"pAtH\":\"members\",\"vAlUe\":[{\"value\":\"" + firstUserId + "\"}]}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(204);
+
+        given()
+                .header("Authorization", BEARER)
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(200)
+                .body("displayName", equalTo("Attribute Case Group New"));
+
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "members.value eq \"" + secondUserId + "\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(200)
+                .body("Resources.id", hasItem(groupId));
+
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "members.value eq \"" + firstUserId + "\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(200)
+                .body("totalResults", equalTo(0));
+    }
+
+    @Test
+    void patchGroupWithLowercaseOperationsWithoutPathAnswersMissingPath() {
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"Attribute Case Missing Path\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"operations\":[{\"op\":\"REMOVE\",\"value\":\"Attribute Case Missing Path\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Missing path in PATCH request"));
+    }
 }
