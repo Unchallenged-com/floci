@@ -142,6 +142,14 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     private static final Pattern ACCOUNT_ACCESS_ROLE_NAME_PATTERN = Pattern.compile("[\\w+=,.@-]{1,64}");
     private static final String AWS_SERVICE_ROLE_PREFIX = "AWSServiceRoleFor";
 
+    /**
+     * How an account departs, as the membership event names it: removed by the management account
+     * (RemoveAccountFromOrganization), or left (LeaveOrganization, and the management account when DeleteOrganization
+     * ends the organization).
+     */
+    private static final String DEPARTURE_REMOVED = "REMOVED";
+    private static final String DEPARTURE_LEFT = "LEFT";
+
     private static final String HANDSHAKE_REQUESTED = "REQUESTED";
     private static final String HANDSHAKE_ACCEPTED = "ACCEPTED";
     private static final String HANDSHAKE_DECLINED = "DECLINED";
@@ -188,12 +196,14 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     private final String managementAccountEmail;
     private final AccountAccessRoleProvisioner accountAccessRoleProvisioner;
     private final Iterable<AccountPlacementListener> placementListeners;
+    private final Iterable<AccountMembershipListener> membershipListeners;
 
     @Inject
     public OrganizationsService(StorageFactory storageFactory, ObjectMapper objectMapper,
                                 EmulatorConfig config, RegionResolver regionResolver,
                                 AccountAccessRoleProvisioner accountAccessRoleProvisioner,
-                                Instance<AccountPlacementListener> placementListeners) {
+                                Instance<AccountPlacementListener> placementListeners,
+                                Instance<AccountMembershipListener> membershipListeners) {
         EmulatorConfig.OrganizationsServiceConfig organizationsConfig = config.services().organizations();
         this.scpEnforcementEnabled = organizationsConfig.scpEnforcementEnabled();
         this.managementAccountEmail = organizationsConfig.managementAccountEmail()
@@ -203,6 +213,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         this.regionResolver = regionResolver;
         this.accountAccessRoleProvisioner = accountAccessRoleProvisioner;
         this.placementListeners = placementListeners;
+        this.membershipListeners = membershipListeners;
         this.organizations = storageFactory.create("organizations", "organizations-organizations.json",
                 new TypeReference<Map<String, Organization>>() {});
         this.accounts = storageFactory.create("organizations", "organizations-accounts.json",
@@ -308,6 +319,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         this.storagePurge = storagePurge;
         this.purgedAccounts = purgedAccounts;
         this.postClosurePeriod = requireValidPostClosurePeriod(postClosurePeriod);
+        this.membershipListeners = List.of();
     }
 
     /** A parent reference as returned by {@code ListParents}. */
@@ -385,6 +397,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         createFullAwsAccessPolicy(organization, rootId, callerAccountId);
 
         LOG.infov("Created organization {0} with root {1}", organizationId, rootId);
+        joined(organization, master);
         return organization;
     }
 
@@ -415,6 +428,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         organizations.deleteForAccount(master, organization.getId());
 
         LOG.infov("Deleted organization {0}", organization.getId());
+        departed(organization, master, DEPARTURE_LEFT);
     }
 
     /**
@@ -701,6 +715,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
 
         LOG.infov("Created account {0} ({1}) in organization {2}", newAccountId, accountName, organization.getId());
         placementChanged(organization, newAccountId);
+        joined(organization, account);
         return status;
     }
 
@@ -710,6 +725,28 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
                 listener.accountPlacementChanged(organization.getMasterAccountId(), accountId);
             } catch (RuntimeException e) {
                 LOG.warnv(e, "Account placement notification failed for account {0}", accountId);
+            }
+        }
+    }
+
+    private void joined(Organization organization, OrganizationAccount account) {
+        for (AccountMembershipListener listener : membershipListeners) {
+            try {
+                listener.accountJoined(organization.getMasterAccountId(), account.getId(), account.getJoinedMethod(),
+                        account.getJoinedTimestamp());
+            } catch (RuntimeException e) {
+                LOG.warnv(e, "Membership notification failed for account {0}", account.getId());
+            }
+        }
+    }
+
+    private void departed(Organization organization, String accountId, String departureMethod) {
+        Instant departedAt = Instant.now();
+        for (AccountMembershipListener listener : membershipListeners) {
+            try {
+                listener.accountDeparted(organization.getMasterAccountId(), accountId, departureMethod, departedAt);
+            } catch (RuntimeException e) {
+                LOG.warnv(e, "Membership notification failed for account {0}", accountId);
             }
         }
     }
@@ -802,7 +839,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
             throw new AwsException("MasterCannotLeaveOrganizationException",
                     "The management account can't be removed from the organization.", 400);
         }
-        removeMember(organization, account);
+        removeMember(organization, account, DEPARTURE_REMOVED);
     }
 
     public void leaveOrganization(String callerAccountId) {
@@ -811,17 +848,21 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
             throw new AwsException("MasterCannotLeaveOrganizationException",
                     "The management account can't leave the organization.", 400);
         }
-        removeMember(organization, requireAccount(organization, callerAccountId));
+        removeMember(organization, requireAccount(organization, callerAccountId), DEPARTURE_LEFT);
     }
 
-    /** As on AWS, a closed account stays in its organization until its post-closure period ends. */
-    private void removeMember(Organization organization, OrganizationAccount account) {
+    /**
+     * As on AWS, a closed account stays in its organization until its post-closure period ends. The departure is
+     * recorded with {@code departureMethod}, whether the account was removed or left.
+     */
+    private void removeMember(Organization organization, OrganizationAccount account, String departureMethod) {
         if (isClosed(account)) {
             throw new AwsException("ConstraintViolationException",
                     "You can't remove a closed account from the organization until its post-closure period ends.",
                     400);
         }
         dropMember(organization, account);
+        departed(organization, account.getId(), departureMethod);
     }
 
     private void dropMember(Organization organization, OrganizationAccount account) {
@@ -1716,6 +1757,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         handshakes.putForAccount(organization.getMasterAccountId(), handshakeId, handshake);
         if (!HANDSHAKE_ENABLE_ALL_FEATURES.equals(handshake.getAction())) {
             placementChanged(organization, callerAccountId);
+            findAccount(callerAccountId).ifPresent(account -> joined(organization, account));
         }
         return handshake;
     }

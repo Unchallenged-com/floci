@@ -4,7 +4,9 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.JsonNodes;
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -75,9 +77,27 @@ import java.util.Optional;
  * Their timestamps are written {@code "Jun 9, 2026 8:51:38 AM"}, as 2026 records of both write them.
  * {@code EffectivePolicyValidation} is not recorded: Floci does not validate effective policies, so no update makes
  * one invalid, or valid again.
+ *
+ * <p>An account joining or departing from an organization is recorded as the membership event the references
+ * describe, "available only in the management account's event history", whichever account made the call: an
+ * {@code AwsServiceEvent} invoked by {@code organizations.amazonaws.com}, in the Region the calls are recorded in,
+ * whose {@code serviceEventDetails} are the account's {@code accountId}, how and when, as 2026 records of each show
+ * them:
+ * <ul>
+ *   <li>{@code AccountJoinedOrganization} with {@code joinedMethod} and {@code joinedTime}: {@code CREATED} for
+ *   {@code CreateAccount} and {@code CreateGovCloudAccount} (its account in the commercial Region), {@code INVITED}
+ *   for an invitation accepted with {@code AcceptHandshake}, and for the management account on
+ *   {@code CreateOrganization};</li>
+ *   <li>{@code AccountDepartedOrganization} with {@code departureMethod} and {@code departureTime}: {@code REMOVED}
+ *   for {@code RemoveAccountFromOrganization}, {@code LEFT} for {@code LeaveOrganization} and for the management
+ *   account on {@code DeleteOrganization}.</li>
+ * </ul>
+ * Their times are written as the service events above are, as those records write them. A closed account departs
+ * with {@code CLEANED} only once it is permanently terminated, 90 days after {@code CloseAccount}, which Floci does
+ * not reach, so closing an account records no membership event.
  */
 @ApplicationScoped
-public class OrganizationsCloudTrailEvents implements ManagementEventSource {
+public class OrganizationsCloudTrailEvents implements ManagementEventSource, AccountMembershipListener {
 
     private static final Logger LOG = Logger.getLogger(OrganizationsCloudTrailEvents.class);
     private static final String SERVICE = "organizations";
@@ -94,14 +114,17 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC), "****");
 
     private final CloudTrailService cloudTrail;
+    private final RegionResolver regionResolver;
     private final RequestContext requestContext;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
 
     @Inject
-    public OrganizationsCloudTrailEvents(CloudTrailService cloudTrail, RequestContext requestContext,
-                                         CurrentVertxRequest currentRequest, ObjectMapper mapper) {
+    public OrganizationsCloudTrailEvents(CloudTrailService cloudTrail, RegionResolver regionResolver,
+                                         RequestContext requestContext, CurrentVertxRequest currentRequest,
+                                         ObjectMapper mapper) {
         this.cloudTrail = cloudTrail;
+        this.regionResolver = regionResolver;
         this.requestContext = requestContext;
         this.currentRequest = currentRequest;
         this.mapper = mapper;
@@ -172,6 +195,33 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
         }
         cloudTrail.emitServiceEvent(EVENT_SOURCE, eventName, call.region(), call.globalService(), false, invokedBy,
                 details);
+    }
+
+    @Override
+    public void accountJoined(String managementAccountId, String accountId, String joinedMethod, Instant joinedAt) {
+        recordMembership(managementAccountId, "AccountJoinedOrganization", accountId, "joined", joinedMethod,
+                joinedAt);
+    }
+
+    @Override
+    public void accountDeparted(String managementAccountId, String accountId, String departureMethod,
+                                Instant departedAt) {
+        recordMembership(managementAccountId, "AccountDepartedOrganization", accountId, "departure",
+                departureMethod, departedAt);
+    }
+
+    /** Records a membership event in {@code managementAccountId}, whichever account the current call is from. */
+    private void recordMembership(String managementAccountId, String eventName, String accountId, String field,
+                                  String method, Instant at) {
+        Optional<AwsPartition.GlobalEndpoint> global = AwsPartitions.forRegionOrCommercial(regionResolver.getRegion())
+                .globalEndpoint(SERVICE);
+        String region = global.map(AwsPartition.GlobalEndpoint::signingRegion).orElse(regionResolver.getRegion());
+        ObjectNode details = mapper.createObjectNode()
+                .put("accountId", accountId)
+                .put(field + "Time", SERVICE_EVENT_STYLE.timestamps().format(at))
+                .put(field + "Method", method);
+        RequestScopes.runAs(managementAccountId, () -> cloudTrail.emitServiceEvent(EVENT_SOURCE, eventName, region,
+                global.isPresent(), false, EVENT_SOURCE, details));
     }
 
     @Override
