@@ -2197,6 +2197,18 @@ class ResourceArnBuilderTest {
         assertEquals(List.of("arn:aws:route53resolver:us-east-1:000000000000:resolver-dnssec-config/vpc-0abc"),
                 builder.buildResources("route53resolver", "route53resolver:GetResolverDnssecConfig", ctx,
                         "us-east-1", ACCOUNT, "aws"));
+        // A query logging configuration is its ResolverQueryLogConfigId's; the association's ResourceId is the VPC's.
+        setJsonBody("{\"ResolverQueryLogConfigId\":\"rqlc-8ca61fe7c0001\",\"ResourceId\":\"vpc-0abc\"}");
+        assertEquals(List.of("arn:aws:route53resolver:us-east-1:000000000000:resolver-query-log-config/"
+                        + "rqlc-8ca61fe7c0001"),
+                builder.buildResources("route53resolver", "route53resolver:AssociateResolverQueryLogConfig", ctx,
+                        "us-east-1", ACCOUNT, "aws"));
+        // Associating a rule group makes a rule group association, whose id Route 53 Resolver mints.
+        setJsonBody("{\"FirewallRuleGroupId\":\"rslvr-frg-0001\",\"VpcId\":\"vpc-0abc\",\"Priority\":101,"
+                + "\"Name\":\"primary\",\"CreatorRequestId\":\"r1\"}");
+        assertEquals(List.of("arn:aws:route53resolver:us-east-1:000000000000:firewall-rule-group-association/*"),
+                builder.buildResources("route53resolver", "route53resolver:AssociateFirewallRuleGroup", ctx,
+                        "us-east-1", ACCOUNT, "aws"));
         // An outpost resolver's create names the Outpost it runs on, another service's ARN, and makes its own.
         setJsonBody("{\"Name\":\"edge\",\"OutpostArn\":\"arn:aws:outposts:us-east-1:000000000000:outpost/op-1\"}");
         assertEquals(List.of("arn:aws:route53resolver:us-east-1:000000000000:outpost-resolver/*"),
