@@ -45,6 +45,10 @@ import java.util.Locale;
  *   {@code SendCommand} record writes its {@code parameters} in the request and in the command it
  *   answers: the commands a {@code SendCommand} runs and the value a {@code PutParameter} stores are
  *   never recorded.</li>
+ *   <li>The token a {@code StartSession} or {@code ResumeSession} answers, which opens the session's data
+ *   channel, is written {@code "Value hidden due to security reasons."}, as 2024 {@code StartSession}
+ *   records write it, although the model does not mark it sensitive; the session's {@code sessionId}
+ *   and {@code streamUrl} are recorded as answered.</li>
  *   <li>A timestamp in the result is written as that record writes one
  *   ({@code "expiresAfter": "Aug 2, 2024, 11:08:56 AM"}).</li>
  *   <li>{@code responseElements} is null for a read-only call, so no parameter value a
@@ -67,6 +71,9 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     /** What a record carries in place of a sensitive member, as a 2024 SendCommand record does. */
     static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+    /** What a record carries in place of a session's token, as a 2024 StartSession record does. */
+    private static final String TOKEN_HIDDEN = "Value hidden due to security reasons.";
+    private static final String TOKEN_VALUE = "tokenValue";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC), HIDDEN);
 
@@ -109,6 +116,9 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
             }
             ObjectNode result = answered != null && !catalog.isReadOnly(action)
                     ? shapes.result(action, answered, STYLE) : null;
+            if (result != null && result.has(TOKEN_VALUE)) {
+                result.put(TOKEN_VALUE, TOKEN_HIDDEN);
+            }
             HttpServerRequest caller = request(currentRequest.getCurrent());
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region,
                     accounts.extractAccessKeyId(authorization), shapes.requestParameters(action, request, STYLE),

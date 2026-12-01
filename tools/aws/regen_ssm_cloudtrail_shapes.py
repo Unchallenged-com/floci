@@ -36,15 +36,15 @@ MODEL = Path("ssm/2014-11-06")
 
 # The Systems Manager operations Floci serves, whose shapes are vendored.
 OPERATIONS = (
-    "AddTagsToResource", "CancelCommand", "CreateAssociation", "CreateDocument", "DeleteAssociation",
-    "DeleteDocument", "DeleteParameter", "DeleteParameters", "DeleteResourcePolicy", "DescribeAssociation",
-    "DescribeDocument", "DescribeDocumentPermission", "DescribeInstanceInformation",
-    "DescribeMaintenanceWindows", "DescribeParameters", "DescribePatchBaselines", "GetCommandInvocation",
+    "AddTagsToResource", "CancelCommand", "CreateAssociation", "CreateDocument", "DeleteAssociation", "DeleteDocument",
+    "DeleteParameter", "DeleteParameters", "DeleteResourcePolicy", "DescribeAssociation", "DescribeDocument",
+    "DescribeDocumentPermission", "DescribeInstanceInformation", "DescribeMaintenanceWindows", "DescribeParameters",
+    "DescribePatchBaselines", "DescribeSessions", "GetCommandInvocation", "GetConnectionStatus",
     "GetDefaultPatchBaseline", "GetDocument", "GetParameter", "GetParameterHistory", "GetParameters",
-    "GetParametersByPath", "GetResourcePolicies", "GetServiceSetting", "LabelParameterVersion",
-    "ListAssociations", "ListCommandInvocations", "ListCommands", "ListDocuments", "ListTagsForResource",
-    "ModifyDocumentPermission", "PutParameter", "PutResourcePolicy", "RemoveTagsFromResource",
-    "ResetServiceSetting", "SendCommand", "UnlabelParameterVersion", "UpdateAssociation", "UpdateDocument",
+    "GetParametersByPath", "GetResourcePolicies", "GetServiceSetting", "LabelParameterVersion", "ListAssociations",
+    "ListCommandInvocations", "ListCommands", "ListDocuments", "ListTagsForResource", "ModifyDocumentPermission",
+    "PutParameter", "PutResourcePolicy", "RemoveTagsFromResource", "ResetServiceSetting", "ResumeSession",
+    "SendCommand", "StartSession", "TerminateSession", "UnlabelParameterVersion", "UpdateAssociation", "UpdateDocument",
     "UpdateServiceSetting",
 )
 
