@@ -652,6 +652,21 @@ the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganiz
   timestamps written `"Jun 9, 2026 8:51:38 AM"`, as 2026 records of both write them.
 - `EffectivePolicyValidation` is not recorded: Floci does not validate effective policies, so no update makes one
   invalid, or valid again.
+- An account joining or departing from the organization is also recorded as the membership event the references
+  describe, "available only in the management account's event history": in the management account, whichever
+  account made the call (a member's `LeaveOrganization` included), in the Region the calls are recorded in. Each is
+  an `AwsServiceEvent` invoked by `organizations.amazonaws.com`, written as `CloseAccountResult` is, with
+  `serviceEventDetails` naming the account and how and when it joined or departed, as 2026 records show them:
+  - `AccountJoinedOrganization`, `{"accountId", "joinedTime", "joinedMethod"}`: `CREATED` for `CreateAccount` and
+    `CreateGovCloudAccount` (its account in the commercial Region), `INVITED` for an invitation accepted with
+    `AcceptHandshake`, and for the management account on `CreateOrganization`.
+  - `AccountDepartedOrganization`, `{"accountId", "departureTime", "departureMethod"}`: `REMOVED` for
+    `RemoveAccountFromOrganization`, `LEFT` for `LeaveOrganization`, and for the management account on
+    `DeleteOrganization`.
+
+  The times are written `"May 29, 2026 2:39:31 PM"`. A closed account departs with `CLEANED` only "after the
+  permanent termination of the account after the 90-day waiting period" (CloseAccount reference), which Floci does not
+  reach, so `CloseAccount` records no membership event.
 
 ## Account Management Coverage
 
