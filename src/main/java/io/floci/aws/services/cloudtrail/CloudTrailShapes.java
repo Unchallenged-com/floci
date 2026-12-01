@@ -60,9 +60,11 @@ public final class CloudTrailShapes {
      * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}, with a comma after
      * the year, as the STS events of the IAM User Guide's CloudTrail page do
      * ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
-     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
+     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html), and as the IAM Identity
+     * Center SCIM CreateUser example does ({@code "created" : "Oct 10, 2024, 1:23:45 PM"},
+     * https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html).
      */
-    private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
+    public static final DateTimeFormatter STS_RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();

@@ -6,9 +6,9 @@
 Floci emulates a CloudTrail trail's full life cycle. It records S3 data and management events and the calls of IAM,
 STS, CloudTrail itself, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2
 Instance Connect, SNS, RDS, AWS Backup, DynamoDB and DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account
-Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, Route 53 and Route 53 Resolver,
-each as its section below describes, and writes them to the trail's destination bucket as gzipped JSON log files at
-the AWS-shaped key path:
+Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, IAM Identity Center SCIM,
+Route 53 and Route 53 Resolver, each as its section below describes, and writes them to the trail's destination
+bucket as gzipped JSON log files at the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
@@ -735,8 +735,27 @@ Reference gives each action's access level, and the members are read through bot
 - A failed call keeps its members under its error's type (`ResourceNotFoundException`), with its message and
   `"responseElements": null`; a call IAM enforcement refuses is `AccessDenied` with `"requestParameters": null`.
 
-Not recorded: the console's `sso-directory.amazonaws.com` events, which have no public API, and the SCIM
-endpoint's `identitystore-scim.amazonaws.com` events.
+Not recorded: the console's `sso-directory.amazonaws.com` events, which have no public API.
+
+## IAM Identity Center SCIM Coverage
+
+The 15 SCIM operations the
+[IAM Identity Center guide lists](https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html)
+(`CreateUser`, `PatchUser`, `PutUser`, `DeleteUser`, `CreateGroup`, `PatchGroup`, `DeleteGroup`, their `Get` and
+`List` calls, `GetSchema`, `ListSchemas`, `ListResourceTypes` and `ServiceProviderConfig`) are recorded as
+management events under `identitystore-scim.amazonaws.com`, as the guide's examples show them:
+
+- The caller is the identity provider holding the SCIM bearer token: `"type": "WebIdentityUser"` and the account
+  for a call that succeeds, `"type": "Unknown"` for one that fails. The examples redact the caller's
+  `accessKeyId`, so the record leaves it out. A call whose bearer token or tenant is refused is not recorded.
+- `requestParameters` carries the `tenantId`, the `id` of the user or group the path names, and the request body
+  as `httpBody`. In a user or group, every value is written `HIDDEN_DUE_TO_SECURITY_REASONS` except `schemas`,
+  `active`, `id` and `meta`. A patch's `Operations` are written `operations`, each with its `op` in capitals, its
+  `path` as sent and its `value` hidden whole, and its `schemas` hidden.
+- `responseElements` is the answered user or group in the same form, with `meta.created` and `meta.lastModified`
+  written `Oct 10, 2024, 1:23:45 PM`; null for a read-only call (`Get`, `List`, `ServiceProviderConfig`), for a
+  call that answers nothing (`PatchGroup`, `Delete`) and for a failed one, which is recorded under its error's type
+  (`ConflictException`, `ValidationException`) and message.
 
 ## Route 53 Coverage
 
