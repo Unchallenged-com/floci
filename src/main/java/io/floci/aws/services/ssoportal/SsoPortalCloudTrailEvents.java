@@ -3,6 +3,7 @@ package io.floci.aws.services.ssoportal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.floci.aws.core.common.RequestSourceAddress;
+import io.floci.aws.core.common.RoutedResource;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.ssooidc.IdentityCenterCallers;
@@ -71,7 +72,7 @@ public class SsoPortalCloudTrailEvents implements ContainerResponseFilter {
     /** Records a portal call the portal answered. */
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
-        if (resourceInfo == null || resourceInfo.getResourceClass() != SsoPortalController.class
+        if (RoutedResource.resourceClass(resourceInfo) != SsoPortalController.class
                 || resourceInfo.getResourceMethod() == null || response.getStatus() >= 400) {
             return;
         }
