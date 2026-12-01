@@ -402,6 +402,10 @@ it answered with an error, and, with `floci.services.iam.enforcement-enabled`, o
   `SendCommand` records write its `parameters`: neither the commands a `SendCommand` runs nor the value a
   `PutParameter` stores reaches a record. A timestamp is written as those records write one
   (`"expiresAfter": "Aug 2, 2024, 11:08:56 AM"`).
+- Session Manager's calls are recorded as the others: `StartSession`, `ResumeSession` and `TerminateSession` as writes,
+  `DescribeSessions` and `GetConnectionStatus` as reads. The token a `StartSession` or `ResumeSession` answers, which
+  opens the session's data channel, is written `"Value hidden due to security reasons."`, as `StartSession` records
+  write its `tokenValue`; its `sessionId` and `streamUrl` are recorded as answered.
 - `responseElements` is `null` for a read-only call, so no value a `GetParameter` or `GetParameters` decrypts is
   recorded, for a call that answers nothing (`ModifyDocumentPermission`) and for a failed one.
 - A `GetParameters` record lists the parameters it read in `resources`, each by its `ARN` and `accountId`.

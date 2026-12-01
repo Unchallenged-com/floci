@@ -1,6 +1,8 @@
 package io.floci.aws.services.ssm;
 
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.services.ssmmessages.SsmMessageGateway;
+import io.floci.aws.services.ssmmessages.SsmMessageGateway.Node;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
@@ -8,6 +10,7 @@ import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.InjectMock;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -22,6 +25,7 @@ import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -34,11 +38,14 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 /**
  * Systems Manager's calls reach a trail's log files and event history as CloudTrail management
  * events, whether Systems Manager ran them, refused them, or IAM enforcement refused them first, and
- * no record carries a parameter's value or the commands a SendCommand runs.
+ * no record carries a parameter's value, the commands a SendCommand runs or a session's token. The
+ * instance's agent is the message gateway, answered here as SsmSessionApiIntegrationTest answers it.
  */
 @QuarkusTest
 @TestProfile(IamEnforcementProfile.class)
@@ -47,6 +54,8 @@ class SsmCloudTrailIntegrationTest {
     private static final String ACCOUNT = "661100000774";
     private static final String REGION = "us-east-1";
     private static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+    /** What a 2024 StartSession record carries in place of the session's token. */
+    private static final String TOKEN_HIDDEN = "Value hidden due to security reasons.";
     /** The record's timestamp format: "Aug 2, 2024, 11:08:56 AM". */
     private static final String RECORD_TIME = "[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} (AM|PM)";
 
@@ -55,6 +64,9 @@ class SsmCloudTrailIntegrationTest {
 
     @Inject
     CloudTrailLogWriter writer;
+
+    @InjectMock
+    SsmMessageGateway gateway;
 
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
@@ -175,6 +187,72 @@ class SsmCloudTrailIntegrationTest {
         assertThat(shared.path("requestParameters").path("permissionType").asString(), equalTo("Share"));
         assertThat(shared.path("requestParameters").path("accountIdsToAdd").get(0).asString(), equalTo("111122223333"));
         assertThat(shared.path("responseElements").isNull(), equalTo(true));
+    }
+
+    @Test
+    void sessionManagerCallsAreRecordedWithoutTheSessionToken() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ssm-logs-" + suffix;
+        String instance = "i-0" + suffix + "15100000";
+        Node node = new Node(ACCOUNT, REGION, instance);
+        when(gateway.isConnected(node)).thenReturn(true);
+        when(gateway.startSession(any(), any())).thenReturn("start-token-" + suffix);
+        startTrail("ct-ssm-" + suffix, logs);
+
+        ssm(ACCOUNT, "GetConnectionStatus", "{\"Target\": \"" + instance + "\"}").statusCode(200)
+                .body("Status", equalTo("connected"));
+        JsonPath started = ssm(ACCOUNT, "StartSession", """
+                {"Target": "%s", "Reason": "audit %s"}""".formatted(instance, suffix))
+                .statusCode(200).extract().jsonPath();
+        String sessionId = started.getString("SessionId");
+        when(gateway.resumeSession(node, sessionId)).thenReturn(Optional.of("resume-token-" + suffix));
+        ssm(ACCOUNT, "DescribeSessions", """
+                {"State": "Active", "Filters": [{"key": "Target", "value": "%s"}]}""".formatted(instance))
+                .statusCode(200);
+        JsonPath resumed = ssm(ACCOUNT, "ResumeSession", "{\"SessionId\": \"" + sessionId + "\"}")
+                .statusCode(200).extract().jsonPath();
+        ssm(ACCOUNT, "TerminateSession", "{\"SessionId\": \"" + sessionId + "\"}").statusCode(200);
+
+        List<JsonNode> records = ssmRecords(logs, suffix);
+        List<JsonNode> bySession = ssmRecords(logs, sessionId);
+        assertThat(bySession.toString(), not(containsString("-token-" + suffix)));
+
+        JsonNode status = only(records, "GetConnectionStatus", r -> true);
+        assertThat(status.path("eventCategory").asString(), equalTo("Management"));
+        assertThat(status.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(status.path("requestParameters").path("target").asString(), equalTo(instance));
+        assertThat(status.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode start = only(records, "StartSession", r -> true);
+        assertThat(start.path("eventSource").asString(), equalTo("ssm.amazonaws.com"));
+        assertThat(start.path("managementEvent").asBoolean(), equalTo(true));
+        assertThat(start.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(start.path("requestParameters").path("target").asString(), equalTo(instance));
+        assertThat(start.path("requestParameters").path("reason").asString(), equalTo("audit " + suffix));
+        assertThat(start.path("responseElements").path("sessionId").asString(), equalTo(sessionId));
+        assertThat(start.path("responseElements").path("streamUrl").asString(),
+                equalTo(started.getString("StreamUrl")));
+        assertThat(start.path("responseElements").path("tokenValue").asString(), equalTo(TOKEN_HIDDEN));
+
+        JsonNode described = only(records, "DescribeSessions", r -> true);
+        assertThat(described.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(described.path("requestParameters").path("state").asString(), equalTo("Active"));
+        assertThat(described.path("requestParameters").path("filters").get(0).path("value").asString(),
+                equalTo(instance));
+        assertThat(described.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode resume = only(bySession, "ResumeSession", r -> true);
+        assertThat(resume.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(resume.path("requestParameters").path("sessionId").asString(), equalTo(sessionId));
+        assertThat(resume.path("responseElements").path("sessionId").asString(), equalTo(sessionId));
+        assertThat(resume.path("responseElements").path("streamUrl").asString(),
+                equalTo(resumed.getString("StreamUrl")));
+        assertThat(resume.path("responseElements").path("tokenValue").asString(), equalTo(TOKEN_HIDDEN));
+
+        JsonNode terminate = only(bySession, "TerminateSession", r -> true);
+        assertThat(terminate.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(terminate.path("requestParameters").path("sessionId").asString(), equalTo(sessionId));
+        assertThat(terminate.path("responseElements").path("sessionId").asString(), equalTo(sessionId));
     }
 
     @Test

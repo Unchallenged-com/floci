@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_ssm_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.9 (installed package)"
+    "botocore": "botocore 1.44.14 (installed package)"
   },
   "operations": {
     "AddTagsToResource": "AddTagsToResourceRequest",
@@ -20,7 +20,9 @@
     "DescribeMaintenanceWindows": "DescribeMaintenanceWindowsRequest",
     "DescribeParameters": "DescribeParametersRequest",
     "DescribePatchBaselines": "DescribePatchBaselinesRequest",
+    "DescribeSessions": "DescribeSessionsRequest",
     "GetCommandInvocation": "GetCommandInvocationRequest",
+    "GetConnectionStatus": "GetConnectionStatusRequest",
     "GetDefaultPatchBaseline": "GetDefaultPatchBaselineRequest",
     "GetDocument": "GetDocumentRequest",
     "GetParameter": "GetParameterRequest",
@@ -40,7 +42,10 @@
     "PutResourcePolicy": "PutResourcePolicyRequest",
     "RemoveTagsFromResource": "RemoveTagsFromResourceRequest",
     "ResetServiceSetting": "ResetServiceSettingRequest",
+    "ResumeSession": "ResumeSessionRequest",
     "SendCommand": "SendCommandRequest",
+    "StartSession": "StartSessionRequest",
+    "TerminateSession": "TerminateSessionRequest",
     "UnlabelParameterVersion": "UnlabelParameterVersionRequest",
     "UpdateAssociation": "UpdateAssociationRequest",
     "UpdateDocument": "UpdateDocumentRequest",
@@ -111,8 +116,16 @@
       "shape": "DescribePatchBaselinesResult",
       "resultWrapper": null
     },
+    "DescribeSessions": {
+      "shape": "DescribeSessionsResponse",
+      "resultWrapper": null
+    },
     "GetCommandInvocation": {
       "shape": "GetCommandInvocationResult",
+      "resultWrapper": null
+    },
+    "GetConnectionStatus": {
+      "shape": "GetConnectionStatusResponse",
       "resultWrapper": null
     },
     "GetDefaultPatchBaseline": {
@@ -191,8 +204,20 @@
       "shape": "ResetServiceSettingResult",
       "resultWrapper": null
     },
+    "ResumeSession": {
+      "shape": "ResumeSessionResponse",
+      "resultWrapper": null
+    },
     "SendCommand": {
       "shape": "SendCommandResult",
+      "resultWrapper": null
+    },
+    "StartSession": {
+      "shape": "StartSessionResponse",
+      "resultWrapper": null
+    },
+    "TerminateSession": {
+      "shape": "TerminateSessionResponse",
       "resultWrapper": null
     },
     "UnlabelParameterVersion": {
@@ -213,6 +238,9 @@
     }
   },
   "shapes": {
+    "AccessType": {
+      "type": "string"
+    },
     "Account": {
       "type": "string"
     },
@@ -663,6 +691,9 @@
     "ComputerName": {
       "type": "string"
     },
+    "ConnectionStatus": {
+      "type": "string"
+    },
     "ContentLength": {
       "type": "long"
     },
@@ -900,6 +931,22 @@
       "type": "structure",
       "members": {
         "BaselineIdentities": "PatchBaselineIdentityList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeSessionsRequest": {
+      "type": "structure",
+      "members": {
+        "State": "SessionState",
+        "MaxResults": "SessionMaxResults",
+        "NextToken": "NextToken",
+        "Filters": "SessionFilterList"
+      }
+    },
+    "DescribeSessionsResponse": {
+      "type": "structure",
+      "members": {
+        "Sessions": "SessionList",
         "NextToken": "NextToken"
       }
     },
@@ -1144,6 +1191,19 @@
         "StandardErrorContent": "StandardErrorContent",
         "StandardErrorUrl": "Url",
         "CloudWatchOutputConfig": "CloudWatchOutputConfig"
+      }
+    },
+    "GetConnectionStatusRequest": {
+      "type": "structure",
+      "members": {
+        "Target": "SessionTarget"
+      }
+    },
+    "GetConnectionStatusResponse": {
+      "type": "structure",
+      "members": {
+        "Target": "SessionTarget",
+        "Status": "ConnectionStatus"
       }
     },
     "GetDefaultPatchBaselineRequest": {
@@ -1581,6 +1641,9 @@
     "MaxResultsEC2Compatible": {
       "type": "integer"
     },
+    "MaxSessionDuration": {
+      "type": "string"
+    },
     "ModifyDocumentPermissionRequest": {
       "type": "structure",
       "members": {
@@ -1943,6 +2006,20 @@
     "ResponseCode": {
       "type": "integer"
     },
+    "ResumeSessionRequest": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId"
+      }
+    },
+    "ResumeSessionResponse": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId",
+        "TokenValue": "TokenValue",
+        "StreamUrl": "StreamUrl"
+      }
+    },
     "ReviewInformation": {
       "type": "structure",
       "members": {
@@ -2033,6 +2110,92 @@
     "ServiceSettingValue": {
       "type": "string"
     },
+    "Session": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId",
+        "Target": "SessionTarget",
+        "Status": "SessionStatus",
+        "StartDate": "DateTime",
+        "EndDate": "DateTime",
+        "DocumentName": "DocumentName",
+        "Owner": "SessionOwner",
+        "Reason": "SessionReason",
+        "Details": "SessionDetails",
+        "OutputUrl": "SessionManagerOutputUrl",
+        "MaxSessionDuration": "MaxSessionDuration",
+        "AccessType": "AccessType"
+      }
+    },
+    "SessionDetails": {
+      "type": "string"
+    },
+    "SessionFilter": {
+      "type": "structure",
+      "members": {
+        "key": "SessionFilterKey",
+        "value": "SessionFilterValue"
+      }
+    },
+    "SessionFilterKey": {
+      "type": "string"
+    },
+    "SessionFilterList": {
+      "type": "list",
+      "member": "SessionFilter"
+    },
+    "SessionFilterValue": {
+      "type": "string"
+    },
+    "SessionId": {
+      "type": "string"
+    },
+    "SessionList": {
+      "type": "list",
+      "member": "Session"
+    },
+    "SessionManagerCloudWatchOutputUrl": {
+      "type": "string"
+    },
+    "SessionManagerOutputUrl": {
+      "type": "structure",
+      "members": {
+        "S3OutputUrl": "SessionManagerS3OutputUrl",
+        "CloudWatchOutputUrl": "SessionManagerCloudWatchOutputUrl"
+      }
+    },
+    "SessionManagerParameterValue": {
+      "type": "string"
+    },
+    "SessionManagerParameterValueList": {
+      "type": "list",
+      "member": "SessionManagerParameterValue"
+    },
+    "SessionManagerParameters": {
+      "type": "map",
+      "value": "SessionManagerParameterValueList"
+    },
+    "SessionManagerS3OutputUrl": {
+      "type": "string"
+    },
+    "SessionMaxResults": {
+      "type": "integer"
+    },
+    "SessionOwner": {
+      "type": "string"
+    },
+    "SessionReason": {
+      "type": "string"
+    },
+    "SessionState": {
+      "type": "string"
+    },
+    "SessionStatus": {
+      "type": "string"
+    },
+    "SessionTarget": {
+      "type": "string"
+    },
     "SharedDocumentVersion": {
       "type": "string"
     },
@@ -2051,6 +2214,23 @@
     "StandardOutputContent": {
       "type": "string"
     },
+    "StartSessionRequest": {
+      "type": "structure",
+      "members": {
+        "Target": "SessionTarget",
+        "DocumentName": "DocumentARN",
+        "Reason": "SessionReason",
+        "Parameters": "SessionManagerParameters"
+      }
+    },
+    "StartSessionResponse": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId",
+        "TokenValue": "TokenValue",
+        "StreamUrl": "StreamUrl"
+      }
+    },
     "StatusAdditionalInfo": {
       "type": "string"
     },
@@ -2061,6 +2241,9 @@
       "type": "string"
     },
     "StatusName": {
+      "type": "string"
+    },
+    "StreamUrl": {
       "type": "string"
     },
     "String": {
@@ -2148,8 +2331,23 @@
       "type": "list",
       "member": "Target"
     },
+    "TerminateSessionRequest": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId"
+      }
+    },
+    "TerminateSessionResponse": {
+      "type": "structure",
+      "members": {
+        "SessionId": "SessionId"
+      }
+    },
     "TimeoutSeconds": {
       "type": "integer"
+    },
+    "TokenValue": {
+      "type": "string"
     },
     "UnlabelParameterVersionRequest": {
       "type": "structure",
