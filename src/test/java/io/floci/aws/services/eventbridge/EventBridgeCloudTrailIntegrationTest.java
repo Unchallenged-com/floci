@@ -146,6 +146,23 @@ class EventBridgeCloudTrailIntegrationTest {
                 hasSize(0));
     }
 
+    /** AWS never answers a call with Floci's own UnsupportedOperation, so a call Floci does not serve is not recorded. */
+    @Test
+    void aCallEventBridgeDoesNotServeIsNotRecorded() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-events-logs-" + suffix;
+        startTrail(account, "ct-events-" + suffix, logs);
+
+        events(account, "ListEndpoints", "{}").statusCode(400);
+        events(account, "DeauthorizeConnection", "{\"Name\": \"ct-conn-" + suffix + "\"}").statusCode(400);
+        events(account, "ListRules", "{}").statusCode(200);
+
+        List<String> recorded = eventsRecords(account, logs).stream()
+                .map(record -> record.path("eventName").asString()).toList();
+        assertThat(recorded, contains("ListRules"));
+    }
+
     @Test
     void aCallIamEnforcementRefusesIsRecordedWithoutItsParametersOrApiVersion() throws IOException {
         String account = account();
