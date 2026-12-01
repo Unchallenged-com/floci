@@ -579,7 +579,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     /**
      * Records one management call in the account's event history and returns the event only when
      * a logging trail also selects it, putting it on EventBridge's default bus too
-     * ({@link CloudTrailEventBridgeDelivery}).
+     * ({@link CloudTrailEventBridgeDelivery}). A call a service answered with Floci's own refusal of
+     * an operation it does not serve ({@link #UNSERVED}) is not recorded.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
         return emit(in, "AwsApiCall", null, null);
@@ -606,8 +607,25 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         return emit(in, "AwsServiceEvent", serviceEventDetails, null);
     }
 
+    /**
+     * The message every service handler answers an operation it does not serve with, under
+     * {@code UnsupportedOperation} ("Operation ListEndpoints is not supported.", "Operation Publish is not
+     * supported by SNS."). AWS serves every operation a record names, so no record of AWS carries that answer,
+     * and a call Floci answered so is not recorded. A served call that fails with AWS's own
+     * {@code UnsupportedOperation}, as EC2 answers one, carries another message and is recorded.
+     */
+    private static final Pattern UNSERVED = Pattern.compile("Operation \\S+ is not supported( by [^.]+)?\\.");
+
+    private static boolean unserved(ManagementEventInput in) {
+        return "UnsupportedOperation".equals(in.errorCode()) && in.errorMessage() != null
+                && UNSERVED.matcher(in.errorMessage()).matches();
+    }
+
     private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails,
                                       Long occurredAt) {
+        if (unserved(in)) {
+            return Optional.empty();
+        }
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             Instant eventTime = Instant.now();
