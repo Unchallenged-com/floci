@@ -4,11 +4,15 @@ import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.testing.AwsTestClients;
+import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.LambdaCodeFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
@@ -23,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +49,12 @@ class CloudTrailEventBridgeIntegrationTest {
 
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
     private static final String PATTERN = "{\"source\":[\"%s\"],\"detail-type\":[\"AWS API Call via CloudTrail\"]}";
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -123,12 +134,17 @@ class CloudTrailEventBridgeIntegrationTest {
         return "6615" + String.format("%08d", (int) (Math.random() * 100_000_000));
     }
 
-    private static void startTrail(String account, Region region, String name) {
+    private void startTrail(String account, Region region, String name) {
         try (S3Client s3 = AwsTestClients.create(S3Client.builder().forcePathStyle(true), account, region)) {
             s3.createBucket(request -> request.bucket(name + "-logs"));
         }
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(),
+                auth(account, region.id(), "s3"), name + "-logs"));
         cloudTrail(account, region, "CreateTrail", "{\"Name\":\"" + name + "\",\"S3BucketName\":\"" + name
                 + "-logs\"}");
+        // A logging trail outlives the class on the shared emulator. Registered after its bucket, so it
+        // is deleted before the bucket is emptied.
+        cleanup.register(() -> cloudTrail(account, region, "DeleteTrail", "{\"Name\":\"" + name + "\"}"));
         cloudTrail(account, region, "StartLogging", "{\"Name\":\"" + name + "\"}");
     }
 
