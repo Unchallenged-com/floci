@@ -13,6 +13,7 @@ import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.ec2.model.NetworkInterface;
 import io.floci.aws.services.ec2.model.Subnet;
 import io.floci.aws.services.ec2.model.Vpc;
+import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -40,7 +41,8 @@ import java.util.function.Supplier;
 
 /**
  * Route 53 Resolver: DNS Firewall (managed + custom domain lists), resolver
- * endpoints, resolver rules, and resolver rule / VPC associations.
+ * endpoints, resolver rules, resolver rule / VPC associations, and query logging
+ * configurations with their VPC associations.
  *
  * <p>LZA's {@code Custom::ResolverManagedDomainList} Lambda resolves a managed
  * list's Id by Name via {@code ListFirewallDomainLists}, so the AWS-managed
@@ -120,6 +122,44 @@ public class Route53ResolverService {
     /** botocore {@code ResolverEndpointType}. */
     private static final List<String> ENDPOINT_TYPES = List.of("IPV6", "IPV4", "DUALSTACK");
 
+    /**
+     * The field a query logging configuration is filtered on as {@code Destination}: "The Amazon Web Services service
+     * that you want to forward query logs to. Valid values include the following: S3, CloudWatchLogs,
+     * KinesisFirehose" (botocore's {@code Filter.Name}), the service of its {@code DestinationArn}.
+     */
+    private static final String QUERY_LOG_DESTINATION = "Destination";
+
+    /** The {@code Destination} each destination ARN's service is, by the ARN's service. */
+    private static final Map<String, String> QUERY_LOG_DESTINATIONS = Map.of(
+            "s3", "S3", "logs", "CloudWatchLogs", "firehose", "KinesisFirehose");
+
+    /**
+     * The ListResolverQueryLogConfigs filter names and sort keys, normalized as {@link #filtered} reads them, and the
+     * configuration field each one reads. {@code Destination} is the service of the destination's ARN, read through
+     * {@link #QUERY_LOG_DESTINATION}, which no stored field holds.
+     */
+    private static final Map<String, String> QUERY_LOG_CONFIG_FIELDS = Map.ofEntries(
+            Map.entry("arn", "Arn"),
+            Map.entry("associationcount", "AssociationCount"),
+            Map.entry("creationtime", "CreationTime"),
+            Map.entry("creatorrequestid", "CreatorRequestId"),
+            Map.entry("destination", QUERY_LOG_DESTINATION),
+            Map.entry("destinationarn", "DestinationArn"),
+            Map.entry("id", "Id"),
+            Map.entry("name", "Name"),
+            Map.entry("ownerid", "OwnerId"),
+            Map.entry("sharestatus", "ShareStatus"),
+            Map.entry("status", "Status"));
+
+    /** The ListResolverQueryLogConfigAssociations filter names and sort keys, as {@link #QUERY_LOG_CONFIG_FIELDS}. */
+    private static final Map<String, String> QUERY_LOG_ASSOCIATION_FIELDS = Map.of(
+            "creationtime", "CreationTime",
+            "error", "Error",
+            "id", "Id",
+            "resolverquerylogconfigid", "ResolverQueryLogConfigId",
+            "resourceid", "ResourceId",
+            "status", "Status");
+
     public record FirewallDomainList(String id, String arn, String name, String managedOwnerName) {
     }
 
@@ -144,6 +184,8 @@ public class Route53ResolverService {
      * shapes carries {@code Tags}, and the handlers return stored nodes verbatim.
      */
     private final StorageBackend<String, ObjectNode> tagStore;
+    private final StorageBackend<String, ObjectNode> queryLogConfigStore;
+    private final StorageBackend<String, ObjectNode> queryLogAssociationStore;
     private final ObjectMapper objectMapper;
     /** Null only in hermetic tests built without one; subnets are then treated as unknown. */
     private final Ec2Service ec2Service;
@@ -164,6 +206,11 @@ public class Route53ResolverService {
                 "route53resolver-endpoint-ip-requests.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.tagStore = storageFactory.create("route53resolver", "route53resolver-tags.json",
+                new TypeReference<Map<String, ObjectNode>>() {});
+        this.queryLogConfigStore = storageFactory.create("route53resolver",
+                "route53resolver-query-log-configs.json", new TypeReference<Map<String, ObjectNode>>() {});
+        this.queryLogAssociationStore = storageFactory.create("route53resolver",
+                "route53resolver-query-log-config-associations.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
@@ -200,6 +247,8 @@ public class Route53ResolverService {
         this.dnssecConfigStore = dnssecConfigStore;
         this.endpointIpRequestStore = endpointIpRequestStore;
         this.tagStore = tagStore;
+        this.queryLogConfigStore = new InMemoryStorage<>();
+        this.queryLogAssociationStore = new InMemoryStorage<>();
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
     }
@@ -781,6 +830,207 @@ public class Route53ResolverService {
         return config;
     }
 
+    // ---------- Query logging ----------
+
+    /**
+     * Creates a query logging configuration for {@code DestinationArn}, idempotent on {@code CreatorRequestId} as the
+     * other creates are: the request's {@code CreatorRequestId} "allows failed requests to be retried without the risk
+     * of running the operation twice" (API reference), so a replay returns the configuration it created, and one with
+     * another {@code Name} or {@code DestinationArn} is the modeled {@code ResourceExistsException}. Returned
+     * {@code CREATED} at once, the terminal status {@code CREATING} leads to. Nothing is written to the destination.
+     */
+    public synchronized ObjectNode createResolverQueryLogConfig(JsonNode request, String region, String accountId) {
+        String name = requireText(request, "Name", INVALID_PARAMETER);
+        // ResolverQueryLogConfigName: 1-64 characters, (?!^[0-9]+$)([a-zA-Z0-9\-_' ']+).
+        if (name.length() > 64 || !name.matches("[a-zA-Z0-9\\-_' ]+") || name.matches("[0-9]+")) {
+            throw new AwsException(INVALID_PARAMETER, "Name must be 1 to 64 letters, digits, hyphens, underscores,"
+                    + " apostrophes or spaces, and not only digits: " + name, 400);
+        }
+        String destinationArn = requireText(request, "DestinationArn", INVALID_PARAMETER);
+        if (destinationArn.length() > 600) {
+            throw new AwsException(INVALID_PARAMETER, "DestinationArn must be at most 600 characters.", 400);
+        }
+        requireText(request, "CreatorRequestId", INVALID_PARAMETER);
+        JsonNode tags = validatedTags(request.get("Tags"), INVALID_PARAMETER);
+        Optional<ObjectNode> replay = replayOf(queryLogConfigStore, request, region);
+        if (replay.isPresent()) {
+            requireReplayMatches(replay.get(), request, "Name", "DestinationArn");
+            return replay.get();
+        }
+        String id = "rqlc-" + hex(16);
+        ObjectNode config = objectMapper.createObjectNode();
+        config.put("Id", id);
+        config.put("OwnerId", accountId);
+        config.put("Status", "CREATED");
+        config.put("ShareStatus", "NOT_SHARED");
+        config.put("AssociationCount", 0);
+        config.put("Arn", AwsArnUtils.Arn.of("route53resolver", region, accountId,
+                "resolver-query-log-config/" + id).toString());
+        config.put("Name", name);
+        config.put("DestinationArn", destinationArn);
+        config.put("CreatorRequestId", text(request, "CreatorRequestId"));
+        config.put("CreationTime", Instant.now().toString());
+        queryLogConfigStore.put(id, config);
+        putTags(config, tags);
+        return config.deepCopy();
+    }
+
+    public ObjectNode getResolverQueryLogConfig(String id, String region) {
+        return require(queryLogConfigStore, id, "query logging configuration", region).deepCopy();
+    }
+
+    /**
+     * Deletes a configuration no VPC is associated with: "Before you can delete a query logging configuration, you
+     * must first disassociate all VPCs from the configuration" (API reference). One that still has VPCs is refused
+     * with {@code InvalidRequestException}, the error the operation models for a request it cannot run, as it models
+     * no {@code ResourceInUseException}. Returned {@code DELETING}, as the API reference's example and the 2024 records
+     * show it, and gone at once. {@code synchronized} with {@link #associateResolverQueryLogConfig}.
+     */
+    public synchronized ObjectNode deleteResolverQueryLogConfig(String id, String region) {
+        ObjectNode config = require(queryLogConfigStore, id, "query logging configuration", region);
+        if (!associationsOfQueryLogConfig(id).isEmpty()) {
+            throw new AwsException("InvalidRequestException", "Query logging configuration " + id
+                    + " is associated with one or more VPCs. Disassociate them before deleting it.", 400);
+        }
+        queryLogConfigStore.delete(id);
+        tagStore.delete(text(config, "Arn"));
+        ObjectNode result = config.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    /**
+     * One page of the region's configurations matching {@code Filters}, sorted by {@code SortBy} and
+     * {@code SortOrder}, with {@code TotalCount} (the region's configurations) and {@code TotalFilteredCount} (those
+     * matching), as the operation's response members say.
+     */
+    public synchronized ObjectNode listResolverQueryLogConfigs(JsonNode request, String region) {
+        List<ObjectNode> all = recordsIn(queryLogConfigStore, region).stream().map(config -> {
+            String destination = text(config, "DestinationArn");
+            String service = AwsArnUtils.isArn(destination) ? AwsArnUtils.parse(destination).service() : "";
+            return config.put(QUERY_LOG_DESTINATION, QUERY_LOG_DESTINATIONS.get(service));
+        }).toList();
+        List<ObjectNode> matching = sorted(filtered(all, request.get("Filters"), QUERY_LOG_CONFIG_FIELDS,
+                field -> false), request, QUERY_LOG_CONFIG_FIELDS);
+        matching.forEach(config -> config.remove(QUERY_LOG_DESTINATION));
+        ObjectNode result = page(positioned(matching), Map.Entry::getKey, pageSize(request.get("MaxResults")),
+                text(request, "NextToken"), "query-log-configs", "ResolverQueryLogConfigs",
+                (page, entry) -> page.add(entry.getValue()), "InvalidNextTokenException");
+        result.put("TotalCount", all.size());
+        result.put("TotalFilteredCount", matching.size());
+        return result;
+    }
+
+    /**
+     * Associates a VPC with a configuration of the region, which counts it in its {@code AssociationCount}. The
+     * association is returned {@code ACTIVE}, the status the model gives an association "successfully created", with
+     * no {@code Error}, which "If the value of Status is a value other than FAILED ... is null". A VPC already
+     * associated with the configuration is the modeled {@code ResourceExistsException}, "The resource that you tried
+     * to create already exists". The VPC id is not checked against EC2, as {@link #associateResolverRule} does not
+     * check it.
+     */
+    public synchronized ObjectNode associateResolverQueryLogConfig(JsonNode request, String region) {
+        String configId = requireText(request, "ResolverQueryLogConfigId", INVALID_PARAMETER);
+        String vpcId = requireText(request, "ResourceId", INVALID_PARAMETER);
+        ObjectNode config = require(queryLogConfigStore, configId, "query logging configuration", region);
+        if (associationsOfQueryLogConfig(configId).stream().anyMatch(a -> vpcId.equals(text(a, "ResourceId")))) {
+            throw new AwsException("ResourceExistsException", "VPC " + vpcId
+                    + " is already associated with query logging configuration " + configId + ".", 400);
+        }
+        String id = "rqlca-" + hex(16);
+        ObjectNode association = objectMapper.createObjectNode();
+        association.put("Id", id);
+        association.put("ResolverQueryLogConfigId", configId);
+        association.put("ResourceId", vpcId);
+        association.put("Status", "ACTIVE");
+        association.put("CreationTime", Instant.now().toString());
+        queryLogAssociationStore.put(id, association);
+        config.put("AssociationCount", associationsOfQueryLogConfig(configId).size());
+        queryLogConfigStore.put(configId, config);
+        return association.deepCopy();
+    }
+
+    /** Removes a VPC's association with a configuration, returned {@code DELETING} as the API reference's example. */
+    public synchronized ObjectNode disassociateResolverQueryLogConfig(JsonNode request, String region) {
+        String configId = requireText(request, "ResolverQueryLogConfigId", INVALID_PARAMETER);
+        String vpcId = requireText(request, "ResourceId", INVALID_PARAMETER);
+        ObjectNode config = require(queryLogConfigStore, configId, "query logging configuration", region);
+        ObjectNode association = associationsOfQueryLogConfig(configId).stream()
+                .filter(a -> vpcId.equals(text(a, "ResourceId")))
+                .findFirst()
+                .orElseThrow(() -> new AwsException("ResourceNotFoundException", "VPC " + vpcId
+                        + " is not associated with query logging configuration " + configId + ".", 400));
+        queryLogAssociationStore.delete(text(association, "Id"));
+        config.put("AssociationCount", associationsOfQueryLogConfig(configId).size());
+        queryLogConfigStore.put(configId, config);
+        ObjectNode result = association.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    public ObjectNode getResolverQueryLogConfigAssociation(String id, String region) {
+        return require(queryLogAssociationStore, id, "query logging configuration association", region).deepCopy();
+    }
+
+    /**
+     * One page of the region's associations, as {@link #listResolverQueryLogConfigs} lists configurations. The
+     * operation models no {@code InvalidNextTokenException}, so a token it did not give is its
+     * {@code InvalidParameterException}.
+     */
+    public synchronized ObjectNode listResolverQueryLogConfigAssociations(JsonNode request, String region) {
+        List<ObjectNode> all = recordsIn(queryLogAssociationStore, region);
+        List<ObjectNode> matching = sorted(filtered(all, request.get("Filters"), QUERY_LOG_ASSOCIATION_FIELDS,
+                field -> false), request, QUERY_LOG_ASSOCIATION_FIELDS);
+        ObjectNode result = page(positioned(matching), Map.Entry::getKey, pageSize(request.get("MaxResults")),
+                text(request, "NextToken"), "query-log-config-associations", "ResolverQueryLogConfigAssociations",
+                (page, entry) -> page.add(entry.getValue()), INVALID_PARAMETER);
+        result.put("TotalCount", all.size());
+        result.put("TotalFilteredCount", matching.size());
+        return result;
+    }
+
+    /**
+     * {@code records} keyed by their position, as {@link #page} cursors them, so a page keeps the order
+     * {@link #sorted} gave: "you must use the same value for SortBy, if any, as in the previous request".
+     */
+    private static List<Map.Entry<String, ObjectNode>> positioned(List<ObjectNode> records) {
+        List<Map.Entry<String, ObjectNode>> entries = new ArrayList<>();
+        for (int i = 0; i < records.size(); i++) {
+            entries.add(Map.entry(String.format(Locale.ROOT, "%010d", i), records.get(i)));
+        }
+        return entries;
+    }
+
+    private List<ObjectNode> associationsOfQueryLogConfig(String configId) {
+        return queryLogAssociationStore.scan(key -> true).stream()
+                .filter(association -> configId.equals(text(association, "ResolverQueryLogConfigId")))
+                .toList();
+    }
+
+    /**
+     * {@code records} ordered by the field {@code SortBy} names, read as {@link #filtered} reads a filter's name,
+     * {@code DESCENDING} when {@code SortOrder} says so; a count compares as a number. A name the operation does not
+     * list leaves the order as it is, as a filter it does not list filters nothing.
+     */
+    private List<ObjectNode> sorted(List<ObjectNode> records, JsonNode request, Map<String, String> fields) {
+        String sortBy = text(request, "SortBy");
+        String field = sortBy == null ? null : fields.get(sortBy.replace("_", "").toLowerCase(Locale.ROOT));
+        if (field == null || QUERY_LOG_DESTINATION.equals(field)) {
+            return records;
+        }
+        String order = text(request, "SortOrder");
+        if (order != null) {
+            requireEnum(order, "SortOrder", List.of("ASCENDING", "DESCENDING"), INVALID_PARAMETER);
+        }
+        Comparator<ObjectNode> comparator = Comparator.comparing(
+                (ObjectNode record) -> record.path(field).isNumber()
+                        ? String.format(Locale.ROOT, "%020d", record.path(field).asLong())
+                        : record.path(field).asText(""));
+        List<ObjectNode> ordered = new ArrayList<>(records);
+        ordered.sort("DESCENDING".equals(order) ? comparator.reversed() : comparator);
+        return ordered;
+    }
+
     /**
      * The ids of the rules {@code accountId} has associated with {@code vpcId}. The DNS server reads
      * these off the packet path, where there is no caller, so the account comes from the resource the
@@ -914,9 +1164,9 @@ public class Route53ResolverService {
      * firewall domain lists are not stored and so are not taggable here.
      */
     /**
-     * The tags of the caller's endpoint, rule or firewall domain list the ARN names, by key, as {@link #tagResource}
-     * set them; empty for a resource of another account, Region or ARN, or one this service holds none of. Read under
-     * the monitor tag changes hold, so the set read is one whole set.
+     * The tags of the caller's endpoint, rule, firewall domain list or query logging configuration the ARN names, by
+     * key, as {@link #tagResource} set them; empty for a resource of another account, Region or ARN, or one this
+     * service holds none of. Read under the monitor tag changes hold, so the set read is one whole set.
      */
     public synchronized Map<String, String> storedTags(String arn, String accountId) {
         if (!AwsArnUtils.isArnFor(arn, "route53resolver")) {
@@ -951,6 +1201,7 @@ public class Route53ResolverService {
             case "resolver-endpoint" -> endpointStore;
             case "resolver-rule" -> ruleStore;
             case "firewall-domain-list" -> domainListStore;
+            case "resolver-query-log-config" -> queryLogConfigStore;
             default -> null;
         };
         return Optional.ofNullable(store)
@@ -1300,8 +1551,15 @@ public class Route53ResolverService {
      */
     private <T> ObjectNode page(List<T> items, Function<T, String> cursor, int pageSize, String nextToken,
                                 String namespace, String member, BiConsumer<ArrayNode, T> write) {
+        return page(items, cursor, pageSize, nextToken, namespace, member, write, "InvalidNextTokenException");
+    }
+
+    /** As above, an invalid token being {@code invalidTokenCode}, for an operation that models no other. */
+    private <T> ObjectNode page(List<T> items, Function<T, String> cursor, int pageSize, String nextToken,
+                                String namespace, String member, BiConsumer<ArrayNode, T> write,
+                                String invalidTokenCode) {
         PaginatedResult<T> paged = Pagination.paginate(items, cursor, pageSize, nextToken, namespace,
-                token -> new AwsException("InvalidNextTokenException", "[RSLVR-00302] Invalid next token: \""
+                token -> new AwsException(invalidTokenCode, "[RSLVR-00302] Invalid next token: \""
                         + token + "\", invalid version.", 400));
         ObjectNode result = objectMapper.createObjectNode();
         ArrayNode page = result.putArray(member);
@@ -1324,6 +1582,10 @@ public class Route53ResolverService {
         String ruleId = text(record, "ResolverRuleId");
         if (!record.has("Arn") && ruleId != null) {
             return ruleStore.get(ruleId).map(rule -> inRegion(rule, region)).orElse(false);
+        }
+        String queryLogConfigId = text(record, "ResolverQueryLogConfigId");
+        if (!record.has("Arn") && queryLogConfigId != null) {
+            return queryLogConfigStore.get(queryLogConfigId).map(config -> inRegion(config, region)).orElse(false);
         }
         return region.equals(AwsArnUtils.regionOrDefault(text(record, "Arn"), region));
     }
@@ -1363,6 +1625,11 @@ public class Route53ResolverService {
                 target.set(field, source.get(field).deepCopy());
             }
         }
+    }
+
+    /** {@code length} random lower-case hex digits, as the ids of query logging resources carry after their prefix. */
+    private static String hex(int length) {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, length);
     }
 
     private String id(String prefix) {
