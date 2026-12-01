@@ -1156,4 +1156,132 @@ class ScimIntegrationTest {
                 .body("status", equalTo("400"))
                 .body("detail", equalTo("Missing path in PATCH request"));
     }
+
+    @Test
+    void patchUserAcceptsOperationsInAnyCase() {
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"any-case-user@example.com\",\"displayName\":\"Any Case Old\","
+                        + "\"title\":\"Old Title\",\"name\":{\"givenName\":\"Any\",\"familyName\":\"Case\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"REPLACE\",\"path\":\"displayName\",\"value\":\"Any Case New\"},"
+                        + "{\"op\":\"Add\",\"path\":\"nickName\",\"value\":\"anycase\"},"
+                        + "{\"op\":\"Remove\",\"path\":\"title\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(200)
+                .body("displayName", equalTo("Any Case New"))
+                .body("nickName", equalTo("anycase"))
+                .body("title", nullValue());
+    }
+
+    @Test
+    void patchGroupAcceptsOperationsInAnyCase() {
+        String firstUserId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"any-case-one@example.com\",\"displayName\":\"Any Case One\","
+                        + "\"name\":{\"givenName\":\"Any\",\"familyName\":\"One\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+        String secondUserId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"any-case-two@example.com\",\"displayName\":\"Any Case Two\","
+                        + "\"name\":{\"givenName\":\"Any\",\"familyName\":\"Two\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"Any Case Group Old\",\"members\":[{\"value\":\"" + firstUserId + "\"}]}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"REPLACE\",\"path\":\"displayName\",\"value\":\"Any Case Group New\"},"
+                        + "{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"value\":\"" + secondUserId + "\"}]},"
+                        + "{\"op\":\"Remove\",\"path\":\"members\",\"value\":[{\"value\":\"" + firstUserId + "\"}]}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(204);
+
+        given()
+                .header("Authorization", BEARER)
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(200)
+                .body("displayName", equalTo("Any Case Group New"));
+
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "members.value eq \"" + secondUserId + "\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(200)
+                .body("Resources.id", hasItem(groupId));
+
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "members.value eq \"" + firstUserId + "\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(200)
+                .body("totalResults", equalTo(0));
+    }
+
+    @Test
+    void patchUserCapitalReplaceOfTwoEmailsAnswersListAttributeLimit() {
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"capital-replace@example.com\",\"displayName\":\"Capital Replace\","
+                        + "\"name\":{\"givenName\":\"Capital\",\"familyName\":\"Replace\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"REPLACE\",\"path\":\"emails\",\"value\":["
+                        + "{\"value\":\"one@example.com\",\"primary\":true},"
+                        + "{\"value\":\"two@example.com\",\"primary\":false}]}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("List attribute emails exceeds allowed limit of 1"));
+    }
 }
