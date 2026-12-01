@@ -79,7 +79,7 @@ class ScimCloudTrailIntegrationTest {
                 .post("/" + tenant + "/scim/v2/Groups").then().statusCode(201).extract().path("id");
         cleanup.register(() -> scim().delete("/" + tenant + "/scim/v2/Groups/" + groupId));
         scim().body("""
-                {"schemas": ["%s"], "Operations": [{"op": "replace", "path": "displayName",
+                {"schemas": ["%s"], "Operations": [{"op": "Replace", "path": "displayName",
                  "value": "Ct Renamed %s"}]}""".formatted(PATCH_SCHEMA, suffix))
                 .patch("/" + tenant + "/scim/v2/Users/" + userId).then().statusCode(200);
         scim().body("""
