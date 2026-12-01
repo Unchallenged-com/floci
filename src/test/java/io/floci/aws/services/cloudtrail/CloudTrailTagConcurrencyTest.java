@@ -2,9 +2,11 @@ package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.services.cloudtrail.model.Trail;
+import io.floci.aws.testing.PartitionCleanup;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.List;
 import java.util.Map;
@@ -32,12 +34,14 @@ class CloudTrailTagConcurrencyTest {
     @Inject
     CloudTrailService service;
 
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
     @Test
     void addTagsRacingStartLoggingLosesNeitherChange() throws Exception {
         for (int attempt = 0; attempt < 25; attempt++) {
             String name = "race-trail-" + UUID.randomUUID().toString().substring(0, 8);
-            Trail trail = service.createTrail(REGION, name, "some-bucket-" + attempt, null, null,
-                    true, false, false, false);
+            Trail trail = createTrail(name, attempt);
 
             CountDownLatch start = new CountDownLatch(1);
             AtomicReference<Throwable> unexpected = new AtomicReference<>();
@@ -80,8 +84,7 @@ class CloudTrailTagConcurrencyTest {
     void taggingDuringADeleteDoesNotReviveTheTrail() throws Exception {
         for (int attempt = 0; attempt < 25; attempt++) {
             String name = "del-race-trail-" + UUID.randomUUID().toString().substring(0, 8);
-            Trail trail = service.createTrail(REGION, name, "some-bucket-" + attempt, null, null,
-                    true, false, false, false);
+            Trail trail = createTrail(name, attempt);
 
             CountDownLatch start = new CountDownLatch(1);
             AtomicReference<Throwable> unexpected = new AtomicReference<>();
@@ -120,6 +123,19 @@ class CloudTrailTagConcurrencyTest {
             assertTrue(service.describeTrails(REGION, List.of(name)).isEmpty(),
                     "attempt " + attempt + ": trail " + name + " came back after being deleted");
         }
+    }
+
+    private Trail createTrail(String name, int attempt) {
+        Trail trail = service.createTrail(REGION, name, "some-bucket-" + attempt, null, null,
+                true, false, false, false);
+        // An attempt that fails before its trail is deleted leaves it on the shared emulator, logging
+        // once StartLogging ran, and recording every later class's calls.
+        cleanup.register(() -> {
+            if (!service.describeTrails(REGION, List.of(name)).isEmpty()) {
+                service.deleteTrail(REGION, name);
+            }
+        });
+        return trail;
     }
 
     private static void await(CountDownLatch latch) {
