@@ -4,19 +4,27 @@
     "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
+    "AssociateFirewallRuleGroup": "AssociateFirewallRuleGroupRequest",
     "AssociateResolverQueryLogConfig": "AssociateResolverQueryLogConfigRequest",
     "AssociateResolverRule": "AssociateResolverRuleRequest",
     "CreateFirewallDomainList": "CreateFirewallDomainListRequest",
+    "CreateFirewallRule": "CreateFirewallRuleRequest",
+    "CreateFirewallRuleGroup": "CreateFirewallRuleGroupRequest",
     "CreateResolverEndpoint": "CreateResolverEndpointRequest",
     "CreateResolverQueryLogConfig": "CreateResolverQueryLogConfigRequest",
     "CreateResolverRule": "CreateResolverRuleRequest",
     "DeleteFirewallDomainList": "DeleteFirewallDomainListRequest",
+    "DeleteFirewallRule": "DeleteFirewallRuleRequest",
+    "DeleteFirewallRuleGroup": "DeleteFirewallRuleGroupRequest",
     "DeleteResolverEndpoint": "DeleteResolverEndpointRequest",
     "DeleteResolverQueryLogConfig": "DeleteResolverQueryLogConfigRequest",
     "DeleteResolverRule": "DeleteResolverRuleRequest",
+    "DisassociateFirewallRuleGroup": "DisassociateFirewallRuleGroupRequest",
     "DisassociateResolverQueryLogConfig": "DisassociateResolverQueryLogConfigRequest",
     "DisassociateResolverRule": "DisassociateResolverRuleRequest",
     "GetFirewallDomainList": "GetFirewallDomainListRequest",
+    "GetFirewallRuleGroup": "GetFirewallRuleGroupRequest",
+    "GetFirewallRuleGroupAssociation": "GetFirewallRuleGroupAssociationRequest",
     "GetResolverDnssecConfig": "GetResolverDnssecConfigRequest",
     "GetResolverEndpoint": "GetResolverEndpointRequest",
     "GetResolverQueryLogConfig": "GetResolverQueryLogConfigRequest",
@@ -24,6 +32,9 @@
     "GetResolverRule": "GetResolverRuleRequest",
     "GetResolverRuleAssociation": "GetResolverRuleAssociationRequest",
     "ListFirewallDomainLists": "ListFirewallDomainListsRequest",
+    "ListFirewallRuleGroupAssociations": "ListFirewallRuleGroupAssociationsRequest",
+    "ListFirewallRuleGroups": "ListFirewallRuleGroupsRequest",
+    "ListFirewallRules": "ListFirewallRulesRequest",
     "ListResolverDnssecConfigs": "ListResolverDnssecConfigsRequest",
     "ListResolverEndpointIpAddresses": "ListResolverEndpointIpAddressesRequest",
     "ListResolverEndpoints": "ListResolverEndpointsRequest",
@@ -34,11 +45,17 @@
     "ListTagsForResource": "ListTagsForResourceRequest",
     "TagResource": "TagResourceRequest",
     "UntagResource": "UntagResourceRequest",
+    "UpdateFirewallRule": "UpdateFirewallRuleRequest",
+    "UpdateFirewallRuleGroupAssociation": "UpdateFirewallRuleGroupAssociationRequest",
     "UpdateResolverDnssecConfig": "UpdateResolverDnssecConfigRequest",
     "UpdateResolverEndpoint": "UpdateResolverEndpointRequest",
     "UpdateResolverRule": "UpdateResolverRuleRequest"
   },
   "results": {
+    "AssociateFirewallRuleGroup": {
+      "shape": "AssociateFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
     "AssociateResolverQueryLogConfig": {
       "shape": "AssociateResolverQueryLogConfigResponse",
       "resultWrapper": null
@@ -49,6 +66,14 @@
     },
     "CreateFirewallDomainList": {
       "shape": "CreateFirewallDomainListResponse",
+      "resultWrapper": null
+    },
+    "CreateFirewallRule": {
+      "shape": "CreateFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "CreateFirewallRuleGroup": {
+      "shape": "CreateFirewallRuleGroupResponse",
       "resultWrapper": null
     },
     "CreateResolverEndpoint": {
@@ -67,6 +92,14 @@
       "shape": "DeleteFirewallDomainListResponse",
       "resultWrapper": null
     },
+    "DeleteFirewallRule": {
+      "shape": "DeleteFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "DeleteFirewallRuleGroup": {
+      "shape": "DeleteFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
     "DeleteResolverEndpoint": {
       "shape": "DeleteResolverEndpointResponse",
       "resultWrapper": null
@@ -79,6 +112,10 @@
       "shape": "DeleteResolverRuleResponse",
       "resultWrapper": null
     },
+    "DisassociateFirewallRuleGroup": {
+      "shape": "DisassociateFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
     "DisassociateResolverQueryLogConfig": {
       "shape": "DisassociateResolverQueryLogConfigResponse",
       "resultWrapper": null
@@ -89,6 +126,14 @@
     },
     "GetFirewallDomainList": {
       "shape": "GetFirewallDomainListResponse",
+      "resultWrapper": null
+    },
+    "GetFirewallRuleGroup": {
+      "shape": "GetFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "GetFirewallRuleGroupAssociation": {
+      "shape": "GetFirewallRuleGroupAssociationResponse",
       "resultWrapper": null
     },
     "GetResolverDnssecConfig": {
@@ -117,6 +162,18 @@
     },
     "ListFirewallDomainLists": {
       "shape": "ListFirewallDomainListsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRuleGroupAssociations": {
+      "shape": "ListFirewallRuleGroupAssociationsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRuleGroups": {
+      "shape": "ListFirewallRuleGroupsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRules": {
+      "shape": "ListFirewallRulesResponse",
       "resultWrapper": null
     },
     "ListResolverDnssecConfigs": {
@@ -159,6 +216,14 @@
       "shape": "UntagResourceResponse",
       "resultWrapper": null
     },
+    "UpdateFirewallRule": {
+      "shape": "UpdateFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "UpdateFirewallRuleGroupAssociation": {
+      "shape": "UpdateFirewallRuleGroupAssociationResponse",
+      "resultWrapper": null
+    },
     "UpdateResolverDnssecConfig": {
       "shape": "UpdateResolverDnssecConfigResponse",
       "resultWrapper": null
@@ -176,8 +241,29 @@
     "AccountId": {
       "type": "string"
     },
+    "Action": {
+      "type": "string"
+    },
     "Arn": {
       "type": "string"
+    },
+    "AssociateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Priority": "Priority",
+        "Name": "Name",
+        "MutationProtection": "MutationProtectionStatus",
+        "Tags": "TagList"
+      }
+    },
+    "AssociateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
     },
     "AssociateResolverQueryLogConfigRequest": {
       "type": "structure",
@@ -206,7 +292,30 @@
         "ResolverRuleAssociation": "ResolverRuleAssociation"
       }
     },
+    "AutoAllowlistConfig": {
+      "type": "structure",
+      "members": {
+        "InitialDataTimeframeHours": "InitialDataTimeframeHours",
+        "ImportFromFirewallDomainListId": "ResourceId",
+        "AutoAllowlistFirewallDomainListId": "ResourceId"
+      }
+    },
+    "BlockOverrideDnsType": {
+      "type": "string"
+    },
+    "BlockOverrideDomain": {
+      "type": "string"
+    },
+    "BlockOverrideTtl": {
+      "type": "integer"
+    },
+    "BlockResponse": {
+      "type": "string"
+    },
     "Category": {
+      "type": "string"
+    },
+    "ConfidenceThreshold": {
       "type": "string"
     },
     "Count": {
@@ -224,6 +333,46 @@
       "type": "structure",
       "members": {
         "FirewallDomainList": "FirewallDomainList"
+      }
+    },
+    "CreateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "Name": "Name",
+        "Tags": "TagList"
+      }
+    },
+    "CreateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
+      }
+    },
+    "CreateFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "BlockOverrideTtl",
+        "Name": "Name",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType"
+      }
+    },
+    "CreateFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
       }
     },
     "CreateResolverEndpointRequest": {
@@ -303,6 +452,33 @@
         "FirewallDomainList": "FirewallDomainList"
       }
     },
+    "DeleteFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId"
+      }
+    },
+    "DeleteFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
+      }
+    },
+    "DeleteFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Qtype": "Qtype"
+      }
+    },
+    "DeleteFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
+      }
+    },
     "DeleteResolverEndpointRequest": {
       "type": "structure",
       "members": {
@@ -342,6 +518,18 @@
     "DestinationArn": {
       "type": "string"
     },
+    "DisassociateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId"
+      }
+    },
+    "DisassociateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
     "DisassociateResolverQueryLogConfigRequest": {
       "type": "structure",
       "members": {
@@ -371,6 +559,19 @@
     "Dns64Enabled": {
       "type": "boolean"
     },
+    "DnsThreatProtection": {
+      "type": "string"
+    },
+    "DnsThreatProtectionRuleTypeConfig": {
+      "type": "structure",
+      "members": {
+        "Value": "DnsThreatProtectionRuleTypeValue",
+        "ConfidenceThreshold": "ConfidenceThreshold"
+      }
+    },
+    "DnsThreatProtectionRuleTypeValue": {
+      "type": "string"
+    },
     "DomainListType": {
       "type": "string"
     },
@@ -397,6 +598,24 @@
     "Filters": {
       "type": "list",
       "member": "Filter"
+    },
+    "FirewallAdvancedContentCategoryConfig": {
+      "type": "structure",
+      "members": {
+        "Category": "FirewallAdvancedContentCategoryValue"
+      }
+    },
+    "FirewallAdvancedContentCategoryValue": {
+      "type": "string"
+    },
+    "FirewallAdvancedThreatCategoryConfig": {
+      "type": "structure",
+      "members": {
+        "Category": "FirewallAdvancedThreatCategoryValue"
+      }
+    },
+    "FirewallAdvancedThreatCategoryValue": {
+      "type": "string"
     },
     "FirewallDomainList": {
       "type": "structure",
@@ -437,6 +656,113 @@
     "FirewallDomainListStatus": {
       "type": "string"
     },
+    "FirewallDomainRedirectionAction": {
+      "type": "string"
+    },
+    "FirewallRule": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Name": "Name",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "Unsigned",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType",
+        "Status": "FirewallRuleStatus",
+        "StatusMessage": "FirewallRuleStatusMessage"
+      }
+    },
+    "FirewallRuleGroup": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "RuleCount": "Unsigned",
+        "Status": "FirewallRuleGroupStatus",
+        "StatusMessage": "StatusMessage",
+        "OwnerId": "AccountId",
+        "CreatorRequestId": "CreatorRequestId",
+        "ShareStatus": "ShareStatus",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString"
+      }
+    },
+    "FirewallRuleGroupAssociation": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Name": "Name",
+        "Priority": "Priority",
+        "MutationProtection": "MutationProtectionStatus",
+        "ManagedOwnerName": "ServicePrinciple",
+        "Status": "FirewallRuleGroupAssociationStatus",
+        "StatusMessage": "StatusMessage",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString"
+      }
+    },
+    "FirewallRuleGroupAssociationStatus": {
+      "type": "string"
+    },
+    "FirewallRuleGroupAssociations": {
+      "type": "list",
+      "member": "FirewallRuleGroupAssociation"
+    },
+    "FirewallRuleGroupMetadata": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "OwnerId": "AccountId",
+        "CreatorRequestId": "CreatorRequestId",
+        "ShareStatus": "ShareStatus"
+      }
+    },
+    "FirewallRuleGroupMetadataList": {
+      "type": "list",
+      "member": "FirewallRuleGroupMetadata"
+    },
+    "FirewallRuleGroupStatus": {
+      "type": "string"
+    },
+    "FirewallRuleStatus": {
+      "type": "string"
+    },
+    "FirewallRuleStatusMessage": {
+      "type": "string"
+    },
+    "FirewallRuleType": {
+      "type": "structure",
+      "members": {
+        "PartnerThreatProtection": "PartnerThreatProtectionConfig",
+        "FirewallAdvancedContentCategory": "FirewallAdvancedContentCategoryConfig",
+        "FirewallAdvancedThreatCategory": "FirewallAdvancedThreatCategoryConfig",
+        "DnsThreatProtection": "DnsThreatProtectionRuleTypeConfig",
+        "AutoAllowlist": "AutoAllowlistConfig"
+      }
+    },
+    "FirewallRules": {
+      "type": "list",
+      "member": "FirewallRule"
+    },
     "GetFirewallDomainListRequest": {
       "type": "structure",
       "members": {
@@ -449,6 +775,30 @@
         "FirewallDomainList": "FirewallDomainList",
         "FirewallRuleGroupId": "ResourceId",
         "FirewallThreatProtectionId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "GetFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
       }
     },
     "GetResolverDnssecConfigRequest": {
@@ -523,6 +873,9 @@
         "ResolverRule": "ResolverRule"
       }
     },
+    "InitialDataTimeframeHours": {
+      "type": "integer"
+    },
     "Ip": {
       "type": "string"
     },
@@ -579,6 +932,55 @@
       "members": {
         "NextToken": "NextToken",
         "FirewallDomainLists": "FirewallDomainListMetadataList"
+      }
+    },
+    "ListFirewallRuleGroupAssociationsRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Priority": "Priority",
+        "Status": "FirewallRuleGroupAssociationStatus",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRuleGroupAssociationsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRuleGroupAssociations": "FirewallRuleGroupAssociations"
+      }
+    },
+    "ListFirewallRuleGroupsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRuleGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRuleGroups": "FirewallRuleGroupMetadataList"
+      }
+    },
+    "ListFirewallRulesRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRulesResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRules": "FirewallRules"
       }
     },
     "ListResolverDnssecConfigsRequest": {
@@ -716,6 +1118,9 @@
     "MaxResults": {
       "type": "integer"
     },
+    "MutationProtectionStatus": {
+      "type": "string"
+    },
     "Name": {
       "type": "string"
     },
@@ -728,7 +1133,19 @@
     "OutpostInstanceType": {
       "type": "string"
     },
+    "PartnerThreatProtectionConfig": {
+      "type": "structure",
+      "members": {
+        "Partner": "PartnerValue"
+      }
+    },
+    "PartnerValue": {
+      "type": "string"
+    },
     "Port": {
+      "type": "integer"
+    },
+    "Priority": {
       "type": "integer"
     },
     "Protocol": {
@@ -737,6 +1154,9 @@
     "ProtocolList": {
       "type": "list",
       "member": "Protocol"
+    },
+    "Qtype": {
+      "type": "string"
     },
     "ResolverDNSSECValidationStatus": {
       "type": "string"
@@ -994,6 +1414,47 @@
     "UntagResourceResponse": {
       "type": "structure",
       "members": {}
+    },
+    "UpdateFirewallRuleGroupAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId",
+        "Priority": "Priority",
+        "MutationProtection": "MutationProtectionStatus",
+        "Name": "Name"
+      }
+    },
+    "UpdateFirewallRuleGroupAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "UpdateFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "BlockOverrideTtl",
+        "Name": "Name",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType"
+      }
+    },
+    "UpdateFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
+      }
     },
     "UpdateIpAddress": {
       "type": "structure",
