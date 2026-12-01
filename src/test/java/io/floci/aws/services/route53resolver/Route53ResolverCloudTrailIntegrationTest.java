@@ -170,6 +170,93 @@ class Route53ResolverCloudTrailIntegrationTest {
     }
 
     @Test
+    void dnsFirewallRuleGroupCallsAreRecordedWithTheirMembersAndAnswers() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-r53r-frg-" + suffix;
+        startTrail(account, "ct-r53r-frg-" + suffix, logs);
+
+        String list = call(account, "CreateFirewallDomainList", "{\"CreatorRequestId\":\"fdl-" + suffix
+                + "\",\"Name\":\"fdl-" + suffix + "\"}", 200).getString("FirewallDomainList.Id");
+        cleanup.register(() -> Route53ResolverRequests.call("DeleteFirewallDomainList",
+                "{\"FirewallDomainListId\":\"" + list + "\"}", auth(account, REGION, "route53resolver")));
+        String group = call(account, "CreateFirewallRuleGroup", "{\"CreatorRequestId\":\"" + suffix
+                + "\",\"Name\":\"frg-" + suffix + "\",\"Tags\":[{\"Key\":\"team\",\"Value\":\"dns\"}]}", 200)
+                .getString("FirewallRuleGroup.Id");
+        cleanup.register(() -> Route53ResolverRequests.call("DeleteFirewallRuleGroup",
+                "{\"FirewallRuleGroupId\":\"" + group + "\"}", auth(account, REGION, "route53resolver")));
+        call(account, "CreateFirewallRule", "{\"CreatorRequestId\":\"rule-" + suffix + "\",\"FirewallRuleGroupId\":\""
+                + group + "\",\"FirewallDomainListId\":\"" + list + "\",\"Priority\":100,\"Action\":\"BLOCK\","
+                + "\"BlockResponse\":\"NODATA\",\"Name\":\"block-" + suffix + "\"}", 200);
+        call(account, "UpdateFirewallRule", "{\"FirewallRuleGroupId\":\"" + group + "\",\"FirewallDomainListId\":\""
+                + list + "\",\"Action\":\"ALERT\"}", 200);
+        call(account, "ListFirewallRules", "{\"FirewallRuleGroupId\":\"" + group + "\"}", 200);
+        String association = call(account, "AssociateFirewallRuleGroup", "{\"CreatorRequestId\":\"assoc-" + suffix
+                + "\",\"FirewallRuleGroupId\":\"" + group + "\",\"VpcId\":\"vpc-0a1b2c3d4e5f60001\",\"Priority\":101,"
+                + "\"Name\":\"assoc-" + suffix + "\",\"MutationProtection\":\"ENABLED\"}", 200)
+                .getString("FirewallRuleGroupAssociation.Id");
+        JsonPath conflict = call(account, "DisassociateFirewallRuleGroup", "{\"FirewallRuleGroupAssociationId\":\""
+                + association + "\"}", 400);
+        call(account, "UpdateFirewallRuleGroupAssociation", "{\"FirewallRuleGroupAssociationId\":\"" + association
+                + "\",\"MutationProtection\":\"DISABLED\"}", 200);
+        call(account, "DisassociateFirewallRuleGroup", "{\"FirewallRuleGroupAssociationId\":\"" + association
+                + "\"}", 200);
+        call(account, "DeleteFirewallRule", "{\"FirewallRuleGroupId\":\"" + group + "\",\"FirewallDomainListId\":\""
+                + list + "\"}", 200);
+        call(account, "DeleteFirewallRuleGroup", "{\"FirewallRuleGroupId\":\"" + group + "\"}", 200);
+
+        List<JsonNode> records = resolverRecords(account, logs);
+        JsonNode create = only(records, "CreateFirewallRuleGroup");
+        assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(create.path("requestParameters").path("name").asText(), equalTo("frg-" + suffix));
+        assertThat(create.path("requestParameters").path("tags").path(0).path("key").asText(), equalTo("team"));
+        assertThat(create.path("responseElements").path("firewallRuleGroup").path("id").asText(), equalTo(group));
+        assertThat(create.path("responseElements").path("firewallRuleGroup").path("ruleCount").isInt(),
+                equalTo(true));
+
+        JsonNode rule = only(records, "CreateFirewallRule");
+        assertThat(rule.path("requestParameters").path("firewallDomainListId").asText(), equalTo(list));
+        assertThat(rule.path("requestParameters").path("priority").isInt(), equalTo(true));
+        assertThat(rule.path("responseElements").path("firewallRule").path("action").asText(), equalTo("BLOCK"));
+
+        JsonNode update = only(records, "UpdateFirewallRule");
+        assertThat(update.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(update.path("responseElements").path("firewallRule").path("action").asText(), equalTo("ALERT"));
+
+        JsonNode listed = only(records, "ListFirewallRules");
+        assertThat(listed.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(listed.path("requestParameters").path("firewallRuleGroupId").asText(), equalTo(group));
+        assertThat(listed.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode associate = only(records, "AssociateFirewallRuleGroup");
+        assertThat(associate.path("requestParameters").path("vpcId").asText(), equalTo("vpc-0a1b2c3d4e5f60001"));
+        assertThat(associate.path("requestParameters").path("mutationProtection").asText(), equalTo("ENABLED"));
+        assertThat(associate.path("responseElements").path("firewallRuleGroupAssociation").path("id").asText(),
+                equalTo(association));
+
+        List<JsonNode> disassociations = named(records, "DisassociateFirewallRuleGroup");
+        assertThat(disassociations, hasSize(2));
+        JsonNode refused = disassociations.stream().filter(record -> record.has("errorCode")).findFirst()
+                .orElseThrow();
+        assertThat(refused.path("errorCode").asText(), equalTo(conflict.getString("__type")));
+        assertThat(refused.path("errorCode").asText(), equalTo("ConflictException"));
+        assertThat(refused.path("requestParameters").path("firewallRuleGroupAssociationId").asText(),
+                equalTo(association));
+        assertThat(refused.path("responseElements").isNull(), equalTo(true));
+        JsonNode removed = disassociations.stream().filter(record -> !record.has("errorCode")).findFirst()
+                .orElseThrow();
+        assertThat(removed.path("responseElements").path("firewallRuleGroupAssociation").path("status").asText(),
+                equalTo("DELETING"));
+
+        assertThat(only(records, "UpdateFirewallRuleGroupAssociation").path("requestParameters")
+                .path("mutationProtection").asText(), equalTo("DISABLED"));
+        assertThat(only(records, "DeleteFirewallRule").path("responseElements").path("firewallRule")
+                .path("firewallDomainListId").asText(), equalTo(list));
+        assertThat(only(records, "DeleteFirewallRuleGroup").path("responseElements").path("firewallRuleGroup")
+                .path("status").asText(), equalTo("DELETING"));
+    }
+
+    @Test
     void aRefusedCallIsRecordedWithoutItsMembers() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -185,8 +272,17 @@ class Route53ResolverCloudTrailIntegrationTest {
         Route53ResolverRequests.call("DeleteResolverQueryLogConfig",
                 "{\"ResolverQueryLogConfigId\":\"rqlc-0000000000000000\"}", auth(key, REGION, "route53resolver"))
                 .statusCode(400).body("__type", equalTo("AccessDeniedException"));
+        Route53ResolverRequests.call("DisassociateFirewallRuleGroup",
+                "{\"FirewallRuleGroupAssociationId\":\"rslvr-frgassoc-0000000000000000\"}",
+                auth(key, REGION, "route53resolver"))
+                .statusCode(400).body("__type", equalTo("AccessDeniedException"));
 
         List<JsonNode> records = resolverRecords(account, logs);
+        JsonNode refusedDisassociation = only(records, "DisassociateFirewallRuleGroup");
+        assertThat(refusedDisassociation.path("errorCode").asText(), equalTo("AccessDenied"));
+        assertThat(refusedDisassociation.path("errorMessage").asText(),
+                containsString("route53resolver:DisassociateFirewallRuleGroup"));
+        assertThat(refusedDisassociation.path("requestParameters").isNull(), equalTo(true));
         JsonNode refusedLogging = only(records, "DeleteResolverQueryLogConfig");
         assertThat(refusedLogging.path("errorCode").asText(), equalTo("AccessDenied"));
         assertThat(refusedLogging.path("errorMessage").asText(),

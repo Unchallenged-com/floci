@@ -787,7 +787,7 @@ refused. Each reaches the account's event history whether or not a trail records
 
 Resolver's calls are among Route 53's
 ([Route 53 Developer Guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html)),
-so the 33 Resolver calls Floci serves are recorded (`route53resolver-cloudtrail-events.json`), under their own names,
+so the 46 Resolver calls Floci serves are recorded (`route53resolver-cloudtrail-events.json`), under their own names,
 as Route 53's are: answered, failed and refused.
 
 - `eventSource` is `route53resolver.amazonaws.com` and `awsRegion` the Region the call was made in: Resolver is a
@@ -803,9 +803,12 @@ as Route 53's are: answered, failed and refused.
   client made it, beside `"resolverQueryLogConfigId"`; its `responseElements` are the configuration it deleted,
   `"status": "DELETING"`.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement
-  refuses is recorded as `AccessDenied` with `"requestParameters": null`.
-- The DNS Firewall rule groups and the query logging policy calls are not served by Floci, so not recorded. The
-  query logs themselves are not written ([Route 53 Resolver](route53resolver.md#query-logging)).
+  refuses is recorded as `AccessDenied` with `"requestParameters": null`. A DNS Firewall call refused for its
+  state, such as a disassociation mutation protection refuses, is recorded as `ConflictException`.
+- The DNS Firewall rule group, rule and association calls are recorded as the other calls are
+  (`"firewallRuleGroupId"`, `"firewallDomainListId"`, `"mutationProtection"`, `"firewallRuleGroupAssociation": {...}`).
+- The query logging and rule group policy calls are not served by Floci, so not recorded. The query logs and the
+  DNS Firewall's own logs are not written ([Route 53 Resolver](route53resolver.md#dns-firewall-rule-groups)).
 
 ## STS Coverage
 
