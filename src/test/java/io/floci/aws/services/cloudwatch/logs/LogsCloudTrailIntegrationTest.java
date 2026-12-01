@@ -27,6 +27,7 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -114,6 +115,22 @@ class LogsCloudTrailIntegrationTest {
 
         assertThat(records.stream().filter(r -> "PutLogEvents".equals(r.path("eventName").asString())).toList(),
                 hasSize(0));
+    }
+
+    /** AWS never answers a call with Floci's own UnsupportedOperation, so a call Floci does not serve is not recorded. */
+    @Test
+    void aCallCloudWatchLogsDoesNotServeIsNotRecorded() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-logs-logs-" + suffix;
+        startTrail(account, "ct-logs-" + suffix, logs);
+
+        logs(account, "DescribeDestinations", "{}").statusCode(400);
+        logs(account, "DescribeLogGroups", "{}").statusCode(200);
+
+        List<String> recorded = logsRecords(account, logs).stream()
+                .map(record -> record.path("eventName").asString()).toList();
+        assertThat(recorded, contains("DescribeLogGroups"));
     }
 
     @Test
