@@ -1,0 +1,205 @@
+package io.floci.aws.services.organizations;
+
+import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.testing.CloudTrailLogFiles;
+import io.floci.aws.testing.CloudTrailRequests;
+import io.floci.aws.testing.OrganizationsRequests;
+import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.path.json.JsonPath;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static io.floci.aws.testing.EnforcementFixtures.auth;
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+
+/**
+ * The service events Organizations records once an account creation or closure it started ends:
+ * {@code CreateAccountResult} and {@code CloseAccountResult}, recorded in us-east-1 in the management account's
+ * trails that include global service events, as the Organizations guide's examples show them.
+ *
+ * <p>As on AWS, a closed account stays in its organization and the organization cannot be deleted, so each test
+ * deletes its trails and ends with {@code /_floci/state/reset}. Test classes run one at a time, so the reset clears
+ * only what this class and the ones before it created.
+ */
+@QuarkusTest
+class OrganizationsServiceEventsIntegrationTest {
+
+    private static final String MANAGEMENT_ACCOUNT = "868686868686";
+    private static final String CALLER_REGION = "eu-west-1";
+    /** As 2026 CreateAccountResult and CloseAccountResult records write their timestamps: no comma after the year. */
+    private static final String TIMESTAMP = "[A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2}:\\d{2} [AP]M";
+    private static final String CREATE_ACCOUNT_REQUEST_ID = "car-[a-z0-9]{8,32}";
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @Inject
+    CloudTrailLogWriter writer;
+
+    private final List<String> trails = new ArrayList<>();
+    private String global;
+    private String regional;
+
+    @BeforeAll
+    static void configureRestAssured() {
+        RestAssuredJsonUtils.configureAwsContentTypes();
+    }
+
+    @BeforeEach
+    void startTrailsAndCreateOrganization() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        global = "ct-orgs-events-" + suffix;
+        regional = "ct-orgs-events-regional-" + suffix;
+        startTrail(global, true);
+        startTrail(regional, false);
+        call("CreateOrganization", "{\"FeatureSet\":\"ALL\"}", 200);
+    }
+
+    @AfterEach
+    void deleteTrailsAndResetState() {
+        for (String trail : trails) {
+            CloudTrailRequests.invokeCloudTrail(auth(MANAGEMENT_ACCOUNT, "cloudtrail"), "DeleteTrail",
+                    "{\"Name\":\"" + trail + "\"}");
+        }
+        given().post("/_floci/state/reset").then().statusCode(200);
+    }
+
+    @Test
+    void anAccountCreationEndsWithACreateAccountResultInTheManagementAccount() throws IOException {
+        String email = "do-not-log-" + UUID.randomUUID() + "@example.com";
+        JsonPath created = call("CreateAccount", "{\"Email\":\"" + email + "\",\"AccountName\":\"ct-member\"}", 200);
+        JsonPath failed = call("CreateAccount", "{\"Email\":\"" + email + "\",\"AccountName\":\"ct-again\"}", 200);
+        JsonPath govCloud = call("CreateGovCloudAccount",
+                "{\"Email\":\"gov-" + email + "\",\"AccountName\":\"ct-gov\"}", 200);
+
+        List<JsonNode> records = organizationsRecords(global);
+        assertThat(records.toString(), not(containsString(email)));
+        List<JsonNode> results = named(records, "CreateAccountResult");
+        assertThat(results.toString(), results, hasSize(3));
+        for (JsonNode result : results) {
+            assertServiceEvent(result, "AWS Internal");
+            JsonNode status = result.path("serviceEventDetails").path("createAccountStatus");
+            assertThat(status.path("id").asString(), matchesPattern(CREATE_ACCOUNT_REQUEST_ID));
+            assertThat(status.path("accountName").asString(), equalTo("****"));
+            assertThat(status.path("requestedTimestamp").asString(), matchesPattern(TIMESTAMP));
+            assertThat(status.path("completedTimestamp").asString(), matchesPattern(TIMESTAMP));
+        }
+
+        JsonNode succeeded = status(results, created.getString("CreateAccountStatus.Id"));
+        assertThat(succeeded.path("state").asString(), equalTo("SUCCEEDED"));
+        assertThat(succeeded.path("accountId").asString(), equalTo(created.getString("CreateAccountStatus.AccountId")));
+        assertThat(succeeded.has("failureReason"), equalTo(false));
+
+        JsonNode refused = status(results, failed.getString("CreateAccountStatus.Id"));
+        assertThat(refused.path("state").asString(), equalTo("FAILED"));
+        assertThat(refused.path("failureReason").asString(), equalTo("EMAIL_ALREADY_EXISTS"));
+        assertThat(refused.has("accountId"), equalTo(false));
+
+        JsonNode gov = status(results, govCloud.getString("CreateAccountStatus.Id"));
+        assertThat(gov.path("state").asString(), equalTo("SUCCEEDED"));
+        assertThat(gov.path("accountId").asString(), equalTo(govCloud.getString("CreateAccountStatus.AccountId")));
+        assertThat(gov.path("govCloudAccountId").asString(),
+                equalTo(govCloud.getString("CreateAccountStatus.GovCloudAccountId")));
+
+        assertThat(organizationsRecords(regional), empty());
+    }
+
+    @Test
+    void anAccountClosureEndsWithACloseAccountResultInTheManagementAccount() throws IOException {
+        String member = call("CreateAccount",
+                "{\"Email\":\"closed-" + UUID.randomUUID() + "@example.com\",\"AccountName\":\"ct-closed\"}", 200)
+                .getString("CreateAccountStatus.AccountId");
+
+        call("CloseAccount", "{\"AccountId\":\"" + member + "\"}", 200);
+
+        List<JsonNode> results = named(organizationsRecords(global), "CloseAccountResult");
+        assertThat(results.toString(), results, hasSize(1));
+        JsonNode result = results.getFirst();
+        assertServiceEvent(result, "organizations.amazonaws.com");
+        JsonNode status = result.path("serviceEventDetails").path("closeAccountStatus");
+        assertThat(status.path("accountId").asString(), equalTo(member));
+        assertThat(status.path("state").asString(), equalTo("SUCCEEDED"));
+        assertThat(status.path("requestedTimestamp").asString(), matchesPattern(TIMESTAMP));
+        assertThat(status.path("completedTimestamp").asString(), matchesPattern(TIMESTAMP));
+
+        assertThat(organizationsRecords(regional), empty());
+    }
+
+    /** The members every Organizations service event example in the guide carries, invoked by {@code invokedBy}. */
+    private static void assertServiceEvent(JsonNode record, String invokedBy) {
+        assertThat(record.toString(), record.path("eventType").asString(), equalTo("AwsServiceEvent"));
+        assertThat(record.path("eventSource").asString(), equalTo("organizations.amazonaws.com"));
+        assertThat(record.path("awsRegion").asString(), equalTo("us-east-1"));
+        assertThat(record.path("recipientAccountId").asString(), equalTo(MANAGEMENT_ACCOUNT));
+        assertThat(record.path("userIdentity").path("accountId").asString(), equalTo(MANAGEMENT_ACCOUNT));
+        assertThat(record.path("userIdentity").path("invokedBy").asString(), equalTo(invokedBy));
+        assertThat(record.path("userIdentity").has("type"), equalTo(false));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo(invokedBy));
+        assertThat(record.path("userAgent").asString(), equalTo(invokedBy));
+        assertThat(record.path("requestParameters").isNull(), equalTo(true));
+        assertThat(record.path("responseElements").isNull(), equalTo(true));
+        assertThat(record.has("requestID"), equalTo(false));
+        assertThat(record.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(record.path("managementEvent").asBoolean(), equalTo(true));
+        assertThat(record.path("eventCategory").asString(), equalTo("Management"));
+    }
+
+    private static JsonNode status(List<JsonNode> results, String requestId) {
+        List<JsonNode> found = results.stream()
+                .map(result -> result.path("serviceEventDetails").path("createAccountStatus"))
+                .filter(status -> requestId.equals(status.path("id").asString()))
+                .toList();
+        assertThat(requestId + " in " + results, found, hasSize(1));
+        return found.getFirst();
+    }
+
+    private static JsonPath call(String action, String body, int status) {
+        return OrganizationsRequests.request(MANAGEMENT_ACCOUNT, CALLER_REGION, action, body).when().post("/")
+                .then().statusCode(status).extract().jsonPath();
+    }
+
+    private void startTrail(String name, boolean globalServiceEvents) {
+        given().port(baseUri.getPort()).header("Authorization", auth(MANAGEMENT_ACCOUNT, "s3"))
+                .when().put("/" + name).then().statusCode(200);
+        cloudTrail("CreateTrail", "{\"Name\":\"" + name + "\",\"S3BucketName\":\"" + name
+                + "\",\"IncludeGlobalServiceEvents\":" + globalServiceEvents + "}");
+        trails.add(name);
+        cloudTrail("StartLogging", "{\"Name\":\"" + name + "\"}");
+    }
+
+    private static void cloudTrail(String action, String body) {
+        CloudTrailRequests.invokeCloudTrail(auth(MANAGEMENT_ACCOUNT, "cloudtrail"), action, body).then()
+                .statusCode(200);
+    }
+
+    /** The Organizations records delivered to the bucket named after {@code trail}. */
+    private List<JsonNode> organizationsRecords(String trail) throws IOException {
+        writer.flushNow();
+        return CloudTrailLogFiles.records(trail, auth(MANAGEMENT_ACCOUNT, "s3")).stream()
+                .filter(record -> "organizations.amazonaws.com".equals(record.path("eventSource").asString()))
+                .toList();
+    }
+
+    private static List<JsonNode> named(List<JsonNode> records, String eventName) {
+        return records.stream().filter(record -> eventName.equals(record.path("eventName").asString())).toList();
+    }
+}

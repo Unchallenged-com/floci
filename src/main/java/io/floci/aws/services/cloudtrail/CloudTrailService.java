@@ -573,7 +573,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link CloudTrailEventBridgeDelivery}).
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emit(in, "AwsApiCall", null);
+        return emit(in, "AwsApiCall", null, true);
     }
 
     /**
@@ -582,10 +582,31 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * of the AWS access portal's ListAccounts, ListAccountRoles and GetRoleCredentials show.
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
-        return emit(in, "AwsServiceEvent", serviceEventDetails);
+        return emit(in, "AwsServiceEvent", serviceEventDetails, true);
     }
 
-    private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails) {
+    /**
+     * Records an event {@code eventSource} emits on its own in the current account, outside any request, such as
+     * the end of work a call started: an {@code AwsServiceEvent} with {@code serviceEventDetails}, null request
+     * parameters and response elements and no {@code requestID}, whose {@code userIdentity} is the account and
+     * {@code invokedBy}, which is also its {@code sourceIPAddress} and {@code userAgent}, as the Organizations
+     * guide's {@code CloseAccountResult}, {@code CreateAccountResult} and {@code EffectivePolicyValidation} records
+     * show them (https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html).
+     * {@code globalService} as in {@link ManagementEventInput}.
+     */
+    public Optional<ObjectNode> emitServiceEvent(String eventSource, String eventName, String region,
+                                                 boolean globalService, boolean readOnly, String invokedBy,
+                                                 ObjectNode serviceEventDetails) {
+        ObjectNode identity = mapper.createObjectNode()
+                .put("accountId", regionResolver.getAccountId())
+                .put("invokedBy", invokedBy);
+        return emit(new ManagementEventInput(eventSource, eventName, region, null, null, null, readOnly, invokedBy,
+                invokedBy, null, null, null, globalService, identity, null, null), "AwsServiceEvent",
+                serviceEventDetails, false);
+    }
+
+    private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails,
+                                      boolean requested) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             Instant eventTime = Instant.now();
@@ -605,7 +626,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("managementEvent", true);
             record.put("readOnly", in.readOnly());
             record.put("eventID", UUID.randomUUID().toString());
-            record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
+            if (requested) {
+                record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
+            }
             record.set("userIdentity", in.userIdentity() != null
                     ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId()));
             if (in.sourceIp() != null) {
