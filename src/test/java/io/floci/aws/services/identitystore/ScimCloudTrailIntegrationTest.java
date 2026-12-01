@@ -25,7 +25,6 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -207,7 +206,7 @@ class ScimCloudTrailIntegrationTest {
                 .filter(record -> "CreateGroup".equals(record.path("eventName").asString()) && record.has("errorCode"))
                 .findFirst().orElseThrow();
         assertThat(duplicate.path("errorCode").asString(), equalTo("ConflictException"));
-        assertThat(duplicate.path("errorMessage").asString(), not(emptyOrNullString()));
+        assertThat(duplicate.path("errorMessage").asString(), equalTo("Duplicate GroupDisplayName"));
         assertThat(duplicate.path("userIdentity").path("type").asString(), equalTo("Unknown"));
         assertThat(duplicate.path("userIdentity").path("accountId").asString(),
                 equalTo(duplicate.path("recipientAccountId").asString()));
@@ -216,9 +215,11 @@ class ScimCloudTrailIntegrationTest {
                 equalTo(HIDDEN));
         assertThat(duplicate.path("responseElements").isNull(), equalTo(true));
         assertThat(duplicate.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(duplicate.toString(), not(containsString(suffix)));
 
         JsonNode patch = only(records, "PatchGroup");
         assertThat(patch.path("errorCode").asString(), equalTo("ValidationException"));
+        assertThat(detail, equalTo("Missing path in PATCH request"));
         assertThat(patch.path("errorMessage").asString(), equalTo(detail));
         assertThat(patch.path("userIdentity").path("type").asString(), equalTo("Unknown"));
         assertThat(patch.path("requestParameters").path("id").asString(), equalTo(groupId));
