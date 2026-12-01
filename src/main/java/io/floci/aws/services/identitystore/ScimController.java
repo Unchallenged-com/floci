@@ -57,7 +57,9 @@ public class ScimController {
     private static final String RESOURCE_TYPE_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ResourceType";
     private static final String SERVICE_PROVIDER_CONFIG_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig";
     private static final String PATCH_OP_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
+    private static final String DUPLICATE_USER_NAME = "Duplicate UserName";
     private static final String DUPLICATE_GROUP_DISPLAY_NAME = "Duplicate GroupDisplayName";
+    private static final String MISSING_PATCH_PATH = "Missing path in PATCH request";
     private static final Pattern CURSOR_PATTERN = Pattern.compile("[-a-zA-Z0-9+=/:_]*");
     private static final Pattern SINGLE_GROUP_FILTER = Pattern.compile(
             "^(displayName|externalId|members\\.value|id) eq \\\"([^\\\"]*)\\\"$");
@@ -368,8 +370,10 @@ public class ScimController {
             String identityStoreId = resolveIdentityStore(tenantId);
             JsonNode request = parseObject(body);
             validateCreateUser(request);
-            User user = identityStoreService.replaceUserForScim(
-                    identityStoreId, userId, toIdentityStoreUser(identityStoreId, request));
+            ObjectNode replacement = toIdentityStoreUser(identityStoreId, request);
+            User user = withScimConflict(
+                    () -> identityStoreService.replaceUserForScim(identityStoreId, userId, replacement),
+                    DUPLICATE_USER_NAME);
             return Response.status(Response.Status.CREATED).entity(userResponse(user)).build();
         });
     }
@@ -384,7 +388,8 @@ public class ScimController {
             String identityStoreId = resolveIdentityStore(tenantId);
             JsonNode request = parseObject(body);
             validateCreateUser(request);
-            User user = identityStoreService.createUser(toIdentityStoreUser(identityStoreId, request));
+            ObjectNode creation = toIdentityStoreUser(identityStoreId, request);
+            User user = withScimConflict(() -> identityStoreService.createUser(creation), DUPLICATE_USER_NAME);
             return Response.status(Response.Status.CREATED).entity(userResponse(user)).build();
         });
     }
@@ -776,7 +781,7 @@ public class ScimController {
             String path = optionalText(operation, "path");
             JsonNode value = operation.get("value");
             if ("remove".equals(op) && (path == null || path.isBlank())) {
-                throw validation("path is required for remove operations.");
+                throw validation(MISSING_PATCH_PATH);
             }
             if (!"remove".equals(op) && (value == null || value.isNull())) {
                 throw validation("value is required for add and replace operations.");
@@ -825,7 +830,7 @@ public class ScimController {
             boolean duplicate = identityStoreService.listUsersForScim(identityStoreId).stream()
                     .anyMatch(user -> userName.equals(user.userName()) && !userId.equals(user.userId()));
             if (duplicate) {
-                throw new AwsException("ConflictException", "A user with UserName " + userName + " already exists.", 400);
+                throw conflict(DUPLICATE_USER_NAME);
             }
             return;
         }
@@ -1004,7 +1009,7 @@ public class ScimController {
             String op = requiredText(operation, "op");
             String path = optionalText(operation, "path");
             if (path == null || path.isBlank()) {
-                throw validation("Missing path in PATCH request");
+                throw validation(MISSING_PATCH_PATH);
             }
             if (!List.of("add", "replace", "remove").contains(op)) {
                 throw validation("Unsupported patch operation: " + op);
@@ -1045,7 +1050,7 @@ public class ScimController {
                 boolean duplicate = identityStoreService.listGroupsForScim(identityStoreId).stream()
                         .anyMatch(group -> displayName.equals(group.displayName()) && !groupId.equals(group.groupId()));
                 if (duplicate) {
-                    throw new AwsException("ConflictException", "A group with DisplayName " + displayName + " already exists.", 400);
+                    throw conflict(DUPLICATE_GROUP_DISPLAY_NAME);
                 }
                 continue;
             }

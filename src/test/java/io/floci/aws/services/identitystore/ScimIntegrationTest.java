@@ -1036,4 +1036,124 @@ class ScimIntegrationTest {
                 .body("status", equalTo("400"))
                 .body("detail", equalTo("Invalid Filter format"));
     }
+
+    @Test
+    void takenUserNameAnswersDuplicateUserName() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Taken\","
+                        + "\"name\":{\"givenName\":\"Taken\",\"familyName\":\"User\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201);
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Taken Again\","
+                        + "\"name\":{\"givenName\":\"Taken\",\"familyName\":\"Again\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"other@example.com\",\"displayName\":\"Other\","
+                        + "\"name\":{\"givenName\":\"Other\",\"familyName\":\"User\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Other\","
+                        + "\"name\":{\"givenName\":\"Other\",\"familyName\":\"User\"}}")
+            .when()
+                .put("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"replace\",\"path\":\"userName\",\"value\":\"taken@example.com\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+    }
+
+    @Test
+    void patchGroupToTakenDisplayNameAnswersDuplicateGroupDisplayName() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Rename Taken\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201);
+
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Rename Source\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"SCIM Rename Taken\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate GroupDisplayName"));
+    }
+
+    @Test
+    void patchUserRemoveWithoutPathAnswersMissingPath() {
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"remove-no-path@example.com\",\"displayName\":\"Remove No Path\","
+                        + "\"name\":{\"givenName\":\"Remove\",\"familyName\":\"Path\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"Operations\":[{\"op\":\"remove\",\"value\":\"x\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Missing path in PATCH request"));
+    }
 }
