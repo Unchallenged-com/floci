@@ -4067,8 +4067,8 @@ floci populates:
   CloudWatch Logs for its log groups, destinations, delivery sources, delivery destinations and deliveries,
   CloudWatch for its alarms, dashboards and metric streams, Pricing Calculator for its workload estimates, AWS
   Config for its rules, aggregators, conformance packs and the other resources it tags, EFS for its file systems
-  and access points, Route 53 Resolver for its endpoints, rules, firewall domain lists and query logging
-  configurations, and Amazon Managed
+  and access points, Route 53 Resolver for its endpoints, rules, firewall domain lists, query logging
+  configurations, firewall rule groups and rule group associations, and Amazon Managed
   Service for Prometheus for its workspaces and rule groups namespaces. Tag keys
   differing only in case are one condition key holding every value.
 - EC2 resource keys such as a network interface's `ec2:Vpc`, `ec2:Subnet`, `ec2:AvailabilityZone` and
