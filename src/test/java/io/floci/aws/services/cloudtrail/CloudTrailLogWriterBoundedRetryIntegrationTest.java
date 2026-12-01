@@ -2,16 +2,21 @@ package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.XmlParser;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -23,6 +28,7 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,6 +45,14 @@ class CloudTrailLogWriterBoundedRetryIntegrationTest {
 
     @Inject
     CloudTrailService cloudTrailService;
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
+    private final Set<String> bucketsToRemove = new HashSet<>();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -229,15 +243,28 @@ class CloudTrailLogWriterBoundedRetryIntegrationTest {
         }
     }
 
-    private static void createTrail(String trailName, String destinationBucket) {
+    private void createTrail(String trailName, String destinationBucket) {
         createTrail(trailName, destinationBucket, false);
     }
 
-    private static void createTrail(String trailName, String destinationBucket, boolean multiRegion) {
+    private void createTrail(String trailName, String destinationBucket, boolean multiRegion) {
+        // Most tests create the destination bucket only later; its removal is registered now, before
+        // the trail's deletion, so that it runs after it, once nothing delivers into the bucket.
+        removeBucketAfterTest(destinationBucket);
         invokeCloudTrail("CreateTrail", String.format("""
                 {"Name":"%s","S3BucketName":"%s","IsMultiRegionTrail":%s}
                 """, trailName, destinationBucket, multiRegion))
                 .then().statusCode(200);
+        // A logging trail outlives the class on the shared emulator and records every later class's
+        // matching calls.
+        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
+                .then().statusCode(200));
+    }
+
+    private void removeBucketAfterTest(String bucket) {
+        if (bucketsToRemove.add(bucket)) {
+            cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), bucket));
+        }
     }
 
     private static void selectSourceBucket(String trailName, String sourceBucket) {
@@ -270,8 +297,9 @@ class CloudTrailLogWriterBoundedRetryIntegrationTest {
         return JacksonConfig.jsonMapper().readTree(body);
     }
 
-    private static void createBucket(String name) {
+    private void createBucket(String name) {
         given().when().put("/" + name).then().statusCode(200);
+        removeBucketAfterTest(name);
     }
 
     private static void putObject(String bucket, String key, String body) {

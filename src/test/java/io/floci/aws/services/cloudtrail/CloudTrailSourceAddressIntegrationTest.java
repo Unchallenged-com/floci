@@ -1,16 +1,22 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.testing.CloudTrailLogFiles;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.UUID;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -23,8 +29,14 @@ import static org.hamcrest.Matchers.equalTo;
 @QuarkusTest
 class CloudTrailSourceAddressIntegrationTest {
 
+    @TestHTTPResource("/")
+    static URI baseUri;
+
     @Inject
     CloudTrailLogWriter writer;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -37,9 +49,9 @@ class CloudTrailSourceAddressIntegrationTest {
         String bucket = "ct-src-" + suffix;
         String logs = "ct-src-logs-" + suffix;
         String trail = "ct-src-" + suffix;
-        given().when().put("/" + bucket).then().statusCode(200);
-        given().when().put("/" + logs).then().statusCode(200);
-        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + logs + "\"}");
+        createBucket(bucket);
+        createBucket(logs);
+        createTrail(trail, logs);
         cloudTrail("PutEventSelectors", "{\"TrailName\":\"" + trail + "\",\"EventSelectors\":[{\"ReadWriteType\":"
                 + "\"All\",\"IncludeManagementEvents\":false,\"DataResources\":[{\"Type\":\"AWS::S3::Object\","
                 + "\"Values\":[\"arn:aws:s3:::" + bucket + "/\"]}]}]}");
@@ -55,6 +67,18 @@ class CloudTrailSourceAddressIntegrationTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no record of the forwarded write in " + logs));
         assertThat(recorded, equalTo("127.0.0.1"));
+    }
+
+    private void createBucket(String name) {
+        given().when().put("/" + name).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), name));
+    }
+
+    private void createTrail(String trail, String logs) {
+        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + logs + "\"}");
+        // A logging trail outlives the class on the shared emulator and records every later class's
+        // matching calls. Registered after its bucket, so it is deleted before the bucket is emptied.
+        cleanup.register(() -> cloudTrail("DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
     }
 
     private static void cloudTrail(String action, String body) {
