@@ -80,11 +80,13 @@ Floci also accepts IAM Identity Center SCIM v2 requests under `/{tenant_id}/scim
 
 `PutUser` is supported through `PUT /{tenant_id}/scim/v2/Users/{id}`. It applies IAM Identity Center's replacement semantics: create-time user validation is reused, the existing resource ID and creation timestamp are preserved, omitted mutable attributes are removed, `userName` conflicts return SCIM `409`, the shared Identity Store record is replaced atomically after validation, and the response is HTTP `201` with the replacement SCIM user representation.
 
-SCIM validation failures use the standard `urn:ietf:params:scim:api:messages:2.0:Error` response shape. See the [IAM Identity Center SCIM implementation](https://docs.aws.amazon.com/singlesignon/latest/developerguide/what-is-scim.html) and [CreateGroup](https://docs.aws.amazon.com/singlesignon/latest/developerguide/creategroup.html) documentation.
+SCIM validation failures use the standard `urn:ietf:params:scim:api:messages:2.0:Error` response shape. Where IAM Identity Center documents an error's message, the `detail` carries it: `Duplicate UserName` (`409`) for a user whose `userName` is taken, `Duplicate GroupDisplayName` (`409`) for a group whose display name is taken, `Missing path in PATCH request` for a patch operation that needs a `path` and has none, `List attribute <name> exceeds allowed limit of 1` for more than one email, address or phone number, `Invalid JSON from RequestBody` for a body that is not a JSON object, and `Invalid Filter format` for a filter outside the supported forms. See the [IAM Identity Center SCIM implementation](https://docs.aws.amazon.com/singlesignon/latest/developerguide/what-is-scim.html) and [CreateGroup](https://docs.aws.amazon.com/singlesignon/latest/developerguide/creategroup.html) documentation.
 
 ## AWS-compatible failures
 
 Floci validates identity store and resource identifier formats, filter shapes, pagination bounds, membership references, alternate-identifier unions, duplicate user/group names, duplicate memberships, reserved names, operation counts, and local user/group quotas. Deterministic failures use modeled AWS errors including `ValidationException`, `ConflictException`, `ResourceNotFoundException`, and `ServiceQuotaExceededException`.
+
+A user created or updated with a `UserName` already taken is refused with `ConflictException`, message `Duplicate UserName`, and a group created or updated with a `DisplayName` already taken with `Duplicate GroupDisplayName`; a group membership created twice is refused with `Member and Group relationship already exists`. All three carry `Reason` `UNIQUENESS_CONSTRAINT_VIOLATION` and repeat no name.
 
 AWS also models provider-side errors such as `AccessDeniedException`, `InternalServerException`, and `ThrottlingException`. Floci does not synthesize those failures without a request or emulator-state condition that causes them.
 

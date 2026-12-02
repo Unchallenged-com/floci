@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -120,7 +122,82 @@ class IdentityStoreIntegrationTest {
         String body = "{\"IdentityStoreId\":\"d-1111111111\",\"UserName\":\"duplicate@example.com\"}";
         json("AWSIdentityStore.CreateUser", body).statusCode(200);
         json("AWSIdentityStore.CreateUser", body)
-                .statusCode(400).body("__type", equalTo("ConflictException"));
+                .statusCode(400)
+                .body("__type", equalTo("ConflictException"))
+                .body("message", equalTo("Duplicate UserName"))
+                .body("Reason", equalTo("UNIQUENESS_CONSTRAINT_VIOLATION"))
+                .body(not(containsString("duplicate@example.com")));
+    }
+
+    @Test
+    void userRenamedToATakenUserNameConflictsWithoutNamingIt() {
+        String store = "d-3333333333";
+        String taken = "taken-" + UUID.randomUUID() + "@example.com";
+        json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"" + taken + "\"}")
+                .statusCode(200);
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"renamed-" + UUID.randomUUID()
+                        + "@example.com\"}")
+                .statusCode(200).extract().path("UserId");
+
+        json("AWSIdentityStore.UpdateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user
+                        + "\",\"Operations\":[{\"AttributePath\":\"userName\",\"AttributeValue\":\"" + taken + "\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ConflictException"))
+                .body("message", equalTo("Duplicate UserName"))
+                .body("Reason", equalTo("UNIQUENESS_CONSTRAINT_VIOLATION"))
+                .body(not(containsString(taken)));
+    }
+
+    @Test
+    void duplicateGroupDisplayNameConflictsWithoutNamingIt() {
+        String store = "d-4444444444";
+        String taken = "Taken Group " + UUID.randomUUID();
+        json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"" + taken + "\"}")
+                .statusCode(200);
+        json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"" + taken + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ConflictException"))
+                .body("message", equalTo("Duplicate GroupDisplayName"))
+                .body("Reason", equalTo("UNIQUENESS_CONSTRAINT_VIOLATION"))
+                .body(not(containsString(taken)));
+
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Renamed Group " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        json("AWSIdentityStore.UpdateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"Operations\":[{\"AttributePath\":\"displayName\",\"AttributeValue\":\"" + taken + "\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ConflictException"))
+                .body("message", equalTo("Duplicate GroupDisplayName"))
+                .body("Reason", equalTo("UNIQUENESS_CONSTRAINT_VIOLATION"))
+                .body(not(containsString(taken)));
+    }
+
+    @Test
+    void duplicateMembershipConflictsWithAwsMessage() {
+        String store = "d-6666666666";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"member-" + UUID.randomUUID()
+                        + "@example.com\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Members " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        String body = "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}";
+        json("AWSIdentityStore.CreateGroupMembership", body).statusCode(200);
+
+        json("AWSIdentityStore.CreateGroupMembership", body)
+                .statusCode(400)
+                .body("__type", equalTo("ConflictException"))
+                .body("message", equalTo("Member and Group relationship already exists"))
+                .body("Reason", equalTo("UNIQUENESS_CONSTRAINT_VIOLATION"));
     }
 
     @Test
@@ -148,6 +225,102 @@ class IdentityStoreIntegrationTest {
                 .statusCode(200)
                 .body("UserId", equalTo(user))
                 .body("UserName", equalTo("immutable@example.com"));
+    }
+
+    @Test
+    void missingUserAnswersAwsNotFoundMessages() {
+        String store = "d-7777777777";
+        String userName = "gone-" + UUID.randomUUID() + "@example.com";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"" + userName + "\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Kept " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        json("AWSIdentityStore.DeleteUser", "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeUser", "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User not found"))
+                .body("ResourceType", equalTo("USER"))
+                .body("ResourceId", nullValue());
+        json("AWSIdentityStore.UpdateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user
+                        + "\",\"Operations\":[{\"AttributePath\":\"displayName\",\"AttributeValue\":\"Back\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User not found"));
+        json("AWSIdentityStore.GetUserId",
+                "{\"IdentityStoreId\":\"" + store + "\",\"AlternateIdentifier\":{\"UniqueAttribute\":"
+                        + "{\"AttributePath\":\"userName\",\"AttributeValue\":\"" + userName + "\"}}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("USER not found."));
+        json("AWSIdentityStore.CreateGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User with provided member ID not found"));
+    }
+
+    @Test
+    void missingGroupAnswersAwsNotFoundMessages() {
+        String store = "d-8888888888";
+        String displayName = "Gone " + UUID.randomUUID();
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"" + displayName + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        json("AWSIdentityStore.DeleteGroup", "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeGroup", "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group not found"))
+                .body("ResourceType", equalTo("GROUP"))
+                .body("ResourceId", nullValue());
+        json("AWSIdentityStore.UpdateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"Operations\":[{\"AttributePath\":\"description\",\"AttributeValue\":\"Back\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group not found"));
+        json("AWSIdentityStore.GetGroupId",
+                "{\"IdentityStoreId\":\"" + store + "\",\"AlternateIdentifier\":{\"UniqueAttribute\":"
+                        + "{\"AttributePath\":\"displayName\",\"AttributeValue\":\"" + displayName + "\"}}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("GROUP not found."));
+    }
+
+    @Test
+    void missingMembershipAnswersAwsNotFoundMessage() {
+        String store = "d-9999999999";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"member-" + UUID.randomUUID()
+                        + "@example.com\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Members " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        String membership = json("AWSIdentityStore.CreateGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}")
+                .statusCode(200).extract().path("MembershipId");
+        json("AWSIdentityStore.DeleteGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"MembershipId\":\"" + membership + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"MembershipId\":\"" + membership + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group membership not found for given pool and membershipId."))
+                .body("ResourceType", equalTo("GROUP_MEMBERSHIP"))
+                .body("ResourceId", nullValue());
     }
 
     /**

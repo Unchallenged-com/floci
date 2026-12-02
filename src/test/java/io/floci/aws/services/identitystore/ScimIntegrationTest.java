@@ -908,4 +908,252 @@ class ScimIntegrationTest {
                 .statusCode(400)
                 .body("status", equalTo("400"));
     }
+
+    @Test
+    void createGroupWithTakenDisplayNameAnswersDuplicateGroupDisplayName() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Duplicate Group\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201);
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Duplicate Group\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(409)
+                .body("schemas[0]", equalTo("urn:ietf:params:scim:api:messages:2.0:Error"))
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate GroupDisplayName"));
+    }
+
+    @Test
+    void patchGroupOperationWithoutPathAnswersMissingPath() {
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Patch Without Path\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"Operations\":[{\"op\":\"remove\",\"value\":[{\"value\":\"user-id\"}]}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Missing path in PATCH request"));
+    }
+
+    @Test
+    void moreThanOneEmailAnswersListAttributeLimit() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"two-emails@example.com\",\"displayName\":\"Two Emails\","
+                        + "\"name\":{\"givenName\":\"Two\",\"familyName\":\"Emails\"},"
+                        + "\"emails\":[{\"value\":\"one@example.com\",\"primary\":true},"
+                        + "{\"value\":\"two@example.com\",\"primary\":false}]}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("List attribute emails exceeds allowed limit of 1"));
+
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"patch-two-emails@example.com\",\"displayName\":\"Patch Two Emails\","
+                        + "\"name\":{\"givenName\":\"Patch\",\"familyName\":\"Emails\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"replace\",\"path\":\"emails\",\"value\":["
+                        + "{\"value\":\"one@example.com\",\"primary\":true},"
+                        + "{\"value\":\"two@example.com\",\"primary\":false}]}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("List attribute emails exceeds allowed limit of 1"));
+    }
+
+    @Test
+    void unparsableBodyAnswersInvalidJson() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Invalid JSON from RequestBody"));
+    }
+
+    @Test
+    void malformedFilterAnswersInvalidFilterFormat() {
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "userName co \"someone\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Invalid Filter format"));
+
+        given()
+                .header("Authorization", BEARER)
+                .queryParam("filter", "displayName co \"something\"")
+            .when()
+                .get("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Invalid Filter format"));
+    }
+
+    @Test
+    void takenUserNameAnswersDuplicateUserName() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Taken\","
+                        + "\"name\":{\"givenName\":\"Taken\",\"familyName\":\"User\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201);
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Taken Again\","
+                        + "\"name\":{\"givenName\":\"Taken\",\"familyName\":\"Again\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"other@example.com\",\"displayName\":\"Other\","
+                        + "\"name\":{\"givenName\":\"Other\",\"familyName\":\"User\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"taken@example.com\",\"displayName\":\"Other\","
+                        + "\"name\":{\"givenName\":\"Other\",\"familyName\":\"User\"}}")
+            .when()
+                .put("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],\"Operations\":["
+                        + "{\"op\":\"replace\",\"path\":\"userName\",\"value\":\"taken@example.com\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate UserName"));
+    }
+
+    @Test
+    void patchGroupToTakenDisplayNameAnswersDuplicateGroupDisplayName() {
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Rename Taken\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201);
+
+        String groupId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"displayName\":\"SCIM Rename Source\"}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Groups")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"Operations\":[{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"SCIM Rename Taken\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(409)
+                .body("status", equalTo("409"))
+                .body("detail", equalTo("Duplicate GroupDisplayName"));
+    }
+
+    @Test
+    void patchUserRemoveWithoutPathAnswersMissingPath() {
+        String userId = given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"userName\":\"remove-no-path@example.com\",\"displayName\":\"Remove No Path\","
+                        + "\"name\":{\"givenName\":\"Remove\",\"familyName\":\"Path\"}}")
+            .when()
+                .post("/" + TENANT + "/scim/v2/Users")
+            .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .contentType("application/json")
+                .header("Authorization", BEARER)
+                .body("{\"schemas\":[\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],"
+                        + "\"Operations\":[{\"op\":\"remove\",\"value\":\"x\"}]}")
+            .when()
+                .patch("/" + TENANT + "/scim/v2/Users/" + userId)
+            .then()
+                .statusCode(400)
+                .body("status", equalTo("400"))
+                .body("detail", equalTo("Missing path in PATCH request"));
+    }
 }
