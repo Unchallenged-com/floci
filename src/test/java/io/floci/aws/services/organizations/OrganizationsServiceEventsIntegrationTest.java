@@ -8,6 +8,8 @@ import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,12 +19,16 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
@@ -124,6 +130,50 @@ class OrganizationsServiceEventsIntegrationTest {
     }
 
     @Test
+    void anAccountCloudFormationCreatesEndsWithACreateAccountResult() throws IOException {
+        String email = "cfn-" + UUID.randomUUID() + "@example.com";
+        String template = """
+            {
+              "Resources": {
+                "Member": {
+                  "Type": "AWS::Organizations::Account",
+                  "Properties": { "AccountName": "ct-cfn-member", "Email": "%s" }
+                }
+              },
+              "Outputs": { "AccountId": { "Value": { "Ref": "Member" } } }
+            }
+            """.formatted(email);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String created = "ct-orgs-cfn-" + suffix;
+        String duplicate = "ct-orgs-cfn-again-" + suffix;
+        cloudFormation("CreateStack", "StackName", created, "TemplateBody", template);
+        awaitStackStatus(created, Set.of("CREATE_COMPLETE"));
+        String member = cloudFormation("DescribeStacks", "StackName", created).xmlPath().getString(
+                "DescribeStacksResponse.DescribeStacksResult.Stacks.member.Outputs.member"
+                        + ".find { it.OutputKey == 'AccountId' }.OutputValue");
+        // The resource handler looks for the email among the organization's accounts before it calls
+        // CreateAccount, and fails without calling it when one has it: no creation, so no result.
+        cloudFormation("CreateStack", "StackName", duplicate, "TemplateBody", template);
+        awaitStackStatus(duplicate, Set.of("CREATE_FAILED", "ROLLBACK_COMPLETE", "ROLLBACK_FAILED"));
+
+        List<JsonNode> records = organizationsRecords(global);
+        assertThat(records.toString(), not(containsString(email)));
+        List<JsonNode> results = named(records, "CreateAccountResult");
+        assertThat(results.toString(), results, hasSize(1));
+        JsonNode result = results.getFirst();
+        assertServiceEvent(result, "AWS Internal");
+        JsonNode status = result.path("serviceEventDetails").path("createAccountStatus");
+        assertThat(status.path("id").asString(), matchesPattern(CREATE_ACCOUNT_REQUEST_ID));
+        assertThat(status.path("state").asString(), equalTo("SUCCEEDED"));
+        assertThat(status.path("accountId").asString(), equalTo(member));
+        assertThat(status.path("accountName").asString(), equalTo("****"));
+        assertThat(status.path("requestedTimestamp").asString(), matchesPattern(TIMESTAMP));
+        assertThat(status.path("completedTimestamp").asString(), matchesPattern(TIMESTAMP));
+
+        assertThat(organizationsRecords(regional), empty());
+    }
+
+    @Test
     void anAccountClosureEndsWithACloseAccountResultInTheManagementAccount() throws IOException {
         String member = call("CreateAccount",
                 "{\"Email\":\"closed-" + UUID.randomUUID() + "@example.com\",\"AccountName\":\"ct-closed\"}", 200)
@@ -175,6 +225,23 @@ class OrganizationsServiceEventsIntegrationTest {
     private static JsonPath call(String action, String body, int status) {
         return OrganizationsRequests.request(MANAGEMENT_ACCOUNT, CALLER_REGION, action, body).when().post("/")
                 .then().statusCode(status).extract().jsonPath();
+    }
+
+    private static Response cloudFormation(String action, String... formParams) {
+        RequestSpecification request = given()
+                .header("Authorization", auth(MANAGEMENT_ACCOUNT, CALLER_REGION, "cloudformation"))
+                .contentType("application/x-www-form-urlencoded")
+                .formParam("Action", action);
+        for (int i = 0; i < formParams.length; i += 2) {
+            request = request.formParam(formParams[i], formParams[i + 1]);
+        }
+        return request.when().post("/");
+    }
+
+    private static void awaitStackStatus(String stackName, Set<String> expected) {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(200, TimeUnit.MILLISECONDS).until(() ->
+                expected.contains(cloudFormation("DescribeStacks", "StackName", stackName).xmlPath().getString(
+                        "DescribeStacksResponse.DescribeStacksResult.Stacks.member.StackStatus")));
     }
 
     private void startTrail(String name, boolean globalServiceEvents) {
