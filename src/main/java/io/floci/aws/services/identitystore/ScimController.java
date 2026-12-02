@@ -305,6 +305,8 @@ public class ScimController {
             ObjectNode request = mapper.createObjectNode();
             request.put("IdentityStoreId", identityStoreId);
             request.put("UserId", userId);
+            // Unlike the Identity Store API, SCIM answers a delete of a missing user with 404.
+            identityStoreService.describeUser(request);
             identityStoreService.deleteUser(request);
             return Response.noContent().build();
         });
@@ -358,6 +360,8 @@ public class ScimController {
             ObjectNode request = mapper.createObjectNode();
             request.put("IdentityStoreId", identityStoreId);
             request.put("GroupId", groupId);
+            // Unlike the Identity Store API, SCIM answers a delete of a missing group with 404.
+            identityStoreService.describeGroup(request);
             identityStoreService.deleteGroup(request);
             return Response.noContent().build();
         });

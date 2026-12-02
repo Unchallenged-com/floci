@@ -146,10 +146,10 @@ public class IdentityStoreService implements Resettable {
         groups.putForAccount(GLOBAL_PARTITION, groupKey(storeId, groupId), group);
     }
 
+    // IAM Identity Center answers a delete of a group that is already gone with success, as a first delete.
     public synchronized void deleteGroup(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String groupId = requireResourceId(required(request, "GroupId"), "GroupId");
-        requireGroup(storeId, groupId);
         listMembershipsAll(storeId).stream()
                 .filter(membership -> groupId.equals(membership.groupId()))
                 .forEach(membership -> memberships.deleteForAccount(GLOBAL_PARTITION,
@@ -274,10 +274,10 @@ public class IdentityStoreService implements Resettable {
         users.putForAccount(GLOBAL_PARTITION, userKey(storeId, userId), user);
     }
 
+    // IAM Identity Center answers a delete of a user that is already gone with success, as a first delete.
     public synchronized void deleteUser(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String userId = requireResourceId(required(request, "UserId"), "UserId");
-        requireUser(storeId, userId);
         listMembershipsAll(storeId).stream()
                 .filter(membership -> userId.equals(membership.userId()))
                 .forEach(membership -> memberships.deleteForAccount(GLOBAL_PARTITION,
@@ -338,10 +338,10 @@ public class IdentityStoreService implements Resettable {
                 .findFirst();
     }
 
+    // IAM Identity Center answers a delete of a membership that is already gone with success, as a first delete.
     public synchronized void deleteMembership(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String membershipId = requireResourceId(required(request, "MembershipId"), "MembershipId");
-        requireMembership(storeId, membershipId);
         memberships.deleteForAccount(GLOBAL_PARTITION, membershipKey(storeId, membershipId));
     }
 
@@ -461,11 +461,6 @@ public class IdentityStoreService implements Resettable {
 
     private User requireUser(String storeId, String userId) {
         return findUser(storeId, userId).orElseThrow(() -> notFound("User not found: " + userId));
-    }
-
-    private Membership requireMembership(String storeId, String membershipId) {
-        return memberships.getForAccount(GLOBAL_PARTITION, membershipKey(storeId, membershipId))
-                .orElseThrow(() -> notFound("Group membership not found: " + membershipId));
     }
 
     private Group findGroupByAlternate(String storeId, JsonNode alternate) {

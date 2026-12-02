@@ -245,6 +245,14 @@ class ScimIntegrationTest {
             .then()
                 .statusCode(404)
                 .body("status", equalTo("404"));
+
+        given()
+                .header("Authorization", BEARER)
+            .when()
+                .delete("/" + TENANT + "/scim/v2/Users/9067f2a3c1-00000000-0000-0000-0000-000000000097")
+            .then()
+                .statusCode(404)
+                .body("status", equalTo("404"));
     }
 
     @Test
@@ -270,6 +278,14 @@ class ScimIntegrationTest {
                 .header("Authorization", BEARER)
             .when()
                 .delete("/" + TENANT + "/scim/v2/Groups/" + groupId)
+            .then()
+                .statusCode(404)
+                .body("status", equalTo("404"));
+
+        given()
+                .header("Authorization", BEARER)
+            .when()
+                .delete("/" + TENANT + "/scim/v2/Groups/9067f2a3c1-00000000-0000-0000-0000-000000000096")
             .then()
                 .statusCode(404)
                 .body("status", equalTo("404"));

@@ -288,6 +288,37 @@ class IdentityStoreTest {
         }
     }
 
+    @Test
+    void deletingAnAlreadyDeletedResourceSucceeds() {
+        String store = "d-5757575757";
+        try (IdentitystoreClient client = TestFixtures.identityStoreClient()) {
+            String user = client.createUser(CreateUserRequest.builder()
+                    .identityStoreId(store).userName("twice-" + UUID.randomUUID() + "@example.com")
+                    .displayName("Twice").build()).userId();
+            String group = client.createGroup(CreateGroupRequest.builder()
+                    .identityStoreId(store).displayName("Twice " + UUID.randomUUID()).build()).groupId();
+            String membership = client.createGroupMembership(CreateGroupMembershipRequest.builder()
+                    .identityStoreId(store).groupId(group).memberId(MemberId.builder().userId(user).build())
+                    .build()).membershipId();
+
+            for (int attempt = 0; attempt < 2; attempt++) {
+                client.deleteGroupMembership(DeleteGroupMembershipRequest.builder()
+                        .identityStoreId(store).membershipId(membership).build());
+                client.deleteUser(DeleteUserRequest.builder().identityStoreId(store).userId(user).build());
+                client.deleteGroup(DeleteGroupRequest.builder().identityStoreId(store).groupId(group).build());
+            }
+
+            assertThrows(ResourceNotFoundException.class,
+                    () -> client.describeGroupMembership(DescribeGroupMembershipRequest.builder()
+                            .identityStoreId(store).membershipId(membership).build()));
+            assertThrows(ResourceNotFoundException.class,
+                    () -> client.describeUser(DescribeUserRequest.builder().identityStoreId(store).userId(user).build()));
+            assertThrows(ResourceNotFoundException.class,
+                    () -> client.describeGroup(DescribeGroupRequest.builder()
+                            .identityStoreId(store).groupId(group).build()));
+        }
+    }
+
     private static void assertNotFound(String message, ResourceType type, ResourceNotFoundException notFound) {
         assertNotFound(message, notFound);
         assertEquals(type, notFound.resourceType());
