@@ -323,6 +323,38 @@ class IdentityStoreIntegrationTest {
                 .body("ResourceId", nullValue());
     }
 
+    @Test
+    void deletingAnAlreadyDeletedResourceSucceedsAndKeepsItGone() {
+        String store = "d-6666666666";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"twice-" + UUID.randomUUID()
+                        + "@example.com\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Twice " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        String membership = json("AWSIdentityStore.CreateGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}")
+                .statusCode(200).extract().path("MembershipId");
+        String userBody = "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user + "\"}";
+        String groupBody = "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group + "\"}";
+        String membershipBody = "{\"IdentityStoreId\":\"" + store + "\",\"MembershipId\":\"" + membership + "\"}";
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            json("AWSIdentityStore.DeleteGroupMembership", membershipBody).statusCode(200).body(equalTo("{}"));
+            json("AWSIdentityStore.DeleteUser", userBody).statusCode(200).body(equalTo("{}"));
+            json("AWSIdentityStore.DeleteGroup", groupBody).statusCode(200).body(equalTo("{}"));
+        }
+
+        json("AWSIdentityStore.DescribeGroupMembership", membershipBody)
+                .statusCode(400).body("__type", equalTo("ResourceNotFoundException"));
+        json("AWSIdentityStore.DescribeUser", userBody)
+                .statusCode(400).body("__type", equalTo("ResourceNotFoundException"));
+        json("AWSIdentityStore.DescribeGroup", groupBody)
+                .statusCode(400).body("__type", equalTo("ResourceNotFoundException"));
+    }
+
     /**
      * The default account's IAM Identity Center instance holds its identity store, which an account outside that
      * account's organization cannot see, and a store no instance holds stays usable by any account. The refused
