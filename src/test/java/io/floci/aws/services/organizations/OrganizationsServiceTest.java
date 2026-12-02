@@ -273,7 +273,8 @@ class OrganizationsServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"INSPECTOR_POLICY", "UPGRADE_ROLLOUT_POLICY", "BEDROCK_POLICY",
-            "S3_POLICY", "NETWORK_SECURITY_DIRECTOR_POLICY", "GUARDDUTY_POLICY"})
+            "S3_POLICY", "NETWORK_SECURITY_DIRECTOR_POLICY", "GUARDDUTY_POLICY",
+            "SECURITYHUB_CSPM_POLICY"})
     void managementPolicyTypesSupportTheExistingLifecycle(String type) {
         Organization organization = service.createOrganization(MANAGEMENT_ACCOUNT, "ALL");
         String rootId = organization.getRoot().getId();

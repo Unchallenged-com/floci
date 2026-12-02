@@ -40,7 +40,7 @@ call `LeaveOrganization`. An account in no organization gets
   Concurrent removals do not invalidate an already selected page; a stale row with an ancestor
   that is no longer available is omitted only after confirming that the row was removed or moved.
 - Management policy types include `INSPECTOR_POLICY`, `UPGRADE_ROLLOUT_POLICY`, `BEDROCK_POLICY`,
-  `S3_POLICY`, `NETWORK_SECURITY_DIRECTOR_POLICY`, and `GUARDDUTY_POLICY`. They use the existing
+  `S3_POLICY`, `NETWORK_SECURITY_DIRECTOR_POLICY`, `GUARDDUTY_POLICY`, and `SECURITYHUB_CSPM_POLICY`. They use the existing
   enable, create, attach, list, effective-policy, detach, delete, and disable flows. Policy content
   is not validated against a per-type schema, and these policies do not configure the backing AWS services.
 - The AWS-managed `p-FullAWSAccess` SCP is created with the organization and attached to the

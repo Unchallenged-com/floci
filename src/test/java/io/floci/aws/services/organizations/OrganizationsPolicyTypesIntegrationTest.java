@@ -27,7 +27,8 @@ class OrganizationsPolicyTypesIntegrationTest {
     @ParameterizedTest
     @CsvSource({"INSPECTOR_POLICY,741623700001", "UPGRADE_ROLLOUT_POLICY,741623700002",
             "BEDROCK_POLICY,741623700003", "S3_POLICY,741623700004",
-            "NETWORK_SECURITY_DIRECTOR_POLICY,741623700005", "GUARDDUTY_POLICY,741623700006"})
+            "NETWORK_SECURITY_DIRECTOR_POLICY,741623700005", "GUARDDUTY_POLICY,741623700006",
+            "SECURITYHUB_CSPM_POLICY,741623700008"})
     void sdkSupportsTheManagementPolicyLifecycle(String type, String account) {
         try (OrganizationsClient client = client(account)) {
             client.createOrganization(request -> request.featureSet("ALL"));
