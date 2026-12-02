@@ -67,6 +67,14 @@ public interface CfnResourceProvisioner {
         return null;
     }
 
+    /**
+     * The {@code DeletionPolicy} a resource of this type gets when its template sets none. CloudFormation deletes it
+     * by default, but a type's reference can name another default, as {@code AWS::Organizations::Account}'s does.
+     */
+    default String defaultDeletionPolicy(String resourceType) {
+        return "Delete";
+    }
+
     /** Most implementations delegate to {@code service.deleteX(physicalId, region)}. */
     default void delete(String resourceType, String physicalId, String region) {
         // no-op by default: some resource types have no backing delete

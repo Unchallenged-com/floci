@@ -51,6 +51,12 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
         return Set.of(ORGANIZATION, ORGANIZATIONAL_UNIT, ACCOUNT, POLICY, RESOURCE_POLICY);
     }
 
+    /** "The default DeletionPolicy for resource AWS::Organizations::Account is Retain" (resource reference). */
+    @Override
+    public String defaultDeletionPolicy(String resourceType) {
+        return ACCOUNT.equals(resourceType) ? "Retain" : "Delete";
+    }
+
     @Override
     public void provision(StackResource r, JsonNode props, ProvisionContext ctx) {
         switch (r.getResourceType()) {
@@ -78,7 +84,9 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
             switch (resourceType) {
                 case ORGANIZATION -> organizationsService.deleteOrganization(caller);
                 case ORGANIZATIONAL_UNIT -> organizationsService.deleteOrganizationalUnit(caller, physicalId);
-                case ACCOUNT -> organizationsService.removeAccountFromOrganization(caller, physicalId);
+                // The resource handler's delete calls CloseAccount (DeleteHandler), and only does so under
+                // DeletionPolicy Delete: the type's default is Retain (defaultDeletionPolicy).
+                case ACCOUNT -> organizationsService.closeAccount(caller, physicalId);
                 case POLICY -> deletePolicy(caller, physicalId);
                 case RESOURCE_POLICY -> organizationsService.deleteResourcePolicy(caller);
                 default -> LOG.debugv("No Organizations delete for {0}", resourceType);
