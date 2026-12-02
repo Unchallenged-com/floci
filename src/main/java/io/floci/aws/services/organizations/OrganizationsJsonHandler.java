@@ -274,7 +274,7 @@ public class OrganizationsJsonHandler {
                 text(request, "Email"), text(request, "AccountName"), parseTags(request.path("Tags")),
                 text(request, "RoleName"), govCloud);
         ObjectNode response = objectMapper.createObjectNode();
-        response.set("CreateAccountStatus", createAccountStatusNode(status));
+        response.set("CreateAccountStatus", createAccountStatusNode(objectMapper, status));
         return Response.ok(response).build();
     }
 
@@ -282,7 +282,7 @@ public class OrganizationsJsonHandler {
         CreateAccountStatus status =
                 service.describeCreateAccountStatus(caller, text(request, "CreateAccountRequestId"));
         ObjectNode response = objectMapper.createObjectNode();
-        response.set("CreateAccountStatus", createAccountStatusNode(status));
+        response.set("CreateAccountStatus", createAccountStatusNode(objectMapper, status));
         return Response.ok(response).build();
     }
 
@@ -291,7 +291,7 @@ public class OrganizationsJsonHandler {
         PaginatedResult<CreateAccountStatus> page = page(all, CreateAccountStatus::getId, request);
         ObjectNode response = objectMapper.createObjectNode();
         ArrayNode statuses = response.putArray("CreateAccountStatuses");
-        page.items().forEach(status -> statuses.add(createAccountStatusNode(status)));
+        page.items().forEach(status -> statuses.add(createAccountStatusNode(objectMapper, status)));
         putNextToken(response, page.nextToken());
         return Response.ok(response).build();
     }
@@ -743,13 +743,21 @@ public class OrganizationsJsonHandler {
         return node;
     }
 
-    private ObjectNode createAccountStatusNode(CreateAccountStatus status) {
+    /**
+     * {@code status} as the API answers it, which the {@code CreateAccountResult} service event also carries
+     * ({@link OrganizationsCloudTrailEvents}).
+     */
+    static ObjectNode createAccountStatusNode(ObjectMapper objectMapper, CreateAccountStatus status) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("Id", status.getId());
         node.put("AccountName", status.getAccountName());
         node.put("State", status.getState());
-        putTimestamp(node, "RequestedTimestamp", status.getRequestedTimestamp());
-        putTimestamp(node, "CompletedTimestamp", status.getCompletedTimestamp());
+        if (status.getRequestedTimestamp() != null) {
+            node.put("RequestedTimestamp", EpochSeconds.fromInstant(status.getRequestedTimestamp()));
+        }
+        if (status.getCompletedTimestamp() != null) {
+            node.put("CompletedTimestamp", EpochSeconds.fromInstant(status.getCompletedTimestamp()));
+        }
         if (status.getAccountId() != null) {
             node.put("AccountId", status.getAccountId());
         }
