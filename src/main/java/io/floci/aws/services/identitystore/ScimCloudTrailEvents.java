@@ -45,7 +45,8 @@ import java.util.Set;
  *   {@code "Oct 10, 2024, 1:23:45 PM"}, as the CreateUser example writes them.</li>
  *   <li>A patch's {@code Operations} are written {@code operations}, each with its {@code op} in capitals, its
  *   {@code path} as sent and its {@code value} hidden whole; its {@code schemas} are hidden, as the failed
- *   PatchGroup and PatchUser examples write them.</li>
+ *   PatchGroup and PatchUser examples write them. These names are read in any case, as the controller reads
+ *   them.</li>
  *   <li>{@code responseElements} is the answered user or group in the same form, null for a read-only call, for
  *   a call that answers nothing and for a failed one, which is recorded under its error's type and message.</li>
  * </ul>
@@ -137,7 +138,7 @@ public class ScimCloudTrailEvents {
     private ObjectNode patch(JsonNode source) {
         ObjectNode out = mapper.createObjectNode();
         for (Map.Entry<String, JsonNode> member : source.properties()) {
-            if (!"Operations".equals(member.getKey()) || !member.getValue().isArray()) {
+            if (!"operations".equals(lowercase(member.getKey())) || !member.getValue().isArray()) {
                 out.set(member.getKey(), hidden(member.getValue()));
                 continue;
             }
@@ -150,11 +151,12 @@ public class ScimCloudTrailEvents {
                 ObjectNode written = operations.addObject();
                 for (Map.Entry<String, JsonNode> field : operation.properties()) {
                     JsonNode value = field.getValue();
-                    if ("op".equals(field.getKey()) && value.isTextual()) {
+                    String name = lowercase(field.getKey());
+                    if ("op".equals(name) && value.isTextual()) {
                         written.put("op", value.textValue().toUpperCase(Locale.ROOT));
-                    } else if ("path".equals(field.getKey())) {
+                    } else if ("path".equals(name)) {
                         written.set("path", value.deepCopy());
-                    } else if ("value".equals(field.getKey())) {
+                    } else if ("value".equals(name)) {
                         written.put("value", SsoOidcCloudTrailEvents.HIDDEN);
                     } else {
                         written.set(field.getKey(), hidden(value));
@@ -163,6 +165,11 @@ public class ScimCloudTrailEvents {
             }
         }
         return out;
+    }
+
+    /** A PatchOp attribute name as sent, lowercased: "Attribute names are case insensitive" (RFC 7643 section 2.1). */
+    private static String lowercase(String name) {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     private ObjectNode meta(JsonNode source) {
