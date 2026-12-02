@@ -27,8 +27,16 @@
 | `UpdateResolverDnssecConfig` | Creates or updates a VPC's DNSSEC validation configuration and returns its terminal validation status. |
 | `GetResolverDnssecConfig` | Returns a stable DNSSEC validation configuration for an existing VPC, defaulting to `DISABLED` before its first update. |
 | `ListResolverDnssecConfigs` | Lists the region's DNSSEC validation configurations, leaving out disabled ones, filtered by `Filters` and paginated by `MaxResults` (default and maximum 100) and `NextToken`. |
-| `TagResource` | Adds or overwrites tags on a resolver endpoint, resolver rule or custom firewall domain list, by ARN. |
-| `UntagResource` | Removes tag keys from a resolver endpoint, resolver rule or custom firewall domain list; absent keys are ignored. |
+| `CreateResolverQueryLogConfig` | Creates a query logging configuration (`rqlc-` id) for a `DestinationArn`, returned immediately as `CREATED`; idempotent on `CreatorRequestId`. No query log is written to the destination (see [Query logging](#query-logging)). |
+| `GetResolverQueryLogConfig` | Returns a query logging configuration by id, with its `AssociationCount`. |
+| `DeleteResolverQueryLogConfig` | Deletes a query logging configuration and returns it as `DELETING`; one still associated with a VPC is refused with `InvalidRequestException`. |
+| `ListResolverQueryLogConfigs` | Lists the region's query logging configurations, filtered by `Filters`, sorted by `SortBy` and `SortOrder`, paginated by `MaxResults` (default and maximum 100) and `NextToken`, with `TotalCount` and `TotalFilteredCount`. |
+| `AssociateResolverQueryLogConfig` | Associates a VPC with a query logging configuration (`rqlca-` id), returned immediately as `ACTIVE`; a VPC already associated with it is `ResourceExistsException`. |
+| `DisassociateResolverQueryLogConfig` | Removes a VPC's association with a query logging configuration and returns it as `DELETING`. |
+| `GetResolverQueryLogConfigAssociation` | Returns a query logging association by id. |
+| `ListResolverQueryLogConfigAssociations` | Lists the region's query logging associations, filtered, sorted and paginated as `ListResolverQueryLogConfigs`. |
+| `TagResource` | Adds or overwrites tags on a resolver endpoint, resolver rule, custom firewall domain list or query logging configuration, by ARN. |
+| `UntagResource` | Removes tag keys from a resolver endpoint, resolver rule, custom firewall domain list or query logging configuration; absent keys are ignored. |
 | `ListTagsForResource` | Lists a resource's tags, paginated by `MaxResults` (default and maximum 100) and `NextToken`. |
 <!-- floci:actions:end -->
 
@@ -134,15 +142,49 @@ to the upstream resolvers, which would answer with the wrong address for a name 
 elsewhere. Every other name resolves as usual. This needs no switch of its own: it applies wherever
 cluster DNS does, governed by `floci.services.eks.embedded-dns`.
 
+## Query logging
+
+A query logging configuration names where DNS query logs go (`DestinationArn`: an S3 bucket, a
+CloudWatch Logs log group or a Firehose delivery stream), and each VPC whose queries it logs is
+associated with it, one `AssociateResolverQueryLogConfig` call per VPC. What Floci keeps of AWS's
+behavior:
+
+- A configuration is `CREATED` and an association `ACTIVE` at once, the terminal statuses AWS
+  reaches from `CREATING`; an association carries no `Error`, which the model leaves null unless
+  the association `FAILED`.
+- `CreateResolverQueryLogConfig` is idempotent on `CreatorRequestId` as the other creates are: a
+  replay returns the configuration it created, and a replay with another `Name` or
+  `DestinationArn` is `ResourceExistsException`.
+- "Before you can delete a query logging configuration, you must first disassociate all VPCs from
+  the configuration" (API reference): a configuration with associations is refused with
+  `InvalidRequestException`, the error `DeleteResolverQueryLogConfig` models for a request it
+  cannot run. Associating a VPC already associated with the configuration is
+  `ResourceExistsException`.
+- `AssociationCount` counts the configuration's VPCs. The two list calls take the filter names and
+  `SortBy` values the model lists for them (the legacy upper-case form too), `Destination`
+  (`S3`, `CloudWatchLogs`, `KinesisFirehose`) being read from the destination ARN's service; a
+  name they do not list filters or sorts nothing. `ListResolverQueryLogConfigAssociations` models
+  no `InvalidNextTokenException`, so a token it did not give is `InvalidParameterException`.
+
+**No query is logged.** Floci stores the configurations and associations, but it writes nothing to
+the destination: no log group stream, no S3 object, no Firehose
+record. The destination is not checked to exist, nor the VPC id against EC2, as
+`AssociateResolverRule` does not check it. The query logging policy calls
+(`PutResolverQueryLogConfigPolicy`, `GetResolverQueryLogConfigPolicy`) share a configuration with
+other accounts, which Floci does not model, and are not served.
+
 ## IAM enforcement
 
 With IAM enforcement on, each action is checked on the resources the AWS Service Authorization
 Reference lists for it, read from the request: a resolver rule by its `ResolverRuleId`, an endpoint
-by its `ResolverEndpointId` and a firewall domain list by its `FirewallDomainListId`, each as
+by its `ResolverEndpointId`, a firewall domain list by its `FirewallDomainListId` and a query logging
+configuration by its `ResolverQueryLogConfigId`, each as
 `arn:aws:route53resolver:<region>:<account>:<type>/<id>`, the ARN this service mints, and a tag call
 on its `ResourceArn`. The reference's DNSSEC configuration format takes a `ResourceId`, which the
 request gives as the VPC's id, so `GetResolverDnssecConfig` and `UpdateResolverDnssecConfig` are
-checked on `resolver-dnssec-config/<vpc-id>`. A managed domain list, which AWS owns, is checked on
+checked on `resolver-dnssec-config/<vpc-id>`. The query logging configuration format takes a
+`ResourceId` too, which `AssociateResolverQueryLogConfig` and `DisassociateResolverQueryLogConfig`
+give as the VPC's id, so they are checked on `resolver-query-log-config/<vpc-id>`. A managed domain list, which AWS owns, is checked on
 the ARN this service gives it, the one `ListFirewallDomainLists` returns, not under the caller's
 account. `CreateOutpostResolver` is checked on `outpost-resolver/*`. The list actions name no
 resource and are checked on `*`.
@@ -180,9 +222,11 @@ resource and are checked on `*`.
 - **Cross-account rule sharing is not modelled.** AWS lets an account associate a rule shared with
   it through RAM; Floci reports every rule as `NOT_SHARED` and models no rule policy, so a rule and
   its associations always live in one account and resolution only ever consults that account's own.
-- **DNS Firewall rule groups, query logging and DNSSEC validation do not affect resolution.**
+- **DNS Firewall rule groups, query logging and DNSSEC validation do not affect resolution.** Query
+  logging configurations are served, but no query is logged (see [Query logging](#query-logging)).
 
-Tags passed to `CreateResolverEndpoint`, `CreateResolverRule` and `CreateFirewallDomainList`
+Tags passed to `CreateResolverEndpoint`, `CreateResolverRule`, `CreateFirewallDomainList` and
+`CreateResolverQueryLogConfig`
 are stored and read back through `ListTagsForResource`; they never appear on the resource
 shapes, which model no `Tags` member. Tagging is keyed by the full ARN: an ARN naming another
 account, region or partition is `ResourceNotFoundException` even when its id matches a local
