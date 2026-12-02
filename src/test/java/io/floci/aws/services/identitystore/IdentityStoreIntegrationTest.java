@@ -227,6 +227,102 @@ class IdentityStoreIntegrationTest {
                 .body("UserName", equalTo("immutable@example.com"));
     }
 
+    @Test
+    void missingUserAnswersAwsNotFoundMessages() {
+        String store = "d-7777777777";
+        String userName = "gone-" + UUID.randomUUID() + "@example.com";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"" + userName + "\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Kept " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        json("AWSIdentityStore.DeleteUser", "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeUser", "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User not found"))
+                .body("ResourceType", equalTo("USER"))
+                .body("ResourceId", nullValue());
+        json("AWSIdentityStore.UpdateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserId\":\"" + user
+                        + "\",\"Operations\":[{\"AttributePath\":\"displayName\",\"AttributeValue\":\"Back\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User not found"));
+        json("AWSIdentityStore.GetUserId",
+                "{\"IdentityStoreId\":\"" + store + "\",\"AlternateIdentifier\":{\"UniqueAttribute\":"
+                        + "{\"AttributePath\":\"userName\",\"AttributeValue\":\"" + userName + "\"}}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("USER not found."));
+        json("AWSIdentityStore.CreateGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("User with provided member ID not found"));
+    }
+
+    @Test
+    void missingGroupAnswersAwsNotFoundMessages() {
+        String store = "d-8888888888";
+        String displayName = "Gone " + UUID.randomUUID();
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"" + displayName + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        json("AWSIdentityStore.DeleteGroup", "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeGroup", "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group not found"))
+                .body("ResourceType", equalTo("GROUP"))
+                .body("ResourceId", nullValue());
+        json("AWSIdentityStore.UpdateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"Operations\":[{\"AttributePath\":\"description\",\"AttributeValue\":\"Back\"}]}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group not found"));
+        json("AWSIdentityStore.GetGroupId",
+                "{\"IdentityStoreId\":\"" + store + "\",\"AlternateIdentifier\":{\"UniqueAttribute\":"
+                        + "{\"AttributePath\":\"displayName\",\"AttributeValue\":\"" + displayName + "\"}}}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("GROUP not found."));
+    }
+
+    @Test
+    void missingMembershipAnswersAwsNotFoundMessage() {
+        String store = "d-9999999999";
+        String user = json("AWSIdentityStore.CreateUser",
+                "{\"IdentityStoreId\":\"" + store + "\",\"UserName\":\"member-" + UUID.randomUUID()
+                        + "@example.com\"}")
+                .statusCode(200).extract().path("UserId");
+        String group = json("AWSIdentityStore.CreateGroup",
+                "{\"IdentityStoreId\":\"" + store + "\",\"DisplayName\":\"Members " + UUID.randomUUID() + "\"}")
+                .statusCode(200).extract().path("GroupId");
+        String membership = json("AWSIdentityStore.CreateGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"GroupId\":\"" + group
+                        + "\",\"MemberId\":{\"UserId\":\"" + user + "\"}}")
+                .statusCode(200).extract().path("MembershipId");
+        json("AWSIdentityStore.DeleteGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"MembershipId\":\"" + membership + "\"}")
+                .statusCode(200);
+
+        json("AWSIdentityStore.DescribeGroupMembership",
+                "{\"IdentityStoreId\":\"" + store + "\",\"MembershipId\":\"" + membership + "\"}")
+                .statusCode(400)
+                .body("__type", equalTo("ResourceNotFoundException"))
+                .body("message", equalTo("Group membership not found for given pool and membershipId."))
+                .body("ResourceType", equalTo("GROUP_MEMBERSHIP"))
+                .body("ResourceId", nullValue());
+    }
+
     /**
      * The default account's IAM Identity Center instance holds its identity store, which an account outside that
      * account's organization cannot see, and a store no instance holds stays usable by any account. The refused

@@ -51,6 +51,11 @@ public class IdentityStoreService implements Resettable {
     private static final String DUPLICATE_USER_NAME = "Duplicate UserName";
     private static final String DUPLICATE_GROUP_DISPLAY_NAME = "Duplicate GroupDisplayName";
     private static final String DUPLICATE_MEMBERSHIP = "Member and Group relationship already exists";
+    // IAM Identity Center answers a missing user, group or membership with these fixed messages, which echo no id.
+    private static final String USER_NOT_FOUND = "User not found";
+    private static final String GROUP_NOT_FOUND = "Group not found";
+    private static final String MEMBERSHIP_NOT_FOUND = "Group membership not found for given pool and membershipId.";
+    private static final String MEMBER_NOT_FOUND = "User with provided member ID not found";
 
     private final AccountAwareStorageBackend<Group> groups;
     private final AccountAwareStorageBackend<User> users;
@@ -118,13 +123,14 @@ public class IdentityStoreService implements Resettable {
 
     public Group describeGroup(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
-        return requireGroup(storeId, requireResourceId(required(request, "GroupId"), "GroupId"));
+        return findGroup(storeId, requireResourceId(required(request, "GroupId"), "GroupId"))
+                .orElseThrow(() -> notFound(GROUP_NOT_FOUND, "GROUP"));
     }
 
     public synchronized void updateGroup(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String groupId = requireResourceId(required(request, "GroupId"), "GroupId");
-        Group group = requireGroup(storeId, groupId);
+        Group group = findGroup(storeId, groupId).orElseThrow(() -> notFound(GROUP_NOT_FOUND));
         ObjectNode updated = group.attributes().deepCopy();
         applyOperations(updated, request.get("Operations"), false);
         String newDisplayName = optionalTextLength(updated, "DisplayName", 1, 1024);
@@ -213,7 +219,8 @@ public class IdentityStoreService implements Resettable {
 
     public User describeUser(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
-        return requireUser(storeId, requireResourceId(required(request, "UserId"), "UserId"));
+        return findUser(storeId, requireResourceId(required(request, "UserId"), "UserId"))
+                .orElseThrow(() -> notFound(USER_NOT_FOUND, "USER"));
     }
 
     /** The user {@code userId} of the identity store {@code storeId}, if the store holds one. */
@@ -251,7 +258,7 @@ public class IdentityStoreService implements Resettable {
     public synchronized void updateUser(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String userId = requireResourceId(required(request, "UserId"), "UserId");
-        User user = requireUser(storeId, userId);
+        User user = findUser(storeId, userId).orElseThrow(() -> notFound(USER_NOT_FOUND));
         ObjectNode updated = user.attributes().deepCopy();
         applyOperations(updated, request.get("Operations"), true);
         String newUserName = optionalTextLength(updated, "UserName", 1, 128);
@@ -290,7 +297,9 @@ public class IdentityStoreService implements Resettable {
         String groupId = requireResourceId(required(request, "GroupId"), "GroupId");
         String userId = memberUserId(request.get("MemberId"));
         requireGroup(storeId, groupId);
-        requireUser(storeId, userId);
+        if (findUser(storeId, userId).isEmpty()) {
+            throw notFound(MEMBER_NOT_FOUND);
+        }
         boolean exists = listMembershipsAll(storeId).stream()
                 .anyMatch(membership -> groupId.equals(membership.groupId()) && userId.equals(membership.userId()));
         if (exists) {
@@ -305,7 +314,8 @@ public class IdentityStoreService implements Resettable {
     public Membership describeMembership(JsonNode request) {
         String storeId = requireStore(required(request, "IdentityStoreId"));
         String membershipId = requireResourceId(required(request, "MembershipId"), "MembershipId");
-        return requireMembership(storeId, membershipId);
+        return memberships.getForAccount(GLOBAL_PARTITION, membershipKey(storeId, membershipId))
+                .orElseThrow(() -> notFound(MEMBERSHIP_NOT_FOUND, "GROUP_MEMBERSHIP"));
     }
 
     public Membership getMembershipId(JsonNode request) {
@@ -471,7 +481,7 @@ public class IdentityStoreService implements Resettable {
                 throw validation("AlternateIdentifier.UniqueAttribute.AttributeValue must be a string.");
             }
             return listGroupsAll(storeId, value.stringValue(null)).stream().findFirst()
-                    .orElseThrow(() -> notFound("Group not found."));
+                    .orElseThrow(() -> notFound("GROUP not found."));
         }
         JsonNode external = alternate.get("ExternalId");
         return scanGroups(storeId).stream()
@@ -491,7 +501,7 @@ public class IdentityStoreService implements Resettable {
             }
             if ("userName".equals(path)) {
                 return listUsersAll(storeId, value.stringValue(null)).stream().findFirst()
-                        .orElseThrow(() -> notFound("User not found."));
+                        .orElseThrow(() -> notFound("USER not found."));
             }
             if ("emails.value".equals(path)) {
                 return scanUsers(storeId).stream()
@@ -757,6 +767,10 @@ public class IdentityStoreService implements Resettable {
 
     private static AwsException notFound(String message) {
         return new AwsException("ResourceNotFoundException", message, 400);
+    }
+
+    private static AwsException notFound(String message, String resourceType) {
+        return new AwsException("ResourceNotFoundException", message, 400, Map.of("ResourceType", resourceType));
     }
 
     private static AwsException validation(String message) {

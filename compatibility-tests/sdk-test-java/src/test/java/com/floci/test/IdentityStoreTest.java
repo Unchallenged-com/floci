@@ -33,6 +33,8 @@ import software.amazon.awssdk.services.identitystore.model.ListGroupMembershipsR
 import software.amazon.awssdk.services.identitystore.model.ListGroupsRequest;
 import software.amazon.awssdk.services.identitystore.model.ListUsersRequest;
 import software.amazon.awssdk.services.identitystore.model.MemberId;
+import software.amazon.awssdk.services.identitystore.model.ResourceNotFoundException;
+import software.amazon.awssdk.services.identitystore.model.ResourceType;
 import software.amazon.awssdk.services.identitystore.model.UniqueAttribute;
 import software.amazon.awssdk.services.identitystore.model.UpdateGroupRequest;
 import software.amazon.awssdk.services.identitystore.model.UpdateUserRequest;
@@ -42,6 +44,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -215,6 +218,85 @@ class IdentityStoreTest {
                 client.deleteGroup(DeleteGroupRequest.builder().identityStoreId(store).groupId(otherGroup).build());
             }
         }
+    }
+
+    @Test
+    void notFoundAnswersIamIdentityCenterMessages() {
+        String store = "d-5656565656";
+        String userName = "gone-" + UUID.randomUUID() + "@example.com";
+        String displayName = "Gone Group " + UUID.randomUUID();
+        try (IdentitystoreClient client = TestFixtures.identityStoreClient()) {
+            String user = client.createUser(CreateUserRequest.builder()
+                    .identityStoreId(store).userName(userName).displayName("Gone User").build()).userId();
+            String group = client.createGroup(CreateGroupRequest.builder()
+                    .identityStoreId(store).displayName(displayName).build()).groupId();
+            String membership = client.createGroupMembership(CreateGroupMembershipRequest.builder()
+                    .identityStoreId(store).groupId(group).memberId(MemberId.builder().userId(user).build())
+                    .build()).membershipId();
+            client.deleteGroupMembership(DeleteGroupMembershipRequest.builder()
+                    .identityStoreId(store).membershipId(membership).build());
+            client.deleteUser(DeleteUserRequest.builder().identityStoreId(store).userId(user).build());
+
+            assertNotFound("User with provided member ID not found", assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> client.createGroupMembership(CreateGroupMembershipRequest.builder()
+                            .identityStoreId(store).groupId(group).memberId(MemberId.builder().userId(user).build())
+                            .build())));
+            client.deleteGroup(DeleteGroupRequest.builder().identityStoreId(store).groupId(group).build());
+
+            assertNotFound("User not found", ResourceType.USER, assertThrows(ResourceNotFoundException.class,
+                    () -> client.describeUser(DescribeUserRequest.builder()
+                            .identityStoreId(store).userId(user).build())));
+            assertNotFound("User not found", assertThrows(ResourceNotFoundException.class,
+                    () -> client.updateUser(UpdateUserRequest.builder()
+                            .identityStoreId(store).userId(user)
+                            .operations(AttributeOperation.builder()
+                                    .attributePath("displayName").attributeValue(Document.fromString("Back")).build())
+                            .build())));
+            assertNotFound("USER not found.", assertThrows(ResourceNotFoundException.class,
+                    () -> client.getUserId(GetUserIdRequest.builder()
+                            .identityStoreId(store)
+                            .alternateIdentifier(AlternateIdentifier.builder()
+                                    .uniqueAttribute(UniqueAttribute.builder()
+                                            .attributePath("userName").attributeValue(Document.fromString(userName))
+                                            .build())
+                                    .build())
+                            .build())));
+            assertNotFound("Group not found", ResourceType.GROUP, assertThrows(ResourceNotFoundException.class,
+                    () -> client.describeGroup(DescribeGroupRequest.builder()
+                            .identityStoreId(store).groupId(group).build())));
+            assertNotFound("Group not found", assertThrows(ResourceNotFoundException.class,
+                    () -> client.updateGroup(UpdateGroupRequest.builder()
+                            .identityStoreId(store).groupId(group)
+                            .operations(AttributeOperation.builder()
+                                    .attributePath("description").attributeValue(Document.fromString("Back")).build())
+                            .build())));
+            assertNotFound("GROUP not found.", assertThrows(ResourceNotFoundException.class,
+                    () -> client.getGroupId(GetGroupIdRequest.builder()
+                            .identityStoreId(store)
+                            .alternateIdentifier(AlternateIdentifier.builder()
+                                    .uniqueAttribute(UniqueAttribute.builder()
+                                            .attributePath("displayName")
+                                            .attributeValue(Document.fromString(displayName))
+                                            .build())
+                                    .build())
+                            .build())));
+            assertNotFound("Group membership not found for given pool and membershipId.",
+                    ResourceType.GROUP_MEMBERSHIP, assertThrows(ResourceNotFoundException.class,
+                            () -> client.describeGroupMembership(DescribeGroupMembershipRequest.builder()
+                                    .identityStoreId(store).membershipId(membership).build())));
+        }
+    }
+
+    private static void assertNotFound(String message, ResourceType type, ResourceNotFoundException notFound) {
+        assertNotFound(message, notFound);
+        assertEquals(type, notFound.resourceType());
+        assertNull(notFound.resourceId());
+    }
+
+    private static void assertNotFound(String message, ResourceNotFoundException notFound) {
+        assertEquals(400, notFound.statusCode());
+        assertEquals(message, notFound.awsErrorDetails().errorMessage());
     }
 
     private static void assertUniquenessConflict(String message, String name, ConflictException conflict) {
