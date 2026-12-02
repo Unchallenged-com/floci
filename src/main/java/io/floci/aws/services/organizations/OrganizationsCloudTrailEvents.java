@@ -49,8 +49,9 @@ import java.util.Optional;
  *   that answers nothing ({@code CloseAccount});</li>
  *   <li>a member botocore's model marks sensitive is written {@code "****"}, as the CreateAccount example writes
  *   {@code email} and {@code accountName};</li>
- *   <li>a timestamp in an answer is written {@code "Jul 17, 2025, 2:53:40 PM"}, as the page's 2025
- *   EffectivePolicyValidation example writes its timestamps;</li>
+ *   <li>a timestamp in an answer is written {@code "Jul 23, 2025, 2:57:02 AM"}, with a comma after the year,
+ *   as 2025 records of AcceptHandshake write the handshake's {@code requestedTimestamp} and
+ *   {@code expirationTimestamp}; the page's call examples, from 2017 and 2020, predate it;</li>
  *   <li>a failed call keeps its members and is recorded under its error's type, with its message and
  *   {@code "responseElements": null}, as the AttachPolicy example ({@code PolicyTypeNotEnabledException});</li>
  *   <li>a call IAM enforcement refuses is recorded as {@code AccessDenied} with {@code "requestParameters": null},
