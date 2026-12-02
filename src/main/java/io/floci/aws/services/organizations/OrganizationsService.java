@@ -996,6 +996,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
             throw new AwsException("DuplicatePolicyAttachmentException",
                     "The policy " + policyId + " is already attached to " + targetId + ".", 400);
         }
+        policy.getAttachmentOrder().put(targetId, nextAttachmentOrder(organization));
         policies.putForAccount(organization.getMasterAccountId(), policyId, policy);
     }
 
@@ -1016,7 +1017,21 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
                     "You can't detach the last service control policy from " + targetId + ".", 400);
         }
         policy.getTargets().remove(targetId);
+        policy.getAttachmentOrder().remove(targetId);
         policies.putForAccount(organization.getMasterAccountId(), policyId, policy);
+    }
+
+    /**
+     * Policies attached to the same target apply in the order they were attached, and detaching
+     * and reattaching one makes it the last
+     * (https://docs.aws.amazon.com/organizations/latest/userguide/inheritance-examples.html#multiple-same-node-values).
+     */
+    private long nextAttachmentOrder(Organization organization) {
+        return policiesIn(organization).stream()
+                .flatMap(policy -> policy.getAttachmentOrder().values().stream())
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0L) + 1;
     }
 
     public List<OrganizationPolicy> listPoliciesForTarget(String callerAccountId, String targetId, String filter) {
@@ -1113,8 +1128,9 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     }
 
     /**
-     * Merges every policy of {@code policyType} down the inheritance chain root → OU(s) → target,
-     * with the closest ancestor taking precedence on conflicting keys.
+     * Computes the effective policy of {@code policyType} from the policies attached down the
+     * inheritance chain root → OU(s) → target, each level in attachment order, with the inheritance
+     * operators applied ({@link EffectivePolicyMerger}).
      */
     public EffectivePolicy describeEffectivePolicy(String callerAccountId, String policyType, String targetId) {
         Organization organization = requireOrganizationForCaller(callerAccountId);
@@ -1122,23 +1138,26 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         String effectiveTarget = targetId == null || targetId.isEmpty() ? callerAccountId : targetId;
         requireTarget(organization, effectiveTarget);
 
-        List<String> chain = ancestryOf(organization, effectiveTarget);
-        ObjectNode merged = objectMapper.createObjectNode();
+        List<OrganizationPolicy> ofType = policiesIn(organization).stream()
+                .filter(policy -> policyType.equals(policy.getType()))
+                .toList();
+        List<List<ObjectNode>> levels = new ArrayList<>();
         boolean found = false;
-        for (String node : chain) {
-            for (OrganizationPolicy policy : policiesIn(organization)) {
-                if (!policyType.equals(policy.getType()) || !policy.getTargets().contains(node)) {
-                    continue;
-                }
-                merged = deepMerge(merged, parsePolicyContent(policy));
-                found = true;
-            }
+        for (String node : ancestryOf(organization, effectiveTarget)) {
+            List<ObjectNode> level = ofType.stream()
+                    .filter(policy -> policy.getTargets().contains(node))
+                    .sorted(Comparator.comparingLong(policy -> policy.getAttachmentOrder().getOrDefault(node, 0L)))
+                    .map(this::parsePolicyContent)
+                    .toList();
+            found |= !level.isEmpty();
+            levels.add(level);
         }
         if (!found) {
             throw new AwsException("EffectivePolicyNotFoundException",
                     "No policy of type " + policyType + " applies to " + effectiveTarget + ".", 400);
         }
-        return new EffectivePolicy(merged.toString(), policyType, effectiveTarget, Instant.now());
+        return new EffectivePolicy(EffectivePolicyMerger.merge(levels).toString(), policyType, effectiveTarget,
+                Instant.now());
     }
 
     // ──────────────────────────── Control Tower guardrails ────────────────────────────
@@ -2033,6 +2052,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     private void detachAllPoliciesFrom(Organization organization, String targetId) {
         for (OrganizationPolicy policy : policiesIn(organization)) {
             if (policy.getTargets().remove(targetId)) {
+                policy.getAttachmentOrder().remove(targetId);
                 policies.putForAccount(organization.getMasterAccountId(), policy.getId(), policy);
             }
         }
@@ -2205,20 +2225,6 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
                     policy.getId());
         }
         return objectMapper.createObjectNode();
-    }
-
-    /** Child values win, matching how AWS resolves a conflicting key further down the tree. */
-    private ObjectNode deepMerge(ObjectNode parent, ObjectNode child) {
-        ObjectNode merged = parent.deepCopy();
-        child.fields().forEachRemaining(entry -> {
-            JsonNode existing = merged.get(entry.getKey());
-            if (existing instanceof ObjectNode existingObject && entry.getValue() instanceof ObjectNode childObject) {
-                merged.set(entry.getKey(), deepMerge(existingObject, childObject));
-            } else {
-                merged.set(entry.getKey(), entry.getValue());
-            }
-        });
-        return merged;
     }
 
     private String policyArn(Organization organization, String policyId, String type) {
