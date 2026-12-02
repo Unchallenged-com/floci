@@ -83,7 +83,7 @@ class OrganizationsInvalidEffectivePolicyIntegrationTest {
     void listAccountsWithInvalidEffectivePolicyAcceptsTheNewerPolicyTypes() {
         for (String policyType : new String[] {
                 "INSPECTOR_POLICY", "UPGRADE_ROLLOUT_POLICY", "BEDROCK_POLICY",
-                "S3_POLICY", "NETWORK_SECURITY_DIRECTOR_POLICY"}) {
+                "S3_POLICY", "NETWORK_SECURITY_DIRECTOR_POLICY", "SECURITYHUB_CSPM_POLICY"}) {
             organizations("ListAccountsWithInvalidEffectivePolicy",
                     "{\"PolicyType\":\"" + policyType + "\"}")
             .when()
