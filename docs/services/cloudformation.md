@@ -427,7 +427,11 @@ returns the management account id, while `Fn::GetAtt Org.Id` returns the organiz
   straight to an account, `Ref`/`Fn::GetAtt AccountId` yields an id you can immediately use as a
   caller identity against other services. `State` mirrors `Status`, the parameter AWS is retiring
   it in favour of; Floci does not model the `PENDING_ACTIVATION` or `CLOSED` phases that only
-  `State` can express.
+  `State` can express. As on AWS, the default `DeletionPolicy` is `Retain`: deleting the stack leaves
+  the account in the organization, and so its OU and the organization in place, and the stack in
+  `DELETE_FAILED` if it owns them too; as `Retain` does, it keeps the account on the rollback of a
+  failed create as well. Under `DeletionPolicy: Delete` the account is closed with
+  `CloseAccount`, as the resource handler does, and stays in the organization as a closed account.
 - `Policy` — `TargetIds` is reconciled on update: targets the template adds are attached and ones
   it drops are detached. Deleting the resource detaches its remaining targets first, since
   `DeletePolicy` refuses while a policy is still attached.
@@ -1342,6 +1346,9 @@ update removes the resource from the template, where it applies as on `DeleteSta
 | `Delete` (default) | deleted | deleted |
 | `Retain` | kept | kept |
 | `RetainExceptOnCreate` | kept | deleted |
+
+A resource that sets no `DeletionPolicy` gets its type's default: `Delete`, except
+`AWS::Organizations::Account`, whose default is `Retain`.
 
 A kept resource is reported as `DELETE_SKIPPED` in `DescribeStackEvents` and does not fail the
 deletion — the stack still reaches `DELETE_COMPLETE` while the resource keeps existing. This also
