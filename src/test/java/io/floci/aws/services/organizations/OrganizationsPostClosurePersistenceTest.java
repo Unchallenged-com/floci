@@ -101,7 +101,7 @@ class OrganizationsPostClosurePersistenceTest {
         when(listeners.iterator()).thenAnswer(invocation -> placementListeners.iterator());
         return new OrganizationsService(storageFactory, JacksonConfig.jsonMapper(), config,
                 new RegionResolver("us-east-1", MANAGEMENT_ACCOUNT), AccountAccessRoleProvisioner.NOOP,
-                listeners, none());
+                listeners, none(), none());
     }
 
     /** No listener of the kind: the test watches placements alone. */

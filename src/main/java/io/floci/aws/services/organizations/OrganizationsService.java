@@ -197,13 +197,15 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     private final AccountAccessRoleProvisioner accountAccessRoleProvisioner;
     private final Iterable<AccountPlacementListener> placementListeners;
     private final Iterable<AccountMembershipListener> membershipListeners;
+    private final Iterable<AccountRequestListener> requestListeners;
 
     @Inject
     public OrganizationsService(StorageFactory storageFactory, ObjectMapper objectMapper,
                                 EmulatorConfig config, RegionResolver regionResolver,
                                 AccountAccessRoleProvisioner accountAccessRoleProvisioner,
                                 Instance<AccountPlacementListener> placementListeners,
-                                Instance<AccountMembershipListener> membershipListeners) {
+                                Instance<AccountMembershipListener> membershipListeners,
+                                Instance<AccountRequestListener> requestListeners) {
         EmulatorConfig.OrganizationsServiceConfig organizationsConfig = config.services().organizations();
         this.scpEnforcementEnabled = organizationsConfig.scpEnforcementEnabled();
         this.managementAccountEmail = organizationsConfig.managementAccountEmail()
@@ -214,6 +216,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         this.accountAccessRoleProvisioner = accountAccessRoleProvisioner;
         this.placementListeners = placementListeners;
         this.membershipListeners = membershipListeners;
+        this.requestListeners = requestListeners;
         this.organizations = storageFactory.create("organizations", "organizations-organizations.json",
                 new TypeReference<Map<String, Organization>>() {});
         this.accounts = storageFactory.create("organizations", "organizations-accounts.json",
@@ -320,6 +323,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         this.purgedAccounts = purgedAccounts;
         this.postClosurePeriod = requireValidPostClosurePeriod(postClosurePeriod);
         this.membershipListeners = List.of();
+        this.requestListeners = List.of();
     }
 
     /** A parent reference as returned by {@code ListParents}. */
@@ -691,6 +695,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
             status.setFailureReason("EMAIL_ALREADY_EXISTS");
             status.setCompletedTimestamp(Instant.now());
             createAccountStatuses.putForAccount(organization.getMasterAccountId(), status.getId(), status);
+            creationEnded(organization, status);
             return status;
         }
 
@@ -716,7 +721,29 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         LOG.infov("Created account {0} ({1}) in organization {2}", newAccountId, accountName, organization.getId());
         placementChanged(organization, newAccountId);
         joined(organization, account);
+        creationEnded(organization, status);
         return status;
+    }
+
+    private void creationEnded(Organization organization, CreateAccountStatus status) {
+        for (AccountRequestListener listener : requestListeners) {
+            try {
+                listener.accountCreationEnded(organization.getMasterAccountId(), status);
+            } catch (RuntimeException e) {
+                LOG.warnv(e, "Account creation notification failed for request {0}", status.getId());
+            }
+        }
+    }
+
+    private void closureEnded(Organization organization, String accountId) {
+        Instant closedAt = Instant.now();
+        for (AccountRequestListener listener : requestListeners) {
+            try {
+                listener.accountClosureEnded(organization.getMasterAccountId(), accountId, closedAt);
+            } catch (RuntimeException e) {
+                LOG.warnv(e, "Account closure notification failed for account {0}", accountId);
+            }
+        }
     }
 
     private void placementChanged(Organization organization, String accountId) {
@@ -886,6 +913,7 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         account.setClosedTimestamp(Instant.now());
         account.setStatus(STATUS_SUSPENDED);
         accounts.putForAccount(organization.getMasterAccountId(), accountId, account);
+        closureEnded(organization, accountId);
         return account;
     }
 
