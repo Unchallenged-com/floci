@@ -4989,12 +4989,16 @@ public class CloudFormationService implements ResourceProvider {
      * Applies a resource's {@code DeletionPolicy}. {@code Retain} keeps the resource on every stack
      * operation; {@code RetainExceptOnCreate} keeps it too, except when the create that made it is
      * rolled back. Every other value — including {@code Snapshot}, which floci cannot snapshot —
-     * falls through to a normal delete, matching the default.
+     * falls through to a normal delete, matching the default. A resource that sets none gets its type's
+     * default, which is {@code Delete} but for the types whose reference names another.
      *
      * @return {@code true} when the resource was kept and reported as {@code DELETE_SKIPPED}
      */
     private boolean skipRetainedResource(Stack stack, StackResource resource, boolean createRollback) {
         String policy = resource.getDeletionPolicy();
+        if (policy == null) {
+            policy = dispatcher.defaultDeletionPolicy(resource.getResourceType());
+        }
         boolean retained = "Retain".equals(policy)
                 || (!createRollback && "RetainExceptOnCreate".equals(policy));
         if (!retained) {

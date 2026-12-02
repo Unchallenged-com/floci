@@ -558,6 +558,25 @@ class OrganizationsCfnProvisionerTest {
     }
 
     @Test
+    void deletingAnAccountClosesItRatherThanRemovingIt() {
+        when(organizations.findManagementAccountForResource("123456789012")).thenReturn(Optional.of(ACCOUNT));
+
+        provisioner.delete("AWS::Organizations::Account", "123456789012", "us-east-1");
+
+        verify(organizations).closeAccount(ACCOUNT, "123456789012");
+        verify(organizations, never()).removeAccountFromOrganization(anyString(), anyString());
+    }
+
+    @Test
+    void anAccountIsRetainedByDefaultAndEveryOtherTypeDeleted() {
+        assertEquals("Retain", provisioner.defaultDeletionPolicy("AWS::Organizations::Account"));
+        for (String type : List.of("AWS::Organizations::Organization", "AWS::Organizations::OrganizationalUnit",
+                "AWS::Organizations::Policy", "AWS::Organizations::ResourcePolicy")) {
+            assertEquals("Delete", provisioner.defaultDeletionPolicy(type), type);
+        }
+    }
+
+    @Test
     void deletingAPolicyDetachesItsTargetsFirst() {
         when(organizations.findManagementAccountForResource("p-abcd1234")).thenReturn(Optional.of(ACCOUNT));
         when(organizations.listTargetsForPolicy(ACCOUNT, "p-abcd1234")).thenReturn(List.of(

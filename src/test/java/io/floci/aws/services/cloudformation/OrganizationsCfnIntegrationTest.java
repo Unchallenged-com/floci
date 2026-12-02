@@ -360,7 +360,29 @@ class OrganizationsCfnIntegrationTest {
 
     @Test
     @Order(9)
-    void deleteStackTearsTheOrganizationDown() {
+    void deleteStackKeepsTheAccountSoItsOrganizationalUnitAndOrganizationStay() {
+        cloudFormation("DeleteStack", "StackName", STACK_NAME).then().statusCode(200);
+
+        // The default DeletionPolicy of an Account is Retain: the account stays where it is, so neither its OU nor
+        // the organization is empty, and both deletes fail as DeleteOrganizationalUnit and DeleteOrganization do.
+        awaitStackStatus("DELETE_FAILED");
+        organizations("DescribeAccount", "{\"AccountId\":\"" + memberAccountId + "\"}")
+                .then().statusCode(200)
+                .body("Account.Status", equalTo("ACTIVE"));
+        organizations("ListAccountsForParent", "{\"ParentId\":\"" + ouId + "\"}")
+                .then().statusCode(200)
+                .body("Accounts.Id", hasItem(memberAccountId));
+        organizations("DescribeOrganization", "{}")
+                .then().statusCode(200)
+                .body("Organization.Id", equalTo(organizationId));
+    }
+
+    @Test
+    @Order(10)
+    void deleteStackTearsTheOrganizationDownOnceTheAccountIsRemoved() {
+        organizations("RemoveAccountFromOrganization", "{\"AccountId\":\"" + memberAccountId + "\"}")
+                .then().statusCode(200);
+
         cloudFormation("DeleteStack", "StackName", STACK_NAME).then().statusCode(200);
 
         await().atMost(Duration.ofSeconds(30)).pollInterval(200, TimeUnit.MILLISECONDS).until(() ->
@@ -372,7 +394,7 @@ class OrganizationsCfnIntegrationTest {
     }
 
     @Test
-    @Order(10)
+    @Order(11)
     void theManagementAccountIsFreeToStartOver() {
         // The teardown must leave no organization behind for this account, otherwise a second
         // stack — or a re-run of this test class — would hit AlreadyInOrganizationException.

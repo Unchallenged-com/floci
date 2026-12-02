@@ -174,6 +174,40 @@ class OrganizationsServiceEventsIntegrationTest {
     }
 
     @Test
+    void aStackDeleteKeepsTheAccountItCreatedByDefault() throws IOException {
+        String stack = "ct-orgs-cfn-retain-" + UUID.randomUUID().toString().substring(0, 8);
+        AccountStack created = createAccountStack(stack, null);
+        String member = created.accountId();
+
+        assertThat(deleteStack(created.stackId()), equalTo("DELETE_COMPLETE"));
+        assertThat(call("DescribeAccount", "{\"AccountId\":\"" + member + "\"}", 200).getString("Account.Status"),
+                equalTo("ACTIVE"));
+        List<JsonNode> records = organizationsRecords(global);
+        assertThat(named(records, "CloseAccountResult"), empty());
+        assertThat(named(records, "AccountDepartedOrganization"), empty());
+    }
+
+    @Test
+    void aStackDeleteClosesTheAccountUnderDeletionPolicyDelete() throws IOException {
+        String stack = "ct-orgs-cfn-delete-" + UUID.randomUUID().toString().substring(0, 8);
+        AccountStack created = createAccountStack(stack, "Delete");
+        String member = created.accountId();
+
+        assertThat(deleteStack(created.stackId()), equalTo("DELETE_COMPLETE"));
+        // The handler calls CloseAccount: the account stays in the organization, closed, and the CLEANED departure
+        // comes only after the 90-day waiting period.
+        assertThat(call("DescribeAccount", "{\"AccountId\":\"" + member + "\"}", 200).getString("Account.State"),
+                equalTo("CLOSED"));
+        List<JsonNode> records = organizationsRecords(global);
+        assertThat(named(records, "AccountDepartedOrganization"), empty());
+        List<JsonNode> results = named(records, "CloseAccountResult");
+        assertThat(results.toString(), results, hasSize(1));
+        assertServiceEvent(results.getFirst(), "organizations.amazonaws.com");
+        assertThat(results.getFirst().path("serviceEventDetails").path("closeAccountStatus").path("accountId").asText(),
+                equalTo(member));
+    }
+
+    @Test
     void anAccountClosureEndsWithACloseAccountResultInTheManagementAccount() throws IOException {
         String member = call("CreateAccount",
                 "{\"Email\":\"closed-" + UUID.randomUUID() + "@example.com\",\"AccountName\":\"ct-closed\"}", 200)
@@ -237,6 +271,40 @@ class OrganizationsServiceEventsIntegrationTest {
             request = request.formParam(formParams[i], formParams[i + 1]);
         }
         return request.when().post("/");
+    }
+
+    private record AccountStack(String stackId, String accountId) {
+    }
+
+    /** Creates a stack of one account, under {@code deletionPolicy} when it is not null. */
+    private static AccountStack createAccountStack(String stackName, String deletionPolicy) {
+        String policy = deletionPolicy == null ? "" : "\"DeletionPolicy\": \"" + deletionPolicy + "\",";
+        String template = """
+            {
+              "Resources": {
+                "Member": {
+                  "Type": "AWS::Organizations::Account",
+                  %s
+                  "Properties": { "AccountName": "ct-cfn-member", "Email": "%s" }
+                }
+              },
+              "Outputs": { "AccountId": { "Value": { "Ref": "Member" } } }
+            }
+            """.formatted(policy, "cfn-" + UUID.randomUUID() + "@example.com");
+        String stackId = cloudFormation("CreateStack", "StackName", stackName, "TemplateBody", template).xmlPath()
+                .getString("CreateStackResponse.CreateStackResult.StackId");
+        awaitStackStatus(stackId, Set.of("CREATE_COMPLETE"));
+        return new AccountStack(stackId, cloudFormation("DescribeStacks", "StackName", stackId).xmlPath().getString(
+                "DescribeStacksResponse.DescribeStacksResult.Stacks.member.Outputs.member"
+                        + ".find { it.OutputKey == 'AccountId' }.OutputValue"));
+    }
+
+    /** Deletes the stack, addressed by id since a deleted stack no longer answers to its name, and returns its end. */
+    private static String deleteStack(String stackId) {
+        cloudFormation("DeleteStack", "StackName", stackId);
+        awaitStackStatus(stackId, Set.of("DELETE_COMPLETE", "DELETE_FAILED"));
+        return cloudFormation("DescribeStacks", "StackName", stackId).xmlPath().getString(
+                "DescribeStacksResponse.DescribeStacksResult.Stacks.member.StackStatus");
     }
 
     private static void awaitStackStatus(String stackName, Set<String> expected) {
