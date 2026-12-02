@@ -397,7 +397,8 @@ the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganiz
   `CloseAccount` that closed the account ("the `CloseAccountResult` event that gets published after the account
   closes successfully"). An account a CloudFormation stack's `AWS::Organizations::Account` creates ends with its
   `CreateAccountResult` too: CloudFormation "uses the `CreateAccount` operation to create accounts" and points to
-  the same event (resource reference). As its resource handler does, the stack fails without creating an account,
+  the same event (resource reference), and a stack deleted under `DeletionPolicy: Delete` closes it with its
+  `CloseAccountResult`; under the type's default, `Retain`, the account stays and nothing is recorded. As its resource handler does, the stack fails without creating an account,
   so without the event, when an account of the organization already has the email. Each is an `AwsServiceEvent` with `"requestParameters": null`, `"responseElements": null` and
   no `requestID`; its `userIdentity` is the account and `invokedBy`, also its `sourceIPAddress` and `userAgent`:
   `"AWS Internal"` for `CreateAccountResult`, `organizations.amazonaws.com` for `CloseAccountResult`, as the guide's

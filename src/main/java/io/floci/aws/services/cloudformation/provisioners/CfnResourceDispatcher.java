@@ -436,6 +436,13 @@ public class CfnResourceDispatcher {
                 .orElse(false);
     }
 
+    /** The {@code DeletionPolicy} the owner of a type gives a resource that sets none; see the provisioner hook. */
+    public String defaultDeletionPolicy(String resourceType) {
+        return registry.forType(resourceType)
+                .map(owner -> owner.defaultDeletionPolicy(resourceType))
+                .orElse("Delete");
+    }
+
     /** Whether the owner of a type says it takes its parent's physical id; see the provisioner hook. */
     public boolean takesParentPhysicalId(String resourceType) {
         return registry.forType(resourceType)
