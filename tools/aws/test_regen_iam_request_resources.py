@@ -1696,6 +1696,14 @@ def test_the_vendored_file_is_well_formed():
         operations["sagemaker:DescribeInferenceRecommendationsJob"]["resources"]
     assert without_apis(operations["route53resolver:GetResolverRule"]["resources"]) == [
         {"type": "resolver-rule", "fill": {"ResourceId": "ResolverRuleId"}}]
+    # A query logging configuration is named by its ResolverQueryLogConfigId; the request's ResourceId is a VPC's.
+    for operation in ("AssociateResolverQueryLogConfig", "DisassociateResolverQueryLogConfig"):
+        assert without_apis(operations["route53resolver:" + operation]["resources"]) == [
+            {"type": "resolver-query-log-config", "fill": {"ResourceId": "ResolverQueryLogConfigId"}}]
+    # AssociateFirewallRuleGroup makes a rule group association, whose id Route 53 Resolver mints: its Name is the
+    # association's, which names nothing Route 53 Resolver holds yet.
+    assert without_apis(operations["route53resolver:AssociateFirewallRuleGroup"]["resources"]) == [
+        {"type": "firewall-rule-group-association", "fill": {}}]
     # CreateOutpostResolver's OutpostArn is an Outpost's ARN, so it holds no resolver: it makes its own, id open.
     assert without_apis(operations["route53resolver:CreateOutpostResolver"]["resources"]) == [
         {"type": "outpost-resolver", "fill": {}}]
@@ -2597,6 +2605,30 @@ def test_a_non_create_about_a_type_its_action_does_not_act_on_reaches_the_acted_
     assert r.with_documented("svc:CreateBuild", ["project"], formats, creates, []) == []
 
 
+ASSOCIATIONS = {
+    "rule-group": "arn:${Partition}:svc:${Region}:${Account}:rule-group/${ResourceId}",
+    "rule-group-association": "arn:${Partition}:svc:${Region}:${Account}:rule-group-association/${ResourceId}",
+}
+
+
+def test_an_associate_acting_on_the_association_of_what_it_is_named_after_makes_that_association():
+    # AssociateFirewallRuleGroup makes a `firewall-rule-group-association`, whose id its service mints: every
+    # variable open, its rule group's id naming the rule group and its Name the association.
+    assert r.resources_for("svc:AssociateRuleGroup", ["rule-group-association"], ASSOCIATIONS,
+                           members("RuleGroupId", "VpcId", "Name", "Priority", "Tags[]")) == [
+        {"type": "rule-group-association", "fill": {}}]
+    associates = {"svc": documented("AssociateRuleGroup", {
+        "RuleGroupId": ("String", "The unique identifier of the rule group."),
+        "Name": ("String", "A name that lets you identify the association, to manage and use it.")})}
+    made = [{"type": "rule-group-association", "fill": {}}]
+    assert r.with_documented("svc:AssociateRuleGroup", ["rule-group-association"], ASSOCIATIONS, associates,
+                             made) == made
+    # An Associate acting on what it is named after makes nothing: AssociateResolverRule's rule is its id's.
+    assert r.resources_for("svc:AssociateRuleGroup", ["rule-group"], ASSOCIATIONS,
+                           members("RuleGroupId", "VpcId", "Name")) == [
+        {"type": "rule-group", "fill": {"ResourceId": "RuleGroupId"}}]
+
+
 def test_an_enum_value_the_word_setting_two_formats_apart_abbreviates_picks_the_type():
     formats = {"loadbalancer": "arn:${Partition}:svc:${Region}:${Account}:loadbalancer/${LoadBalancerName}",
                "loadbalancer/app/": "arn:${Partition}:svc:${Region}:${Account}:loadbalancer/app/${LoadBalancerName}/${LoadBalancerId}",
@@ -2926,9 +2958,14 @@ def test_a_resource_id_naming_whatever_the_action_acts_on_reaches_it_through_its
 
 
 def test_a_resource_id_variable_takes_a_member_named_so_and_a_bare_id_the_member_named_after_the_type():
-    # CreateOpsMetadata names `opsmetadata/${ResourceId}` by its `ResourceId`.
-    assert r._filling("ResourceId", "opsmetadata", 1, {"ResourceId": "ResourceId", "Tags": "Tags[]"}, set()) == \
-        "ResourceId"
+    # CreateOpsMetadata names `opsmetadata/${ResourceId}` by its `ResourceId`, its `Metadata` being the content.
+    assert r._filling("ResourceId", "opsmetadata", 1,
+                      {"ResourceId": "ResourceId", "Metadata": "Metadata", "Tags": "Tags[]"}, set()) == "ResourceId"
+    # A member named after the type itself names it before a `ResourceId` naming something else:
+    # AssociateResolverQueryLogConfig's configuration is its `ResolverQueryLogConfigId`, its `ResourceId` a VPC's.
+    assert r._filling("ResourceId", "resolverquerylog", 1,
+                      {"ResolverQueryLogConfigId": "ResolverQueryLogConfigId", "ResourceId": "ResourceId"},
+                      set()) == "ResolverQueryLogConfigId"
     # A QuickSight ingestion's `ResourceId` is its `IngestionId` when no member is named so.
     assert r._filling("ResourceId", "ingestion", 1, {"IngestionId": "IngestionId"}, set()) == "IngestionId"
     # A bare `Id` is whatever the operation is about: the tenant's is its `DistributionTenantId`.
