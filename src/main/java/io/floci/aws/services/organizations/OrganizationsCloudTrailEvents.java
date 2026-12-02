@@ -15,6 +15,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.organizations.model.CreateAccountStatus;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -59,8 +60,10 @@ import java.util.Optional;
  * given action"), a trail or not, since event history keeps every management event.
  *
  * <p>The account creations and closures Floci completes within the call also end with the service event the
- * guide shows for the end of AWS's background work, recorded in the same Region as the call, in the management
- * account that made it, after the call's own record:
+ * guide shows for the end of AWS's background work, recorded in the Region the calls are recorded in, in the
+ * organization's management account, whichever path started the work: an API call, or a CloudFormation stack's
+ * {@code AWS::Organizations::Account}, which "uses the {@code CreateAccount} operation to create accounts" and points
+ * to the same event ("Check the CloudTrail log for the {@code CreateAccountResult} event", resource reference):
  * <ul>
  *   <li>{@code CreateAccountResult} for {@code CreateAccount} and {@code CreateGovCloudAccount}, whose references
  *   both say "Check the CloudTrail log for the {@code CreateAccountResult} event", succeeded or failed, with the
@@ -95,7 +98,8 @@ import java.util.Optional;
  * not reach, so closing an account records no membership event.
  */
 @ApplicationScoped
-public class OrganizationsCloudTrailEvents implements ManagementEventSource, AccountMembershipListener {
+public class OrganizationsCloudTrailEvents implements ManagementEventSource, AccountMembershipListener,
+        AccountRequestListener {
 
     private static final Logger LOG = Logger.getLogger(OrganizationsCloudTrailEvents.class);
     private static final String SERVICE = "organizations";
@@ -152,47 +156,30 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource, Acc
                     STYLE), requestContext.getAccessKeyId(), region, request(currentRequest.getCurrent()), result,
                     errorCode, errorMessage);
             cloudTrail.emitManagementEvent(call);
-            if (errorCode == null) {
-                recordResult(action, request, call, response.getEntity());
-            }
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
     }
 
-    /** The service event that ends the work {@code call} completed, if it is a creation or a closure. */
-    private void recordResult(String action, JsonNode request, CloudTrailService.ManagementEventInput call,
-                              Object answer) {
-        ObjectNode details;
-        String eventName;
-        String invokedBy;
-        switch (action) {
-            case "CreateAccount", "CreateGovCloudAccount" -> {
-                if (answer == null) {
-                    return;
-                }
-                eventName = "CreateAccountResult";
-                invokedBy = AWS_INTERNAL;
-                details = CloudTrailShapes.of(SERVICE).result(action, mapper.valueToTree(answer), SERVICE_EVENT_STYLE);
-            }
-            case "CloseAccount" -> {
-                eventName = "CloseAccountResult";
-                invokedBy = EVENT_SOURCE;
-                String closedAt = SERVICE_EVENT_STYLE.timestamps().format(Instant.now());
-                details = mapper.createObjectNode();
-                details.putObject("closeAccountStatus")
-                        .put("accountId", request.path("AccountId").asText())
-                        .put("state", "SUCCEEDED")
-                        .put("requestedTimestamp", closedAt)
-                        .put("completedTimestamp", closedAt);
-            }
-            default -> {
-                return;
-            }
-        }
-        cloudTrail.emitServiceEvent(EVENT_SOURCE, eventName, call.region(), call.globalService(), false, invokedBy,
-                details);
+    @Override
+    public void accountCreationEnded(String managementAccountId, CreateAccountStatus status) {
+        ObjectNode answer = mapper.createObjectNode();
+        answer.set("CreateAccountStatus", OrganizationsJsonHandler.createAccountStatusNode(mapper, status));
+        recordInManagementAccount(managementAccountId, "CreateAccountResult", AWS_INTERNAL,
+                CloudTrailShapes.of(SERVICE).result("CreateAccount", answer, SERVICE_EVENT_STYLE));
+    }
+
+    @Override
+    public void accountClosureEnded(String managementAccountId, String accountId, Instant closedAt) {
+        String at = SERVICE_EVENT_STYLE.timestamps().format(closedAt);
+        ObjectNode details = mapper.createObjectNode();
+        details.putObject("closeAccountStatus")
+                .put("accountId", accountId)
+                .put("state", "SUCCEEDED")
+                .put("requestedTimestamp", at)
+                .put("completedTimestamp", at);
+        recordInManagementAccount(managementAccountId, "CloseAccountResult", EVENT_SOURCE, details);
     }
 
     @Override
@@ -208,18 +195,26 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource, Acc
                 departureMethod, departedAt);
     }
 
-    /** Records a membership event in {@code managementAccountId}, whichever account the current call is from. */
     private void recordMembership(String managementAccountId, String eventName, String accountId, String field,
                                   String method, Instant at) {
-        Optional<AwsPartition.GlobalEndpoint> global = AwsPartitions.forRegionOrCommercial(regionResolver.getRegion())
-                .globalEndpoint(SERVICE);
-        String region = global.map(AwsPartition.GlobalEndpoint::signingRegion).orElse(regionResolver.getRegion());
         ObjectNode details = mapper.createObjectNode()
                 .put("accountId", accountId)
                 .put(field + "Time", SERVICE_EVENT_STYLE.timestamps().format(at))
                 .put(field + "Method", method);
+        recordInManagementAccount(managementAccountId, eventName, EVENT_SOURCE, details);
+    }
+
+    /**
+     * Records a service event in {@code managementAccountId}, whichever account the current call or stack is from,
+     * in the Region Organizations' calls are recorded in for the current Region's partition.
+     */
+    private void recordInManagementAccount(String managementAccountId, String eventName, String invokedBy,
+                                           ObjectNode details) {
+        Optional<AwsPartition.GlobalEndpoint> global = AwsPartitions.forRegionOrCommercial(regionResolver.getRegion())
+                .globalEndpoint(SERVICE);
+        String region = global.map(AwsPartition.GlobalEndpoint::signingRegion).orElse(regionResolver.getRegion());
         RequestScopes.runAs(managementAccountId, () -> cloudTrail.emitServiceEvent(EVENT_SOURCE, eventName, region,
-                global.isPresent(), false, EVENT_SOURCE, details));
+                global.isPresent(), false, invokedBy, details));
     }
 
     @Override

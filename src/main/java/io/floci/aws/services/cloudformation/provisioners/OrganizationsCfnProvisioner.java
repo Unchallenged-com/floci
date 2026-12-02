@@ -160,6 +160,15 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
             account = organizationsService.describeAccount(ctx.accountId(), r.getPhysicalId());
             replaceTags(ctx.accountId(), account.getId(), tags);
         } else {
+            // The resource handler looks for the email among the organization's accounts first, and fails
+            // without calling CreateAccount when one has it (aws-cloudformation-resource-providers-organizations,
+            // CreateHandler.checkIfAccountExists), so no creation starts and no CreateAccountResult is recorded.
+            boolean emailTaken = organizationsService.listAccounts(ctx.accountId()).stream()
+                    .anyMatch(existing -> existing.getEmail() != null && existing.getEmail().equals(email));
+            if (emailTaken) {
+                throw new AwsException("AlreadyExists",
+                        "Account with email [" + email + "] already exists.", 400);
+            }
             CreateAccountStatus status =
                     organizationsService.createAccount(ctx.accountId(), email, accountName, tags, false);
             if (!"SUCCEEDED".equals(status.getState())) {
