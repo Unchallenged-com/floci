@@ -82,9 +82,20 @@ call `LeaveOrganization`. An account in no organization gets
   not the error, so Floci answers as it does for a credential it does not recognize:
   `InvalidClientTokenId` or `UnrecognizedClientException`, `InvalidAccessKeyId` on S3 and
   `AuthFailure` on EC2.
-- `DescribeEffectivePolicy` merges every policy of the requested type down the
-  root → OU → target chain, with the closest ancestor winning on conflicting keys. As on AWS,
-  the access-control types (`SERVICE_CONTROL_POLICY`, `RESOURCE_CONTROL_POLICY`) are rejected.
+- `DescribeEffectivePolicy` computes the effective policy from the policies of the requested type
+  attached down the root → OU → target chain, as the
+  [inheritance operators](https://docs.aws.amazon.com/organizations/latest/userguide/policy-operators.html)
+  and [inheritance examples](https://docs.aws.amazon.com/organizations/latest/userguide/inheritance-examples.html)
+  describe: `@@assign` overwrites an inherited setting (replacing an inherited array) or adds it;
+  `@@append` and `@@remove` add values to and remove values from an inherited array, and a setting
+  `@@remove` leaves with no value is left out; `@@operators_allowed_for_child_policies` limits the
+  operators of the policies attached below it, a disallowed operator being ignored, and the controls
+  of policies attached at the same level intersect; policies attached to the same target apply in
+  attachment order, the first one keeping the value it assigns. The effective policy is returned
+  without operators. A child control applies to the setting it is written on, `@@append` and
+  `@@remove` on a value that is not an array do nothing, and a value written without an operator
+  replaces the inherited one. As on AWS, the access-control types (`SERVICE_CONTROL_POLICY`,
+  `RESOURCE_CONTROL_POLICY`) are rejected.
 - A request member of the wrong JSON type, such as a `Tags` that is not a list or a string
   `MaxResults`, fails with `SerializationException` before the operation runs, worded as DynamoDB's
   deserializer words it (`Unexpected field type`, `STRING_VALUE cannot be converted to Integer`);
