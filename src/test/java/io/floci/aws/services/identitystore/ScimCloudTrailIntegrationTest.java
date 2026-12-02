@@ -83,8 +83,8 @@ class ScimCloudTrailIntegrationTest {
                  "value": "Ct Renamed %s"}]}""".formatted(PATCH_SCHEMA, suffix))
                 .patch("/" + tenant + "/scim/v2/Users/" + userId).then().statusCode(200);
         scim().body("""
-                {"schemas": ["%s"], "Operations": [{"op": "add", "path": "members",
-                 "value": [{"value": "%s"}]}]}""".formatted(PATCH_SCHEMA, userId))
+                {"schemas": ["%s"], "operations": [{"OP": "add", "Path": "members",
+                 "Value": [{"value": "%s"}]}]}""".formatted(PATCH_SCHEMA, userId))
                 .patch("/" + tenant + "/scim/v2/Groups/" + groupId).then().statusCode(204);
         scim().body("""
                 {"schemas": ["%s"], "userName": "ct-scim-%s@example.com", "displayName": "Ct Put %s",
@@ -170,6 +170,7 @@ class ScimCloudTrailIntegrationTest {
         assertThat(groupOperation.path("op").asString(), equalTo("ADD"));
         assertThat(groupOperation.path("path").asString(), equalTo("members"));
         assertThat(groupOperation.path("value").asString(), equalTo(HIDDEN));
+        assertThat(groupOperation.size(), equalTo(3));
         assertThat(patchedGroup.path("responseElements").isNull(), equalTo(true));
 
         JsonNode put = only(records, "PutUser");
@@ -197,7 +198,7 @@ class ScimCloudTrailIntegrationTest {
         scim().body("{\"displayName\": \"ct-scim-dup-" + suffix + "\"}")
                 .post("/" + tenant + "/scim/v2/Groups").then().statusCode(409);
         String detail = scim().body("""
-                {"schemas": ["%s"], "Operations": [{"op": "remove", "value": [{"value": "ct-%s"}]}]}"""
+                {"schemas": ["%s"], "operations": [{"op": "REMOVE", "value": [{"value": "ct-%s"}]}]}"""
                 .formatted(PATCH_SCHEMA, suffix))
                 .patch("/" + tenant + "/scim/v2/Groups/" + groupId).then().statusCode(400).extract().path("detail");
 
