@@ -48,6 +48,7 @@ public class TargetDispatcher implements Resettable {
     private static final Set<String> RETRYABLE_ERROR_CODES = Set.of("THROTTLING", "ERROR_FROM_TARGET", "INTERNAL_ERROR");
 
     private final EventBridgeInvoker invoker;
+    private final TargetRoleAuthorizer roleAuthorizer;
     private final SqsService sqsService;
     private final String baseUrl;
     private final Clock clock;
@@ -57,17 +58,25 @@ public class TargetDispatcher implements Resettable {
     private final AtomicLong generation = new AtomicLong();
 
     @Inject
-    public TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EmulatorConfig config, Clock clock) {
-        this(invoker, sqsService, config.baseUrl(), clock, Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "eventbridge-target-retry");
-            thread.setDaemon(true);
-            return thread;
-        }));
+    public TargetDispatcher(EventBridgeInvoker invoker, TargetRoleAuthorizer roleAuthorizer, SqsService sqsService,
+                            EmulatorConfig config, Clock clock) {
+        this(invoker, roleAuthorizer, sqsService, config.baseUrl(), clock,
+                Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "eventbridge-target-retry");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
     }
 
     TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, String baseUrl, Clock clock,
                      ScheduledExecutorService executor) {
+        this(invoker, null, sqsService, baseUrl, clock, executor);
+    }
+
+    TargetDispatcher(EventBridgeInvoker invoker, TargetRoleAuthorizer roleAuthorizer, SqsService sqsService,
+                     String baseUrl, Clock clock, ScheduledExecutorService executor) {
         this.invoker = invoker;
+        this.roleAuthorizer = roleAuthorizer;
         this.sqsService = sqsService;
         this.baseUrl = baseUrl;
         this.clock = clock;
@@ -183,6 +192,9 @@ public class TargetDispatcher implements Resettable {
 
     private void attempt(Delivery delivery, Target target, Instant now) {
         try {
+            if (roleAuthorizer != null) {
+                roleAuthorizer.authorize(target, delivery.ruleArn());
+            }
             invoker.invokeTarget(target, delivery.eventJson(), delivery.region(), delivery.ruleArn());
         } catch (Exception e) {
             handleFailure(delivery, target, now, e);
