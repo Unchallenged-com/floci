@@ -193,7 +193,6 @@ public final class CloudTrailShapes {
         };
     }
 
-    /** The name of the error shape that answers {@code code}; a code IAM does not model is kept. */
     /** The name of the error shape that answers {@code code}; a code the service does not model is kept. */
     public String recordedErrorCode(String code) {
         return code == null ? null : JsonNodes.asText(errors.path(code), code);
