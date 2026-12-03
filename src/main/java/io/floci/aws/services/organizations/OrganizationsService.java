@@ -1833,21 +1833,18 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
         return organizationalUnitsIn(organization).stream().anyMatch(ou -> parentId.equals(ou.getId()));
     }
 
-    /** A policy target is the root, an OU, or an account. */
+    /**
+     * A policy target is the root, an OU, or an account. The calls that take one list
+     * TargetNotFoundException for all three, and not the not-found error of the kind the id names.
+     */
     private void requireTarget(Organization organization, String targetId) {
         if (targetId == null || targetId.isEmpty()) {
             throw invalidInput("TargetId is required.");
         }
-        if (ACCOUNT_ID_PATTERN.matcher(targetId).matches()) {
-            requireAccount(organization, targetId);
+        if (ACCOUNT_ID_PATTERN.matcher(targetId).matches() && accountIn(organization, targetId).isPresent()) {
             return;
         }
-        if (ROOT_ID_PATTERN.matcher(targetId).matches()) {
-            requireRoot(organization, targetId);
-            return;
-        }
-        if (OU_ID_PATTERN.matcher(targetId).matches()) {
-            requireOrganizationalUnit(organization, targetId);
+        if (accountParentExists(organization, targetId)) {
             return;
         }
         throw new AwsException("TargetNotFoundException",
