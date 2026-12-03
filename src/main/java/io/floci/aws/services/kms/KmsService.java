@@ -2442,11 +2442,11 @@ public class KmsService implements ResourceProvider {
     }
 
     /**
-     * Whether the key {@code keyArn} names, read in the account and Region of the ARN, is one KMS uses for a
-     * cryptographic request: enabled, neither disabled nor pending deletion, which KMS refuses one with.
+     * The state of the key {@code keyArn} names, read in the account and Region of the ARN, whoever is calling
+     * ({@code Enabled}, {@code Disabled}, {@code PendingDeletion}...); empty when that account holds no such key.
      */
-    public boolean isEnabledKey(String keyArn) {
-        return keyAt(keyArn).map(key -> "Enabled".equals(key.getKeyState())).orElse(false);
+    public Optional<String> findKeyState(String keyArn) {
+        return keyAt(keyArn).map(KmsKey::getKeyState);
     }
 
     /** The key a key ARN names, read in the account and Region of the ARN, whoever is calling. */

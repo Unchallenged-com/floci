@@ -2219,6 +2219,18 @@ public class SqsService implements Resettable, ResourceProvider {
                 .map(Queue::getTags).filter(Objects::nonNull).orElse(Map.of());
     }
 
+    /**
+     * The KMS key the queue {@code queueName} held in {@code region} of {@code account} is encrypted with, its
+     * {@code KmsMasterKeyId} as set, read in place under the key the handlers read; none for a queue without one or no
+     * such queue.
+     */
+    Optional<String> queueKmsKeyInAccount(String account, String region, String queueName) {
+        String storageKey = regionKey(region, "sqs://queue/" + account + "/" + queueName);
+        return AccountAwareStorageBackend.readInAccount(queueStore, account, storageKey)
+                .map(Queue::getAttributes).filter(Objects::nonNull)
+                .map(attributes -> attributes.get("KmsMasterKeyId")).filter(keyId -> !keyId.isBlank());
+    }
+
     private static final ObjectMapper POLICY_MAPPER = JacksonConfig.jsonMapper();
 
     public void addPermission(String queueUrl, String label, List<String> awsAccountIds,

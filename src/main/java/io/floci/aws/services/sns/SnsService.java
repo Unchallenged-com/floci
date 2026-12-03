@@ -1854,6 +1854,17 @@ public class SnsService implements Resettable, ResourceProvider {
      * The tags of the topic whose ARN is {@code topicArn} in {@code account}, read in place under the key the handlers
      * read for the ARN's Region; none when there is no such topic.
      */
+    /**
+     * The KMS key the topic {@code topicArn} of {@code account} is encrypted with, its {@code KmsMasterKeyId} as set,
+     * read in place in the ARN's Region; none for a topic without one or no such topic.
+     */
+    Optional<String> topicKmsKeyInAccount(String account, String topicArn) {
+        return AccountAwareStorageBackend.readInAccount(topicStore, account,
+                        topicKey(AwsArnUtils.parse(topicArn).region(), topicArn))
+                .map(Topic::getAttributes).filter(Objects::nonNull)
+                .map(attributes -> attributes.get("KmsMasterKeyId")).filter(keyId -> !keyId.isBlank());
+    }
+
     Map<String, String> topicTagsInAccount(String account, String topicArn) {
         return AccountAwareStorageBackend.readInAccount(topicStore, account,
                         topicKey(AwsArnUtils.parse(topicArn).region(), topicArn))

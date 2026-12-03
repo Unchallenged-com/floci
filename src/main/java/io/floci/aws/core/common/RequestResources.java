@@ -375,11 +375,20 @@ public final class RequestResources {
     /**
      * A request an operation's service makes to another service as the caller, which the caller needs permission for
      * too: {@code action} on {@code resource}, sent from {@code endpoint}, the operation's endpoint prefix, which the
-     * condition key {@code viaService} names where the action takes one (null otherwise). Not {@code held} when the
-     * action's service holds no resource of that name (a deleted key), {@code resource} then being the value the
-     * record holds: that service refuses the request, so the operation fails.
+     * condition key {@code viaService} names where the action takes one (null otherwise). {@code refusal} is why the
+     * action's service refuses the request whatever the policies say, so the operation fails: it holds no resource of
+     * that name ({@code resource} then being the value the record holds), or holds it in a state it does not act on
+     * (a disabled key); null when it would act on it. {@code error} is what the operation's service answers when the
+     * request fails, for {@code refusal}, or for the caller's policies refusing it where {@code refusal} is null
+     * ({@link StoredResourceArns#forwardedRefusal}: SQS's {@code KmsAccessDenied}); null for an access denied answer.
      */
-    public record Forwarded(String action, String resource, String viaService, String endpoint, boolean held) {
+    public record Forwarded(String action, String resource, String viaService, String endpoint,
+                            StoredResourceArns.ForwardRefusal refusal, AwsException error) {
+
+        /** Whether the action's service holds the resource in a state it acts on, so the policies decide. */
+        public boolean held() {
+            return refusal == null;
+        }
     }
 
     /**
@@ -387,7 +396,7 @@ public final class RequestResources {
      * resources the request is checked on: for each of {@code resources} of the type whose record holds what the
      * action acts on, the resource that record's member names, as the action's service finds it in the account and
      * Region of the ARN, the caller's ({@code find}) or another's ({@code findInAccount}), or the value itself, not
-     * held, when it finds none or one it does not act on for such a request ({@link StoredResourceArns#usable}: a
+     * held, when it finds none or one it does not act on for such a request ({@link StoredResourceArns#unusable}: a
      * disabled key). None for a resource whose service records nothing there (a snapshot under AWS's own
      * key records no key of the account's), or one whose policy lets every principal of its account have the service
      * act on it ({@link StoredResourceArns#grantsItsAccountThroughServices}: an AWS managed key). {@code held} is the
@@ -421,10 +430,16 @@ public final class RequestResources {
                 Optional<String> target = arn.accountId().equals(accountId)
                         ? service.find(use.type(), List.of(named.get()), arn.region())
                         : service.findInAccount(use.type(), List.of(named.get()), arn.accountId(), arn.region());
-                if (target.isEmpty() || !service.usable(target.get())) {
-                    found.add(new Forwarded(use.action(), named.get(), use.viaService(), use.endpoint(), false));
+                Optional<StoredResourceArns.ForwardRefusal> unusable = target.isEmpty()
+                        ? Optional.of(StoredResourceArns.ForwardRefusal.NOT_HELD)
+                        : service.unusable(target.get());
+                if (unusable.isPresent()) {
+                    found.add(new Forwarded(use.action(), target.orElse(named.get()), use.viaService(), use.endpoint(),
+                            unusable.get(), held.forwardedRefusal(use.action(), unusable.get()).orElse(null)));
                 } else if (!service.grantsItsAccountThroughServices(target.get())) {
-                    found.add(new Forwarded(use.action(), target.get(), use.viaService(), use.endpoint(), true));
+                    found.add(new Forwarded(use.action(), target.get(), use.viaService(), use.endpoint(), null,
+                            held.forwardedRefusal(use.action(), StoredResourceArns.ForwardRefusal.ACCESS_DENIED)
+                                    .orElse(null)));
                 }
             }
         }

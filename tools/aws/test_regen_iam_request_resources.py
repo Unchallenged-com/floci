@@ -1840,6 +1840,49 @@ def test_a_forwarded_entry_is_refused_unless_it_cites_aws_for_what_the_metadata_
         r.build(forwarding_documents(tmp_path, **change), "test", tmp_path, "botocore test")
 
 
+def attribute_documents(tmp_path, enum: list[str] | None = None, documented: list[str] | None = None) -> list[dict]:
+    """`svc`, whose `GetThing` sends to a thing botocore records as a map of attributes, which it lists as the values
+    of a `ThingAttributeName` enum, the names the documentation of `GetThingAttributes`' `Attributes` lists, or both."""
+    svc = model({"GetThing": {"ThingName": "String"}, "ListThings": {}, "GetThingAttributes": {"ThingName": "String"}})
+    svc["metadata"]["endpointPrefix"] = "svc"
+    if enum is not None:
+        svc["shapes"]["ThingAttributeName"] = {"type": "string", "enum": enum}
+    listed = "".join(f"<li><p><code>{name}</code> - an attribute.</p></li>" for name in documented or [])
+    svc["shapes"]["GetThingAttributesOut"] = {"type": "structure", "members": {"Attributes": {
+        "shape": "String", "documentation": f"<p>The thing's attributes:</p><ul>{listed}</ul>"}}}
+    svc["operations"]["GetThingAttributes"]["output"] = {"shape": "GetThingAttributesOut"}
+    write_models(tmp_path, {"svc": svc})
+    return [dict(DOCUMENTS[0]), *DOCUMENTS[1:], keys_reference()]
+
+
+@pytest.mark.parametrize("listing", [
+    {"enum": ["Policy", "KeysMasterKeyId", "KeysDataKeyReusePeriodSeconds"]},
+    {"documented": ["DisplayName", "KeysMasterKeyId", "Policy"]},
+])
+def test_a_forwarded_action_on_a_type_kept_as_attributes_reads_the_attribute_named_after_its_namespace_and_variable(
+        isolated, tmp_path, listing):
+    # An SQS queue lists its attributes as QueueAttributeName's values, an SNS topic in GetTopicAttributes' documentation.
+    isolated.setattr(r, "MEASURED", {"svc:GetThing": ([{"action": "keys:Decrypt", "of": "thing"}], GUIDE_SAYS)})
+    document = r.build(attribute_documents(tmp_path, **listing), "test", tmp_path, "botocore test")
+    assert document["operations"]["svc:GetThing"]["forwarded"] == [
+        {"action": "keys:Decrypt", "of": "thing", "member": "KeysMasterKeyId", "endpoint": "svc"}]
+    assert r.validate(with_apis_named(document)) == []
+    assert r.derive(document, tmp_path) == []
+
+
+@pytest.mark.parametrize("enum", [
+    # No attribute begins with the namespace and ends with the variable.
+    ["Policy", "KeysDataKeyReusePeriodSeconds"],
+    # Two do: which one the service reads, botocore does not say.
+    ["KeysMasterKeyId", "KeysBackupKeyId"],
+])
+def test_a_forwarded_action_on_a_type_kept_as_attributes_is_refused_without_one_attribute_named_so(
+        isolated, tmp_path, enum):
+    isolated.setattr(r, "MEASURED", {"svc:GetThing": ([{"action": "keys:Decrypt", "of": "thing"}], GUIDE_SAYS)})
+    with pytest.raises(ValueError, match="has no keysKeyId member"):
+        r.build(attribute_documents(tmp_path, enum=enum), "test", tmp_path, "botocore test")
+
+
 def test_a_forwarded_entry_must_name_an_operation_the_file_reads(isolated, tmp_path):
     isolated.setattr(r, "MEASURED", {"svc:Gone": ([{"action": "keys:Decrypt", "of": "thing"}], GUIDE_SAYS)})
     with pytest.raises(ValueError, match="MEASURED gives svc:Gone, which the file does not read"):

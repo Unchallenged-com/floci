@@ -45,10 +45,24 @@ public class KmsStoredResourceArns implements StoredResourceArns {
                 : Optional.empty();
     }
 
-    /** Whether KMS uses the key for a request another service forwards: enabled, not disabled or pending deletion. */
+    /**
+     * Why KMS refuses a request another service forwards for the key: one that is gone, disabled, or in any state but
+     * enabled, which "Key states of AWS KMS keys" (https://docs.aws.amazon.com/kms/latest/developerguide/key-state.html)
+     * says {@code GenerateDataKey} and {@code Decrypt} fail in: "DisabledException: <key ARN> is disabled", and
+     * {@code KMSInvalidStateException} for a key pending import, unavailable, creating or updating. For one pending
+     * deletion the page gives either exception; it is answered as an invalid state.
+     */
     @Override
-    public boolean usable(String arn) {
-        return kms.isEnabledKey(arn);
+    public Optional<ForwardRefusal> unusable(String arn) {
+        Optional<String> state = kms.findKeyState(arn);
+        if (state.isEmpty()) {
+            return Optional.of(ForwardRefusal.NOT_HELD);
+        }
+        return switch (state.get()) {
+            case "Enabled" -> Optional.empty();
+            case "Disabled" -> Optional.of(ForwardRefusal.DISABLED);
+            default -> Optional.of(ForwardRefusal.INVALID_STATE);
+        };
     }
 
     /** Whether the key is one AWS manages, whose policy lets every principal of its account use it through a service. */
