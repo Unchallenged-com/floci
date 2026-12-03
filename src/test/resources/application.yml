@@ -177,6 +177,8 @@ floci:
       async-retry-delay-seconds: 1
       durable-sweep-enabled: true
       durable-sweep-interval-seconds: 1
+      # Under the build directory, as the storage's persistent-path: the default is the checkout's ./data.
+      code-path: ./target/test-data/lambda-code
       # aws-config-path:
       hot-reload:
         enabled: true
