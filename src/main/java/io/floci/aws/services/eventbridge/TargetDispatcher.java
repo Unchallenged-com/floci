@@ -227,7 +227,8 @@ public class TargetDispatcher implements Resettable {
         if (aws.getHttpStatus() >= 500) {
             return "ERROR_FROM_TARGET";
         }
-        if (aws.getHttpStatus() == 403 || code.startsWith("AccessDenied")) {
+        // SQS's KmsAccessDenied and SNS's KMSAccessDenied are a 400 for a key the sender may not use.
+        if (aws.getHttpStatus() == 403 || code.startsWith("AccessDenied") || code.endsWith("AccessDenied")) {
             return "NO_PERMISSIONS";
         }
         if (code.contains("NotFound") || code.contains("NonExistent") || code.contains("DoesNotExist")) {
@@ -258,6 +259,8 @@ public class TargetDispatcher implements Resettable {
         }
         attributes.put("RETRY_ATTEMPTS", stringAttribute(String.valueOf(delivery.retryAttempts())));
         try {
+            // EventBridge sends as itself: a queue whose policy or key does not let it loses the event.
+            invoker.authorizeQueueAsEventBridge(queueArn, delivery.ruleArn());
             sqsService.sendMessage(AwsArnUtils.arnToQueueUrl(queueArn, baseUrl), delivery.eventJson(), 0, null, null,
                     attributes, delivery.region());
         } catch (RuntimeException e) {

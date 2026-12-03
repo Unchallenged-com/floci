@@ -103,6 +103,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
     private final ReplayDispatcher replayDispatcher;
     private final AppSyncTargetValidator appSyncTargetValidator;
     private final Instance<EventBridgeV2Service> v2Service;
+    private final EventBridgeKeyAuthorizer keyAuthorizer;
 
     @Inject
     public EventBridgeService(StorageFactory storageFactory,
@@ -114,7 +115,8 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                               ReplayDispatcher replayDispatcher,
                               ResourceGroupsTaggingService resourceGroupsTaggingService,
                               AppSyncTargetValidator appSyncTargetValidator,
-                              Instance<EventBridgeV2Service> v2Service) {
+                              Instance<EventBridgeV2Service> v2Service,
+                              EventBridgeKeyAuthorizer keyAuthorizer) {
         this(
                 storageFactory.create("eventbridge", "eventbridge-buses.json",
                         new TypeReference<Map<String, EventBus>>() {}),
@@ -133,7 +135,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                 storageFactory.create("eventbridge", "eventbridge-api-destinations.json",
                         new TypeReference<Map<String, ApiDestination>>() {}),
                 regionResolver, objectMapper, ruleScheduler, dispatcher, replayDispatcher,
-                resourceGroupsTaggingService, appSyncTargetValidator, v2Service
+                resourceGroupsTaggingService, appSyncTargetValidator, v2Service, keyAuthorizer
         );
     }
 
@@ -153,6 +155,28 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                        ResourceGroupsTaggingService resourceGroupsTaggingService,
                        AppSyncTargetValidator appSyncTargetValidator,
                        Instance<EventBridgeV2Service> v2Service) {
+        this(busStore, ruleStore, targetStore, archiveStore, archivedEventStore, replayStore, connectionStore,
+                apiDestinationStore, regionResolver, objectMapper, ruleScheduler, dispatcher, replayDispatcher,
+                resourceGroupsTaggingService, appSyncTargetValidator, v2Service, null);
+    }
+
+    EventBridgeService(StorageBackend<String, EventBus> busStore,
+                       StorageBackend<String, Rule> ruleStore,
+                       StorageBackend<String, List<Target>> targetStore,
+                       StorageBackend<String, Archive> archiveStore,
+                       StorageBackend<String, List<ArchivedEvent>> archivedEventStore,
+                       StorageBackend<String, Replay> replayStore,
+                       StorageBackend<String, Connection> connectionStore,
+                       StorageBackend<String, ApiDestination> apiDestinationStore,
+                       RegionResolver regionResolver,
+                       ObjectMapper objectMapper,
+                       RuleScheduler ruleScheduler,
+                       TargetDispatcher dispatcher,
+                       ReplayDispatcher replayDispatcher,
+                       ResourceGroupsTaggingService resourceGroupsTaggingService,
+                       AppSyncTargetValidator appSyncTargetValidator,
+                       Instance<EventBridgeV2Service> v2Service,
+                       EventBridgeKeyAuthorizer keyAuthorizer) {
         this.busStore = busStore;
         this.ruleStore = ruleStore;
         this.targetStore = targetStore;
@@ -169,6 +193,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
         this.resourceGroupsTaggingService = resourceGroupsTaggingService;
         this.appSyncTargetValidator = appSyncTargetValidator;
         this.v2Service = v2Service;
+        this.keyAuthorizer = keyAuthorizer;
     }
 
     /**
@@ -1329,6 +1354,11 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
             }
 
             String eventId = UUID.randomUUID().toString();
+            if (!mayProtectOnBus(entry, accountId, busStoreKey)) {
+                // Accepted, then lost on the bus: no rule sees it and no archive keeps it.
+                resultEntries.add(Map.of("EventId", eventId));
+                continue;
+            }
             String rulePrefix = ruleKeyPrefix(region, effectiveBus);
             List<Rule> candidateRules = scanInAccount(ruleStore, accountId, k -> isRuleKeyOfBus(k, rulePrefix));
 
@@ -1359,6 +1389,25 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
         }
 
         return new PutEventsResult(failed, resultEntries);
+    }
+
+    /**
+     * Whether EventBridge can encrypt and decrypt the entry with the bus's customer managed key, when it has one.
+     * Only custom and partner events are: "Events from AWS service are encrypted using an AWS owned key" (EventBridge
+     * User Guide, "Encrypting EventBridge event buses with AWS KMS keys"). An event it cannot is not processed on the
+     * bus: "If a non-retriable encryption or decryption error occurs while EventBridge is processing the event on the
+     * event bus, the event is sent to the DLQ for the event bus, if one is specified" (EventBridge User Guide, "Using
+     * dead-letter queues to capture encrypted event errors in EventBridge").
+     */
+    private boolean mayProtectOnBus(Map<String, Object> entry, String accountId, String busStoreKey) {
+        if (keyAuthorizer == null) {
+            return true;
+        }
+        String source = String.valueOf(entry.get("Source"));
+        if (source.startsWith("aws.") && !source.startsWith("aws.partner/")) {
+            return true;
+        }
+        return getInAccount(busStore, accountId, busStoreKey).map(keyAuthorizer::mayProtectEventsOn).orElse(true);
     }
 
     private boolean isValidDetailJson(Map<String, Object> detail) {
