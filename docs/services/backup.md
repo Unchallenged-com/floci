@@ -231,6 +231,22 @@ Actual backup is simulated — no data is read from or written to the referenced
   `MaxRetentionDays`) are on the vault, also matching AWS. A standard vault reports
   `VaultType` `BACKUP_VAULT` in `DescribeBackupVault` and `ListBackupVaults`.
 
+## Vault access policies under IAM enforcement
+
+With `FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`, a backup vault's access policy takes part in the check of a call
+on the vault or on a recovery point it holds, as [IAM](iam.md) evaluates a resource-based policy:
+
+- Within the account, an `Allow` in either the caller's policies or the vault's grants the call, and a `Deny` in
+  either refuses it. A call on a recovery point is checked on the recovery point's ARN and takes the policy of the
+  vault that holds it, so the Developer Guide's policy denying `backup:DeleteRecoveryPoint` with `"Resource": "*"`
+  keeps a caller allowed `backup:*` from deleting the recovery points of that vault, and of no other.
+- A call on another account's vault, recovery point or plan is refused whatever the vault's access policy allows:
+  AWS Backup rejects every cross-account request but `backup:CopyIntoBackupVault` "regardless of the AWS Backup
+  vault's access policy"
+  ([Vault access policies](https://docs.aws.amazon.com/aws-backup/latest/devguide/create-a-vault-access-policy.html)).
+  Floci runs no copy job, so no call checks `backup:CopyIntoBackupVault`.
+- A refused call is answered `AccessDeniedException` with HTTP 403.
+
 ## Configuration
 
 | Property | Env var | Default | Description |
