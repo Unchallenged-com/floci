@@ -15,6 +15,7 @@ import io.floci.aws.services.redshift.RedshiftAuditSql;
 import io.floci.aws.services.redshift.RedshiftAuditSql.UserChange;
 import io.floci.aws.services.redshift.RedshiftAuditSql.UserChanges;
 import io.floci.aws.services.redshift.RedshiftAuditTarget;
+import io.floci.aws.services.redshift.RedshiftIamDbUserResolver;
 import io.floci.aws.services.redshift.proxy.CopyJobSql;
 import io.floci.aws.services.redshift.proxy.RedshiftSqlInterceptor;
 import io.floci.aws.services.redshift.spectrum.BackendSql;
@@ -189,7 +190,8 @@ public class RedshiftDataService implements Resettable, StoredResourceArns {
                 return awaitAdmission(replay, waitSeconds);
             }
         }
-        PendingStatement pending = batch ? prepareBatch(request, region, owner) : prepareStatement(request, region, owner);
+        PendingStatement pending = batch ? prepareBatch(request, region, owner, principal)
+                : prepareStatement(request, region, owner, principal);
         RedshiftDataStatementStore.StoredStatement stored = pending.statement();
         RedshiftDataIdempotencyStore.Scope scope = token == null ? null : new RedshiftDataIdempotencyStore.Scope(
                 stored.accountId, region, batch ? "BatchExecuteStatement" : "ExecuteStatement", token);
@@ -418,12 +420,13 @@ public class RedshiftDataService implements Resettable, StoredResourceArns {
         }
     }
 
-    private PendingStatement prepareStatement(JsonNode request, String region, RedshiftDataSessions.Scope owner) {
+    private PendingStatement prepareStatement(JsonNode request, String region, RedshiftDataSessions.Scope owner,
+                                              String principal) {
         String sql = requiredText(request, "Sql");
         rejectMultiStatement(sql);
         Map<String, String> parameters = RedshiftDataSqlParameters.parseParameters(request, "Parameters");
 
-        ResolvedTarget resolved = resolveTarget(request, region, owner);
+        ResolvedTarget resolved = resolveTarget(request, region, owner, principal);
         RedshiftDataResourceResolver.DatabaseTarget target = resolved.target();
 
         RedshiftDataStatementStore.StoredStatement stored = newStatement(request);
@@ -448,12 +451,22 @@ public class RedshiftDataService implements Resettable, StoredResourceArns {
 
     private record ResolvedTarget(RedshiftDataResourceResolver.DatabaseTarget target, JsonNode parameters) { }
 
-    private ResolvedTarget resolveTarget(JsonNode request, String region, RedshiftDataSessions.Scope owner) {
+    /**
+     * The database a statement runs on. A {@code principal} is the IAM identity an AWS service submits it as, such as
+     * the role of an EventBridge target, rather than whoever signed the request: a workgroup reached without a secret
+     * takes its database user from that identity, as the Data API derives it from the IAM identity that calls it.
+     */
+    private ResolvedTarget resolveTarget(JsonNode request, String region, RedshiftDataSessions.Scope owner,
+                                         String principal) {
         if (request.has("SessionId")) {
             RedshiftDataSessions.Session session = sessions.find(owner, JsonNodes.asText(request.get("SessionId")));
             return new ResolvedTarget(session.target(request), session.parameters());
         }
-        return new ResolvedTarget(resolver.resolve(request, region), request);
+        RedshiftDataResourceResolver.DatabaseTarget target = resolver.resolve(request, region);
+        if (AwsArnUtils.isArn(principal)) {
+            target = target.asIamUser(RedshiftIamDbUserResolver.dbUserFor(principal));
+        }
+        return new ResolvedTarget(target, request);
     }
 
     private ConnectionUse connection(RedshiftDataResourceResolver.DatabaseTarget target,
@@ -977,7 +990,8 @@ public class RedshiftDataService implements Resettable, StoredResourceArns {
         return execute(request, region, principal, true);
     }
 
-    private PendingStatement prepareBatch(JsonNode request, String region, RedshiftDataSessions.Scope owner) {
+    private PendingStatement prepareBatch(JsonNode request, String region, RedshiftDataSessions.Scope owner,
+                                          String principal) {
         JsonNode sqlsNode = request.get("Sqls");
         if (sqlsNode == null || !sqlsNode.isArray() || sqlsNode.isEmpty()) {
             throw new AwsException("ValidationException", "Sqls must be a non-empty array of SQL statements.", 400);
@@ -988,7 +1002,7 @@ public class RedshiftDataService implements Resettable, StoredResourceArns {
         }
         Map<String, String> parameters = RedshiftDataSqlParameters.parseBatchParameters(request, sqls);
 
-        ResolvedTarget resolved = resolveTarget(request, region, owner);
+        ResolvedTarget resolved = resolveTarget(request, region, owner, principal);
         RedshiftDataResourceResolver.DatabaseTarget target = resolved.target();
 
         RedshiftDataStatementStore.StoredStatement parent = newStatement(request);

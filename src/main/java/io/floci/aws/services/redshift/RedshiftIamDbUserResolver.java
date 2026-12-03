@@ -42,17 +42,25 @@ public class RedshiftIamDbUserResolver {
             LOG.warnv("GetClusterCredentialsWithIAM caller could not be resolved; using {0}", FALLBACK_DB_USER);
             return FALLBACK_DB_USER;
         }
-        String resource = AwsArnUtils.parse(arn.get()).resource();
+        return dbUserFor(arn.get());
+    }
+
+    /**
+     * The DbUser of the IAM identity {@code principalArn} names: an IAM user, a role session, or a role that an AWS
+     * service assumes on the customer's behalf, such as the role of an EventBridge rule's Redshift target.
+     */
+    public static String dbUserFor(String principalArn) {
+        String resource = AwsArnUtils.parse(principalArn).resource();
         if (resource.startsWith("assumed-role/")) {
             String[] parts = resource.split("/");
             return parts.length >= 2 ? "IAMR:" + parts[1] : FALLBACK_DB_USER;
         }
-        if (resource.startsWith("user/")) {
+        if (resource.startsWith("user/") || resource.startsWith("role/")) {
             // Drop any IAM path prefix (user/team/alice -> alice), matching how AWS names the DbUser.
-            return "IAM:" + resource.substring(resource.lastIndexOf('/') + 1);
+            return (resource.startsWith("user/") ? "IAM:" : "IAMR:") + resource.substring(resource.lastIndexOf('/') + 1);
         }
         LOG.warnv("GetClusterCredentialsWithIAM caller ARN {0} is not a user or role; using {1}",
-                arn.get(), FALLBACK_DB_USER);
+                principalArn, FALLBACK_DB_USER);
         return FALLBACK_DB_USER;
     }
 }

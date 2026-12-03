@@ -555,7 +555,7 @@ class TargetDispatcherTest {
         Target target = sqsTarget(null, null);
         try (MockedStatic<RequestScopes> scopes =
                      mockStatic(RequestScopes.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            scopes.when(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)))
+            scopes.when(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)))
                     .thenAnswer(invocation -> {
                         invocation.<Runnable>getArgument(1).run();
                         return null;
@@ -564,7 +564,7 @@ class TargetDispatcherTest {
             dispatcher.dispatch("arn:aws:events:us-east-1:123456789012:rule/orders", target, EVENT, REGION,
                     () -> List.of(target));
 
-            scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)));
+            scopes.verify(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)));
             verify(sqsService, times(1)).sendMessage(TARGET_URL, EVENT, 0, null, null, REGION);
         }
     }
@@ -575,7 +575,7 @@ class TargetDispatcherTest {
         AtomicReference<Boolean> failFirstScope = new AtomicReference<>(true);
         try (MockedStatic<RequestScopes> scopes =
                      mockStatic(RequestScopes.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            scopes.when(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)))
+            scopes.when(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)))
                     .thenAnswer(invocation -> {
                         if (failFirstScope.getAndSet(false)) {
                             throw new IllegalStateException("Request scope is not active");
@@ -590,7 +590,7 @@ class TargetDispatcherTest {
 
             tickAt(T0.plusSeconds(1));
 
-            scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)), times(2));
+            scopes.verify(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)), times(2));
             verify(sqsService, times(1)).sendMessage(TARGET_URL, EVENT, 0, null, null, REGION);
             verifyNoDeadLetter();
         }
@@ -601,7 +601,7 @@ class TargetDispatcherTest {
         Target target = sqsTarget(new Target.RetryPolicy(1, 3600), DLQ_ARN);
         try (MockedStatic<RequestScopes> scopes =
                      mockStatic(RequestScopes.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            scopes.when(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)))
+            scopes.when(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)))
                     .thenThrow(new IllegalStateException("Request scope is not active"));
 
             dispatcher.dispatch("arn:aws:events:us-east-1:123456789012:rule/orders", target, EVENT, REGION,
@@ -611,7 +611,7 @@ class TargetDispatcherTest {
 
             tickAt(T0.plusSeconds(1));
 
-            scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)), times(2));
+            scopes.verify(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)), times(2));
             Map<String, MessageAttributeValue> attributes = deadLetterAttributes();
             assertAttribute(attributes, "EXHAUSTED_RETRY_CONDITION", "MaximumRetryAttempts");
             assertAttribute(attributes, "RETRY_ATTEMPTS", "1");
@@ -625,7 +625,7 @@ class TargetDispatcherTest {
         Target target = sqsTarget(new Target.RetryPolicy(5, 2), DLQ_ARN);
         try (MockedStatic<RequestScopes> scopes =
                      mockStatic(RequestScopes.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            scopes.when(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)))
+            scopes.when(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)))
                     .thenThrow(new IllegalStateException("Request scope is not active"));
 
             dispatcher.dispatch("arn:aws:events:us-east-1:123456789012:rule/orders", target, EVENT, REGION,
@@ -633,7 +633,7 @@ class TargetDispatcherTest {
             tickAt(T0.plusSeconds(1));
             tickAt(T0.plusSeconds(2));
 
-            scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)), times(3));
+            scopes.verify(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)), times(3));
             Map<String, MessageAttributeValue> attributes = deadLetterAttributes();
             assertAttribute(attributes, "EXHAUSTED_RETRY_CONDITION", "MaximumEventAgeInSeconds");
             assertAttribute(attributes, "RETRY_ATTEMPTS", "1");
@@ -653,7 +653,7 @@ class TargetDispatcherTest {
 
         try (MockedStatic<RequestScopes> scopes =
                      mockStatic(RequestScopes.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            scopes.when(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)))
+            scopes.when(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)))
                     .thenAnswer(invocation -> {
                         invocation.<Runnable>getArgument(1).run();
                         return null;
@@ -661,7 +661,7 @@ class TargetDispatcherTest {
 
             tickAt(T0.plusSeconds(1));
 
-            scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)));
+            scopes.verify(() -> RequestScopes.runAsService(eq("123456789012"), any(Runnable.class)));
             verify(sqsService, times(2)).sendMessage(TARGET_URL, EVENT, 0, null, null, REGION);
         }
     }

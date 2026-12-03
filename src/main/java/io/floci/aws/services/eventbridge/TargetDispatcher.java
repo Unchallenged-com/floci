@@ -96,11 +96,8 @@ public class TargetDispatcher implements Resettable {
         Delivery delivery = new Delivery(ruleArn, target.getId(), eventJson, region, currentTargets,
                 generation.get(), now, 0, null, null, now);
         try {
-            if (AwsArnUtils.isArn(ruleArn)) {
-                RequestScopes.runAs(AwsArnUtils.parse(ruleArn).accountId(), () -> attempt(delivery, target, now));
-            } else {
-                attempt(delivery, target, now);
-            }
+            // EventBridge delivers as the target's role or as itself, never as whoever sent the event.
+            RequestScopes.runAsService(ruleAccount(ruleArn), () -> attempt(delivery, target, now));
         } catch (RuntimeException e) {
             LOG.warnv(e, "EventBridge rule {0} could not dispatch to target {1}: {2}",
                     ruleArn, target.getId(), e.getMessage());
@@ -124,11 +121,7 @@ public class TargetDispatcher implements Resettable {
                 return;
             }
             try {
-                if (AwsArnUtils.isArn(delivery.ruleArn())) {
-                    RequestScopes.runAs(AwsArnUtils.parse(delivery.ruleArn()).accountId(), () -> retry(delivery, now));
-                } else {
-                    retry(delivery, now);
-                }
+                RequestScopes.runAsService(ruleAccount(delivery.ruleArn()), () -> retry(delivery, now));
             } catch (RuntimeException e) {
                 LOG.warnv(e, "EventBridge retry for rule {0} target {1} failed: {2}",
                         delivery.ruleArn(), delivery.targetId(), e.getMessage());
@@ -139,6 +132,10 @@ public class TargetDispatcher implements Resettable {
                 }
             }
         }
+    }
+
+    private static String ruleAccount(String ruleArn) {
+        return AwsArnUtils.isArn(ruleArn) ? AwsArnUtils.parse(ruleArn).accountId() : null;
     }
 
     private void handleRetryScopeFailure(Delivery delivery, Instant now, RuntimeException e) {

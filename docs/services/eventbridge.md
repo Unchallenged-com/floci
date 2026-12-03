@@ -355,8 +355,12 @@ checked before a bad JSONPath in `Sql`, `Sqls` or `StatementName` is reported, b
 `Database`, `DbUser` and `SecretManagerArn` are resolved, since the permissions depend on them. A
 `SecretManagerArn` that is not an ARN adds no permission to check: the Data API rejects it as an invalid
 `SecretArn`. The check
-does not cover `redshift:GetClusterCredentialsWithIAM`, and it does not assume the role: the statement
-runs as the stored `RoleArn`. With enforcement off the role is not checked.
+does not cover `redshift:GetClusterCredentialsWithIAM`. With enforcement off the role is not checked.
+
+The statement runs as the target's role, never as the caller whose `PutEvents` matched the rule. A
+Serverless workgroup reached without `SecretManagerArn` takes its database user from that role, as the
+Data API derives it from the IAM identity that calls it: `IAMR:<role name>`, as `DescribeStatement` reports
+in `DbUser`.
 
 String parameters, including entries in `Sqls`, can be complete JSONPath references such as
 `$.detail.database`, `$.detail.query` or `$.detail.queries[0]`. Paths resolve against the original event, before
@@ -377,6 +381,12 @@ With IAM enforcement on, [AppSync targets](#appsync-targets) and
 trust and permissions, including source-rule conditions. With enforcement off,
 these checks are skipped. Other target types store the role as
 configuration without assuming it or enforcing its IAM policies.
+
+## Target Identity
+
+EventBridge calls a target as the target's role or as itself, never as whoever sent the event. A delivery
+carries none of the credentials of the `PutEvents` request that matched the rule, whether it is made while
+that request is answered, as a retry, or for a scheduled rule.
 
 ## API Destination Targets
 

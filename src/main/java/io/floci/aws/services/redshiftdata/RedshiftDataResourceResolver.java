@@ -293,6 +293,19 @@ class RedshiftDataResourceResolver {
     record DatabaseTarget(String arn, String host, int port, String database, String user, String password,
                           SpectrumSession spectrum, Cluster cluster, String auditUser, String workgroupName,
                           DbIdentity dbIdentity, String backendKey) {
+        /**
+         * The target as {@code iamDbUser} reaches it: a workgroup reached as an IAM identity, without a secret, runs
+         * as the database user of that identity. Any other target is returned as it is.
+         */
+        DatabaseTarget asIamUser(String iamDbUser) {
+            if (workgroupName == null || dbIdentity == null) {
+                return this;
+            }
+            return new DatabaseTarget(arn, host, port, database, user, password, spectrum, cluster, iamDbUser,
+                    workgroupName, new DbIdentity(iamDbUser, dbIdentity.autoCreate(), dbIdentity.dbGroups()),
+                    backendKey);
+        }
+
         DatabaseTarget(String arn, String host, int port, String database, String user, String password,
                        SpectrumSession spectrum, Cluster cluster, String auditUser, String workgroupName) {
             this(arn, host, port, database, user, password, spectrum, cluster, auditUser, workgroupName, null, null);

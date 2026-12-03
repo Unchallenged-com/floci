@@ -64,8 +64,32 @@ public final class RequestScopes {
      * activated.
      */
     public static <T> T callAsChecked(String accountId, String region, Callable<T> body) throws Exception {
+        return call(accountId, region, false, body);
+    }
+
+    /**
+     * {@link #runAs(String, Runnable)} with no caller credentials: the work an AWS service does on its own behalf,
+     * such as EventBridge delivering an event to a rule's target, is not done as whoever made the request that set
+     * it off, whose access key and session token are cleared while {@code body} runs and restored after.
+     */
+    public static void runAsService(String accountId, Runnable body) {
+        try {
+            call(accountId, null, true, () -> {
+                body.run();
+                return null;
+            });
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            // A Runnable cannot throw a checked exception, so this is unreachable in practice.
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static <T> T call(String accountId, String region, boolean withoutCaller, Callable<T> body)
+            throws Exception {
         ArcContainer container = Arc.container();
-        if ((accountId == null && region == null) || container == null || !container.isRunning()) {
+        if ((accountId == null && region == null && !withoutCaller) || container == null || !container.isRunning()) {
             return body.call();
         }
         ManagedContext requestContext = container.requestContext();
@@ -77,7 +101,13 @@ public final class RequestScopes {
         String previousAccountId = alreadyActive ? ctx.getAccountId() : null;
         String previousRegion = alreadyActive ? ctx.getRegion() : null;
         String previousPartition = alreadyActive ? ctx.getPartition() : null;
+        String previousAccessKeyId = alreadyActive ? ctx.getAccessKeyId() : null;
+        String previousSessionToken = alreadyActive ? ctx.getSessionToken() : null;
         try {
+            if (withoutCaller) {
+                ctx.setAccessKeyId(null);
+                ctx.setSessionToken(null);
+            }
             if (accountId != null) {
                 ctx.setAccountId(accountId);
             }
@@ -93,6 +123,10 @@ public final class RequestScopes {
                 ctx.setAccountId(previousAccountId);
                 ctx.setRegion(previousRegion);
                 ctx.setPartition(previousPartition);
+                if (withoutCaller) {
+                    ctx.setAccessKeyId(previousAccessKeyId);
+                    ctx.setSessionToken(previousSessionToken);
+                }
             }
         }
     }
