@@ -47,6 +47,22 @@ public final class RequestChecks {
         if (!RequestResources.reads(operation)) {
             return List.of();
         }
+        return checks(operation, body, partition, region, accountId, stored, roles);
+    }
+
+    /**
+     * {@link #of(String, JsonNode, String, String, String, StoredResourceArns, PassedRoleLookups)} for a call made as
+     * the caller of a request, which is checked as the enforcement filter checks the same request made directly: an
+     * operation the request-resource table does not read yet is checked on {@code *}, as the filter checks it, rather
+     * than not at all.
+     */
+    public static List<Check> asDirect(String operation, JsonNode body, String partition, String region,
+                                       String accountId, StoredResourceArns stored, PassedRoleLookups roles) {
+        return checks(operation, body, partition, region, accountId, stored, roles);
+    }
+
+    private static List<Check> checks(String operation, JsonNode body, String partition, String region,
+                                      String accountId, StoredResourceArns stored, PassedRoleLookups roles) {
         int colon = operation.indexOf(':');
         String action = IamAuthorizedActions.actionFor(operation.substring(0, colon), operation.substring(colon + 1));
         List<String> named = RequestResources.actsOnNoResource(operation) ? List.of()

@@ -1,6 +1,7 @@
 package io.floci.aws.services.cloudformation;
 
 import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.docker.ContainerReachableEndpoint;
@@ -558,7 +559,8 @@ final class CfnProvisionerFixture {
             if (organizationsService != null) {
                 discovered.add(new OrganizationsCfnProvisioner(organizationsService,
                         new OrganizationsJsonHandler(organizationsService, objectMapper,
-                                Mockito.mock(OrganizationsCloudTrailEvents.class))));
+                                Mockito.mock(OrganizationsCloudTrailEvents.class),
+                                Mockito.mock(IamEnforcementFilter.class))));
             }
             if (dsqlService != null) {
                 discovered.add(new DsqlCfnProvisioner(dsqlService));

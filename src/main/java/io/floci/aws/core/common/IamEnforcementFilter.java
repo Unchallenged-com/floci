@@ -1613,6 +1613,94 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         return Optional.empty();
     }
 
+    /**
+     * Authorizes a call a service makes as the caller the current scope acts for ({@link RequestScopes#runOnBehalf}),
+     * as AWS authorizes a request made with a forward access session: "FAS uses the permissions of the identity
+     * calling an AWS service, combined with an AWS service's identity to make requests to downstream services", and
+     * "the service that receives a subsequent FAS request also checks the permissions of the same IAM principal" (IAM
+     * User Guide, "Forward access sessions"). CloudFormation provisions a stack this way: "By default, CloudFormation
+     * uses a temporary session that it generates from your user credentials for stack operations" (CloudFormation
+     * User Guide, "CloudFormation service role").
+     *
+     * <p>The JSON request {@code body} for {@code operation}, as {@code <namespace>:<Operation>}, is checked as the
+     * same request made directly ({@link RequestChecks#asDirect}), each check decided as the caller's, its resource's
+     * policy beside its own, with the keys that say who is calling and those of a forward access session (IAM User
+     * Guide, "AWS global condition context keys"): {@code aws:ViaAWSService} true, which "returns true when a service
+     * uses forward access sessions to make a request on behalf of the original IAM principal", and
+     * {@code aws:CalledVia}, {@code aws:CalledViaFirst} and {@code aws:CalledViaLast}, naming the service, which is
+     * the whole chain here ("the aws:CalledVia key in the request context includes cloudformation.amazonaws.com" for
+     * a call CloudFormation makes).
+     *
+     * <p>A refused call is recorded in CloudTrail as its service records the same call refused directly, here
+     * invoked by the service, and fails with the error its service answers it with, through {@code protocol}.
+     * Nothing is checked with IAM enforcement off, outside a scope acting for a caller, or for a key IAM checks
+     * nothing for, as {@link #filter} lets such a request through.
+     */
+    public void authorizeForwarded(String credentialScope, WireProtocol protocol, String operation, JsonNode body) {
+        String invokedBy = requestContext.getInvokedBy();
+        String akid = requestContext.getAccessKeyId();
+        if (!config.services().iam().enforcementEnabled() || invokedBy == null || akid == null
+                || LEGACY_ACCESS_KEY_ID.equals(akid)) {
+            return;
+        }
+        String accountId = requestContext.getAccountId();
+        Caller caller = callerOf(akid, accountId, clock.instant());
+        if (caller == null) {
+            return;
+        }
+        String region = requestContext.getRegion() == null ? config.defaultRegion() : requestContext.getRegion();
+        String namespace = operation.substring(0, operation.indexOf(':'));
+        for (RequestChecks.Check check : RequestChecks.asDirect(operation, body, requestPartition(), region,
+                accountId, arnBuilder.storedResourceArns(namespace), new PassedRoleLookups(iamService, roleLookups()))) {
+            Map<String, List<String>> context = new HashMap<>(check.context());
+            caller.arns().ifPresent(arns -> arns.putPrincipalKeys(context));
+            context.put("aws:ViaAWSService", List.of("true"));
+            context.put("aws:CalledVia", List.of(invokedBy));
+            context.put("aws:CalledViaFirst", List.of(invokedBy));
+            context.put("aws:CalledViaLast", List.of(invokedBy));
+            Decided decided = decideAs(caller, accountId, region, check.action(), check.resource(), context, null,
+                    null);
+            if (decided.decision() != Decision.DENY) {
+                continue;
+            }
+            LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which {3} makes as the caller",
+                    akid, check.action(), check.resource(), invokedBy);
+            String message = policyRefusal(caller.context(), akid, accountId, check.action(), check.resource(),
+                    decided.explained());
+            Response refusal = accessDeniedResponse(credentialScope, MediaType.APPLICATION_JSON_TYPE,
+                    check.resource(), protocol, false, message);
+            recordRefusal(credentialScope, operation.substring(operation.indexOf(':') + 1), akid, region, refusal);
+            AwsErrorResponse error = (AwsErrorResponse) refusal.getEntity();
+            throw new AwsException(error.type(), error.message(), refusal.getStatus());
+        }
+    }
+
+    /**
+     * Records {@code operation}, refused with {@code refusal} outside an HTTP request, as the service's
+     * {@link ManagementEventSource} records the same call refused directly.
+     */
+    private void recordRefusal(String credentialScope, String operation, String akid, String region,
+                               Response refusal) {
+        if (managementEventSources == null) {
+            return;
+        }
+        try {
+            for (ManagementEventSource source : managementEventSources) {
+                if (!source.credentialScope().equals(credentialScope)) {
+                    continue;
+                }
+                CloudTrailService.ManagementEventInput event = source.refused(operation, akid, region, null,
+                        refusal, Map.of());
+                if (event != null) {
+                    cloudTrailService.emitManagementEvent(event);
+                }
+            }
+        } catch (RuntimeException e) {
+            // The call is refused either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "CloudTrail denial emission failed for {0}", operation);
+        }
+    }
+
     /** The context a key acts with, its service control policies applied, and the ARNs that say who is calling. */
     private record Caller(CallerContext context, Optional<CallerArns> arns) {
     }

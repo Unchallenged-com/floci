@@ -95,6 +95,19 @@ is provisioned (`ROLLBACK_COMPLETE` for a create, `UPDATE_ROLLBACK_COMPLETE` for
 whose list does not include a resource it creates or updates. A name ending in `::*` covers every type under it
 (`AWS::*`, `AWS::EC2::*`, `Custom::*`); a resource whose condition is false needs no naming.
 
+The calls CloudFormation makes to provision, update and delete a stack's resources are authorized as the caller of
+the stack operation: "By default, CloudFormation uses a temporary session that it generates from your user
+credentials for stack operations" ([CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)),
+a forward access session, and "the service that receives a subsequent FAS request also checks the permissions of the
+same IAM principal" ([Forward access sessions](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_forward_access_sessions.html)).
+Each call is checked as the same request made directly by that caller, with `aws:ViaAWSService` set to `true` and
+`aws:CalledVia`, `aws:CalledViaFirst` and `aws:CalledViaLast` set to `cloudformation.amazonaws.com`
+([global condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html)).
+A refused call fails its resource with the refusal the same call gets from a client as its reason, the stack rolls
+back, and the refusal is recorded in CloudTrail as made through CloudFormation
+([Calls CloudFormation makes for a stack](cloudtrail.md#calls-cloudformation-makes-for-a-stack)). Authorized so far:
+the writes of the `AWS::Organizations::*` resources. `RoleARN` is not applied: every operation runs as its caller.
+
 ## StackSets compatibility
 
 StackSets support both `SELF_MANAGED` and the Cloud Launchpad `SERVICE_MANAGED` workflow. `ActivateOrganizationsAccess` requires an Organizations management account with all features enabled and enables trusted access for `stacksets.cloudformation.amazonaws.com`. Service-managed organizational-unit deployment targets are resolved from the caller's actual Organizations state rather than converted into synthetic account IDs. Targeting an OU includes eligible accounts directly in that OU and in all descendant OUs, while excluding the organization management account, matching AWS StackSets targeting semantics. `DescribeStackSet` returns the stack set's ARN as `StackSetARN`, its `Tags` and, for a service-managed stack set, the root and OU ids its instances were created for as `OrganizationalUnitIds`.
