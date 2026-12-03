@@ -2176,16 +2176,28 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
 
     /**
      * The secret a connection stored under {@code arn}, in the account and Region the ARN names, keeps its
-     * credentials in, for {@code SecretArn} as botocore names that member of {@code DescribeConnection}'s output;
-     * empty for any other member or an ARN naming no connection held under that whole ARN. A connection the default
+     * credentials in, for {@code SecretArn} as botocore names that member of {@code DescribeConnection}'s output, and
+     * the customer managed key an event bus stored under {@code arn} is encrypted with, for {@code KmsKeyIdentifier}
+     * as {@code DescribeEventBus}'s output names it, as it was given; empty for any other member, an ARN naming no
+     * such connection or bus held under that whole ARN, or a bus under an AWS owned key. A connection the default
      * account saved before stores kept accounts apart is found where it is, as the HTTP call that uses it finds it.
      */
     @Override
     public Optional<String> recorded(String arn, String member) {
-        if (!"SecretArn".equals(member) || !AwsArnUtils.isArnFor(arn, "events")) {
+        if (!AwsArnUtils.isArnFor(arn, "events")) {
             return Optional.empty();
         }
         AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
+        if ("KmsKeyIdentifier".equals(member) && parsed.resource().startsWith("event-bus/")) {
+            return readInAccount(busStore, parsed.accountId(),
+                    busKey(parsed.region(), parsed.resource().substring("event-bus/".length())))
+                    .filter(bus -> arn.equals(bus.getArn()))
+                    .map(EventBus::getKmsKeyIdentifier)
+                    .filter(key -> !key.isBlank());
+        }
+        if (!"SecretArn".equals(member)) {
+            return Optional.empty();
+        }
         return connectionNamedBy(arn, parsed.region(), parsed.accountId())
                 .map(Connection::getSecretArn)
                 .filter(secret -> !secret.isBlank());

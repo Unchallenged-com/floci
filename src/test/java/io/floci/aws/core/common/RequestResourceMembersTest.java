@@ -435,11 +435,11 @@ class RequestResourceMembersTest {
 
     @Test
     void forwardedRequestsJoinTheirActionsRecordedTypeAndViaServiceKeyAndRefuseAnythingElse() throws Exception {
-        assertEquals(List.of(new RequestResourceMembers.Forwarded("kms:Decrypt", "key", "snapshot", "kmsKeyId",
-                        "redshift-serverless", "kms:ViaService")),
+        assertEquals(List.of(new RequestResourceMembers.Forwarded("kms:Decrypt", "key", "snapshot", List.of(),
+                        "kmsKeyId", false, "redshift-serverless", "kms:ViaService", null, null)),
                 RequestResourceMembers.table().forwarded().get("redshift-serverless:RestoreFromSnapshot"));
-        assertEquals(List.of(new RequestResourceMembers.Forwarded("kms:Decrypt", "key", "snapshot", "KmsKeyId",
-                        "redshift", "kms:ViaService")),
+        assertEquals(List.of(new RequestResourceMembers.Forwarded("kms:Decrypt", "key", "snapshot", List.of(),
+                        "KmsKeyId", false, "redshift", "kms:ViaService", null, null)),
                 RequestResourceMembers.table().forwarded().get("redshift:RestoreFromClusterSnapshot"));
         ObjectNode document = (ObjectNode) MAPPER.readTree("""
                 {"namespaces":{"example":["example"]},"arnFormats":{"example":{
@@ -449,8 +449,9 @@ class RequestResourceMembersTest {
                 "operations":{"example:Restore":{"types":["thing"],"resources":[],
                 "forwarded":[{"action":"keys:Decrypt","of":"thing","member":"keysKeyId","endpoint":"example"}]}}}
                 """);
-        assertEquals(List.of(new RequestResourceMembers.Forwarded("keys:Decrypt", "key", "thing", "keysKeyId",
-                "example", null)), parse(document.toString()).forwarded().get("example:Restore"));
+        assertEquals(List.of(new RequestResourceMembers.Forwarded("keys:Decrypt", "key", "thing", List.of(),
+                "keysKeyId", false, "example", null, null, null)),
+                parse(document.toString()).forwarded().get("example:Restore"));
         for (String invalid : List.of(
                 "[{\"action\":\"keys:Encrypt\",\"of\":\"thing\",\"member\":\"keysKeyId\",\"endpoint\":\"example\"}]",
                 "[{\"action\":\"keys:Decrypt\",\"of\":\"gadget\",\"member\":\"keysKeyId\",\"endpoint\":\"example\"}]",
@@ -464,6 +465,66 @@ class RequestResourceMembersTest {
         ObjectNode otherKey = document.deepCopy();
         ((ObjectNode) otherKey.path("forwardedActions").path("keys:Decrypt")).put("viaService", "other:ViaService");
         assertThrows(IllegalStateException.class, () -> parse(otherKey.toString()));
+    }
+
+    @Test
+    void forwardedRequestsReadWhatTheRequestNamesOrGivesWithTheEncryptionContextTheActionTakes() throws Exception {
+        List<RequestResourceMembers.Forwarded> rule = RequestResourceMembers.table().forwarded()
+                .get("events:PutRule");
+        assertEquals(1, rule.size());
+        assertEquals("event-bus", rule.getFirst().of());
+        assertEquals(List.of("event-bus"), rule.getFirst().on().getFirst().types());
+        assertEquals("KmsKeyIdentifier", rule.getFirst().member());
+        assertEquals("aws:events:event-bus:arn", rule.getFirst().context());
+        assertEquals("kms:EncryptionContext:", rule.getFirst().encryptionContext());
+        List<RequestResourceMembers.Forwarded> create = RequestResourceMembers.table().forwarded()
+                .get("events:CreateEventBus");
+        assertEquals(List.of("kms:GenerateDataKeyWithoutPlaintext", "kms:Decrypt", "kms:Encrypt", "kms:ReEncryptFrom",
+                "kms:ReEncryptTo", "kms:DescribeKey"), create.stream().map(RequestResourceMembers.Forwarded::action)
+                .toList());
+        assertTrue(create.stream().allMatch(use -> use.named() && use.on().isEmpty()
+                && "KmsKeyIdentifier".equals(use.member())));
+        // DescribeKey takes no encryption context.
+        assertNull(create.getLast().context());
+        ObjectNode document = (ObjectNode) MAPPER.readTree("""
+                {"namespaces":{"example":["example"]},"arnFormats":{"example":{
+                "thing":"arn:${Partition}:example:${Region}:${Account}:thing/${ThingId}",
+                "gadget":"arn:${Partition}:example:${Region}:${Account}:gadget/${GadgetId}"}},
+                "forwardedActions":{"keys:Decrypt":{"type":"key",
+                "format":"arn:${Partition}:keys:${Region}:${Account}:key/${KeyId}",
+                "encryptionContext":"keys:EncryptionContext:"}},
+                "operations":{"example:Restore":{"types":["thing"],"resources":[],
+                "forwarded":[{"action":"keys:Decrypt","of":"thing","named":"KeysKeyIdentifier","endpoint":"example",
+                "context":"example:thing:arn"}]},
+                "example:List":{"types":[],"resources":[],
+                "forwarded":[{"action":"keys:Decrypt","of":"gadget","on":[{"type":"gadget","fill":{"GadgetId":"Id"}}],
+                "member":"KeysKeyIdentifier","endpoint":"example"}]}}}
+                """);
+        RequestResourceMembers.Table table = parse(document.toString());
+        assertEquals(List.of(new RequestResourceMembers.Forwarded("keys:Decrypt", "key", "thing", List.of(),
+                "KeysKeyIdentifier", true, "example", null, "example:thing:arn", "keys:EncryptionContext:")),
+                table.forwarded().get("example:Restore"));
+        assertEquals("gadget", table.forwarded().get("example:List").getFirst().on().getFirst().types().getFirst());
+        for (String invalid : List.of(
+                // A context the action takes none of.
+                "{\"forwardedActions\":{\"keys:Decrypt\":{\"type\":\"key\",\"format\":"
+                        + "\"arn:${Partition}:keys:${Region}:${Account}:key/${KeyId}\"}}}",
+                // A type the operation does not act on, read from no rows.
+                "{\"on\":[]}",
+                // Rows of another type.
+                "{\"on\":[{\"type\":\"gadget\",\"fill\":{\"GadgetId\":\"Id\"}}]}",
+                // The request's member and the record's at once.
+                "{\"member\":\"KeysKeyIdentifier\"}")) {
+            ObjectNode changed = document.deepCopy();
+            ObjectNode change = (ObjectNode) MAPPER.readTree(invalid);
+            if (change.has("forwardedActions")) {
+                changed.set("forwardedActions", change.path("forwardedActions"));
+            } else {
+                ((ObjectNode) changed.path("operations").path("example:Restore").path("forwarded").get(0))
+                        .setAll(change);
+            }
+            assertThrows(IllegalStateException.class, () -> parse(changed.toString()), invalid);
+        }
     }
 
     @Test

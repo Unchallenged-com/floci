@@ -1025,15 +1025,17 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * holds (see {@link RequestResources#forwarded}) also needs that action on that resource, checked as the caller
      * against the resource's own policy in its own account (a snapshot's KMS key, against its key policy), with
      * {@code aws:ViaAWSService} true, as AWS's forward access sessions carry it, the action's {@code ViaService}
-     * key naming the service's endpoint in the request's Region and partition where it takes one, and the keys that
-     * say who is calling. One naming what the action's service does not hold (a key since deleted) is refused, as
-     * that service refuses it. Returns true when the request was aborted.
+     * key naming the service's endpoint in the request's Region and partition where it takes one, the keys the
+     * forwarded request carries (the encryption context naming an event bus), and the keys that say who is calling.
+     * One naming what the action's service does not hold (a key since deleted) is refused, as that service refuses
+     * it. Returns true when the request was aborted.
      */
     private boolean abortIfForwardedDenied(ContainerRequestContext ctx, CallerContext caller, RequestPrincipal principal,
                                            CallerArns callerArns, String action, String operation,
                                            String credentialScope, List<String> resources, String region,
                                            String accountId, String akid) {
-        for (RequestResources.Forwarded forwarded : arnBuilder.forwarded(operation, resources, accountId)) {
+        for (RequestResources.Forwarded forwarded : arnBuilder.forwarded(operation, resources, ctx,
+                requestPartition(), region, accountId)) {
             if (!forwarded.held()) {
                 // The service would ask for what the action's service no longer holds (a deleted key), which that
                 // service refuses, failing the request whatever the policies say.
@@ -1047,6 +1049,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                 callerArns.putPrincipalKeys(context);
             }
             context.put("aws:ViaAWSService", List.of("true"));
+            context.putAll(forwarded.keys());
             if (forwarded.viaService() != null) {
                 // The endpoint in the request's partition, which a custom Region of a China or GovCloud deployment keeps.
                 AwsPartition partition = AwsPartitions.find(requestPartition())

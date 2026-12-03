@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1424,19 +1425,25 @@ class RequestResourcesTest {
         String operation = "redshift-serverless:RestoreFromSnapshot";
         assertEquals(List.of(
                 new RequestResources.Forwarded("kms:Decrypt", "arn:aws:kms:us-east-1:" + caller + ":key/k-own",
-                        "kms:ViaService", "redshift-serverless", true),
+                        "kms:ViaService", "redshift-serverless", true, Map.of()),
                 new RequestResources.Forwarded("kms:Decrypt", "arn:aws:kms:eu-west-1:" + owner + ":key/k-theirs",
-                        "kms:ViaService", "redshift-serverless", true),
+                        "kms:ViaService", "redshift-serverless", true, Map.of()),
                 new RequestResources.Forwarded("kms:Decrypt", "deleted", "kms:ViaService", "redshift-serverless",
-                        false)),
-                RequestResources.forwarded(operation, List.of("*", own, shared, plain, lost, managed), caller,
+                        false, Map.of())),
+                forwarded(operation, List.of("*", own, shared, plain, lost, managed), caller,
                         serverless, namespace -> "kms".equals(namespace) ? kms : null));
         // Without the snapshot's or the key's service, or for an operation forwarding nothing, nothing is forwarded.
-        assertEquals(List.of(), RequestResources.forwarded(operation, List.of(own), caller, null, namespace -> kms));
-        assertEquals(List.of(), RequestResources.forwarded(operation, List.of(own), caller, serverless,
-                namespace -> null));
-        assertEquals(List.of(), RequestResources.forwarded("redshift-serverless:GetSnapshot", List.of(own), caller,
-                serverless, namespace -> kms));
+        assertEquals(List.of(), forwarded(operation, List.of(own), caller, null, namespace -> kms));
+        assertEquals(List.of(), forwarded(operation, List.of(own), caller, serverless, namespace -> null));
+        assertEquals(List.of(), forwarded("redshift-serverless:GetSnapshot", List.of(own), caller, serverless,
+                namespace -> kms));
+    }
+
+    /** What the operation forwards on the resources it is checked on, for no request of its own. */
+    private static List<RequestResources.Forwarded> forwarded(String operation, List<String> resources, String caller,
+                                                              StoredResourceArns held,
+                                                              Function<String, StoredResourceArns> services) {
+        return RequestResources.forwarded(operation, resources, null, "aws", "us-east-1", caller, held, services);
     }
 
     /**
