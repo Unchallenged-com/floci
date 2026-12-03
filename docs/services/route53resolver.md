@@ -160,17 +160,18 @@ resource and are checked on `*`.
   modelled.
 - **`CreateResolverRule`/`UpdateResolverRule` do not validate `ResolverEndpointId`
   against an existing endpoint.** Any non-blank string is accepted.
-- **No region-scoping is enforced on the API surface.** The four
-  stores go through `StorageFactory`, so every key is prefixed with the calling
-  credential's account id and custom resources *are* isolated per account: one account
-  cannot read, update or delete another's endpoints, rules, associations or domain
-  lists. Neither region nor VPC is part of the key, though, so a custom resource created
-  in one region is visible from every other, and `VPCId` on an association does not filter
-  any API response. Both do decide which rules steer DNS resolution, as above: that path reads the
-  region back from the rule's ARN and the account from the store partition. The AWS-managed
-  domain lists are the deliberate exception: they
-  are derived per region from the name list rather than stored, so they are region-scoped
-  and visible to every caller, as they are in AWS.
+- **Resources are kept per account and Region.** Every store goes through
+  `StorageFactory`, so every key is prefixed with the calling credential's account id and custom
+  resources are isolated per account: one account cannot read, update or delete another's endpoints,
+  rules, associations or domain lists. Each custom resource is listed and reached only in the Region
+  it was created in, which Floci reads back from the ARN it minted for it (an association's from its
+  rule's; a DNSSEC configuration is keyed by Region and VPC): another Region's id is
+  `ResourceNotFoundException`, as an id that does not exist is. An association's VPC is not part of
+  its key, and `ListResolverRuleAssociations` reads no `Filters`, so the `VPCId` an association names
+  does not filter its response. Account, Region and VPC all decide which rules steer DNS
+  resolution, as above. The AWS-managed domain lists are not
+  stored: they are derived per region from the name list, so they are region-scoped and visible to
+  every caller, as they are in AWS.
 - **Inbound endpoints stay metadata.** An inbound endpoint exists so something outside the VPC can
   query into it; Floci stores its direction and address count but binds no listener on its
   addresses, so nothing resolves through one.
