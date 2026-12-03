@@ -124,6 +124,35 @@ class EventBridgeApiGatewayTargetIntegrationTest {
         assertThat(request.body(), containsString("\"detail\":{\"order\":\"42\"}"));
     }
 
+    /**
+     * "If you provide a JSON Path (prefixed with "$."), it will be dynamically replaced at runtime with a value from
+     * the event payload (before input transformation)" (PutTargets, "Adds a API Gateway API as a target").
+     */
+    @Test
+    void jsonPathHttpParametersAreReadFromTheEventBeforeInputTransformation() {
+        String apiId = proxyApi("NONE");
+        route("apigw-paths-" + suffix, Target.builder().id("api")
+                .arn(executeApiArn(apiId, "POST", "orders/*"))
+                .httpParameters(HttpParameters.builder()
+                        .pathParameterValues("$.detail.order")
+                        .queryStringParameters(Map.of("origin", "$.source"))
+                        .headerParameters(Map.of("X-Tenant", "$.detail.order"))
+                        .build())
+                .inputTransformer(transformer -> transformer
+                        .inputPathsMap(Map.of("order", "$.detail.order"))
+                        .inputTemplate("{\"id\": <order>}"))
+                .build());
+
+        putEvent();
+
+        assertThat(RECEIVED, hasSize(1));
+        Received request = RECEIVED.getFirst();
+        assertThat(request.path(), equalTo("/orders/42"));
+        assertThat(request.query(), equalTo("origin=apigw.test." + suffix));
+        assertThat(request.tenant(), equalTo("42"));
+        assertThat(request.body(), equalTo("{\"id\": \"42\"}"));
+    }
+
     @Test
     void theMethodTheArnNamesIsTheOneSent() {
         String apiId = proxyApi("NONE");

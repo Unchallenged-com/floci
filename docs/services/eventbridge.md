@@ -290,7 +290,8 @@ authorizers and integrations
 - `HttpParameters.PathParameterValues` fill the `*` segments of the ARN's path, in order;
   `QueryStringParameters` are added to the query string; `HeaderParameters` are sent as headers, except those
   AWS does not permit (`Authorization`, `Host`, `Content-Length`, any `X-Amz` or `X-Amzn` header and the others
-  the guide lists), which are dropped.
+  the guide lists), which are dropped. A value that is a JSON path is read from the event, as for
+  [API destinations](#api-destination-targets).
 - A target with a `RoleArn` signs the request with Signature Version 4 as that role, which a method with
   `AWS_IAM` authorization needs; one without sends it unsigned. With IAM enforcement on, the role has to trust
   `events.amazonaws.com` and allow `execute-api:Invoke` on the method's ARN.
