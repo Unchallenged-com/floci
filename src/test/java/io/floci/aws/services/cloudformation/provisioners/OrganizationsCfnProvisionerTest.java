@@ -1,6 +1,7 @@
 package io.floci.aws.services.cloudformation.provisioners;
 
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.services.cloudformation.CloudFormationTemplateEngine;
@@ -62,7 +63,7 @@ class OrganizationsCfnProvisionerTest {
     private final OrganizationsService organizations = mock(OrganizationsService.class);
     private final OrganizationsCfnProvisioner provisioner = new OrganizationsCfnProvisioner(organizations,
             new OrganizationsJsonHandler(organizations, JacksonConfig.jsonMapper(),
-                    mock(OrganizationsCloudTrailEvents.class)));
+                    mock(OrganizationsCloudTrailEvents.class), mock(IamEnforcementFilter.class)));
     private final ObjectMapper mapper = JacksonConfig.jsonMapper();
 
     private ProvisionContext ctx() {
