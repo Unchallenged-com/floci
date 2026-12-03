@@ -9,6 +9,8 @@ import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.RequestScopes.OnBehalf;
+import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.SmithyValidationErrors;
 import io.floci.aws.core.common.dns.EmbeddedDnsServer;
 import io.floci.aws.core.resource.ExplorerResource;
@@ -95,6 +97,12 @@ public class CloudFormationService implements ResourceProvider {
     private static final int MAX_QUEUED_OPERATIONS = 128;
     private static final int MAX_CHANGE_SET_CREATION_ATTEMPTS = 3;
     private static final String STACK_TYPE = "AWS::CloudFormation::Stack";
+    /**
+     * Who makes a stack operation's calls: "By default, CloudFormation uses a temporary session that it generates
+     * from your user credentials for stack operations" (CloudFormation service role guide), a forward access
+     * session, whose calls CloudTrail records as invoked by CloudFormation. Each operation is its own caller's.
+     */
+    private static final String INVOKED_BY = ServicePrincipals.of("cloudformation");
 
     // Texts a client may match on, kept here so each has one place to change. All but
     // SKIP_NESTED_UNSUPPORTED are the texts real CloudFormation emits, measured against a real
@@ -139,8 +147,11 @@ public class CloudFormationService implements ResourceProvider {
     // A delete requested while its stack's execution runs, by stack id, with the resources it retains.
     private final ConcurrentHashMap<String, DeferredDelete> deferredDeletes = new ConcurrentHashMap<>();
 
-    /** A DeleteStack accepted while an execution runs: what it retains, and the token its statuses carry. */
-    private record DeferredDelete(List<String> retain, String clientRequestToken) {}
+    /**
+     * A DeleteStack accepted while an execution runs: what it retains, the token its statuses carry, and the caller
+     * whose credentials its calls are made with.
+     */
+    private record DeferredDelete(List<String> retain, String clientRequestToken, OnBehalf caller) {}
     private final ExecutorService executor = newOperationExecutor();
 
     static ThreadPoolExecutor newOperationExecutor() {
@@ -2037,7 +2048,7 @@ public class CloudFormationService implements ResourceProvider {
     public Future<?> executeChangeSetForRequest(String stackName, String changeSetName, String region,
                                                 String clientRequestToken) {
         return claimAndSubmitExecution(stackName, changeSetName, region, regionResolver.getAccountId(), true,
-                clientRequestToken);
+                clientRequestToken, RequestScopes.onBehalfOfCaller(INVOKED_BY));
     }
 
     /**
@@ -2065,7 +2076,7 @@ public class CloudFormationService implements ResourceProvider {
     public Future<?> executeChangeSetWithToken(String stackName, String changeSetName, String region,
                                                String clientRequestToken) {
         return claimAndSubmitExecution(stackName, changeSetName, region, regionResolver.getAccountId(), false,
-                clientRequestToken);
+                clientRequestToken, RequestScopes.onBehalfOfCaller(INVOKED_BY));
     }
 
     /**
@@ -2083,7 +2094,7 @@ public class CloudFormationService implements ResourceProvider {
      * refuses one that is already executing or has already executed.
      */
     public Future<?> executeChangeSet(String stackName, String changeSetName, String region, String accountId) {
-        return claimAndSubmitExecution(stackName, changeSetName, region, accountId, false, null);
+        return claimAndSubmitExecution(stackName, changeSetName, region, accountId, false, null, null);
     }
 
     private record ClaimedExecution(ChangeSet changeSet, boolean isCreate, CompletableFuture<Void> done) {}
@@ -2099,7 +2110,7 @@ public class CloudFormationService implements ResourceProvider {
     // compute() holds the stack's per-key lock for the whole claim, so only one racing execution can win.
     private Future<?> claimAndSubmitExecution(String stackNameOrArn, String changeSetName, String region,
                                               String accountId, boolean requireAvailable,
-                                              String clientRequestToken) {
+                                              String clientRequestToken, OnBehalf caller) {
         String canonicalStackName = getStackForChangeSet(stackNameOrArn, changeSetName, region,
                 accountId).getStackName();
 
@@ -2162,7 +2173,7 @@ public class CloudFormationService implements ResourceProvider {
         });
         try {
             persistStack(stack);
-            return submitExecution(stack, claimed[0], region, accountId);
+            return submitExecution(stack, claimed[0], region, accountId, caller);
         } catch (RuntimeException e) {
             try {
                 if (e instanceof AwsException aws && "LimitExceededException".equals(aws.getErrorCode())) {
@@ -2186,11 +2197,12 @@ public class CloudFormationService implements ResourceProvider {
                 "ChangeSet [" + cs.getChangeSetId() + "] cannot be executed in its current " + detail, 400);
     }
 
-    private Future<?> submitExecution(Stack stack, ClaimedExecution claimed, String region, String accountId) {
+    private Future<?> submitExecution(Stack stack, ClaimedExecution claimed, String region, String accountId,
+                                      OnBehalf caller) {
         ChangeSet cs = claimed.changeSet();
         Map<String, String> params = cs.getParameters() != null ? cs.getParameters() : Map.of();
 
-        return submitOperation(() -> RequestScopes.runAs(accountId, region, () -> {
+        return submitOperation(() -> RequestScopes.runOnBehalf(accountId, region, caller, () -> {
             publishStackStatus(stack, claimed.isCreate() ? "CREATE_IN_PROGRESS" : "UPDATE_IN_PROGRESS", null);
             try {
                 executeTemplate(stack, cs.getTemplateBody(), cs.templateForExecution(), params, cs.getTags(),
@@ -2217,7 +2229,7 @@ public class CloudFormationService implements ResourceProvider {
      */
     private void endExecution(Stack stack, CompletableFuture<Void> done, String region, String accountId) {
         String stackId = stack.getStackId();
-        List<List<String>> deferred = new ArrayList<>(1);
+        List<DeferredDelete> deferred = new ArrayList<>(1);
         try {
             stacks.compute(stackKey(accountId, stack.getStackName(), region), (k, existing) -> {
                 if (!runningExecutions.remove(stackId, done)) {
@@ -2228,13 +2240,16 @@ public class CloudFormationService implements ResourceProvider {
                     // The delete's own token, not the execution's, from its first status on.
                     existing.setClientRequestToken(delete.clientRequestToken());
                     startDelete(existing, delete.retain());
-                    deferred.add(delete.retain());
+                    deferred.add(delete);
                 }
                 return existing;
             });
             if (!deferred.isEmpty()) {
-                publishStackStatus(stack, "DELETE_IN_PROGRESS", null);
-                deleteStackResources(stack, deferred.getFirst(), region, accountId);
+                DeferredDelete delete = deferred.getFirst();
+                RequestScopes.runOnBehalf(accountId, region, delete.caller(), () -> {
+                    publishStackStatus(stack, "DELETE_IN_PROGRESS", null);
+                    deleteStackResources(stack, delete.retain(), region, accountId);
+                });
             }
             done.complete(null);
         } catch (RuntimeException e) {
@@ -2295,17 +2310,18 @@ public class CloudFormationService implements ResourceProvider {
      *         removal) can await it.
      */
     public Future<?> deleteStack(String stackName, List<String> retainResources, String region, String accountId) {
-        return deleteStack(stackName, retainResources, region, accountId, null);
+        return deleteStack(stackName, retainResources, region, accountId, null, null);
     }
 
     /** The {@code DeleteStack} operation, in the caller's account, for a request that may carry a token. */
     public Future<?> deleteStackForRequest(String stackName, List<String> retainResources, String region,
                                            String clientRequestToken) {
-        return deleteStack(stackName, retainResources, region, regionResolver.getAccountId(), clientRequestToken);
+        return deleteStack(stackName, retainResources, region, regionResolver.getAccountId(), clientRequestToken,
+                RequestScopes.onBehalfOfCaller(INVOKED_BY));
     }
 
     private Future<?> deleteStack(String stackName, List<String> retainResources, String region, String accountId,
-                                  String clientRequestToken) {
+                                  String clientRequestToken, OnBehalf caller) {
         validateRetainResources(retainResources);
         purgeExpiredDeletedStacks();
         Stack stack = resolveStack(stackName, region, accountId);
@@ -2365,7 +2381,8 @@ public class CloudFormationService implements ResourceProvider {
             if (running != null) {
                 // The execution deletes the stack once it ends: a create stops before its next
                 // resource, an update finishes, and the delete then removes all that was built.
-                deferredDeletes.putIfAbsent(existing.getStackId(), new DeferredDelete(retain, clientRequestToken));
+                deferredDeletes.putIfAbsent(existing.getStackId(), new DeferredDelete(retain, clientRequestToken,
+                        caller));
                 submitted[0] = running;
                 return existing;
             }
@@ -2373,7 +2390,7 @@ public class CloudFormationService implements ResourceProvider {
             existing.setClientRequestToken(clientRequestToken);
             startDelete(existing, retain);
             try {
-                submitted[0] = submitOperation(() -> RequestScopes.runAs(accountId, region, () -> {
+                submitted[0] = submitOperation(() -> RequestScopes.runOnBehalf(accountId, region, caller, () -> {
                     publishStackStatus(existing, "DELETE_IN_PROGRESS", null);
                     deleteStackResources(existing, retain, region, accountId);
                 }));
@@ -2425,6 +2442,7 @@ public class CloudFormationService implements ResourceProvider {
             throw new AwsException("ValidationError", FORCE_WITH_SKIPS, 400);
         }
         String accountId = currentAccount();
+        OnBehalf caller = RequestScopes.onBehalfOfCaller(INVOKED_BY);
         Stack found = resolveStack(stackNameOrArn, region, accountId);
         if (found == null) {
             throw new AwsException("ValidationError", CONTINUE_STACK_MISSING.formatted(stackNameOrArn), 400);
@@ -2448,7 +2466,7 @@ public class CloudFormationService implements ResourceProvider {
         });
         try {
             persistStack(stack);
-            return submitOperation(() -> RequestScopes.runAs(accountId, region, () -> {
+            return submitOperation(() -> RequestScopes.runOnBehalf(accountId, region, caller, () -> {
                 publishStackStatus(stack, "UPDATE_ROLLBACK_IN_PROGRESS", "User Initiated");
                 resumeUpdateRollback(stack, skips, forceRollback, region);
             }));

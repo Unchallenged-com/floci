@@ -87,6 +87,28 @@ identity names it in `sessionContext.sourceIdentity`. A long-term key carries no
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
+## Calls CloudFormation makes for a stack
+
+"By default, CloudFormation uses a temporary session that it generates from your user credentials for stack
+operations" ([CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)),
+a forward access session. A call CloudFormation makes to provision, update or delete a stack's resources is recorded
+as the call of the caller of the stack operation (`CreateStack`, `UpdateStack`, `ExecuteChangeSet`, `DeleteStack`,
+`ContinueUpdateRollback`; each operation its own caller's, a rollback the caller of the operation that rolls back),
+made through CloudFormation, as CloudTrail renders "requests made by services using forward access sessions (FAS)"
+([userIdentity](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html),
+[record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)):
+
+- `userIdentity` is the caller's, as its own call records it, with `"invokedBy": "cloudformation.amazonaws.com"` and
+  no `accessKeyId`, as a 2025 record of a call CloudFormation made shows it.
+- `sourceIPAddress` and `userAgent` are `cloudformation.amazonaws.com` ("For services in AWS, only the DNS name is
+  displayed"; "if CloudTrail knows which AWS service made the call, this field is the event source of the calling
+  service"), and there is no `tlsDetails` ("not present if the API call was made by an AWS service on your behalf").
+- `requestParameters`, `responseElements` and errors are those of the call, as for a client's.
+
+Recorded so far: the writes of the `AWS::Organizations::*` resources ([Organizations Coverage](#organizations-coverage)).
+The calls of other resource types, the reads CloudFormation makes, and the calls of a stack with a `RoleARN` (which
+Floci does not assume) are not recorded. StackSet instances are not covered.
+
 ## Encryption and CloudWatch Logs settings
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).
@@ -403,6 +425,12 @@ the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganiz
   examples. `serviceEventDetails` is the call's `createAccountStatus` (`accountName` written `"****"`), or
   `"closeAccountStatus": {"accountId", "state": "SUCCEEDED", "requestedTimestamp", "completedTimestamp"}`, their
   timestamps written `"Jun 9, 2026 8:51:38 AM"`, as 2026 records of both write them.
+- The writes a CloudFormation stack's `AWS::Organizations::*` resources make are recorded as the Organizations calls
+  AWS's resource handlers make (`CreateOrganization`, `CreateOrganizationalUnit`, `UpdateOrganizationalUnit`,
+  `CreateAccount`, `MoveAccount`, `CreatePolicy`, `UpdatePolicy`, `AttachPolicy`, `DetachPolicy`,
+  `PutResourcePolicy`, `TagResource`, `UntagResource` and the deletes), by the stack operation's caller through
+  CloudFormation ([Calls CloudFormation makes for a stack](#calls-cloudformation-makes-for-a-stack)). Their reads are
+  not recorded.
 - `EffectivePolicyValidation` is not recorded: Floci does not validate effective policies, so no update makes one
   invalid, or valid again.
 - An account joining or departing from the organization is also recorded as the membership event the references

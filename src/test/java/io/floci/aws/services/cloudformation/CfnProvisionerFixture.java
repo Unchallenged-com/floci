@@ -179,6 +179,8 @@ import io.floci.aws.services.lambda.LambdaLayerService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambdamicrovms.LambdaMicrovmsService;
 import io.floci.aws.services.lambdaweb.LambdaWebService;
+import io.floci.aws.services.organizations.OrganizationsCloudTrailEvents;
+import io.floci.aws.services.organizations.OrganizationsJsonHandler;
 import io.floci.aws.services.organizations.OrganizationsService;
 import io.floci.aws.services.pipes.PipesService;
 import io.floci.aws.services.rds.RdsService;
@@ -530,7 +532,9 @@ final class CfnProvisionerFixture {
                 discovered.add(new ConfigCfnProvisioner(awsConfigService));
             }
             if (organizationsService != null) {
-                discovered.add(new OrganizationsCfnProvisioner(organizationsService));
+                discovered.add(new OrganizationsCfnProvisioner(organizationsService,
+                        new OrganizationsJsonHandler(organizationsService, objectMapper,
+                                Mockito.mock(OrganizationsCloudTrailEvents.class))));
             }
             if (dsqlService != null) {
                 discovered.add(new DsqlCfnProvisioner(dsqlService));

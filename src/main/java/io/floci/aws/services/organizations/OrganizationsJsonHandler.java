@@ -1,5 +1,6 @@
 package io.floci.aws.services.organizations;
 
+import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.EpochSeconds;
 import io.floci.aws.core.common.JsonErrorResponseUtils;
@@ -73,6 +74,26 @@ public class OrganizationsJsonHandler {
         Response response = handle(action, request, callerAccountId);
         cloudTrailEvents.record(action, request, region, response);
         return response;
+    }
+
+    /**
+     * Makes the call {@code action} for a caller in process, as a client's call signed for {@code region} is made and
+     * recorded ({@link #handleApiCall}), and returns its answer; a failed call throws its error. A service making
+     * Organizations calls for a caller, as CloudFormation's {@code AWS::Organizations::*} resource handlers do, goes
+     * through here, so each call is checked, answered and recorded as the same call from a client.
+     */
+    public JsonNode call(String action, JsonNode request, String region, String callerAccountId) {
+        Response response = handleApiCall(action, request, region, callerAccountId);
+        Object entity = response.getEntity();
+        if (response.getStatus() < 400) {
+            return entity == null ? objectMapper.createObjectNode() : objectMapper.valueToTree(entity);
+        }
+        if (entity instanceof AwsErrorResponse error) {
+            throw new AwsException(error.type(), error.message(), response.getStatus());
+        }
+        JsonNode error = entity == null ? objectMapper.createObjectNode() : objectMapper.valueToTree(entity);
+        throw new AwsException(JsonNodes.asText(error.path("__type"), "InternalFailure"),
+                JsonNodes.asText(error.path("message"), null), response.getStatus());
     }
 
     public Response handle(String action, JsonNode request, String callerAccountId) {
