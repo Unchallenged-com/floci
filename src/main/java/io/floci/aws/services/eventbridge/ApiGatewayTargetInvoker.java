@@ -89,9 +89,10 @@ public class ApiGatewayTargetInvoker {
      * request as that role, for a method with IAM authorization; one without sends it unsigned, as "the role is
      * optional if you haven't configured authorization" (EventBridge User Guide, "Event bus targets", Permissions).
      * A 429 or 5xx answer is thrown as retryable, any other non-2xx as permanent: "EventBridge retries responses sent
-     * with a 5xx or 429 HTTP status code ... EventBridge doesn't retry other 4xx HTTP errors".
+     * with a 5xx or 429 HTTP status code ... EventBridge doesn't retry other 4xx HTTP errors". {@code parameters} are
+     * the target's {@code HttpParameters} with their JSON paths already read from the event.
      */
-    public void invoke(Target target, String payload, String ruleArn) {
+    public void invoke(Target target, HttpParameters parameters, String payload, String ruleArn) {
         if (registry != null && !registry.isServiceEnabled("apigateway")) {
             throw new AwsException("ServiceNotAvailableException", "Service apigateway is not enabled.", 400);
         }
@@ -128,7 +129,6 @@ public class ApiGatewayTargetInvoker {
                     "The REST API " + apiId + " has a private endpoint, which EventBridge cannot invoke.", 400);
         }
 
-        HttpParameters parameters = target.getHttpParameters();
         URI listener = httpServer.getLocalBaseUri();
         if (listener == null) {
             throw new AwsException("ServiceUnavailableException", "The API Gateway listener is not ready.", 503);

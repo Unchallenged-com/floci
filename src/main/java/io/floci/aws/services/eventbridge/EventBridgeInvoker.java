@@ -468,7 +468,8 @@ public class EventBridgeInvoker {
                 if (apiGatewayTargetInvoker == null) {
                     throw new AwsException("ServiceNotAvailableException", "API Gateway delivery is not available.", 400);
                 }
-                apiGatewayTargetInvoker.invoke(target, payload, ruleArn);
+                apiGatewayTargetInvoker.invoke(target, resolveHttpParameters(target.getHttpParameters(), eventJson),
+                        payload, ruleArn);
                 LOG.debugv("EventBridge delivered to API Gateway: {0}", arn);
             } else {
                 LOG.warnv("EventBridge: unsupported target ARN type: {0}", arn);
