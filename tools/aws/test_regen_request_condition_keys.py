@@ -4,8 +4,9 @@ import subprocess
 
 import pytest
 
-from regen_request_condition_keys import (OUTPUT, action_keys, carried_member, member_shapes, named_candidates,
-                                          named_carried, named_member, request_members, validate)
+from regen_request_condition_keys import (OUTPUT, action_keys, arn_types, carried_member, member_defaults,
+                                          member_shapes, named_candidates, named_carried, named_member,
+                                          request_members, validate)
 
 
 def test_resource_and_action_keys_are_combined():
@@ -310,6 +311,7 @@ def test_the_vendored_table_covers_its_namespaces():
     "tools/aws/test_regen_request_condition_keys.py",
     "tools/aws/regen_dynamodb_condition_keys.py",
     "tools/aws/regen_iam_tag_on_create.py",
+    "tools/aws/regen_iam_request_resources.py",
     "tools/aws/sources/eventbridge-condition-keys.json",
     "tools/aws/fetch_eventbridge_conditions.py",
     "tools/aws/test_fetch_eventbridge_conditions.py",
@@ -696,3 +698,55 @@ def test_a_table_reading_a_key_typed_as_a_boolean_from_another_member_is_refused
                                   "codebuild:CreateProject codebuild:vpcConfig.vpcId, "
                                   "codebuild:UpdateFleet codebuild:vpcConfig.vpcId, "
                                   "codebuild:UpdateProject codebuild:vpcConfig.vpcId"]
+
+
+def test_a_granted_arn_key_takes_the_type_its_namespace_names_it_by():
+    reference = {"Name": "ecs", "Resources": [{"Name": "cluster"}, {"Name": "service"}],
+                 "ConditionKeys": [{"Name": "ecs:cluster", "Types": ["ARN"]},
+                                   {"Name": "ecs:service", "Types": ["ARN"]},
+                                   {"Name": "ecs:enable-execute-command", "Types": ["String"]}],
+                 "Actions": []}
+    assert arn_types("ecs", reference) == {"ecs:cluster": "cluster"}
+    # A key the reference no longer types as an ARN, or whose type it no longer gives, has none.
+    assert arn_types("ecs", {**reference, "Resources": [{"Name": "service"}]}) == {}
+    assert arn_types("ecs", {**reference, "ConditionKeys": [{"Name": "ecs:cluster", "Types": ["String"]}]}) == {}
+
+
+def test_a_member_whose_service_uses_its_default_of_the_keys_type_names_it_when_left_out():
+    model = {"metadata": {"protocol": "json"}, "operations": {
+        "RunTask": {"input": {"shape": "Run"}}, "CreateTaskSet": {"input": {"shape": "Create"}}}, "shapes": {
+        "Run": {"type": "structure", "members": {"cluster": {"shape": "String", "documentation": (
+            "<p>The short name or full Amazon Resource Name (ARN) of the cluster to run your task on. If you do not "
+            "specify a cluster, the default cluster is assumed.</p>")}}},
+        "Create": {"type": "structure", "required": ["cluster"], "members": {"cluster": {
+            "shape": "String", "documentation": (
+                "<p>The short name or full Amazon Resource Name (ARN) of the cluster that hosts the service.</p>")}}},
+        "String": {"type": "string"}}}
+    members = {"ecs:RunTask": {"ecs:cluster": ["cluster"]}, "ecs:CreateTaskSet": {"ecs:cluster": ["cluster"]}}
+    assert member_defaults(members, {"ecs": {"ecs": model}}, {"ecs:cluster": "cluster"}) == {
+        "ecs:RunTask": {"cluster": "cluster"}}
+    assert member_defaults(members, {"ecs": {"ecs": model}}, {}) == {}
+
+
+def test_a_granted_arn_key_is_read_where_an_action_takes_it_on_a_resource_type_alone():
+    reference = {"Name": "ecs", "Resources": [{"Name": "service", "ConditionKeys": ["ecs:cluster"]}],
+                 "ConditionKeys": [{"Name": "ecs:cluster", "Types": ["ARN"]}],
+                 "Actions": [{"Name": "CreateService", "ActionConditionKeys": [],
+                              "Resources": [{"Name": "service"}]}]}
+    model = {"metadata": {"protocol": "json"}, "operations": {"CreateService": {"input": {"shape": "Create"}}},
+             "shapes": {"Create": {"type": "structure", "members": {"cluster": {"shape": "String"}}},
+                        "String": {"type": "string"}}}
+    assert action_keys("ecs", reference, {"ecs": model}) == {"ecs:CreateService": ["ecs:cluster"]}
+
+
+def test_the_vendored_table_reads_ecs_clusters_by_name_and_by_default():
+    document = json.loads(OUTPUT.read_text())
+    assert document["arnTypes"] == {"ecs:cluster": "cluster"}
+    for action in ("ecs:RunTask", "ecs:StartTask", "ecs:ListTasks", "ecs:DescribeTasks", "ecs:StopTask",
+                   "ecs:ListServices", "ecs:CreateService", "ecs:UpdateService", "ecs:DeleteService"):
+        assert document["members"][action]["ecs:cluster"] == ["cluster"]
+        assert document["defaults"][action] == {"cluster": "cluster"}
+    # A required cluster has no default, and a request with no cluster member carries none.
+    assert document["members"]["ecs:CreateTaskSet"]["ecs:cluster"] == ["cluster"]
+    assert "ecs:CreateTaskSet" not in document["defaults"]
+    assert "ecs:DescribeServiceDeployments" not in document["members"]

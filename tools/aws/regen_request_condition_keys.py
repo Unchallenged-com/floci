@@ -72,16 +72,22 @@ evaluated for a call nobody signs.
 `memberTypes` its botocore type, so a boolean is read as the handler reads one, and `protocols` the protocol each
 action's request is read in, that of the SDK client whose model gives its members. `keyTypes` gives each key the types
 the reference gives it, so a key holding an ARN is given no value of another form: a member that takes a name as well
-as an ARN (ECS's `cluster`, Secrets Manager's `SecretId`) gives `ecs:cluster` its value only when the request names an
-ARN.
+as an ARN (Secrets Manager's `SecretId`) gives its key a value only when the request names an ARN. A key
+`NAMED_ARN_KEYS` grants is the exception: `arnTypes` gives it the resource type of its namespace whose ARN it holds
+(`ecs:cluster`, a `cluster`), so a name its member gives is read as the ARN of the caller's resource of that name, and
+it is read from the request also for an action that takes it on a resource type alone (CreateService's `service`).
+`defaults` gives, for each action, each member read for such a key whose botocore documentation says the service uses
+its default of that type for a request leaving it out ("If you do not specify a cluster, the default cluster is
+assumed"), so a request leaving it out is read as naming that default.
 
 The two gates split along the sources:
 
-- `--check` is offline and needs the pinned botocore: `members`, `memberShapes`, `memberTypes` and `protocols` must be
-  exactly what botocore and the vendored sources give for `actions`, and `keyTypes` must give each key of `actions`.
+- `--check` is offline and needs the pinned botocore: `members`, `memberShapes`, `memberTypes`, `protocols` and
+  `defaults` must be exactly what botocore and the vendored sources give for `actions`, and `keyTypes` must give each
+  key of `actions`.
 - `--verify` is online and needs the pinned botocore too, since the name reading decides which keys an action's
-  request carries: `actions` and `keyTypes` must be exactly what the reference gives, and each vendored source must
-  still say what its page does.
+  request carries: `actions`, `keyTypes` and `arnTypes` must be exactly what the reference gives, and each vendored
+  source must still say what its page does.
 
 Run from anywhere in the repo:
     python3 tools/aws/regen_request_condition_keys.py           # rewrite the vendored file in place
@@ -107,6 +113,7 @@ import fetch_route53_conditions
 import fetch_s3tables_conditions
 import fetch_sts_source_identity
 from regen_dynamodb_condition_keys import member_paths
+from regen_iam_request_resources import defaulted_members
 from regen_iam_no_auth_operations import served_unsigned
 from regen_iam_tag_on_create import _condition_keys, _resource_keys
 from regen_partitions import resolve_botocore_data
@@ -255,6 +262,17 @@ VARIABLE_PROTOCOLS = ("json", "rest-json", "smithy-rpc-v2-cbor")
 # its page says of the string member it names that the key "supports only the Null operator to check the existence of
 # the API field. It doesn't evaluate the content of the buildspec."
 BOOLEAN_KEY_TYPES = frozenset({"Bool", "ArrayOfBool"})
+# The keys the reference types as an ARN that are read from a member accepting a name as well, each with the resource
+# type of its namespace whose ARN it holds (`arnTypes`): a name is read as the ARN of the caller's resource of that
+# name, in the request's Region. Such a key is read from the request also where the action takes it on a resource type
+# alone, whose ARN the request's member fills. Granted for ECS's `ecs:cluster`: its developer guide's table of
+# condition keys says "The context key is formatted "ecs:cluster":"cluster-arn" where cluster-arn is the ARN for the
+# Amazon ECS cluster", and botocore documents every request's `cluster` as "The short name or full Amazon Resource
+# Name (ARN) of the cluster"; the same guide scopes CreateService and UpdateService, which take the key on their
+# `service` alone, by `ecs:cluster`
+# (https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security_iam_service-with-iam.html,
+# https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security_iam_id-based-policy-examples.html).
+NAMED_ARN_KEYS = {"ecs:cluster": "cluster"}
 
 
 def url(namespace: str) -> str:
@@ -279,6 +297,8 @@ def action_keys(namespace: str, reference: dict, models: dict[str, dict] | None 
         keys = {key for key in read & _condition_keys(namespace, action, resource_keys)
                 if key not in vendored or key in own or key in service["stored"]}
         candidates = set(named_candidates(namespace, action)) | parameter_candidates(namespace, action, resource_keys)
+        candidates |= {key for key in _condition_keys(namespace, action, resource_keys) if key in NAMED_ARN_KEYS
+                       and key.startswith(f"{namespace}:") and (name, key) not in read_elsewhere()}
         for key in candidates:
             member = named_member(name, key, models or {})
             if member is not None and (not types.get(key.lower()) or not types[key.lower()] <= BOOLEAN_KEY_TYPES
@@ -286,6 +306,31 @@ def action_keys(namespace: str, reference: dict, models: dict[str, dict] | None 
                 keys.add(key)
         if keys:
             found[name] = sorted(keys)
+    return found
+
+
+def arn_types(namespace: str, reference: dict) -> dict[str, str]:
+    """Each key `NAMED_ARN_KEYS` grants of the namespace that the reference types as an ARN, with the resource type of
+    the namespace whose ARN it holds, when the reference gives that type."""
+    types = {resource.get("Name") for resource in reference.get("Resources") or [] if isinstance(resource, dict)}
+    return {entry["Name"]: NAMED_ARN_KEYS[entry["Name"]] for entry in reference.get("ConditionKeys", [])
+            if isinstance(entry, dict) and entry.get("Name") in NAMED_ARN_KEYS
+            and entry["Name"].startswith(f"{namespace}:") and "ARN" in (entry.get("Types") or [])
+            and NAMED_ARN_KEYS[entry["Name"]] in types}
+
+
+def member_defaults(members: dict[str, dict[str, list[str]]], models: dict[str, dict[str, dict]],
+                    arns: dict[str, str]) -> dict[str, dict[str, str]]:
+    """For each action, each member read for a key `arnTypes` gives (`arns`) whose botocore documentation says the
+    service uses its default of the key's type for a request leaving it out (`defaulted_members`), with that type."""
+    found = {}
+    for action, keys in sorted(members.items()):
+        namespace, operation = action.split(":", 1)
+        defaulted = defaulted_members(models.get(namespace, {}), operation)
+        for key, paths in sorted(keys.items()):
+            for path in paths:
+                if key in arns and defaulted.get(path) == arns[key]:
+                    found.setdefault(action, {})[path] = arns[key]
     return found
 
 
@@ -734,6 +779,9 @@ def validate(document: dict) -> list[str]:
     if members.get("kms:Encrypt", {}).get("kms:EncryptionContext:${EncryptionContextKey}") != ["EncryptionContext.*()"]:
         problems.append("kms:Encrypt does not read kms:EncryptionContext:${EncryptionContextKey} from each pair of its "
                         "EncryptionContext")
+    if members.get("ecs:RunTask", {}).get("ecs:cluster") != ["cluster"] \
+            or document.get("arnTypes", {}).get("ecs:cluster") != "cluster":
+        problems.append("ecs:RunTask does not read ecs:cluster from cluster as a cluster ARN")
     if members.get("cloudwatch:CreateResourceMetricsConfiguration", {}).get("cloudwatch:ResourceArn") != [
             "ResourceArn"]:
         problems.append("cloudwatch:CreateResourceMetricsConfiguration does not read cloudwatch:ResourceArn from "
@@ -776,26 +824,31 @@ def parameter_model(document: dict) -> dict:
         "String": {"type": "string"}}}
 
 
-def _actions(source_dir: Path | None, botocore_data: Path | None) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """The `actions` and `keyTypes` sections the reference gives: each key of an action, with the types the reference
-    of the key's namespace gives it, letter case aside, as IAM matches keys (an action of EC2 Instance Connect takes
-    `MaxTunnelDuration`, its list of keys gives `maxTunnelDuration`)."""
+def _actions(source_dir: Path | None, botocore_data: Path | None) -> tuple[dict[str, list[str]], dict[str, list[str]],
+                                                                         dict[str, str]]:
+    """The `actions`, `keyTypes` and `arnTypes` sections the reference gives: each key of an action, with the types
+    the reference of the key's namespace gives it, letter case aside, as IAM matches keys (an action of EC2 Instance
+    Connect takes `MaxTunnelDuration`, its list of keys gives `maxTunnelDuration`), and the resource type whose ARN
+    each key `NAMED_ARN_KEYS` grants holds."""
     data, _ = resolve_botocore_data(botocore_data)
-    actions, types = {}, {}
+    actions, types, arns = {}, {}, {}
     for namespace in sorted(set(SERVICES) | set(named_namespaces()) | set(PARAMETER_SOURCES)):
         reference = _reference(namespace, source_dir)
         actions.update(action_keys(namespace, reference, _models(data, namespace)))
         types.update({entry["Name"].lower(): list(entry.get("Types") or [])
                       for entry in reference.get("ConditionKeys", [])
                       if isinstance(entry, dict) and isinstance(entry.get("Name"), str)})
+        arns.update(arn_types(namespace, reference))
     keys = {key for taken in actions.values() for key in taken}
-    return dict(sorted(actions.items())), {key: types[key.lower()] for key in sorted(keys) if types.get(key.lower())}
+    return (dict(sorted(actions.items())),
+            {key: types[key.lower()] for key in sorted(keys) if types.get(key.lower())},
+            {key: kind for key, kind in sorted(arns.items()) if key in keys})
 
 
-def _members(actions: dict[str, list[str]], botocore_data: Path | None) -> tuple[dict, str]:
-    """The `members`, `memberShapes`, `memberTypes` and `protocols` sections botocore gives, and its provenance.
-    `protocols` gives the protocol each action's request is read in: the one of the client whose model gives its
-    members."""
+def _members(actions: dict[str, list[str]], arns: dict[str, str], botocore_data: Path | None) -> tuple[dict, str]:
+    """The `members`, `memberShapes`, `memberTypes`, `protocols` and `defaults` sections botocore gives, and its
+    provenance. `protocols` gives the protocol each action's request is read in: the one of the client whose model
+    gives its members."""
     data, provenance = resolve_botocore_data(botocore_data)
     members, shapes, types, protocols = {}, {}, {}, {}
     for namespace, service in SERVICES.items():
@@ -828,11 +881,14 @@ def _members(actions: dict[str, list[str]], botocore_data: Path | None) -> tuple
                 types.setdefault(action, {})[carried] = model["shapes"][shape]["type"]
             if protocols.setdefault(action, protocol) != protocol:
                 raise ValueError(f"{action} is read in {protocols[action]} and in {protocol}")
+    defaults = member_defaults(members, {namespace: _models(data, namespace) for namespace in
+                                         {action.split(":", 1)[0] for action in members}}, arns)
     # An operation a vendored source gives the parameters of is read in no protocol botocore names.
     return {"members": {action: dict(sorted(read.items())) for action, read in sorted(members.items())},
             "memberShapes": {action: dict(sorted(read.items())) for action, read in sorted(shapes.items())},
             "memberTypes": {action: dict(sorted(read.items())) for action, read in sorted(types.items())},
-            "protocols": {action: protocol for action, protocol in sorted(protocols.items()) if protocol}}, provenance
+            "protocols": {action: protocol for action, protocol in sorted(protocols.items()) if protocol},
+            "defaults": defaults}, provenance
 
 
 def verify_condition_sources() -> list[str]:
@@ -867,7 +923,8 @@ def main(argv: list[str] | None = None) -> int:
         problems = validate(document)
         if args.check and not problems:
             try:
-                sections, provenance = _members(document["actions"], args.botocore_data)
+                sections, provenance = _members(document["actions"], document.get("arnTypes", {}),
+                                                args.botocore_data)
             except ValueError as e:
                 sections, provenance = {}, ""
                 problems.append(str(e))
@@ -875,25 +932,27 @@ def main(argv: list[str] | None = None) -> int:
                 if document.get(section) != expected:
                     problems.append(f"{section} differ from {provenance}")
         if args.verify:
-            actions, key_types = _actions(args.source_dir, args.botocore_data)
+            actions, key_types, arn_keys = _actions(args.source_dir, args.botocore_data)
             if document.get("actions") != actions:
                 problems.append("actions differ from the AWS Service Reference")
             if document.get("keyTypes") != key_types:
                 problems.append("keyTypes differ from the AWS Service Reference")
+            if document.get("arnTypes") != arn_keys:
+                problems.append("arnTypes differ from the AWS Service Reference")
         if args.verify:
             problems += verify_condition_sources()
         for problem in problems:
             print(f"{OUTPUT.name}: {problem}", file=sys.stderr)
         return 1 if problems else 0
 
-    actions, key_types = _actions(args.source_dir, args.botocore_data)
-    sections, provenance = _members(actions, args.botocore_data)
+    actions, key_types, arn_keys = _actions(args.source_dir, args.botocore_data)
+    sections, provenance = _members(actions, arn_keys, args.botocore_data)
     document = {"_source": {"generator": "tools/aws/regen_request_condition_keys.py", "reference": REFERENCE,
                             "botocore": provenance,
-                            "note": "make request-condition-keys-check re-derives members, their shapes and the "
-                                    "protocols from botocore; make request-condition-keys-verify checks actions "
-                                    "against AWS."},
-                "actions": actions, "keyTypes": key_types, **sections}
+                            "note": "make request-condition-keys-check re-derives members, their shapes, the "
+                                    "protocols and defaults from botocore; make request-condition-keys-verify "
+                                    "checks actions, keyTypes and arnTypes against AWS."},
+                "actions": actions, "keyTypes": key_types, "arnTypes": arn_keys, **sections}
     problems = validate(document)
     if problems:
         for problem in problems:

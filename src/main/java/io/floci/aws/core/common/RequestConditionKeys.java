@@ -71,6 +71,25 @@ final class RequestConditionKeys {
         return type.isString() ? JsonNodes.asText(type) : null;
     }
 
+    /**
+     * The resource type of the key's namespace whose ARN {@code key} holds where its member also accepts a name
+     * ({@code ecs:cluster}, a {@code cluster}), so a name is read as the ARN of the caller's resource of that name;
+     * null for any other key.
+     */
+    static String arnType(String key) {
+        JsonNode type = TABLE.path("arnTypes").path(key);
+        return type.isString() ? JsonNodes.asText(type) : null;
+    }
+
+    /**
+     * The resource type whose default the service of {@code action} uses for a request leaving out {@code member}
+     * ("If you do not specify a cluster, the default cluster is assumed"); null when it uses none.
+     */
+    static String defaulted(String action, String member) {
+        JsonNode type = TABLE.path("defaults").path(action).path(member);
+        return type.isString() ? JsonNodes.asText(type) : null;
+    }
+
     /** Whether the Service Reference gives {@code key} an ARN, or a list of them, as its value. */
     static boolean takesArns(String key) {
         for (JsonNode type : TABLE.path("keyTypes").path(key)) {

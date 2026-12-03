@@ -542,7 +542,7 @@ public class IamConditionContextResolver {
         Map<String, List<String>> withMembers = new HashMap<>(context);
         Map<String, List<String>> members = requestConditions(action,
                 member -> formValues(form, member.startsWith("?") ? member.substring(1) : member),
-                NOTHING_FILLED, null);
+                NOTHING_FILLED, null, null);
         if (members != null) {
             withMembers.putAll(members);
         }
@@ -624,7 +624,7 @@ public class IamConditionContextResolver {
         return requestConditions(action, member -> {
             String value = parameter.apply(member.startsWith("?") ? member.substring(1) : member);
             return value == null ? List.of() : List.of(value);
-        }, NOTHING_FILLED, null);
+        }, NOTHING_FILLED, null, null);
     }
 
     /**
@@ -704,7 +704,38 @@ public class IamConditionContextResolver {
                     : body.apply(member);
         };
         return requestConditions(action, member -> formattedValues(member, values), filled,
-                requestConditionSpelling(namespace));
+                requestConditionSpelling(namespace), namedArns(namespace));
+    }
+
+    /**
+     * How a request of the namespace names a resource of a type by name, or by leaving its member out, for a key the
+     * table types as that type's ARN ({@code ecs:cluster}): a name is the caller's resource of that name in the
+     * request's Region, and a member left out is the default the namespace's service acts on.
+     */
+    private NamedArns namedArns(String namespace) {
+        String region = requestRegion();
+        return new NamedArns() {
+            @Override
+            public String named(String type, String name) {
+                return RequestResources.idArn(namespace, type, name, regionResolver.partitionForRegion(region),
+                        region, requestContext.getAccountId());
+            }
+
+            @Override
+            public String defaulted(String type) {
+                StoredResourceArns stored = storedResourceArns(namespace);
+                return stored == null ? null : stored.findDefault(type, region).orElse(null);
+            }
+        };
+    }
+
+    /** The ARNs a request names a resource by for a key the table types as the ARN of a type of its namespace. */
+    private interface NamedArns {
+        /** The ARN of the caller's resource of {@code type} named {@code name}. */
+        String named(String type, String name);
+
+        /** The ARN of the resource of {@code type} the service acts on for a request naming none; null for none. */
+        String defaulted(String type);
     }
 
     /**
@@ -826,13 +857,20 @@ public class IamConditionContextResolver {
      */
     private static Map<String, List<String>> requestConditions(String action, Function<String, List<String>> values,
                                                                Function<String, Map<String, List<String>>> filled,
-                                                               RequestConditionSpelling spelling) {
+                                                               RequestConditionSpelling spelling, NamedArns named) {
         Map<String, List<String>> conditions = new LinkedHashMap<>();
         for (String key : RequestConditionKeys.requestKeys(action)) {
-            // A key holding an ARN takes no name a member also accepts (ECS's cluster): AWS gives it the ARN.
+            // A key holding an ARN takes no name a member also accepts (Secrets Manager's SecretId): AWS gives it the
+            // ARN. One the table types as the ARN of a type (ECS's cluster) reads the name as that type's ARN.
             boolean arns = RequestConditionKeys.takesArns(key);
+            String type = named == null ? null : RequestConditionKeys.arnType(key);
             for (String member : RequestConditionKeys.members(action, key)) {
                 String shape = RequestConditionKeys.shape(action, member);
+                if (type != null) {
+                    addConditions(conditions, key, asArns(action, member, type, values.apply(member), named), arns,
+                            shape, spelling, false);
+                    continue;
+                }
                 if (!member.contains(FILLING_STEP)) {
                     addConditions(conditions, key, values.apply(member), arns, shape, spelling, false);
                     continue;
@@ -843,6 +881,28 @@ public class IamConditionContextResolver {
             }
         }
         return conditions.isEmpty() ? null : conditions;
+    }
+
+    /**
+     * The values a request gives a member read for a key the table types as the ARN of {@code type}: a name as the
+     * caller's resource of that name ("The short name or full Amazon Resource Name (ARN) of the cluster"), an ARN as
+     * it is, and, for a member left out whose service then uses its default of the type, that default ("If you do not
+     * specify a cluster, the default cluster is assumed"). A blank value names nothing.
+     */
+    private static List<String> asArns(String action, String member, String type, List<String> values,
+                                       NamedArns named) {
+        if (values.isEmpty()) {
+            String defaulted = type.equals(RequestConditionKeys.defaulted(action, member)) ? named.defaulted(type)
+                    : null;
+            return defaulted == null ? List.of() : List.of(defaulted);
+        }
+        List<String> arns = new ArrayList<>();
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                arns.add(AwsArnUtils.isArn(value) ? value : named.named(type, value));
+            }
+        }
+        return arns;
     }
 
     private static void addConditions(Map<String, List<String>> conditions, String key, List<String> values,

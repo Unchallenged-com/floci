@@ -3,7 +3,7 @@
     "generator": "tools/aws/regen_request_condition_keys.py",
     "reference": "https://servicereference.us-east-1.amazonaws.com/",
     "botocore": "botocore 1.44.18 (local/aws/botocore)",
-    "note": "make request-condition-keys-check re-derives members, their shapes and the protocols from botocore; make request-condition-keys-verify checks actions against AWS."
+    "note": "make request-condition-keys-check re-derives members, their shapes, the protocols and defaults from botocore; make request-condition-keys-verify checks actions, keyTypes and arnTypes against AWS."
   },
   "actions": {
     "acm:RequestCertificate": [
@@ -582,7 +582,14 @@
       "ec2-instance-connect:privateIpAddress",
       "ec2-instance-connect:remotePort"
     ],
+    "ecs:AssociateGatewayWithCluster": [
+      "ecs:cluster"
+    ],
+    "ecs:CreateExpressGatewayService": [
+      "ecs:cluster"
+    ],
     "ecs:CreateService": [
+      "ecs:cluster",
       "ecs:namespace"
     ],
     "ecs:CreateTaskSet": [
@@ -612,11 +619,23 @@
     "ecs:DescribeTasks": [
       "ecs:cluster"
     ],
+    "ecs:DisassociateGatewayFromCluster": [
+      "ecs:cluster"
+    ],
     "ecs:ExecuteCommand": [
       "ecs:cluster",
       "ecs:task"
     ],
     "ecs:GetTaskProtection": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayClusterAssociations": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayRoutes": [
+      "ecs:cluster"
+    ],
+    "ecs:ListServiceDeployments": [
       "ecs:cluster"
     ],
     "ecs:ListServices": [
@@ -653,6 +672,7 @@
       "ecs:cluster"
     ],
     "ecs:UpdateService": [
+      "ecs:cluster",
       "ecs:namespace"
     ],
     "ecs:UpdateServicePrimaryTaskSet": [
@@ -2524,6 +2544,9 @@
       "String"
     ]
   },
+  "arnTypes": {
+    "ecs:cluster": "cluster"
+  },
   "members": {
     "acm:RequestCertificate": {
       "acm:Export": [
@@ -3749,7 +3772,20 @@
         "?remotePort"
       ]
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:CreateExpressGatewayService": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
     "ecs:CreateService": {
+      "ecs:cluster": [
+        "cluster"
+      ],
       "ecs:namespace": [
         "serviceConnectConfiguration.namespace"
       ]
@@ -3803,6 +3839,11 @@
         "cluster"
       ]
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
     "ecs:ExecuteCommand": {
       "ecs:cluster": [
         "cluster"
@@ -3812,6 +3853,21 @@
       ]
     },
     "ecs:GetTaskProtection": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayRoutes": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListServiceDeployments": {
       "ecs:cluster": [
         "cluster"
       ]
@@ -3872,6 +3928,9 @@
       ]
     },
     "ecs:UpdateService": {
+      "ecs:cluster": [
+        "cluster"
+      ],
       "ecs:namespace": [
         "serviceConnectConfiguration.namespace"
       ]
@@ -6029,7 +6088,14 @@
     "dsql:UpdateCluster": {
       "multiRegionProperties.witnessRegion": "Region"
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "cluster": "String"
+    },
+    "ecs:CreateExpressGatewayService": {
+      "cluster": "String"
+    },
     "ecs:CreateService": {
+      "cluster": "String",
       "serviceConnectConfiguration.namespace": "String"
     },
     "ecs:CreateTaskSet": {
@@ -6059,11 +6125,23 @@
     "ecs:DescribeTasks": {
       "cluster": "String"
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "cluster": "String"
+    },
     "ecs:ExecuteCommand": {
       "cluster": "String",
       "task": "String"
     },
     "ecs:GetTaskProtection": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayRoutes": {
+      "cluster": "String"
+    },
+    "ecs:ListServiceDeployments": {
       "cluster": "String"
     },
     "ecs:ListServices": {
@@ -6100,6 +6178,7 @@
       "cluster": "String"
     },
     "ecs:UpdateService": {
+      "cluster": "String",
       "serviceConnectConfiguration.namespace": "String"
     },
     "ecs:UpdateServicePrimaryTaskSet": {
@@ -7489,7 +7568,14 @@
     "dsql:UpdateCluster": {
       "multiRegionProperties.witnessRegion": "string"
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "cluster": "string"
+    },
+    "ecs:CreateExpressGatewayService": {
+      "cluster": "string"
+    },
     "ecs:CreateService": {
+      "cluster": "string",
       "serviceConnectConfiguration.namespace": "string"
     },
     "ecs:CreateTaskSet": {
@@ -7519,11 +7605,23 @@
     "ecs:DescribeTasks": {
       "cluster": "string"
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "cluster": "string"
+    },
     "ecs:ExecuteCommand": {
       "cluster": "string",
       "task": "string"
     },
     "ecs:GetTaskProtection": {
+      "cluster": "string"
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "cluster": "string"
+    },
+    "ecs:ListGatewayRoutes": {
+      "cluster": "string"
+    },
+    "ecs:ListServiceDeployments": {
       "cluster": "string"
     },
     "ecs:ListServices": {
@@ -7560,6 +7658,7 @@
       "cluster": "string"
     },
     "ecs:UpdateService": {
+      "cluster": "string",
       "serviceConnectConfiguration.namespace": "string"
     },
     "ecs:UpdateServicePrimaryTaskSet": {
@@ -8503,6 +8602,8 @@
     "connect:UpdatePhoneNumber": "rest-json",
     "dsql:CreateCluster": "rest-json",
     "dsql:UpdateCluster": "rest-json",
+    "ecs:AssociateGatewayWithCluster": "json",
+    "ecs:CreateExpressGatewayService": "json",
     "ecs:CreateService": "json",
     "ecs:CreateTaskSet": "json",
     "ecs:DeleteAttributes": "json",
@@ -8512,8 +8613,12 @@
     "ecs:DescribeServices": "json",
     "ecs:DescribeTaskSets": "json",
     "ecs:DescribeTasks": "json",
+    "ecs:DisassociateGatewayFromCluster": "json",
     "ecs:ExecuteCommand": "json",
     "ecs:GetTaskProtection": "json",
+    "ecs:ListGatewayClusterAssociations": "json",
+    "ecs:ListGatewayRoutes": "json",
+    "ecs:ListServiceDeployments": "json",
     "ecs:ListServices": "json",
     "ecs:ListServicesByNamespace": "json",
     "ecs:ListTasks": "json",
@@ -8755,5 +8860,61 @@
     "wafv2:GetLoggingConfiguration": "json",
     "wafv2:ListLoggingConfigurations": "json",
     "wafv2:PutLoggingConfiguration": "json"
+  },
+  "defaults": {
+    "ecs:CreateExpressGatewayService": {
+      "cluster": "cluster"
+    },
+    "ecs:CreateService": {
+      "cluster": "cluster"
+    },
+    "ecs:DeleteAttributes": {
+      "cluster": "cluster"
+    },
+    "ecs:DeleteService": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeContainerInstances": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeServices": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeTasks": {
+      "cluster": "cluster"
+    },
+    "ecs:ExecuteCommand": {
+      "cluster": "cluster"
+    },
+    "ecs:ListServiceDeployments": {
+      "cluster": "cluster"
+    },
+    "ecs:ListServices": {
+      "cluster": "cluster"
+    },
+    "ecs:ListTasks": {
+      "cluster": "cluster"
+    },
+    "ecs:PutAttributes": {
+      "cluster": "cluster"
+    },
+    "ecs:RunTask": {
+      "cluster": "cluster"
+    },
+    "ecs:StartTask": {
+      "cluster": "cluster"
+    },
+    "ecs:StopTask": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateContainerAgent": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateContainerInstancesState": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateService": {
+      "cluster": "cluster"
+    }
   }
 }

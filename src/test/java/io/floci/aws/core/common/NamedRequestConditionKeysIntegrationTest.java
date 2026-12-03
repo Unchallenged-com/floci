@@ -176,17 +176,20 @@ class NamedRequestConditionKeysIntegrationTest {
     }
 
     /**
-     * A key holding an ARN takes no name a member also accepts: {@code ecs:cluster} is given a cluster's ARN, and a
-     * request naming the cluster by its name gives it no value, so a condition matching the name matches nothing.
+     * A key holding an ARN takes no name a member also accepts, except where the table types it as the ARN of a type:
+     * {@code ecs:cluster} is given a cluster's ARN, and a request naming the cluster by its name gives it that
+     * cluster's ARN, so a condition matching the name alone matches nothing.
      */
     @Test
-    void anArnKeyTakesNoNameItsMemberAlsoAccepts() {
+    void anArnKeyReadsANameItsMemberAlsoAcceptsAsItsArn() {
         String cluster = "denied-" + suffix();
         UserCredentials byArn = deniedWhen("ecs:ListServices",
                 "{\"ArnLike\":{\"ecs:cluster\":\"arn:aws:ecs:*:*:cluster/denied-*\"}}");
         json("ecs", ECS + "ListServices", byArn.accessKeyId(),
                 "{\"cluster\":\"arn:aws:ecs:us-east-1:" + ACCOUNT + ":cluster/" + cluster + "\"}").statusCode(400)
                 .body(containsString("AccessDenied"));
+        json("ecs", ECS + "ListServices", byArn.accessKeyId(), "{\"cluster\":\"" + cluster + "\"}")
+                .statusCode(400).body(containsString("AccessDenied"));
         UserCredentials byName = deniedWhen("ecs:ListServices", "{\"StringLike\":{\"ecs:cluster\":\"denied-*\"}}");
         json("ecs", ECS + "ListServices", byName.accessKeyId(), "{\"cluster\":\"" + cluster + "\"}")
                 .body(not(containsString("AccessDenied")));

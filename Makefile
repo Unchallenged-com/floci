@@ -755,6 +755,7 @@ REQUEST_CONDITION_KEYS_PATHS := src/main/resources/aws/request-condition-keys.js
 	tools/aws/regen_request_condition_keys.py tools/aws/test_regen_request_condition_keys.py \
 	tools/aws/regen_iam_no_auth_operations.py \
 	tools/aws/regen_dynamodb_condition_keys.py tools/aws/regen_iam_tag_on_create.py $(IAM_PASSED_ROLES_GENERATOR) \
+	tools/aws/regen_iam_request_resources.py \
 	tools/aws/sources/eventbridge-condition-keys.json tools/aws/fetch_eventbridge_conditions.py \
 	tools/aws/test_fetch_eventbridge_conditions.py tools/aws/sources/eks-condition-keys.json \
 	tools/aws/fetch_eks_conditions.py tools/aws/test_fetch_eks_conditions.py \

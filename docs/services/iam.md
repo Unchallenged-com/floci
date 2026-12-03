@@ -4757,8 +4757,13 @@ floci populates:
   given a JSON null, names nothing, so an update takes no value from what the resource already has. A boolean member
   is read as AWS's JSON deserializers read one: a string `yes` gives `kms:MultiRegion` the value `true`, and a number,
   which they refuse with a `SerializationException` before the request is authorized, names nothing. A key the Service Reference types as an ARN takes only an ARN: a member that also
-  accepts a name (ECS's `cluster`, Secrets Manager's `SecretId`) gives `ecs:cluster` no value when the request names
-  the cluster by its name. In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
+  accepts a name (Secrets Manager's `SecretId`) gives its key no value when the request names the resource by its
+  name. `ecs:cluster`, "the ARN for the Amazon ECS cluster", is read from a request's `cluster` as that ARN: a name as
+  the caller's cluster of that name in the request's Region, and, where botocore documents the member with "If you do
+  not specify a cluster, the default cluster is assumed", a request leaving it out as the `default` cluster. It is
+  read so also for an action that takes it on its resource type alone, as `CreateService` and `UpdateService` take it
+  on their `service`, whose ARN the request's `cluster` fills (see [ECS](ecs.md)). The type each such key holds the
+  ARN of is the table's `arnTypes`, and the members that default its `defaults`. In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
   that path, from the top of the request: `codebuild:vpcConfig.vpcId` from a `CreateProject`'s `vpcConfig.vpcId`. A
   key holding a variable there is read once for each entry of the map or element of the list it names, in a JSON or
   CBOR body, under the name the entry's key or the element's member of the variable's name gives it:
