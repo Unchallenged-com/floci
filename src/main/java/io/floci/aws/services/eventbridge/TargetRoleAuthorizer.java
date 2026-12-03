@@ -20,7 +20,6 @@ import jakarta.inject.Inject;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,7 +121,7 @@ public class TargetRoleAuthorizer {
      * The checks of the {@code RunTask} request EventBridge makes, as the same request made directly gets them:
      * {@code ecs:RunTask} on the task definition revision, and {@code iam:PassRole} on the roles it passes, the
      * task definition's task and execution roles. The guide's example scopes {@code ecs:RunTask} with
-     * {@code ecs:cluster}, the cluster the target names.
+     * {@code ecs:cluster}, which the request carries as the cluster the target names.
      */
     private List<Check> runTask(String clusterArn, EcsParameters parameters, AwsArnUtils.Arn cluster,
                                 String accountId) {
@@ -130,15 +129,7 @@ public class TargetRoleAuthorizer {
                 .put("cluster", clusterArn)
                 .put("taskDefinition", parameters.getTaskDefinitionArn());
         return RequestChecks.of("ecs:RunTask", request, cluster.partition(), cluster.region(), accountId, ecs,
-                        passedRoles).stream()
-                .map(check -> "ecs:RunTask".equals(check.action()) ? withCluster(check, clusterArn) : check)
-                .toList();
-    }
-
-    private static Check withCluster(Check check, String clusterArn) {
-        Map<String, List<String>> context = new HashMap<>(check.context());
-        context.put("ecs:cluster", List.of(clusterArn));
-        return new Check(check.action(), check.resource(), Map.copyOf(context));
+                passedRoles);
     }
 
     /** The checks of the {@code SubmitJob} request EventBridge makes, as the same request made directly gets them. */
