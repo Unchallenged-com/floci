@@ -746,6 +746,7 @@ def test_the_vendored_table_covers_its_namespaces():
     "tools/aws/test_regen_request_condition_keys.py",
     "tools/aws/regen_dynamodb_condition_keys.py",
     "tools/aws/regen_iam_tag_on_create.py",
+    "tools/aws/regen_iam_request_resources.py",
     "tools/aws/sources/eventbridge-condition-keys.json",
     "tools/aws/fetch_eventbridge_conditions.py",
     "tools/aws/test_fetch_eventbridge_conditions.py",
@@ -1504,7 +1505,7 @@ def test_the_vendored_table_gives_a_name_or_an_id_the_arn_of_what_it_names():
     assert sorted({key for keys in resources.values() for key in keys}) == [
         "bedrock:GuardrailIdentifier", "ecs:cluster", "ecs:namespace", "ecs:service", "ecs:task",
         "emr-containers:JobTemplateArn", "s3:x-amz-server-side-encryption-aws-kms-key-id", "secretsmanager:SecretId"]
-    assert sum(len(keys) for keys in resources.values()) == 59
+    assert sum(len(keys) for keys in resources.values()) == 67
     # The KMS key a write encrypts with, which its header names by its ID, an alias or an ARN, as KMS finds it.
     sse_kms = "s3:x-amz-server-side-encryption-aws-kms-key-id"
     assert {action: keys[sse_kms] for action, keys in resources.items() if sse_kms in keys} == {
@@ -1528,8 +1529,11 @@ def test_the_vendored_table_gives_a_name_or_an_id_the_arn_of_what_it_names():
         "type": "jobTemplate", "fill": {"JobTemplateId": "jobTemplateId"}}}
     assert document["members"]["emr-containers:StartJobRun"]["emr-containers:JobTemplateArn"] == ["jobTemplateId"]
     # The section is what the vendored pages and the request resources table give it now.
-    assert r.arn_key_resources(document["members"], document["keyTypes"]) == resources
-    assert {action for action, keys in resources.items() if keys.get("ecs:cluster") == cluster} >= {
+    assert r.arn_key_resources(document["members"], document["keyTypes"], r.documented_defaults(None)) == resources
+    # A cluster the request leaves out is the default one ("If you do not specify a cluster, the default cluster is
+    # assumed").
+    defaulted = {**cluster, "defaults": {"cluster": "cluster"}}
+    assert {action for action, keys in resources.items() if keys.get("ecs:cluster") == defaulted} >= {
         "ecs:RunTask", "ecs:StartTask", "ecs:ListServices", "ecs:ListTasks", "ecs:DescribeServices"}
     assert resources["ecs:CreateTaskSet"]["ecs:service"] == {
         "type": "service", "fill": {"ClusterName": "cluster", "ServiceName": "service"},
@@ -1609,3 +1613,48 @@ def test_the_vendored_table_checks_each_put_events_entry_with_its_own_source_and
     assert "entryLists is not the list of each action's request whose entries' fields its keys read" in validate(broken)
     broken["entryLists"] = {}
     assert "events:PutEvents does not authorize each of its Entries on its own" in validate(broken)
+
+
+def test_a_member_whose_service_uses_its_default_of_the_keys_type_names_it_when_left_out(monkeypatch, tmp_path):
+    import regen_request_condition_keys as r
+    monkeypatch.setattr(r, "REQUEST_RESOURCES", arn_key_table(tmp_path, {
+        "svc:UpdateService": {"resources": [SERVICE]}}))
+    members = {"svc:RunTask": {"svc:cluster": ["cluster"]}, "svc:CreateTaskSet": {"svc:cluster": ["cluster"]},
+               "svc:UpdateService": {"svc:cluster": ["cluster"]}}
+    key_types = {"svc:cluster": ["ARN"]}
+    documented = {"svc:RunTask": {"cluster": "cluster"}, "svc:UpdateService": {"cluster": "cluster"}}
+    cluster = {"type": "cluster", "fill": {"ClusterName": "cluster"}}
+    # RunTask's and UpdateService's cluster, documented as "If you do not specify a cluster, the default cluster is
+    # assumed", name the default cluster when left out; CreateTaskSet's, required, does not.
+    assert r.arn_key_resources(members, key_types, lambda action: documented.get(action, {})) == {
+        "svc:CreateTaskSet": {"svc:cluster": cluster},
+        "svc:RunTask": {"svc:cluster": {**cluster, "defaults": {"cluster": "cluster"}}},
+        "svc:UpdateService": {"svc:cluster": {**cluster, "defaults": {"cluster": "cluster"}}}}
+    # A default of another type than the key's resource is not the key's.
+    assert r.arn_key_resources(members, key_types, lambda action: {"cluster": "service"}) == {
+        "svc:CreateTaskSet": {"svc:cluster": cluster}, "svc:RunTask": {"svc:cluster": cluster},
+        "svc:UpdateService": {"svc:cluster": cluster}}
+
+
+def test_a_granted_arn_key_is_read_where_an_action_takes_it_on_a_resource_type_alone():
+    reference = {"Name": "ecs", "Resources": [{"Name": "service", "ConditionKeys": ["ecs:cluster"]}],
+                 "ConditionKeys": [{"Name": "ecs:cluster", "Types": ["ARN"]}],
+                 "Actions": [{"Name": "CreateService", "ActionConditionKeys": [],
+                              "Resources": [{"Name": "service"}]}]}
+    model = {"metadata": {"protocol": "json"}, "operations": {"CreateService": {"input": {"shape": "Create"}}},
+             "shapes": {"Create": {"type": "structure", "members": {"cluster": {"shape": "String"}}},
+                        "String": {"type": "string"}}}
+    assert action_keys("ecs", reference, {"ecs": model}) == {"ecs:CreateService": ["ecs:cluster"]}
+
+
+def test_the_vendored_table_reads_ecs_clusters_by_name_and_by_default():
+    document = json.loads(OUTPUT.read_text())
+    for action in ("ecs:RunTask", "ecs:StartTask", "ecs:ListTasks", "ecs:DescribeTasks", "ecs:StopTask",
+                   "ecs:ListServices", "ecs:CreateService", "ecs:UpdateService", "ecs:DeleteService"):
+        assert document["members"][action]["ecs:cluster"] == ["cluster"]
+        assert document["arnKeyResources"][action]["ecs:cluster"] == {
+            "type": "cluster", "fill": {"ClusterName": "cluster"}, "defaults": {"cluster": "cluster"}}
+    # A required cluster has no default, and a request with no cluster member carries none.
+    assert document["members"]["ecs:CreateTaskSet"]["ecs:cluster"] == ["cluster"]
+    assert "defaults" not in document["arnKeyResources"]["ecs:CreateTaskSet"]["ecs:cluster"]
+    assert "ecs:DescribeServiceDeployments" not in document["members"]
