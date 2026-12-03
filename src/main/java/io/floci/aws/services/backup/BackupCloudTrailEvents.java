@@ -7,10 +7,10 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
-import io.floci.aws.core.common.SharedTagsController;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -21,8 +21,6 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
-import jakarta.ws.rs.container.ResourceInfo;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.Provider;
@@ -32,12 +30,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -48,8 +43,8 @@ import java.util.Map;
  * ({@link CloudTrailEventCatalog}); each is recorded under its own name, as the guide's examples record
  * {@code StartBackupJob} and {@code DeleteRecoveryPoint}.
  *
- * <p>AWS Backup's API is REST-JSON, so a call is told by the controller method that serves it, and its record
- * is written here, around that method:
+ * <p>AWS Backup's API is REST-JSON, so a call is told by the route of botocore's AWS Backup model it matches,
+ * as IAM enforcement tells it, and its record is written here, around the controller method that serves it:
  * <ul>
  *   <li>{@code requestParameters} are the members the call carries in its path, its query and its body, each
  *   with a lower first letter and typed as botocore's AWS Backup model types it, as the guide's examples write
@@ -77,27 +72,21 @@ public class BackupCloudTrailEvents implements ContainerRequestFilter, Container
     /** The guide's StartBackupJob example: {@code "creationDate": "Jan 10, 2019 1:45:24 PM"}. */
     private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
-    /** The shared tag routes AWS Backup's model gives: {@code GET /tags/{resourceArn}/}, {@code POST /tags/{resourceArn}}. */
-    private static final Map<String, String> TAG_OPERATIONS = Map.of("listTags", "ListTags",
-            "tagResourcePost", "TagResource");
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
     private final RegionResolver regions;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
-    private final ResourceInfo resourceInfo;
 
     @Inject
     public BackupCloudTrailEvents(CloudTrailService cloudTrail, AccountResolver accounts, RegionResolver regions,
-                                  CurrentVertxRequest currentRequest, ObjectMapper mapper,
-                                  @Context ResourceInfo resourceInfo) {
+                                  CurrentVertxRequest currentRequest, ObjectMapper mapper) {
         this.cloudTrail = cloudTrail;
         this.accounts = accounts;
         this.regions = regions;
         this.currentRequest = currentRequest;
         this.mapper = mapper;
-        this.resourceInfo = resourceInfo;
     }
 
     /** An AWS Backup call a trail records, as its request carried it. */
@@ -112,13 +101,13 @@ public class BackupCloudTrailEvents implements ContainerRequestFilter, Container
             return;
         }
         try {
-            String operation = operation();
+            String operation = IamActionRegistry.routedOperation(SERVICE, request);
             if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)) {
                 return;
             }
             byte[] body = IamConditionContextResolver.bufferEntity(request);
-            request.setProperty(CALL, new Call(operation, labels(request), request.getUriInfo().getQueryParameters(),
-                    json(body)));
+            request.setProperty(CALL, new Call(operation, IamActionRegistry.pathLabels(SERVICE, request),
+                    request.getUriInfo().getQueryParameters(), json(body)));
         } catch (RuntimeException e) {
             // The call is served either way; a record that could not be prepared is logged, not raised.
             LOG.warnv(e, "Failed to read the AWS Backup call for CloudTrail");
@@ -156,41 +145,6 @@ public class BackupCloudTrailEvents implements ContainerRequestFilter, Container
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
         }
-    }
-
-    /**
-     * The operation the matched controller method serves: a {@link BackupController} method is named after its
-     * operation, and the shared tags controller serves AWS Backup's ListTags and TagResource routes.
-     */
-    private String operation() {
-        Method method = resourceInfo == null ? null : resourceInfo.getResourceMethod();
-        if (method == null) {
-            return null;
-        }
-        Class<?> controller = resourceInfo.getResourceClass();
-        if (BackupController.class.equals(controller)) {
-            String name = method.getName();
-            return Character.toUpperCase(name.charAt(0)) + name.substring(1);
-        }
-        return SharedTagsController.class.equals(controller) ? TAG_OPERATIONS.get(method.getName()) : null;
-    }
-
-    /**
-     * The request's path parameters by the names AWS Backup's model gives them, which its controller uses, and
-     * the shared tags controller's {@code arn} as the model's {@code resourceArn}, without ListTags' trailing slash.
-     */
-    private static Map<String, String> labels(ContainerRequestContext request) {
-        Map<String, String> labels = new HashMap<>();
-        for (Map.Entry<String, List<String>> parameter : request.getUriInfo().getPathParameters().entrySet()) {
-            if (!parameter.getValue().isEmpty()) {
-                labels.put(parameter.getKey(), parameter.getValue().getFirst());
-            }
-        }
-        String arn = labels.remove("arn");
-        if (arn != null) {
-            labels.put("resourceArn", arn.endsWith("/") ? arn.substring(0, arn.length() - 1) : arn);
-        }
-        return labels;
     }
 
     /** The JSON a controller answered with, whatever form its entity takes; null when it answered nothing. */
