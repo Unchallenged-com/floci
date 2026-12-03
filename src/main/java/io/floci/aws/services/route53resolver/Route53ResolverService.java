@@ -198,7 +198,7 @@ public class Route53ResolverService {
                 return list;
             }
         }
-        throw new AwsException("ResourceNotFoundException", "Firewall domain list not found: " + id, 404);
+        throw new AwsException("ResourceNotFoundException", "Firewall domain list not found: " + id, 400);
     }
 
     // ---------- Custom firewall domain lists ----------
