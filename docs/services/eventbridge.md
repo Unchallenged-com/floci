@@ -398,6 +398,37 @@ sender, or no policy at all, refuses the delivery with `AccessDeniedException`, 
 as `NO_PERMISSIONS` and dead-letters without retrying. The same targets with a `RoleArn` are not checked.
 With enforcement off, nothing is checked.
 
+## Dead-Letter Queue and KMS Key Permissions
+
+With IAM enforcement on, EventBridge sends to a dead-letter queue, and uses a customer managed KMS key, only
+as far as their policies allow `events.amazonaws.com`. With enforcement off, nothing here is checked.
+
+- A target's dead-letter queue takes a failed event only if its queue policy allows `events.amazonaws.com`
+  `sqs:SendMessage`, with `aws:SourceArn` the rule's ARN and `aws:SourceAccount` its account: "To successfully
+  deliver events to the queue, EventBridge must have permission to do so"
+  ([Using dead-letter queues to process undelivered events in EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html)).
+  An event the queue refuses is lost, with a `WARN` in the Floci logs.
+- An SQS queue or SNS topic encrypted with a KMS key (`KmsMasterKeyId`), whether it is a target without a
+  `RoleArn` or a dead-letter queue, needs a key policy that allows `events.amazonaws.com` `kms:GenerateDataKey`
+  and `kms:Decrypt`: "If your Amazon SQS queue is encrypted, you must create a customer-managed KMS key and
+  include the following permission section in your KMS key policy", and the same for an encrypted topic
+  ([Troubleshooting Amazon EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-troubleshooting.html)).
+  The key is judged with the rule as `aws:SourceArn`. An AWS managed key such as `alias/aws/sqs` names no
+  service principal, so it refuses EventBridge too. A key that does not exist, is disabled or is pending
+  deletion refuses the send as well. A target delivery fails as SQS and SNS answer it (`KmsAccessDenied`,
+  `KmsNotFound`, `KmsDisabled`, `KmsInvalidState`, or SNS's `KMS...` codes), recorded as `NO_PERMISSIONS` for
+  an access denial, and dead-lettered without retrying; a dead-letter queue that refuses loses the event.
+- A custom or partner event put on an event bus encrypted with a customer managed key (`KmsKeyIdentifier`) is
+  delivered only if the key exists, is enabled, and its key policy allows `events.amazonaws.com`
+  `kms:GenerateDataKey` and `kms:Decrypt`
+  ([Authorizing EventBridge to use a customer managed key](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-encryption-key-policy.html)),
+  judged with the bus as `aws:SourceArn` and as `kms:EncryptionContext:aws:events:event-bus:arn`, the
+  encryption context EventBridge passes
+  ([Encrypting EventBridge event buses with AWS KMS keys](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-encryption-event-bus-cmkey.html)).
+  Otherwise the event is not processed on the bus: no rule matches it, no archive keeps it, and Floci logs a
+  `WARN`. `PutEvents` still answers it with an event id. Events from AWS services use an AWS owned key and are
+  not checked. Floci does not send such an event to the bus's own `DeadLetterConfig` queue.
+
 ## API Destination Targets
 
 A matching rule can send events directly to HTTP or HTTPS endpoints via API destinations. An API destination pairs an HTTP endpoint URL and HTTP method with an EventBridge Connection for authentication (API key, basic auth, or OAuth client credentials).

@@ -800,6 +800,6 @@ class EventBridgeInvokerTest {
         return new EventBridgeInvoker(lambdaService, sqsService, mock(SnsService.class), batchService,
                 firehoseService, null, eventBridgeService, ecsService, null, stepFunctionsService,
                 mock(RedshiftDataService.class), null, mock(ServiceRegistry.class), regionResolver,
-                JacksonConfig.jsonMapper(), config, null, eventBridgeV2Service, null);
+                JacksonConfig.jsonMapper(), config, null, eventBridgeV2Service, null, null);
     }
 }
