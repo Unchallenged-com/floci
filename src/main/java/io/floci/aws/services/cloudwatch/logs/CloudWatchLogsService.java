@@ -1454,6 +1454,40 @@ public class CloudWatchLogsService implements ResourceProvider, Resettable {
         return policies;
     }
 
+    /**
+     * The documents of the resource policies that decide an AWS service's write to log group {@code groupName} of
+     * {@code accountId} in {@code region}: the account's policies of the Region, by name, then the one
+     * {@code PutResourcePolicy} attached to the group itself. Read in that account, for a caller outside its
+     * requests, such as EventBridge delivering an event to the group.
+     */
+    public List<String> servicePrincipalPolicyDocuments(String accountId, String region, String groupName) {
+        String accountPolicies = resourcePolicyKeyPrefix(region);
+        String groupPolicy = scopedKey(region, groupName);
+        String defaultAccount = regionResolver != null ? regionResolver.getDefaultAccountId() : null;
+        List<ResourcePolicy> policies = new ArrayList<>();
+        ResourcePolicy attached = null;
+        for (AccountAwareStorageBackend.AccountEntry<ResourcePolicy> entry : AccountAwareStorageBackend
+                .entriesInEveryAccount(resourcePolicyStore, defaultAccount,
+                        key -> key.startsWith(accountPolicies) || key.equals(groupPolicy))) {
+            if (!accountId.equals(entry.accountId())) {
+                continue;
+            }
+            if (entry.key().equals(groupPolicy)) {
+                attached = entry.value();
+            } else {
+                policies.add(entry.value());
+            }
+        }
+        policies.sort(Comparator.comparing(ResourcePolicy::getPolicyName));
+        if (attached != null) {
+            policies.add(attached);
+        }
+        return policies.stream()
+                .map(ResourcePolicy::getPolicyDocument)
+                .filter(document -> document != null && !document.isBlank())
+                .toList();
+    }
+
     public void deleteResourcePolicy(String policyName, String region) {
         String key = resourcePolicyKey(region, policyName);
         if (resourcePolicyStore.get(key).isEmpty()) {

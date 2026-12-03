@@ -99,6 +99,8 @@ public class EventBridgeInvoker {
     private final RedshiftDataTargetSubmitter redshiftSubmitter;
     private final AppSyncTargetInvoker appSyncTargetInvoker;
     private final EventBridgeV2Service eventBridgeV2Service;
+    private final CloudWatchLogsTargetInvoker logsTargetInvoker;
+    private final ApiGatewayTargetInvoker apiGatewayTargetInvoker;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -114,12 +116,13 @@ public class EventBridgeInvoker {
                               RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                               ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker,
-                              EventBridgeV2Service eventBridgeV2Service) {
+                              EventBridgeV2Service eventBridgeV2Service, CloudWatchLogsTargetInvoker logsTargetInvoker,
+                              ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
-                eventBridgeV2Service);
+                eventBridgeV2Service, logsTargetInvoker, apiGatewayTargetInvoker);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -131,7 +134,7 @@ public class EventBridgeInvoker {
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -188,7 +191,8 @@ public class EventBridgeInvoker {
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null,
+                null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -198,7 +202,8 @@ public class EventBridgeInvoker {
                                RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                                ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker,
-                               EventBridgeV2Service eventBridgeV2Service) {
+                               EventBridgeV2Service eventBridgeV2Service, CloudWatchLogsTargetInvoker logsTargetInvoker,
+                               ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -214,6 +219,8 @@ public class EventBridgeInvoker {
         this.redshiftSubmitter = new RedshiftDataTargetSubmitter(redshiftDataService, objectMapper);
         this.appSyncTargetInvoker = appSyncTargetInvoker;
         this.eventBridgeV2Service = eventBridgeV2Service;
+        this.logsTargetInvoker = logsTargetInvoker;
+        this.apiGatewayTargetInvoker = apiGatewayTargetInvoker;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -450,6 +457,19 @@ public class EventBridgeInvoker {
                     throw new AwsException("ServiceNotAvailableException", "AppSync delivery is not available.", 400);
                 }
                 appSyncTargetInvoker.invoke(target, payload, ruleArn, regionResolver.getAccountId());
+            } else if (AwsArnUtils.isArnFor(arn, "logs")) {
+                if (logsTargetInvoker == null) {
+                    throw new AwsException("ServiceNotAvailableException",
+                            "CloudWatch Logs delivery is not available.", 400);
+                }
+                logsTargetInvoker.invoke(target, payload, eventJson, ruleArn);
+                LOG.debugv("EventBridge delivered to CloudWatch Logs: {0}", arn);
+            } else if (AwsArnUtils.isArnFor(arn, "execute-api")) {
+                if (apiGatewayTargetInvoker == null) {
+                    throw new AwsException("ServiceNotAvailableException", "API Gateway delivery is not available.", 400);
+                }
+                apiGatewayTargetInvoker.invoke(target, payload, ruleArn);
+                LOG.debugv("EventBridge delivered to API Gateway: {0}", arn);
             } else {
                 LOG.warnv("EventBridge: unsupported target ARN type: {0}", arn);
             }
@@ -782,7 +802,7 @@ public class EventBridgeInvoker {
     }
 
     // 429 and 5xx are retried by TargetDispatcher (THROTTLING / ERROR_FROM_TARGET); any other non-2xx is permanent
-    private static void requireSuccess(int status, String what, URI uri) {
+    static void requireSuccess(int status, String what, URI uri) {
         if (status / 100 == 2) {
             return;
         }
