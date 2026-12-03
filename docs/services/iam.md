@@ -4763,7 +4763,8 @@ floci populates:
   not specify a cluster, the default cluster is assumed", a request leaving it out as the `default` cluster. It is
   read so also for an action that takes it on its resource type alone, as `CreateService` and `UpdateService` take it
   on their `service`, whose ARN the request's `cluster` fills (see [ECS](ecs.md)). The type each such key holds the
-  ARN of is the table's `arnTypes`, and the members that default its `defaults`. In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
+  ARN of is the table's `arnTypes`, and the members that default its `defaults`. The ECS call a state machine's task makes as its
+  role carries `ecs:cluster` the same way (see [Step Functions](step-functions.md)). In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
   that path, from the top of the request: `codebuild:vpcConfig.vpcId` from a `CreateProject`'s `vpcConfig.vpcId`. A
   key holding a variable there is read once for each entry of the map or element of the list it names, in a JSON or
   CBOR body, under the name the entry's key or the element's member of the variable's name gives it:

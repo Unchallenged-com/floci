@@ -53,6 +53,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -708,23 +709,55 @@ public class IamConditionContextResolver {
     }
 
     /**
+     * The keys a JSON request for {@code action} carries in its own members, read as the same request made directly
+     * is ({@link #requestMemberConditions}), for a call that is not an HTTP request of its own (a state machine's
+     * task), in the partition, Region and account given, {@code stored} giving the default the service uses for a
+     * member left out; null when it carries none, or its request is not sent as JSON. Members a direct request sends
+     * in its query string or path are not in such a body, and name nothing.
+     */
+    static Map<String, List<String>> requestConditionsOfBody(String action, JsonNode body, String partition,
+                                                              String region, String accountId,
+                                                              StoredResourceArns stored) {
+        String protocol = RequestConditionKeys.protocol(action);
+        if (body == null || !("json".equals(protocol) || "rest-json".equals(protocol))) {
+            return null;
+        }
+        Function<String, List<String>> values = member -> member.startsWith("?") || member.startsWith("/")
+                ? List.of() : memberValues(body, member, "boolean".equals(RequestConditionKeys.type(action, member)));
+        Function<String, Map<String, List<String>>> filled = member -> filledValues(body, member,
+                "boolean".equals(RequestConditionKeys.type(action, member)));
+        return requestConditions(action, member -> formattedValues(member, values), filled, null,
+                namedArns(action.substring(0, action.indexOf(':')), partition, region, accountId, () -> stored));
+    }
+
+    /**
      * How a request of the namespace names a resource of a type by name, or by leaving its member out, for a key the
      * table types as that type's ARN ({@code ecs:cluster}): a name is the caller's resource of that name in the
      * request's Region, and a member left out is the default the namespace's service acts on.
      */
     private NamedArns namedArns(String namespace) {
         String region = requestRegion();
+        // The stored resources are looked up only for a member left out, as before this reader read names.
+        return namedArns(namespace, regionResolver.partitionForRegion(region), region, requestContext.getAccountId(),
+                () -> storedResourceArns(namespace));
+    }
+
+    /**
+     * How a request of the namespace made in {@code partition}, {@code region} and {@code accountId} names a resource
+     * of a type by name, or by leaving its member out, {@code stored} giving the default its service acts on.
+     */
+    private static NamedArns namedArns(String namespace, String partition, String region, String accountId,
+                                       Supplier<StoredResourceArns> stored) {
         return new NamedArns() {
             @Override
             public String named(String type, String name) {
-                return RequestResources.idArn(namespace, type, name, regionResolver.partitionForRegion(region),
-                        region, requestContext.getAccountId());
+                return RequestResources.idArn(namespace, type, name, partition, region, accountId);
             }
 
             @Override
             public String defaulted(String type) {
-                StoredResourceArns stored = storedResourceArns(namespace);
-                return stored == null ? null : stored.findDefault(type, region).orElse(null);
+                StoredResourceArns found = stored.get();
+                return found == null ? null : found.findDefault(type, region).orElse(null);
             }
         };
     }

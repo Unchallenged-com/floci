@@ -48,6 +48,20 @@ class RequestChecksTest {
     }
 
     /**
+     * The keys a request gives in its own members are checked with its action, as the filter reads the same request:
+     * {@code ecs:cluster} is the ARN of the cluster it names by name or ARN.
+     */
+    @Test
+    void theKeysARequestGivesInItsMembersAreCheckedWithItsAction() throws Exception {
+        String cluster = "arn:aws:ecs:us-east-1:000000000000:cluster/c";
+        Map<String, List<String>> onCluster = Map.of("ecs:cluster", List.of(cluster));
+        assertEquals(List.of(new RequestChecks.Check("ecs:ListServices", "*", onCluster)),
+                checks("ecs:ListServices", "{\"cluster\":\"c\"}"));
+        assertEquals(List.of(new RequestChecks.Check("ecs:ListServices", "*", onCluster)),
+                checks("ecs:ListServices", "{\"cluster\":\"" + cluster + "\"}"));
+    }
+
+    /**
      * A create whose tags need several tagging actions is checked for each with the tags, on the resource the page
      * granting them names, as the Aurora User Guide has for a data group: "To add tags when you create a data group,
      * grant rds:AddTagsToResource and rds:AddTagsToDataGroup on *". The create itself is checked on its cluster.
