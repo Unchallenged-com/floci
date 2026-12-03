@@ -379,8 +379,40 @@ The value must be between 1 and 1600 characters when supplied.
 With IAM enforcement on, [AppSync targets](#appsync-targets) and
 [Redshift Data API targets](#redshift-data-api-targets) check the role's existence,
 trust and permissions, including source-rule conditions. With enforcement off,
-these checks are skipped. Other target types store the role as
-configuration without assuming it or enforcing its IAM policies.
+these checks are skipped.
+
+With IAM enforcement on, a delivery to one of the following targets with a `RoleArn` is made only when the
+role belongs to the rule's account, trusts `events.amazonaws.com` (a trust condition on `aws:SourceArn` sees
+the rule's ARN, one on `aws:SourceAccount` the rule's account) and is allowed the call EventBridge makes on
+the target:
+
+| Target | The role needs |
+|---|---|
+| Lambda function | `lambda:InvokeFunction` on the function |
+| SQS queue | `sqs:SendMessage` on the queue |
+| SNS topic | `sns:Publish` on the topic |
+| Kinesis stream | `kinesis:PutRecord` on the stream |
+| Step Functions state machine | `states:StartExecution` on the state machine |
+| Event bus, in the same or another account | `events:PutEvents` on the bus |
+| API destination | `events:InvokeApiDestination` on the API destination |
+| ECS cluster | `ecs:RunTask` on the task definition revision, with `ecs:cluster` the target's cluster, and `iam:PassRole` on the task definition's task and execution roles, with `iam:PassedToService` `ecs-tasks.amazonaws.com` |
+| Batch job queue | `batch:SubmitJob` on the job queue and the job definition revision |
+
+"If you specify a `RoleArn` for Lambda, Amazon SNS, or Amazon SQS targets, ensure the role has the required
+permissions (for example, `lambda:InvokeFunction`, `sns:Publish`, or `sqs:SendMessage`)"
+([Using resource-based policies for Amazon EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html));
+the other actions are those of
+[IAM roles for sending events to targets in Amazon EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-events-iam-roles.html)
+and, for Batch, [EventBridge IAM role](https://docs.aws.amazon.com/batch/latest/userguide/CWE_IAM_role.html)
+in the AWS Batch User Guide. The role is judged as any role calling the target is: its identity policies,
+permissions boundary and the account's service control policies, with the target's own policy (a queue,
+topic, function or bus policy), either of which allows the call within one account, and both across accounts.
+
+A role that does not exist, does not trust EventBridge or is not allowed the call refuses the delivery with
+`AccessDeniedException`, which the dispatcher records as `NO_PERMISSIONS` and dead-letters without retrying:
+"Without the appropriate IAM role or resource-based policy, EventBridge cannot invoke the target, and event
+delivery fails". A Firehose stream target's role is not checked, the guides naming no action for it. With
+enforcement off, no role is checked.
 
 ## Target Identity
 
@@ -395,8 +427,8 @@ With IAM enforcement on, the function policy, topic policy or queue policy has t
 `events.amazonaws.com` the action (`lambda:InvokeFunction`, `sns:Publish` or `sqs:SendMessage`), with
 `aws:SourceArn` the rule's ARN and `aws:SourceAccount` the rule's account. A statement that names only the
 sender, or no policy at all, refuses the delivery with `AccessDeniedException`, which the dispatcher records
-as `NO_PERMISSIONS` and dead-letters without retrying. The same targets with a `RoleArn` are not checked.
-With enforcement off, nothing is checked.
+as `NO_PERMISSIONS` and dead-letters without retrying. The same targets with a `RoleArn` are checked against
+the role instead ([Target Roles](#target-roles)). With enforcement off, nothing is checked.
 
 ## API Destination Targets
 
