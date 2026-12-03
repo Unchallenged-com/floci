@@ -3,8 +3,8 @@ package io.floci.aws.services.cloudformation.provisioners;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.services.cloudformation.model.StackResource;
+import io.floci.aws.services.organizations.OrganizationsJsonHandler;
 import io.floci.aws.services.organizations.OrganizationsService;
-import io.floci.aws.services.organizations.model.CreateAccountStatus;
 import io.floci.aws.services.organizations.model.Organization;
 import io.floci.aws.services.organizations.model.OrganizationAccount;
 import io.floci.aws.services.organizations.model.OrganizationPolicy;
@@ -13,6 +13,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -27,6 +30,14 @@ import java.util.Set;
  * <p>Attribute names come from the registry schemas in
  * {@code aws-cloudformation-resource-providers-organizations} ({@code readOnlyProperties}), so
  * {@code Fn::GetAtt} resolves the same keys AWS publishes.
+ *
+ * <p>Each write is the Organizations API call AWS's resource handlers make for the type
+ * ({@code aws-cloudformation-resource-providers-organizations}: {@code CreateOrganization},
+ * {@code CreateOrganizationalUnit}, {@code CreateAccount}, {@code MoveAccount}, {@code CreatePolicy},
+ * {@code AttachPolicy}, {@code PutResourcePolicy}, their updates, tags and deletes), made through
+ * Organizations' own handler ({@link OrganizationsJsonHandler#call}), so it is validated, answered and recorded
+ * in CloudTrail as that call, by the stack operation's caller through CloudFormation. Reads go to the service
+ * directly and are not recorded.
  */
 @ApplicationScoped
 public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
@@ -40,10 +51,13 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
     private static final String RESOURCE_POLICY = "AWS::Organizations::ResourcePolicy";
 
     private final OrganizationsService organizationsService;
+    private final OrganizationsJsonHandler organizations;
 
     @Inject
-    public OrganizationsCfnProvisioner(OrganizationsService organizationsService) {
+    public OrganizationsCfnProvisioner(OrganizationsService organizationsService,
+                                       OrganizationsJsonHandler organizations) {
         this.organizationsService = organizationsService;
+        this.organizations = organizations;
     }
 
     @Override
@@ -74,13 +88,15 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
                     physicalId, resourceType);
             return;
         }
+        Calls calls = new Calls(caller, region);
         try {
             switch (resourceType) {
-                case ORGANIZATION -> organizationsService.deleteOrganization(caller);
-                case ORGANIZATIONAL_UNIT -> organizationsService.deleteOrganizationalUnit(caller, physicalId);
-                case ACCOUNT -> organizationsService.removeAccountFromOrganization(caller, physicalId);
-                case POLICY -> deletePolicy(caller, physicalId);
-                case RESOURCE_POLICY -> organizationsService.deleteResourcePolicy(caller);
+                case ORGANIZATION -> calls.make("DeleteOrganization", request());
+                case ORGANIZATIONAL_UNIT -> calls.make("DeleteOrganizationalUnit",
+                        request().put("OrganizationalUnitId", physicalId));
+                case ACCOUNT -> calls.make("RemoveAccountFromOrganization", request().put("AccountId", physicalId));
+                case POLICY -> deletePolicy(calls, physicalId);
+                case RESOURCE_POLICY -> calls.make("DeleteResourcePolicy", request());
                 default -> LOG.debugv("No Organizations delete for {0}", resourceType);
             }
         } catch (AwsException e) {
@@ -96,17 +112,19 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
 
     private void provisionOrganization(StackResource r, JsonNode props, ProvisionContext ctx) {
         String featureSet = ctx.resolveOptional(props, "FeatureSet");
+        Calls calls = new Calls(ctx);
         Organization organization;
         if (r.getPhysicalId() != null) {
             // UpdateStack re-invokes provision with the previous physical id. FeatureSet is the
             // only settable property, and the only legal transition is the one-way upgrade to ALL.
             organization = organizationsService.describeOrganization(ctx.accountId());
             if ("ALL".equals(featureSet) && !"ALL".equals(organization.getFeatureSet())) {
-                organizationsService.enableAllFeatures(ctx.accountId());
+                calls.make("EnableAllFeatures", request());
                 organization = organizationsService.describeOrganization(ctx.accountId());
             }
         } else {
-            organization = organizationsService.createOrganization(ctx.accountId(), featureSet);
+            calls.make("CreateOrganization", putIfSet(request(), "FeatureSet", featureSet));
+            organization = organizationsService.describeOrganization(ctx.accountId());
         }
 
         // AWS documents Organization as a special case: Ref returns the management account id,
@@ -127,20 +145,26 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
         String parentId = ctx.resolveOptional(props, "ParentId");
         Map<String, String> tags = resolveTags(props, ctx);
 
-        OrganizationalUnit unit;
+        Calls calls = new Calls(ctx);
+        String unitId;
         if (r.getPhysicalId() != null) {
             // ParentId is createOnly in the registry schema, so an update only renames.
-            unit = organizationsService.updateOrganizationalUnit(ctx.accountId(), r.getPhysicalId(), name);
-            replaceTags(ctx.accountId(), unit.getId(), tags);
+            unitId = calls.make("UpdateOrganizationalUnit", putIfSet(request()
+                    .put("OrganizationalUnitId", r.getPhysicalId()), "Name", name))
+                    .path("OrganizationalUnit").path("Id").asString();
+            replaceTags(calls, unitId, tags);
         } else {
-            unit = organizationsService.createOrganizationalUnit(ctx.accountId(), parentId, name, tags);
+            unitId = calls.make("CreateOrganizationalUnit", putTags(putIfSet(putIfSet(request(),
+                    "ParentId", parentId), "Name", name), tags))
+                    .path("OrganizationalUnit").path("Id").asString();
             // The OU is real once createOrganizationalUnit returns, so mark it stack-owned before
             // the Path lookup below gets a chance to throw. CloudFormationService only deletes a
             // CREATE_FAILED resource that is both marked owned and carries a physical id.
             r.getAttributes().put(CfnRollback.ROLLBACK_OWNED_ATTR, "true");
         }
+        r.setPhysicalId(unitId);
+        OrganizationalUnit unit = organizationsService.describeOrganizationalUnit(ctx.accountId(), unitId);
 
-        r.setPhysicalId(unit.getId());
         r.getAttributes().put("Id", unit.getId());
         r.getAttributes().put("Arn", unit.getArn());
         r.getAttributes().put("Path", organizationsService.organizationPath(ctx.accountId(), unit.getId()));
@@ -156,10 +180,11 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
         List<String> parentIds = ctx.resolveStringList(props, "ParentIds");
         String desiredParent = parentIds.isEmpty() ? null : parentIds.get(0);
 
+        Calls calls = new Calls(ctx);
         OrganizationAccount account;
         if (r.getPhysicalId() != null) {
             account = organizationsService.describeAccount(ctx.accountId(), r.getPhysicalId());
-            replaceTags(ctx.accountId(), account.getId(), tags);
+            replaceTags(calls, account.getId(), tags);
         } else {
             // The resource handler looks for the email among the organization's accounts first, and fails
             // without calling CreateAccount when one has it (aws-cloudformation-resource-providers-organizations,
@@ -170,11 +195,12 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
                 throw new AwsException("AlreadyExists",
                         "Account with email [" + email + "] already exists.", 400);
             }
-            CreateAccountStatus status =
-                    organizationsService.createAccount(ctx.accountId(), email, accountName, tags, false);
-            if (!"SUCCEEDED".equals(status.getState())) {
-                throw new AwsException("ConstraintViolationException",
-                        "CreateAccount for " + accountName + " failed: " + status.getFailureReason(), 400);
+            JsonNode status = calls.make("CreateAccount", putTags(putIfSet(putIfSet(request(),
+                    "Email", email), "AccountName", accountName), tags)).path("CreateAccountStatus");
+            String accountId = JsonNodes.asText(status.path("AccountId"), null);
+            if (!"SUCCEEDED".equals(JsonNodes.asText(status.path("State"), null))) {
+                throw new AwsException("ConstraintViolationException", "CreateAccount for " + accountName
+                        + " failed: " + JsonNodes.asText(status.path("FailureReason"), null), 400);
             }
             // CreateAccount has already made this a real member of the organization, so claim it
             // for the stack before anything else can throw. CloudFormationService only deletes a
@@ -183,13 +209,13 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
             // that isn't there — a broken Ref or a stale literal. Recording either marker later
             // would leave the account behind, unmanaged, after the stack reported its rollback.
             r.getAttributes().put(CfnRollback.ROLLBACK_OWNED_ATTR, "true");
-            r.setPhysicalId(status.getAccountId());
-            account = organizationsService.describeAccount(ctx.accountId(), status.getAccountId());
+            r.setPhysicalId(accountId);
+            account = organizationsService.describeAccount(ctx.accountId(), accountId);
         }
 
         if (desiredParent != null && !desiredParent.equals(account.getParentId())) {
-            organizationsService.moveAccount(
-                    ctx.accountId(), account.getId(), account.getParentId(), desiredParent);
+            calls.make("MoveAccount", request().put("AccountId", account.getId())
+                    .put("SourceParentId", account.getParentId()).put("DestinationParentId", desiredParent));
             account = organizationsService.describeAccount(ctx.accountId(), account.getId());
         }
 
@@ -219,22 +245,27 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
         Map<String, String> tags = resolveTags(props, ctx);
         Set<String> desiredTargets = new LinkedHashSet<>(ctx.resolveStringList(props, "TargetIds"));
 
-        OrganizationPolicy policy;
+        Calls calls = new Calls(ctx);
+        String policyId;
         if (r.getPhysicalId() != null) {
-            policy = organizationsService.updatePolicy(
-                    ctx.accountId(), r.getPhysicalId(), name, description, content);
-            replaceTags(ctx.accountId(), policy.getId(), tags);
+            policyId = calls.make("UpdatePolicy", putIfSet(putIfSet(putIfSet(request()
+                    .put("PolicyId", r.getPhysicalId()), "Name", name), "Description", description),
+                    "Content", content)).path("Policy").path("PolicySummary").path("Id").asString();
+            replaceTags(calls, policyId, tags);
         } else {
-            policy = organizationsService.createPolicy(ctx.accountId(), content, description, name, type, tags);
+            policyId = calls.make("CreatePolicy", putTags(putIfSet(putIfSet(putIfSet(putIfSet(request(),
+                    "Content", content), "Description", description), "Name", name), "Type", type), tags))
+                    .path("Policy").path("PolicySummary").path("Id").asString();
             // As above: the policy is real once createPolicy returns, so mark it stack-owned before
             // reconcileTargets gets a chance to throw.
             r.getAttributes().put(CfnRollback.ROLLBACK_OWNED_ATTR, "true");
         }
         // Same ordering as provisionAccount: the policy already exists once createPolicy returns,
         // so claim the id before reconcileTargets, whose attach/detach calls can throw.
-        r.setPhysicalId(policy.getId());
+        r.setPhysicalId(policyId);
+        OrganizationPolicy policy = organizationsService.describePolicy(ctx.accountId(), policyId);
 
-        reconcileTargets(ctx.accountId(), policy, desiredTargets);
+        reconcileTargets(calls, policy, desiredTargets);
 
         r.getAttributes().put("Id", policy.getId());
         r.getAttributes().put("Arn", policy.getArn());
@@ -242,25 +273,25 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
     }
 
     /** Attaches targets the template added and detaches the ones it dropped. */
-    private void reconcileTargets(String caller, OrganizationPolicy policy, Set<String> desired) {
+    private static void reconcileTargets(Calls calls, OrganizationPolicy policy, Set<String> desired) {
         Set<String> current = new LinkedHashSet<>(policy.getTargets());
         for (String target : desired) {
             if (!current.contains(target)) {
-                organizationsService.attachPolicy(caller, policy.getId(), target);
+                calls.make("AttachPolicy", request().put("PolicyId", policy.getId()).put("TargetId", target));
             }
         }
         for (String target : current) {
             if (!desired.contains(target)) {
-                organizationsService.detachPolicy(caller, policy.getId(), target);
+                calls.make("DetachPolicy", request().put("PolicyId", policy.getId()).put("TargetId", target));
             }
         }
     }
 
-    private void deletePolicy(String caller, String policyId) {
+    private void deletePolicy(Calls calls, String policyId) {
         // DeletePolicy refuses while the policy is still attached, so drop the attachments first.
-        organizationsService.listTargetsForPolicy(caller, policyId)
-                .forEach(target -> organizationsService.detachPolicy(caller, policyId, target.targetId()));
-        organizationsService.deletePolicy(caller, policyId);
+        organizationsService.listTargetsForPolicy(calls.caller(), policyId).forEach(target -> calls.make(
+                "DetachPolicy", request().put("PolicyId", policyId).put("TargetId", target.targetId())));
+        calls.make("DeletePolicy", request().put("PolicyId", policyId));
     }
 
     // ──────────────────────────── Resource policy ────────────────────────────
@@ -269,14 +300,15 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
         String content = resolveContent(props, ctx);
         Map<String, String> tags = resolveTags(props, ctx);
 
-        OrganizationsService.ResourcePolicyView policy;
+        Calls calls = new Calls(ctx);
         if (ctx.isUpdate()) {
             // PutResourcePolicy applies Tags only when it creates the policy.
-            policy = organizationsService.putResourcePolicy(ctx.accountId(), content, null);
-            replaceTags(ctx.accountId(), policy.id(), tags);
+            calls.make("PutResourcePolicy", putIfSet(request(), "Content", content));
+            replaceTags(calls, organizationsService.describeResourcePolicy(ctx.accountId()).id(), tags);
         } else {
-            policy = organizationsService.putResourcePolicy(ctx.accountId(), content, tags);
+            calls.make("PutResourcePolicy", putTags(putIfSet(request(), "Content", content), tags));
         }
+        OrganizationsService.ResourcePolicyView policy = organizationsService.describeResourcePolicy(ctx.accountId());
 
         r.setPhysicalId(policy.id());
         r.getAttributes().put("Id", policy.id());
@@ -317,19 +349,63 @@ public class OrganizationsCfnProvisioner implements CfnResourceProvisioner {
      * Makes the stored tags match the template on update: tag keys the template dropped are
      * removed rather than left behind from the previous revision.
      */
-    private void replaceTags(String caller, String resourceId, Map<String, String> tags) {
+    private void replaceTags(Calls calls, String resourceId, Map<String, String> tags) {
         if (tags == null) {
             return;
         }
-        List<String> stale = organizationsService.listTagsForResource(caller, resourceId).keySet().stream()
+        List<String> stale = organizationsService.listTagsForResource(calls.caller(), resourceId).keySet().stream()
                 .filter(key -> !tags.containsKey(key))
                 .toList();
         if (!stale.isEmpty()) {
-            organizationsService.untagResource(caller, resourceId, stale);
+            ObjectNode untag = request().put("ResourceId", resourceId);
+            ArrayNode keys = untag.putArray("TagKeys");
+            stale.forEach(keys::add);
+            calls.make("UntagResource", untag);
         }
         if (!tags.isEmpty()) {
-            organizationsService.tagResource(caller, resourceId, tags);
+            calls.make("TagResource", putTags(request().put("ResourceId", resourceId), tags));
         }
+    }
+
+    /** The Organizations calls of one resource operation, made as {@code caller}, signed for {@code region}. */
+    private final class Calls {
+
+        private final String caller;
+        private final String region;
+
+        Calls(String caller, String region) {
+            this.caller = caller;
+            this.region = region;
+        }
+
+        Calls(ProvisionContext ctx) {
+            this(ctx.accountId(), ctx.region());
+        }
+
+        String caller() {
+            return caller;
+        }
+
+        JsonNode make(String action, ObjectNode request) {
+            return organizations.call(action, request, region, caller);
+        }
+    }
+
+    private static ObjectNode request() {
+        return JsonNodeFactory.instance.objectNode();
+    }
+
+    private static ObjectNode putIfSet(ObjectNode request, String member, String value) {
+        return value == null ? request : request.put(member, value);
+    }
+
+    /** {@code Tags} as the API takes them, a list of {@code {Key, Value}}, left out when there are none. */
+    private static ObjectNode putTags(ObjectNode request, Map<String, String> tags) {
+        if (tags != null && !tags.isEmpty()) {
+            ArrayNode list = request.putArray("Tags");
+            tags.forEach((key, value) -> list.addObject().put("Key", key).put("Value", value));
+        }
+        return request;
     }
 
     private static boolean isNotFound(AwsException e) {

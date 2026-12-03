@@ -584,10 +584,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     /**
      * Records one management call in the account's event history and returns the event only when
      * a logging trail also selects it, putting it on EventBridge's default bus too
-     * ({@link CloudTrailEventBridgeDelivery}).
+     * ({@link CloudTrailEventBridgeDelivery}). A call a service makes for its caller
+     * ({@link RequestScopes#runOnBehalf}) is recorded as {@link #emit} renders it.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null, true);
+        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null, true, RequestScopes.invokedBy());
     }
 
     /**
@@ -596,7 +597,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * of the AWS access portal's ListAccounts, ListAccountRoles and GetRoleCredentials show.
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
-        return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails, true);
+        return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails, true,
+                RequestScopes.invokedBy());
     }
 
     /**
@@ -612,11 +614,12 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         Instant eventTime = Instant.now();
         String sharedEventId = UUID.randomUUID().toString();
         String requestId = in.requestId() != null ? in.requestId() : AwsRequestIds.current();
+        String invokedBy = RequestScopes.invokedBy();
         emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId, "AwsApiCall",
-                null, true);
+                null, true, invokedBy);
         RequestScopes.runAs(otherAccount, () ->
                 emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId,
-                        "AwsApiCall", null, true));
+                        "AwsApiCall", null, true, invokedBy));
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -639,17 +642,27 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     public Optional<ObjectNode> emitServiceEvent(String eventSource, String eventName, String region,
                                                  boolean globalService, boolean readOnly, String invokedBy,
                                                  ObjectNode serviceEventDetails) {
-        ObjectNode identity = mapper.createObjectNode()
-                .put("accountId", regionResolver.getAccountId())
-                .put("invokedBy", invokedBy);
+        ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId());
         return emitManagementEvent(new ManagementEventInput(eventSource, eventName, region, null, null, null,
-                readOnly, invokedBy, invokedBy, null, null, null, globalService, identity, null, null), Instant.now(),
-                null, "AwsServiceEvent", serviceEventDetails, false);
+                readOnly, null, null, null, null, null, globalService, identity, null, null), Instant.now(), null,
+                "AwsServiceEvent", serviceEventDetails, false, invokedBy);
     }
 
+    /**
+     * Records {@code in}. A call {@code invokedBy}, a service, made rather than its caller is rendered as CloudTrail
+     * renders "requests made by services using forward access sessions (FAS), AWS service principals,
+     * service-linked roles, or service roles used by an AWS service": {@code userIdentity.invokedBy} names the
+     * service, and "for services in AWS, only the DNS name is displayed" as {@code sourceIPAddress}, the service is
+     * the {@code userAgent} ("if CloudTrail knows which AWS service made the call, this field is the event source of
+     * the calling service"), whatever the recorder read, and the record has no {@code tlsDetails}, "not present if
+     * the API call was made by an AWS service on your behalf" (CloudTrail record contents and userIdentity
+     * references). Its {@code userIdentity} has no {@code accessKeyId}, as a 2025 record of a call CloudFormation
+     * made for a role session shows it.
+     */
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
                                                      String sharedEventId, String eventType,
-                                                     ObjectNode serviceEventDetails, boolean requested) {
+                                                     ObjectNode serviceEventDetails, boolean requested,
+                                                     String invokedBy) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -674,13 +687,22 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (sharedEventId != null) {
                 record.put("sharedEventID", sharedEventId);
             }
-            record.set("userIdentity", in.userIdentity() != null
-                    ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId()));
-            if (in.sourceIp() != null) {
-                record.put("sourceIPAddress", in.sourceIp());
+            ObjectNode identity = in.userIdentity() != null
+                    ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId());
+            String sourceIp = in.sourceIp();
+            String userAgent = in.userAgent();
+            if (invokedBy != null) {
+                identity.remove("accessKeyId");
+                identity.put("invokedBy", invokedBy);
+                sourceIp = invokedBy;
+                userAgent = invokedBy;
             }
-            if (in.userAgent() != null) {
-                record.put("userAgent", in.userAgent());
+            record.set("userIdentity", identity);
+            if (sourceIp != null) {
+                record.put("sourceIPAddress", sourceIp);
+            }
+            if (userAgent != null) {
+                record.put("userAgent", userAgent);
             }
             if (in.errorCode() != null) {
                 record.put("errorCode", in.errorCode());
