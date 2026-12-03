@@ -18,7 +18,9 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 
 /**
@@ -26,6 +28,9 @@ import static org.hamcrest.Matchers.startsWith;
  * with a forward access session: "By default, CloudFormation uses a temporary session that it generates from your
  * user credentials for stack operations" (CloudFormation service role guide), and "the service that receives a
  * subsequent FAS request also checks the permissions of the same IAM principal" (IAM forward access sessions).
+ * A message a service sends on its own, such as the test event S3 sends to a notification queue, is the service's,
+ * not the caller's: "You must grant the Amazon S3 principal the necessary permissions to call the relevant API to
+ * publish messages to [...] an SQS queue" (S3 event notification permissions).
  */
 @QuarkusTest
 class CloudFormationStackCallerIntegrationTest {
@@ -76,6 +81,47 @@ class CloudFormationStackCallerIntegrationTest {
         given().header("Authorization", auth(account, REGION, "dsql"))
                 .when().get("/cluster/" + identifier)
                 .then().statusCode(200).body("tags", equalTo(Map.of("a", "2")));
+    }
+
+    /** The test event S3 sends when a stack's bucket gets its notification configuration is not the caller's. */
+    @Test
+    void theTestEventS3SendsForAStackIsNotSentAsTheStackCaller() {
+        String account = account();
+        String userName = "s3-notifier-" + suffix();
+        UserCredentials caller = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), auth(account, "iam"),
+                userName);
+        String userId = given().contentType("application/x-www-form-urlencoded")
+                .header("Authorization", auth(account, "iam"))
+                .formParam("Action", "GetUser").formParam("UserName", userName)
+                .when().post("/").then().statusCode(200)
+                .extract().xmlPath().getString("GetUserResponse.GetUserResult.User.UserId");
+        String name = "cfn-caller-" + suffix();
+        String authorization = auth(caller.accessKeyId(), REGION, "cloudformation");
+
+        CfnRequests.deploy("CreateStack", name, """
+                {"Resources": {
+                   "Queue": {"Type": "AWS::SQS::Queue", "Properties": {"QueueName": "%1$s"}},
+                   "Bucket": {"Type": "AWS::S3::Bucket", "Properties": {"BucketName": "%1$s",
+                     "NotificationConfiguration": {"QueueConfigurations": [
+                       {"Event": "s3:ObjectCreated:*", "Queue": {"Fn::GetAtt": ["Queue", "Arn"]}}]}}}},
+                 "Outputs": {"QueueUrl": {"Value": {"Ref": "Queue"}}}}
+                """.formatted(name), authorization, "CREATE_COMPLETE");
+        cleanup.register(() -> CfnStackWaits.deleteStack(name, auth(account, REGION, "cloudformation")));
+        String queueUrl = CfnRequests.output(CfnRequests.describe(name, authorization), "QueueUrl");
+
+        XmlPath received = given().contentType("application/x-www-form-urlencoded")
+                .header("Authorization", auth(account, REGION, "sqs"))
+                .formParam("Action", "ReceiveMessage")
+                .formParam("QueueUrl", queueUrl)
+                .formParam("MaxNumberOfMessages", "1")
+                .formParam("AttributeName.1", "SenderId")
+                .when().post("/").then().statusCode(200)
+                .extract().xmlPath();
+
+        assertThat(received.getString("ReceiveMessageResponse.ReceiveMessageResult.Message.Body"),
+                containsString("s3:TestEvent"));
+        String senderId = received.getString("ReceiveMessageResponse.ReceiveMessageResult.Message.Attribute.Value");
+        assertThat(senderId, not(equalTo(userId)));
     }
 
     private static String clusterTemplate(String policy, String tag) {
