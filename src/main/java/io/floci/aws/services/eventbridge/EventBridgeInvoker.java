@@ -444,7 +444,7 @@ public class EventBridgeInvoker {
                     }
                 }
             } else if (arn.contains(":events:") && arn.contains(":api-destination/")) {
-                deliverToApiDestination(target, payload, region);
+                deliverToApiDestination(target, payload, eventJson, region);
             } else if (arn.contains(":appsync:")) {
                 if (appSyncTargetInvoker == null) {
                     throw new AwsException("ServiceNotAvailableException", "AppSync delivery is not available.", 400);
@@ -497,6 +497,51 @@ public class EventBridgeInvoker {
             throw new AwsException("ValidationException", "Redshift target path resolved to null: " + value, 400);
         }
         return node.isString() ? JsonNodes.asText(node) : node.toString();
+    }
+
+    /**
+     * The target's {@code HttpParameters} with each JSON path value replaced from {@code eventJson}, the event as it
+     * matched: "If you provide a JSON Path (prefixed with "$."), it will be dynamically replaced at runtime with a
+     * value from the event payload (before input transformation)" (PutTargets). Only a value that is a path as a whole
+     * is one: "The entire value must be a JSON path, not just part of it" (EventBridge User Guide, "Dynamic path
+     * parameters"), which covers "all string, non-enum fields" of HttpParameters "except HeaderParameters keys".
+     */
+    HttpParameters resolveHttpParameters(HttpParameters parameters, String eventJson) {
+        if (parameters == null) {
+            return null;
+        }
+        HttpParameters resolved = new HttpParameters();
+        if (parameters.getPathParameterValues() != null) {
+            resolved.setPathParameterValues(parameters.getPathParameterValues().stream()
+                    .map(value -> resolveHttpParameter(value, eventJson))
+                    .toList());
+        }
+        resolved.setHeaderParameters(resolveHttpParameterValues(parameters.getHeaderParameters(), eventJson));
+        resolved.setQueryStringParameters(resolveHttpParameterValues(parameters.getQueryStringParameters(), eventJson));
+        return resolved;
+    }
+
+    private Map<String, String> resolveHttpParameterValues(Map<String, String> values, String eventJson) {
+        if (values == null) {
+            return null;
+        }
+        Map<String, String> resolved = new LinkedHashMap<>();
+        values.forEach((name, value) -> resolved.put(name, resolveHttpParameter(value, eventJson)));
+        return resolved;
+    }
+
+    // AWS does not document a path that matches nothing, null, an object or an array. The event is not delivered
+    // rather than calling a URL the rule does not describe; it is not retried, as the same event fails the same way.
+    private String resolveHttpParameter(String value, String eventJson) {
+        if (value == null || !value.startsWith("$.") || !DYNAMIC_PARAMETER_PATH.matcher(value).matches()) {
+            return value;
+        }
+        JsonNode node = extractNode(value, eventJson);
+        if (node.isMissingNode() || node.isNull() || node.isContainer()) {
+            throw new AwsException("InvalidParameterException", "The HTTP parameter " + value
+                    + " does not resolve to a string, number or boolean of the event.", 400);
+        }
+        return JsonNodes.asText(node);
     }
 
     /**
@@ -696,7 +741,7 @@ public class EventBridgeInvoker {
     }
 
     // Failures are thrown, not just logged, so TargetDispatcher can retry the retryable ones and dead-letter the rest.
-    private void deliverToApiDestination(Target target, String payload, String region) {
+    private void deliverToApiDestination(Target target, String payload, String eventJson, String region) {
         if (eventBridgeService == null) {
             LOG.warnv("EventBridge API Destination target missing EventBridge service: {0}", target.getArn());
             return;
@@ -706,6 +751,7 @@ public class EventBridgeInvoker {
         if (destination == null) {
             throw new AwsException("ResourceNotFoundException", "API destination " + arn + " does not exist.", 400);
         }
+        HttpParameters httpParameters = resolveHttpParameters(target.getHttpParameters(), eventJson);
         acquireRatePermit(destination);
 
         Connection connection = eventBridgeService.findConnectionByArn(destination.getConnectionArn(), region);
@@ -716,7 +762,6 @@ public class EventBridgeInvoker {
                     "API destination " + destination.getName() + " has no InvocationEndpoint.", 400);
         }
 
-        HttpParameters httpParameters = target.getHttpParameters();
         JsonNode authNode = readAuthParameters(connection);
         ConnectionHttpParameters connectionParameters = invocationHttpParameters(authNode);
 
