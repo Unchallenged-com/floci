@@ -18,6 +18,8 @@ class CloudTrailShapesTest {
 
     private static final CloudTrailShapes SHAPES = CloudTrailShapes.of("iam");
     private static final CloudTrailShapes SQS = CloudTrailShapes.of("sqs");
+    private static final CloudTrailShapes SSO_ADMIN = CloudTrailShapes.of("sso-admin");
+    private static final CloudTrailShapes IDENTITY_STORE = CloudTrailShapes.of("identitystore");
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     private static MultivaluedMap<String, String> params(String... pairs) {
@@ -183,5 +185,39 @@ class CloudTrailShapesTest {
                 .path("queueUrl").asString(), equalTo("http://q"));
         assertThat(SQS.result("DeleteQueue", MAPPER.readTree("{}")), nullValue());
         assertThat(SQS.requestParameters("ListMessageMoveTasks", MAPPER.readTree("{}")), nullValue());
+    }
+
+    @Test
+    void aDocumentMemberIsWrittenAsTheCallCarriedIt() throws Exception {
+        JsonNode policy = MAPPER.readTree("""
+                {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+                 "Principal": {"AWS": "arn:aws:iam::111122223333:role/Broker"},
+                 "Action": "sso-oauth:CreateTokenWithIAM", "Resource": "*", "Condition": {"NumericLessThan":
+                 {"aws:MultiFactorAuthAge": 3600}}}]}""");
+        ObjectNode request = MAPPER.createObjectNode()
+                .put("ApplicationArn",
+                        "arn:aws:sso::111122223333:application/ssoins-1111111111111111/apl-1111111111111111")
+                .put("AuthenticationMethodType", "IAM");
+        request.putObject("AuthenticationMethod").putObject("Iam").set("ActorPolicy", policy);
+        ObjectNode read = SSO_ADMIN.requestParameters("PutApplicationAuthenticationMethod", request);
+        assertThat(read.path("authenticationMethodType").asString(), equalTo("IAM"));
+        assertThat(read.path("authenticationMethod").path("iam").path("actorPolicy"), equalTo(policy));
+    }
+
+    @Test
+    void aDocumentMemberTheModelMarksSensitiveIsLeftOutOrWrittenAsTheStylesText() throws Exception {
+        JsonNode request = MAPPER.readTree("""
+                {"IdentityStoreId": "d-1111111111", "UserId": "11111111-2222-3333-4444-555555555555",
+                 "Operations": [{"AttributePath": "name.givenName", "AttributeValue": "Jane"},
+                                {"AttributePath": "addresses", "AttributeValue": [{"locality": "Seattle"}]}]}""");
+        JsonNode leftOut = IDENTITY_STORE.requestParameters("UpdateUser", request).path("operations");
+        assertThat(leftOut.get(0).path("attributePath").asString(), equalTo("name.givenName"));
+        assertThat(leftOut.get(0).has("attributeValue"), equalTo(false));
+        assertThat(leftOut.get(1).has("attributeValue"), equalTo(false));
+        JsonNode hidden = IDENTITY_STORE.requestParameters("UpdateUser", request,
+                new CloudTrailShapes.JsonStyle(false, null, "HIDDEN_DUE_TO_SECURITY_REASONS")).path("operations");
+        assertThat(hidden.get(0).path("attributePath").asString(), equalTo("name.givenName"));
+        assertThat(hidden.get(0).path("attributeValue").asString(), equalTo("HIDDEN_DUE_TO_SECURITY_REASONS"));
+        assertThat(hidden.get(1).path("attributeValue").asString(), equalTo("HIDDEN_DUE_TO_SECURITY_REASONS"));
     }
 }
