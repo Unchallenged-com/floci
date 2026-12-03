@@ -93,6 +93,20 @@ public interface ResourcePolicyProvider {
     }
 
     /**
+     * Policies that apply only to a call an AWS service makes on its own behalf, which
+     * {@code ServiceCallAuthorizer} decides, and never to a request an IAM principal signs: the resource policies
+     * CloudWatch Logs' {@code PutResourcePolicy} sets, which "are not supported for IAM users, roles, or
+     * cross-account principals". The default is none.
+     *
+     * @param credentialScope the target service's credential scope, e.g. "logs"
+     * @param resourceArn the resource the service acts on
+     * @return policy documents and owning account applying to the service's call, or an empty list
+     */
+    default List<ResourcePolicy> getServicePrincipalPolicies(String credentialScope, String resourceArn) {
+        return List.of();
+    }
+
+    /**
      * The ARN the resource is actually named by, which policies are matched against. A request's
      * resource ARN is built in the request's partition; a provider whose resources outlive that
      * (an S3 bucket reachable from any partition) returns it in the partition the resource lives

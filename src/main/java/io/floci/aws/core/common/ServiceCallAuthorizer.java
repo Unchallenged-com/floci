@@ -24,8 +24,9 @@ import java.util.Map;
  * configuration triggered the call.
  *
  * <p>The policy comes from the same {@link ResourcePolicyProvider}s the filter reads, picked by the
- * target ARN's service. A target no provider knows has no policy, and a policy that says nothing
- * denies, as on AWS.
+ * target ARN's service, with the policies a provider supplies only for service principals
+ * ({@link ResourcePolicyProvider#getServicePrincipalPolicies}). A target no provider knows has no
+ * policy, and a policy that says nothing denies, as on AWS.
  *
  * <p>Only active with IAM enforcement on. With it off, every call is allowed, as every API call is.
  * The decision is returned rather than thrown, because what a refusal means is the caller's to
@@ -74,7 +75,7 @@ public class ServiceCallAuthorizer {
             return Decision.ALLOW;
         }
         String servicePrincipal = ServicePrincipals.of(service);
-        TargetPolicies target = targetPolicies(resourceArn);
+        TargetPolicies target = targetPolicies(resourceArn, true);
         Map<String, List<String>> context = IamConditionContextResolver.serviceCallContext(
                 servicePrincipal, resourceArn, target.ownerAccountId(), sourceArn, sourceAccount, action);
         context.putAll(requestKeys);
@@ -99,7 +100,7 @@ public class ServiceCallAuthorizer {
         if (!config.services().iam().enforcementEnabled()) {
             return Decision.ALLOW;
         }
-        TargetPolicies target = targetPolicies(resourceArn);
+        TargetPolicies target = targetPolicies(resourceArn, false);
         Map<String, List<String>> context = IamConditionContextResolver.accountCallContext(
                 principalArn, resourceArn, target.ownerAccountId(), sourceArn, sourceAccount, action);
         Decision decision = switch (evaluator.evaluateResourcePolicy(
@@ -118,10 +119,13 @@ public class ServiceCallAuthorizer {
     private record TargetPolicies(String ownerAccountId, List<String> documents) {
     }
 
-    private TargetPolicies targetPolicies(String resourceArn) {
+    // A service principal's call also reads the policies a provider supplies only for service principals.
+    private TargetPolicies targetPolicies(String resourceArn, boolean servicePrincipal) {
         String targetService = AwsArnUtils.isArn(resourceArn) ? AwsArnUtils.parse(resourceArn).service() : null;
-        List<ResourcePolicyProvider.ResourcePolicy> policies =
-                ResourcePolicyProviders.policiesFor(resourcePolicyProviders, targetService, resourceArn);
+        List<ResourcePolicyProvider.ResourcePolicy> policies = servicePrincipal
+                ? ResourcePolicyProviders.servicePrincipalPoliciesFor(resourcePolicyProviders, targetService,
+                        resourceArn)
+                : ResourcePolicyProviders.policiesFor(resourcePolicyProviders, targetService, resourceArn);
         List<String> documents = policies.stream()
                 .map(ResourcePolicyProvider.ResourcePolicy::policyDocument)
                 .filter(document -> document != null && !document.isBlank())

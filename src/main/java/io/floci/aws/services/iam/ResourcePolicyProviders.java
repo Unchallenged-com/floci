@@ -26,6 +26,27 @@ public final class ResourcePolicyProviders {
         return policiesFor(providers, credentialScope, null, resourceArn);
     }
 
+    /**
+     * As {@link #policiesFor(Instance, String, String)}, with the policies each provider supplies only for a call an
+     * AWS service makes on its own behalf ({@link ResourcePolicyProvider#getServicePrincipalPolicies}) after them.
+     */
+    public static List<ResourcePolicyProvider.ResourcePolicy> servicePrincipalPoliciesFor(
+            Instance<ResourcePolicyProvider> providers, String credentialScope, String resourceArn) {
+        List<ResourcePolicyProvider.ResourcePolicy> policies =
+                new ArrayList<>(policiesFor(providers, credentialScope, null, resourceArn));
+        if (providers == null || providers.isUnsatisfied()) {
+            return policies;
+        }
+        for (ResourcePolicyProvider provider : providers) {
+            List<ResourcePolicyProvider.ResourcePolicy> supplied =
+                    provider.getServicePrincipalPolicies(credentialScope, resourceArn);
+            if (supplied != null && !supplied.isEmpty()) {
+                policies.addAll(supplied);
+            }
+        }
+        return policies;
+    }
+
     /** The ARN policies are evaluated on for {@code resourceArn}, as each provider resolves it. */
     public static String resolveResourceArn(Instance<ResourcePolicyProvider> providers, String credentialScope,
                                             String resourceArn) {

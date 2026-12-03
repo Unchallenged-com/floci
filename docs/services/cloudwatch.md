@@ -345,6 +345,14 @@ degrade silently, so it is worth knowing how each case behaves:
 For CloudWatch filter pattern syntax (`?ERROR ?WARN`, `{ $.level = "ERROR" }`, and so on),
 use `FilterLogEvents`.
 
+### Resource policies {#resource-policies}
+
+The resource policies `PutResourcePolicy` sets, for the account or attached to a log group, decide only what
+AWS services may do in the account's log groups, as on AWS. With IAM enforcement on, they are what lets
+EventBridge write a rule's events to a log group
+([EventBridge CloudWatch Logs targets](eventbridge.md#cloudwatch-logs-targets)). They grant nothing to IAM
+users, roles or other accounts, whose requests are decided by their own policies.
+
 ### Reading events past the limit
 
 `FilterLogEvents` and `GetLogEvents` both page, and they signal the end of the results differently

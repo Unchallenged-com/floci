@@ -249,6 +249,55 @@ the state machine from the account and region in its ARN.
 
 State machine aliases and versions are not supported as EventBridge targets.
 
+## CloudWatch Logs Targets
+
+A matching rule writes each event to the CloudWatch Logs log group its target ARN names
+(`arn:aws:logs:<region>:<account>:log-group:<name>`, with or without the trailing `:*`). The log group must
+exist in the account and region of the ARN; an event for a group that does not is not delivered, as a
+`NO_RESOURCE` failure. EventBridge creates a log stream named after the event's `id` and puts one log event in
+it.
+
+Without an `InputTransformer`, "the event payload is used as the log message, and the source of the event as
+the timestamp"
+([Event bus targets](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-targets.html#targets-specifics-cwl)):
+the message is the event JSON and the timestamp is the event's `time`. With one, its output must be
+`{"timestamp":<timestamp>,"message":<message>}`, the timestamp an ISO 8601 time such as `$.time`; an output of
+another shape is not delivered, as an `INVALID_PARAMETER` failure.
+
+EventBridge writes to the log group as itself, never under the target's role: "For Amazon CloudWatch Logs
+resources, EventBridge uses resource-based policies"
+([Using resource-based policies for Amazon EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html#eb-cloudwatchlogs-permissions)).
+With IAM enforcement on, a CloudWatch Logs resource policy (`PutResourcePolicy`, for the account or attached to
+the log group) has to allow `events.amazonaws.com` both `logs:CreateLogStream` and `logs:PutLogEvents` on the
+log stream, under the `aws:SourceArn` (the rule's ARN) and `aws:SourceAccount` conditions it names. Without one,
+the delivery is refused with `AccessDeniedException` and dead-lettered as `NO_PERMISSIONS`. These resource
+policies decide only calls an AWS service makes; they still grant nothing to IAM users or roles. With
+enforcement off, nothing is checked.
+
+## API Gateway Targets
+
+A matching rule sends each event to the API Gateway REST API stage its target ARN names,
+`arn:aws:execute-api:<region>:<account>:<api-id>/<stage>/<method>/<path>`, as a request through the stage's own
+authorizers and integrations
+([Amazon API Gateway targets](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-gateway-target.html)):
+
+- The method is the one the ARN names. An ARN whose method is `*` or `ANY` is invoked with `POST`. EventBridge
+  does not document this; it is inferred from the AWS CDK, whose API Gateway target defaults its method to
+  "'*' that treated as ANY" and describes the body as "the post request body"
+  ([ApiGatewayProps](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_events_targets.ApiGatewayProps.html)).
+- The (input-transformed) event is the body, sent as `application/json` unless the target's headers give another
+  `Content-Type`.
+- `HttpParameters.PathParameterValues` fill the `*` segments of the ARN's path, in order;
+  `QueryStringParameters` are added to the query string; `HeaderParameters` are sent as headers, except those
+  AWS does not permit (`Authorization`, `Host`, `Content-Length`, any `X-Amz` or `X-Amzn` header and the others
+  the guide lists), which are dropped.
+- A target with a `RoleArn` signs the request with Signature Version 4 as that role, which a method with
+  `AWS_IAM` authorization needs; one without sends it unsigned. With IAM enforcement on, the role has to trust
+  `events.amazonaws.com` and allow `execute-api:Invoke` on the method's ARN.
+- A 429 or 5xx answer, or no answer within 5 seconds, is retried; any other 4xx is not.
+- The API must be in the account and region of the ARN. A private API is not delivered to, as AWS supports only
+  edge-optimized and regional endpoints. HTTP APIs are not supported as targets.
+
 ## AppSync Targets
 
 A rule can invoke a mutation on a public AppSync GraphQL API configured for `AWS_IAM`,
@@ -383,7 +432,8 @@ The value must be between 1 and 1600 characters when supplied.
 With IAM enforcement on, [AppSync targets](#appsync-targets) and
 [Redshift Data API targets](#redshift-data-api-targets) check the role's existence,
 trust and permissions, including source-rule conditions. With enforcement off,
-these checks are skipped. Other target types store the role as
+these checks are skipped. An [API Gateway target](#api-gateway-targets) signs its
+request as the role. Other target types store the role as
 configuration without assuming it or enforcing its IAM policies.
 
 ## API Destination Targets
