@@ -49,6 +49,7 @@ public class TargetDispatcher implements Resettable {
 
     private final EventBridgeInvoker invoker;
     private final SqsService sqsService;
+    private final EventBridgeMetrics metrics;
     private final String baseUrl;
     private final Clock clock;
     private final ScheduledExecutorService executor;
@@ -57,18 +58,26 @@ public class TargetDispatcher implements Resettable {
     private final AtomicLong generation = new AtomicLong();
 
     @Inject
-    public TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EmulatorConfig config, Clock clock) {
-        this(invoker, sqsService, config.baseUrl(), clock, Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "eventbridge-target-retry");
-            thread.setDaemon(true);
-            return thread;
-        }));
+    public TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EventBridgeMetrics metrics,
+                            EmulatorConfig config, Clock clock) {
+        this(invoker, sqsService, metrics, config.baseUrl(), clock,
+                Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "eventbridge-target-retry");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
     }
 
     TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, String baseUrl, Clock clock,
                      ScheduledExecutorService executor) {
+        this(invoker, sqsService, EventBridgeMetrics.disabled(), baseUrl, clock, executor);
+    }
+
+    TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EventBridgeMetrics metrics, String baseUrl,
+                     Clock clock, ScheduledExecutorService executor) {
         this.invoker = invoker;
         this.sqsService = sqsService;
+        this.metrics = metrics;
         this.baseUrl = baseUrl;
         this.clock = clock;
         this.executor = executor;
@@ -186,13 +195,16 @@ public class TargetDispatcher implements Resettable {
             invoker.invokeTarget(target, delivery.eventJson(), delivery.region(), delivery.ruleArn());
         } catch (Exception e) {
             handleFailure(delivery, target, now, e);
+            return;
         }
+        metrics.attemptSucceeded(delivery.ruleArn(), delivery.retryAttempts() > 0);
     }
 
     private void handleFailure(Delivery delivery, Target target, Instant now, Exception e) {
         if (delivery.generation() != generation.get()) {
             return;
         }
+        metrics.attemptFailed(delivery.ruleArn(), delivery.retryAttempts() > 0);
         String errorCode = classify(e);
         String message = e.getMessage() != null && !e.getMessage().isBlank()
                 ? e.getMessage()
@@ -241,11 +253,13 @@ public class TargetDispatcher implements Resettable {
                 delivery.ruleArn(), target.getId(), delivery.errorCode(), condition, delivery.retryAttempts());
         String queueArn = target.getDeadLetterConfig() != null ? target.getDeadLetterConfig().arn() : null;
         if (queueArn == null) {
+            metrics.invocationFailed(delivery.ruleArn(), EventBridgeMetrics.DeadLetter.NOT_CONFIGURED);
             return;
         }
         if (!isStandardSqsQueueArn(queueArn) || !AwsArnUtils.parse(queueArn).region().equals(delivery.region())) {
             LOG.warnv("Skipping dead-letter delivery for rule {0}: {1} is not a standard SQS queue in {2}",
                     delivery.ruleArn(), queueArn, delivery.region());
+            metrics.invocationFailed(delivery.ruleArn(), EventBridgeMetrics.DeadLetter.NOT_SENT);
             return;
         }
         Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
@@ -263,7 +277,10 @@ public class TargetDispatcher implements Resettable {
         } catch (RuntimeException e) {
             LOG.warnv(e instanceof AwsException ? null : e, "EventBridge rule {0} target {1} dead-letter delivery to {2} failed: {3}",
                     delivery.ruleArn(), target.getId(), queueArn, e.getMessage());
+            metrics.invocationFailed(delivery.ruleArn(), EventBridgeMetrics.DeadLetter.NOT_SENT);
+            return;
         }
+        metrics.invocationFailed(delivery.ruleArn(), EventBridgeMetrics.DeadLetter.SENT);
     }
 
     private static Instant expiresAt(Delivery delivery, Target target) {

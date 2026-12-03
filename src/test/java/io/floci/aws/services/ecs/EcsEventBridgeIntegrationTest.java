@@ -8,6 +8,7 @@ import io.floci.aws.services.ecs.model.EcsTask;
 import io.floci.aws.services.ecs.model.LaunchType;
 import io.floci.aws.services.ecs.model.TaskDefinition;
 import io.floci.aws.services.eventbridge.AppSyncTargetValidator;
+import io.floci.aws.services.eventbridge.EventBridgeMetrics;
 import io.floci.aws.services.eventbridge.EventBridgeService;
 import io.floci.aws.services.eventbridge.TargetDispatcher;
 import io.floci.aws.services.eventbridge.model.RuleState;
@@ -67,6 +68,7 @@ class EcsEventBridgeIntegrationTest {
                 objectMapper,
                 null,
                 dispatcher,
+                new EventBridgeMetrics(null, config),
                 null,
                 null,
                 mock(AppSyncTargetValidator.class),

@@ -99,6 +99,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
     private final ObjectMapper objectMapper;
     private final RuleScheduler ruleScheduler;
     private final TargetDispatcher dispatcher;
+    private final EventBridgeMetrics metrics;
     private final ResourceGroupsTaggingService resourceGroupsTaggingService;
     private final ReplayDispatcher replayDispatcher;
     private final AppSyncTargetValidator appSyncTargetValidator;
@@ -111,6 +112,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                               ObjectMapper objectMapper,
                               RuleScheduler ruleScheduler,
                               TargetDispatcher dispatcher,
+                              EventBridgeMetrics metrics,
                               ReplayDispatcher replayDispatcher,
                               ResourceGroupsTaggingService resourceGroupsTaggingService,
                               AppSyncTargetValidator appSyncTargetValidator,
@@ -132,7 +134,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                         new TypeReference<Map<String, Connection>>() {}),
                 storageFactory.create("eventbridge", "eventbridge-api-destinations.json",
                         new TypeReference<Map<String, ApiDestination>>() {}),
-                regionResolver, objectMapper, ruleScheduler, dispatcher, replayDispatcher,
+                regionResolver, objectMapper, ruleScheduler, dispatcher, metrics, replayDispatcher,
                 resourceGroupsTaggingService, appSyncTargetValidator, v2Service
         );
     }
@@ -149,6 +151,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                        ObjectMapper objectMapper,
                        RuleScheduler ruleScheduler,
                        TargetDispatcher dispatcher,
+                       EventBridgeMetrics metrics,
                        ReplayDispatcher replayDispatcher,
                        ResourceGroupsTaggingService resourceGroupsTaggingService,
                        AppSyncTargetValidator appSyncTargetValidator,
@@ -165,6 +168,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
         this.objectMapper = objectMapper;
         this.ruleScheduler = ruleScheduler;
         this.dispatcher = dispatcher;
+        this.metrics = metrics;
         this.replayDispatcher = replayDispatcher;
         this.resourceGroupsTaggingService = resourceGroupsTaggingService;
         this.appSyncTargetValidator = appSyncTargetValidator;
@@ -1331,6 +1335,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
             String eventId = UUID.randomUUID().toString();
             String rulePrefix = ruleKeyPrefix(region, effectiveBus);
             List<Rule> candidateRules = scanInAccount(ruleStore, accountId, k -> isRuleKeyOfBus(k, rulePrefix));
+            List<String> matchedRuleArns = new ArrayList<>();
 
             for (Rule rule : candidateRules) {
                 if (!effectiveBus.equals(rule.getEventBusName()) || rule.getState() != RuleState.ENABLED) {
@@ -1341,6 +1346,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                     continue;
                 }
                 if (matchesPattern(entry, rule.getEventPattern())) {
+                    matchedRuleArns.add(rule.getArn());
                     String ruleKey = ruleKey(region, effectiveBus, rule.getName());
                     List<Target> targets = getInAccount(targetStore, accountId, ruleKey).orElse(List.of());
                     String eventJson = buildEventEnvelope(entry, eventId, region, accountId);
@@ -1351,6 +1357,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                 }
             }
 
+            metrics.matched(matchedRuleArns);
             captureToArchives(entry, busStoreKey, eventId, region, accountId);
 
             Map<String, String> successEntry = new HashMap<>();
