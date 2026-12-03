@@ -569,7 +569,9 @@ Metric streams are stored as definitions with their `running` or `stopped` state
 delivers metrics to the Firehose delivery stream a metric stream names.
 
 SQS publishes its queue metrics under `AWS/SQS` once a minute; see
-[SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics).
+[SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics). EventBridge publishes the counts of its rule
+matches and target deliveries under `AWS/Events` once a minute; see
+[EventBridge CloudWatch Metrics](eventbridge.md#cloudwatch-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
@@ -583,7 +585,7 @@ whole: about 500 bytes of JSON each in `cwmetrics.json`. Services that publish t
 fill it without a `PutMetricData` call: an active SQS queue adds 8 to 11 datapoints a minute.
 
 Floci therefore keeps at most 100,000 datapoints per account in each namespace it publishes
-itself, `AWS/SQS` and `AWS/Redshift` (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
+itself, `AWS/SQS`, `AWS/Redshift` and `AWS/Events` (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
 Once a minute, an account holding more than that in one of those namespaces loses its oldest
 datapoints there, by datapoint timestamp and whichever metrics they belong to, until nine tenths
 of the ceiling are left. A store loaded from disk above the ceiling is cut back the same way a

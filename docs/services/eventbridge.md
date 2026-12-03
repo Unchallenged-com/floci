@@ -459,6 +459,28 @@ aws events put-targets \
 - Pending retries are kept in memory and are dropped by an emulator reset or restart.
 - An `AWS::Events::Rule` target in a CloudFormation template keeps its `RetryPolicy`, `DeadLetterConfig`, `RoleArn`, `EcsParameters` and `AppSyncParameters`, which reach the rule as `PutTargets` would set them. A value of another type than the resource schema declares for them fails the rule before it is created, with the message CloudFormation gives.
 
+## CloudWatch Metrics
+
+Floci publishes the `AWS/Events` metrics of rule matching and target delivery to CloudWatch, under the rule's account and Region. Each occurrence counts one sample of `1`, unit `Count`, and the counts of a minute are published just after it ends, stamped with that minute, so `Sum` and `SampleCount` are the number of occurrences. A minute without occurrences publishes nothing. Alarms, `GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no `PutMetricData`. Publication stops when the CloudWatch Metrics service is disabled.
+
+A rule on the default event bus is reported on `RuleName` alone, and a rule on another bus on `EventBusName` and `RuleName`, as AWS describes. The bus column below is `EventBusName` alone, the default bus included, and the account column no dimension.
+
+| Metric | Counts | Rule | Bus | Account |
+|---|---|---|---|---|
+| `MatchedEvents` | An event that matched the rule; on the bus, an event that matched any rule | ✓ | ✓ | |
+| `TriggeredRules` | A rule that matched an event | ✓ | ✓ | ✓ |
+| `InvocationAttempts` | An attempt to deliver to a target, retries included | ✓ | ✓ | ✓ |
+| `SuccessfulInvocationAttempts` | An attempt that delivered | ✓ | ✓ | ✓ |
+| `RetryInvocationAttempts` | An attempt after the first | ✓ | ✓ | ✓ |
+| `Invocations` | A delivery that ended, delivered or failed permanently, once whatever its retries | ✓ | | ✓ |
+| `FailedInvocations` | A delivery that failed permanently: not retryable, or out of retries or event age | ✓ | | |
+| `InvocationsSentToDlq` | A permanently failed delivery sent to its dead-letter queue | ✓ | | |
+| `InvocationsFailedToBeSentToDlq` | A permanently failed delivery whose dead-letter queue is not a standard SQS queue in the rule's Region, or refused it | ✓ | | |
+
+Matching counts for events sent with `PutEvents`, by an AWS service, by another bus or by a replay; a scheduled rule has no match to count, and its deliveries count as any other. A pending retry dropped because its target or rule was removed, or by a reset, ends no delivery and counts no `Invocations`. These datapoints are kept for the 15 days AWS keeps one-minute data, and the oldest are dropped sooner once an account holds more `AWS/Events` datapoints than the [metric store ceiling](cloudwatch.md#metric-storage).
+
+Not published: `DeadLetterInvocations` (Floci does not detect a rule that would invoke itself), `ThrottledRules` and the `PutEvents` throttled counts (Floci does not throttle rules or `PutEvents`), the `IngestionTo*` latencies, the `PutEvents*` and `PutPartnerEvents*` request metrics, `InvocationsCreated`, `Events` and the `EventSourceName` dimension of partner event sources, and the `EventBusEncryption*` metrics.
+
 ## Event Bus Policies under IAM Enforcement
 
 With `floci.services.iam.enforcement-enabled` on, a bus's policy takes part in the decision as IAM's

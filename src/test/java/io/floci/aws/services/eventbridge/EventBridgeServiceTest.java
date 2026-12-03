@@ -92,6 +92,7 @@ class EventBridgeServiceTest {
                 JacksonConfig.jsonMapper(),
                 null,
                 dispatcherMock,
+                EventBridgeMetrics.disabled(),
                 replayDispatcherMock,
                 new ResourceGroupsTaggingService(null),
                 mock(AppSyncTargetValidator.class),

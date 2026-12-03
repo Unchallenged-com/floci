@@ -59,7 +59,7 @@ class EventBridgeSchedulerIntegrationTest {
                 new InMemoryStorage<>(), new InMemoryStorage<>(), new InMemoryStorage<>(),
                 new InMemoryStorage<>(), new InMemoryStorage<>(),
                 new RegionResolver(REGION, ACCOUNT),
-                JacksonConfig.jsonMapper(), scheduler, dispatcher, replayDispatcher,
+                JacksonConfig.jsonMapper(), scheduler, dispatcher, EventBridgeMetrics.disabled(), replayDispatcher,
                 new ResourceGroupsTaggingService(null), mock(AppSyncTargetValidator.class), null);
     }
 
