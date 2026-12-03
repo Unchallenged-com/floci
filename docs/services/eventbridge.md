@@ -468,6 +468,26 @@ account a statement naming the caller's role or user, or `*`, can allow a call o
 naming only the account leaves it to the caller's identity policies, and an explicit `Deny` in either
 refuses it. Across accounts the bus policy and the caller's identity policies both have to allow it.
 
+## Customer Managed Keys under IAM Enforcement
+
+With `floci.services.iam.enforcement-enabled` on, EventBridge uses an event bus's customer managed key as the
+caller, so the caller needs that key's permissions as well as the EventBridge action, as the EventBridge User Guide
+lists them under "AWS KMS key permissions for event bus actions":
+
+- `CreateEventBus` and `UpdateEventBus` with a `KmsKeyIdentifier` need `kms:GenerateDataKeyWithoutPlaintext`,
+  `kms:Decrypt`, `kms:Encrypt`, `kms:ReEncryptFrom`, `kms:ReEncryptTo` and `kms:DescribeKey` on the key the request
+  names. An `UpdateEventBus` naming no key needs none of them.
+- `DescribeRule`, `DisableRule`, `EnableRule`, `ListRules`, `ListTargetsByRule`, `PutRule`, `ListRuleNamesByTarget`
+  and `PutTargets` on a bus encrypted with a customer managed key need `kms:Decrypt` on the bus's key. A call naming
+  no bus acts on the default bus, which can have a key too.
+
+Each is checked as EventBridge's request to KMS: on the key, against the caller's identity policies and the key
+policy, with `kms:ViaService` set to `events.<region>.amazonaws.com`, `aws:ViaAWSService` true, and, for every action
+but `kms:DescribeKey`, the encryption context EventBridge passes, `kms:EncryptionContext:aws:events:event-bus:arn`
+set to the bus's ARN (`kms:EncryptionContextKeys` holds `aws:events:event-bus:arn`). A refusal, a key that does not
+exist and a key that is disabled or pending deletion are answered with `AccessDeniedException` naming the KMS action.
+A bus encrypted with an AWS owned key needs no KMS permission. With enforcement off, nothing is checked.
+
 ## Current Behavior
 
 - `PutRule` validates schedule expressions before creating or updating a rule, including disabled rules and rules with an event pattern. Rate values must be positive integers, with singular `minute`, `hour` or `day` for 1 and plural units for larger values. Invalid expressions return `ValidationException` without changing an existing rule or its timer.

@@ -162,14 +162,17 @@ public class ResourceArnBuilder {
 
     /**
      * The requests the service of {@code operation}, the one the request is dispatched as, makes to another service as
-     * the caller on what the resources it is checked on hold (see {@link RequestResources#forwarded}), each resource
-     * looked up in its own service's stored state; none when the table gives the operation none.
+     * the caller on what the resources it is checked on, or the ones its request {@code ctx} names, hold, or on what
+     * its request gives (see {@link RequestResources#forwarded}), each resource looked up in its own service's stored
+     * state; none when the table gives the operation none.
      */
-    public List<RequestResources.Forwarded> forwarded(String operation, List<String> resources, String accountId) {
+    public List<RequestResources.Forwarded> forwarded(String operation, List<String> resources,
+                                                      ContainerRequestContext ctx, String partition, String region,
+                                                      String accountId) {
         if (operation == null || operation.indexOf(':') < 0) {
             return List.of();
         }
-        return RequestResources.forwarded(operation, resources, accountId,
+        return RequestResources.forwarded(operation, resources, ctx, partition, region, accountId,
                 storedResourceArns(operation.substring(0, operation.indexOf(':'))), this::storedResourceArns);
     }
 

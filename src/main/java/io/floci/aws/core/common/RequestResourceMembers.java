@@ -380,11 +380,16 @@ final class RequestResourceMembers {
     /**
      * A request an operation's service makes to another service as the caller: {@code action}, on that service's
      * resource of {@code type} which the record of the operation's resource of type {@code of} holds in
-     * {@code member} (a Redshift Serverless snapshot's {@code kmsKeyId}), sent from the operation's endpoint prefix
-     * {@code endpoint}, which the action's namespace's {@code viaService} key names where the Service Reference lists
-     * one for the action, null otherwise.
+     * {@code member} (a Redshift Serverless snapshot's {@code kmsKeyId}), or which the operation's request gives in
+     * that member where {@code named} (the key an event bus is created with), sent from the operation's endpoint
+     * prefix {@code endpoint}, which the action's namespace's {@code viaService} key names where the Service Reference
+     * lists one for the action, null otherwise. The resource of type {@code of} is one the operation is checked on,
+     * or, where {@code on} gives rows, the one those rows read from its request (the event bus a rule call names).
+     * {@code context} is the encryption context key the service passes with that resource's ARN as its value, the
+     * action's encryption context keys starting with {@code encryptionContext}; both null where it passes none.
      */
-    record Forwarded(String action, String type, String of, String member, String endpoint, String viaService) {
+    record Forwarded(String action, String type, String of, List<Resource> on, String member, boolean named,
+                     String endpoint, String viaService, String context, String encryptionContext) {
     }
 
     /**
@@ -971,7 +976,8 @@ final class RequestResourceMembers {
 
     /**
      * A request the operation's service makes to another as the caller, joined with what the file records of its
-     * action: the type it acts on and the {@code ViaService} key of its namespace, if any.
+     * action: the type it acts on, the {@code ViaService} key of its namespace, if any, and the prefix of its
+     * encryption context keys, where it takes them.
      */
     private static Forwarded forwarded(String operation, JsonNode use, List<String> types,
                                        Map<String, ArnFormat> formats, JsonNode actions) {
@@ -979,17 +985,32 @@ final class RequestResourceMembers {
         JsonNode facts = actions.path(action);
         String type = JsonNodes.asText(facts.path("type"), "");
         String of = JsonNodes.asText(use.path("of"), "");
-        String member = JsonNodes.asText(use.path("member"), "");
+        boolean named = use.has("named");
+        String member = JsonNodes.asText(use.path(named ? "named" : "member"), "");
         String endpoint = JsonNodes.asText(use.path("endpoint"), "");
         String viaService = facts.has("viaService") ? JsonNodes.asText(facts.path("viaService"), "") : null;
-        if (!use.isObject() || use.size() != 4 || !facts.isObject() || type.isEmpty() || !types.contains(of)
-                || !formats.containsKey(of) || !LOCATED_MEMBER.matcher(member).matches() || endpoint.isEmpty()
-                || viaService != null
-                && !viaService.equals(action.substring(0, action.indexOf(':') + 1) + "ViaService")) {
-            throw new IllegalStateException(RESOURCE_NAME + " forwards " + use + " for " + operation
-                    + ", no recorded action on a member of the record of a type it acts on");
+        String prefix = action.indexOf(':') < 0 ? "" : action.substring(0, action.indexOf(':') + 1);
+        String encryptionContext = facts.has("encryptionContext")
+                ? JsonNodes.asText(facts.path("encryptionContext"), "") : null;
+        String context = use.has("context") ? JsonNodes.asText(use.path("context"), "") : null;
+        List<Resource> on = new ArrayList<>();
+        for (JsonNode row : use.path("on")) {
+            on.add(resource(operation, row, formats));
         }
-        return new Forwarded(action, type, of, member, endpoint, viaService);
+        int size = 4 + (use.has("on") ? 1 : 0) + (context != null ? 1 : 0);
+        if (!use.isObject() || use.size() != size || named && (use.has("member") || use.has("on"))
+                || !facts.isObject() || type.isEmpty()
+                || (use.has("on") ? on.isEmpty() || !on.stream().allMatch(row -> row.types().equals(List.of(of)))
+                        : !types.contains(of))
+                || !formats.containsKey(of) || !LOCATED_MEMBER.matcher(member).matches() || endpoint.isEmpty()
+                || viaService != null && !viaService.equals(prefix + "ViaService")
+                || encryptionContext != null && !encryptionContext.equals(prefix + "EncryptionContext:")
+                || context != null && (context.isEmpty() || encryptionContext == null)) {
+            throw new IllegalStateException(RESOURCE_NAME + " forwards " + use + " for " + operation
+                    + ", no recorded action on a member of the record of a type it acts on or of its request");
+        }
+        return new Forwarded(action, type, of, List.copyOf(on), member, named, endpoint, viaService, context,
+                context == null ? null : encryptionContext);
     }
 
     private static Set<String> names(JsonNode list) {

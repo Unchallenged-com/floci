@@ -218,9 +218,14 @@ and then the action's service to find, with `aws:ViaAWSService` and, where the S
 namespace's `ViaService` key for the action, that key naming the operation's endpoint. Which operations do this,
 neither botocore nor the Service Reference says, so `MEASURED` states it, its evidence cited and the action not
 one the reference lists for the operation, which a rule would read instead: a Redshift or
-Redshift Serverless restore asks KMS to decrypt with the snapshot's key. `forwardedActions` records what the
-reference gives each such action, the type it acts on, that type's ARN format and the `ViaService` key, which
-`--verify` checks against AWS.
+Redshift Serverless restore asks KMS to decrypt with the snapshot's key. The resource whose record holds it may be
+one the operation's action does not act on but its request names (`on`, read as the rules read any type's: the
+event bus an EventBridge rule call names, which asks KMS to decrypt with the bus's key), and the request may give it
+itself (`named`: the key an event bus is created or updated with). Where the service passes KMS an encryption
+context naming that resource and the action takes one, the request carries that key (`context`: EventBridge's
+`aws:events:event-bus:arn`). `forwardedActions` records what the reference gives each such action, the type it
+acts on, that type's ARN format, the `ViaService` key and the encryption context keys' prefix, which `--verify`
+checks against AWS.
 An operation whose request carries a statement its service runs against another service as the caller (Athena's
 `StartQueryExecution`, whose DDL statements Athena runs against the Glue Data Catalog with the caller's identity) is
 also checked, when its service runs the statement, as the requests that statement makes (`statements`). Neither
@@ -433,7 +438,12 @@ NAMESPACES = ("access-analyzer", "account", "acm", "appconfig", "application-aut
 # namespace's `ViaService` key where the reference lists it for the action. Rules 1 and 4 hold for it as for any
 # entry; for 2, the reference does not list the action among the operation's authorized actions, and for 3, the
 # action acts on one resource type with an ARN format, `of` is a type the operation's action acts on, and botocore's
-# record of it has the member (`check_forwarded`, `forwarded_actions`, `forwarded_for`).
+# record of it has the member (`check_forwarded`, `forwarded_actions`, `forwarded_for`). `of` may also be a type the
+# operation's action does not act on but its request names, read as the rules read any type's (`on`: the event bus a
+# rule call names, the default one when it names none). With `request`, the action is on what the operation's own
+# request gives in the member so named, not on what the record holds (the key an event bus is created with). With
+# `context`, the request carries that encryption context key, the resource of `of` its value, where the reference
+# gives the action the namespace's `EncryptionContext:` keys (not `kms:DescribeKey`).
 #
 # The generator enforces 2 to 4 (`measured_resources`); review enforces 1. Never add an entry to make a check pass,
 # to keep Floci's existing behaviour, or because a handler acts on a resource: find what AWS does first, or leave the
@@ -460,6 +470,21 @@ _SNAPSHOT_KEY_EVIDENCE = (
     "an Amazon Redshift provisioned cluster or an Amazon Redshift Serverless resource that is encrypted with a "
     "customer managed key, a user must have permission to call the following operations on the customer managed key', "
     "kms:Decrypt among them; the Service Reference lists no KMS action for either restore")
+_BUS_KEY_EVIDENCE = (
+    "the EventBridge User Guide, 'Encrypting EventBridge event buses with AWS KMS keys' "
+    "(https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-encryption-event-bus-cmkey.html), 'AWS KMS key "
+    "permissions for event bus actions': 'To create or update an event bus encrypted using a customer managed key, you "
+    "must have the following permissions to the specified customer managed key: kms:GenerateDataKeyWithoutPlaintext, "
+    "kms:Decrypt, kms:Encrypt, kms:ReEncryptFrom, kms:ReEncryptTo, kms:DescribeKey', the key being the request's "
+    "KmsKeyIdentifier, and 'to perform certain event bus actions on an event bus encrypted using a customer managed "
+    "key, you must have kms:Decrypt permission for the specified customer managed key. These actions include: "
+    "DescribeRule, DisableRule, EnableRule, ListRules, ListTargetsByRule, PutRule, ListRuleNamesByTarget, PutTargets', "
+    "the key being the bus's KmsKeyIdentifier; 'Event bus encryption context': 'For event buses, EventBridge uses the "
+    "same encryption context in all AWS KMS cryptographic operations. The context includes a single key-value pair, "
+    "which contains the event bus ARN', aws:events:event-bus:arn; the Service Reference lists no KMS action for any of "
+    "these operations")
+# The encryption context key EventBridge passes KMS, the event bus's ARN its value (`_BUS_KEY_EVIDENCE`).
+_BUS_KEY_CONTEXT = "aws:events:event-bus:arn"
 MEASURED: dict[str, tuple[list[dict], str]] = {
     "dsql:ListClusters": (
         [{"type": "Cluster", "fill": {}}],
@@ -521,6 +546,15 @@ MEASURED: dict[str, tuple[list[dict], str]] = {
        for operation in ("SendTaskSuccess", "SendTaskFailure", "SendTaskHeartbeat")},
     **{operation: ([{"action": "kms:Decrypt", "of": "snapshot"}], _SNAPSHOT_KEY_EVIDENCE)
        for operation in ("redshift:RestoreFromClusterSnapshot", "redshift-serverless:RestoreFromSnapshot")},
+    **{operation: ([{"action": action, "of": "event-bus", "request": True, "context": _BUS_KEY_CONTEXT}
+                    for action in ("kms:GenerateDataKeyWithoutPlaintext", "kms:Decrypt", "kms:Encrypt",
+                                   "kms:ReEncryptFrom", "kms:ReEncryptTo", "kms:DescribeKey")],
+                   _BUS_KEY_EVIDENCE)
+       for operation in ("events:CreateEventBus", "events:UpdateEventBus")},
+    **{operation: ([{"action": "kms:Decrypt", "of": "event-bus", "context": _BUS_KEY_CONTEXT}], _BUS_KEY_EVIDENCE)
+       for operation in ("events:DescribeRule", "events:DisableRule", "events:EnableRule", "events:ListRules",
+                         "events:ListTargetsByRule", "events:PutRule", "events:ListRuleNamesByTarget",
+                         "events:PutTargets")},
     "iam:UpdateDelegationRequest": (
         [{"type": "delegation-request", "fill": {"DelegationRequestId": "DelegationRequestId"}}],
         "the IAM API reference, 'UpdateDelegationRequest' "
@@ -3667,7 +3701,7 @@ def entry_for(operation: str, upstream: dict, formats: dict[str, str], models: d
     if located_apart:
         entry["locatedApart"] = located_apart
     if operation in measured_actions():
-        entry["forwarded"] = forwarded_for(operation, types, models, forwarded or {})
+        entry["forwarded"] = forwarded_for(operation, types, models, forwarded or {}, formats, resources)
     return wire_named(entry, models, operation.split(":", 1)[1])
 
 
@@ -3739,7 +3773,9 @@ def wire_named(entry: dict, models: dict[str, dict], operation: str) -> dict:
         if key in entry:
             entry[key] = [resource(row) for row in entry[key]]
     if "forwarded" in entry:
-        entry["forwarded"] = [dict(use, member=wire(use["member"])) for use in entry["forwarded"]]
+        entry["forwarded"] = [dict(use, **{key: wire(use[key]) for key in ("member", "named") if key in use},
+                                   **({"on": [resource(row) for row in use["on"]]} if "on" in use else {}))
+                              for use in entry["forwarded"]]
     if "unread" in entry:
         entry["unread"] = [wire(member) for member in entry["unread"]]
     return entry
@@ -3815,8 +3851,8 @@ def measured_actions() -> dict[str, tuple[list[dict], str]]:
 
 def forwarded_actions(documents: list[dict]) -> dict[str, dict]:
     """For each action a `MEASURED` entry names, what the Service Reference gives it: the one resource type it acts
-    on, that type's ARN format, and its namespace's `ViaService` condition key where the reference lists that for the
-    action."""
+    on, that type's ARN format, its namespace's `ViaService` condition key where the reference lists that for the
+    action, and the prefix of its namespace's encryption context keys where it lists those."""
     by_name = {document["Name"]: document for document in documents}
     found: dict[str, dict] = {}
     for action in sorted({use["action"] for uses, _ in measured_actions().values() for use in uses}):
@@ -3832,8 +3868,11 @@ def forwarded_actions(documents: list[dict]) -> dict[str, dict]:
             raise ValueError(f"MEASURED names {action}, which acts on {kinds}, not one resource type whose ARN format "
                              f"has one variable of its own")
         entry = {"type": kinds[0], "format": formats[kinds[0]]}
-        if f"{namespace}:ViaService" in (listed.get("ActionConditionKeys") or []):
+        keys = listed.get("ActionConditionKeys") or []
+        if f"{namespace}:ViaService" in keys:
             entry["viaService"] = f"{namespace}:ViaService"
+        if f"{namespace}:EncryptionContext:${{EncryptionContextKey}}" in keys:
+            entry["encryptionContext"] = f"{namespace}:EncryptionContext:"
         found[action] = entry
     return found
 
@@ -3858,42 +3897,93 @@ def check_forwarded(authorized: dict[str, set[str]]) -> None:
                              f"a rule reads those, so take it out")
 
 
+def named_member(members, word: str) -> str | None:
+    """The member named `word`, whatever its case, or else, for a `word` ending in `Id`, the one spelling it out as
+    `Identifier` (`KmsKeyIdentifier` for `kmsKeyId`); None for none."""
+    exact = next((member for member in members if member.lower() == word.lower()), None)
+    if exact is not None or not word.lower().endswith("id"):
+        return exact
+    return next((member for member in members if member.lower() == word.lower() + "entifier"), None)
+
+
 def record_member(models: dict[str, dict], kind: str, word: str) -> str | None:
-    """The member named `word`, whatever its case, of botocore's record of the type: the structure named after it
-    (Redshift's and Redshift Serverless' `Snapshot`, `KmsKeyId` and `kmsKeyId`)."""
+    """The member named `word` (`named_member`) of botocore's record of the type: the structure named after it
+    (Redshift's and Redshift Serverless' `Snapshot`, `KmsKeyId` and `kmsKeyId`), or the response describing it
+    (EventBridge's `DescribeEventBusResponse`, `KmsKeyIdentifier`)."""
     record = re.sub(r"[^a-z0-9]", "", kind.lower())
     for model in models.values():
         for name, shape in model["shapes"].items():
-            if shape.get("type") == "structure" and name.lower() == record:
-                member = next((member for member in shape.get("members", {}) if member.lower() == word.lower()), None)
+            if shape.get("type") == "structure" and name.lower() in (record, f"describe{record}response"):
+                member = named_member(shape.get("members", {}), word)
                 if member is not None:
                     return member
     return None
 
 
-def forwarded_for(operation: str, types: list[str], models: dict[str, dict], actions: dict[str, dict]) -> list[dict]:
+def request_member(models: dict[str, dict], operation: str, word: str) -> str | None:
+    """The top-level member of the operation's request named `word` (`named_member`), the same in every client given:
+    the key EventBridge's `CreateEventBus` is given, `KmsKeyIdentifier`."""
+    found = set()
+    for model in models.values():
+        spec = model["operations"].get(operation)
+        if spec is not None and "input" in spec:
+            found.add(named_member(model["shapes"][spec["input"]["shape"]].get("members", {}), word))
+    return found.pop() if len(found) == 1 else None
+
+
+def forwarded_for(operation: str, types: list[str], models: dict[str, dict], actions: dict[str, dict],
+                  formats: dict[str, str], resources: list[dict]) -> list[dict]:
     """What the operation's service asks another to do as the caller (`MEASURED`): each action, on the resource
     botocore's record of `of` holds in the member named after the action's namespace and the variable of the format
-    of the type it acts on (`kms` and `${KeyId}`, a snapshot's `KmsKeyId`), sent from the operation's endpoint prefix."""
+    of the type it acts on (`kms` and `${KeyId}`, a snapshot's `KmsKeyId`), or the operation's request does
+    (`request`: `named`), sent from the operation's endpoint prefix. A type `of` the operation's action does not act
+    on is the one its request names, read as the rules read any type's (`on`); `context` is the encryption context key
+    the request carries where the action takes one. Of clients with several endpoint prefixes, the one whose rows
+    name `of` sends it (EventBridge's `events`, not EventBridge V2's `eventsv2`)."""
     uses, _ = measured_actions()[operation]
-    prefixes = {model.get("metadata", {}).get("endpointPrefix") for model in models.values()}
-    if len(prefixes) != 1 or None in prefixes:
-        raise ValueError(f"MEASURED gives {operation}, whose clients have no one endpoint prefix")
-    endpoint = next(iter(prefixes))
+    prefixes = {model.get("metadata", {}).get("endpointPrefix") for model in models.values()
+                if operation.split(":", 1)[1] in model["operations"]} \
+        or {model.get("metadata", {}).get("endpointPrefix") for model in models.values()}
     found = []
     for use in uses:
+        endpoint = next(iter(prefixes)) if len(prefixes) == 1 else None
+        if endpoint is None:
+            named = {row.get("endpoint") for row in resources if use["of"] in _kinds(row)}
+            endpoint = next(iter(named)) if len(named) == 1 else None
+        if endpoint is None:
+            raise ValueError(f"MEASURED gives {operation}, whose clients have no one endpoint prefix")
         action = actions.get(use["action"])
         if action is None:
             raise ValueError(f"MEASURED gives {operation} {use['action']}, for which the file records no type")
+        on = None
         if use["of"] not in types:
-            raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, no type its "
-                             f"action acts on")
+            # The rows filling its variables, not a member that may hold any ARN of the type (a rule's target, which may
+            # be another event bus).
+            on = [row for row in read_resources(operation, [use["of"]], formats, models) if "arn" not in row] \
+                if use["of"] in formats else []
+            if not on or use.get("request"):
+                raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, no type its "
+                                 f"action acts on or its request names")
         variable = next(iter(set(VARIABLE_RE.findall(action["format"])) - KNOWN_VARIABLES))
-        member = record_member(models, use["of"], namespace_of(use["action"]) + variable)
-        if member is None:
-            raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, which "
-                             f"botocore's record of it has no {namespace_of(use['action'])}{variable} member for")
-        found.append({"action": use["action"], "of": use["of"], "member": member, "endpoint": endpoint})
+        word = namespace_of(use["action"]) + variable
+        if use.get("request"):
+            member = request_member({client: model for client, model in models.items()
+                                     if model.get("metadata", {}).get("endpointPrefix") == endpoint},
+                                    operation.split(":", 1)[1], word)
+            if member is None:
+                raise ValueError(f"MEASURED gives {operation} {use['action']} on what its request gives, which has no "
+                                 f"{word} member")
+            forward = {"action": use["action"], "of": use["of"], "named": member, "endpoint": endpoint}
+        else:
+            member = record_member(models, use["of"], word)
+            if member is None:
+                raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, which "
+                                 f"botocore's record of it has no {word} member for")
+            forward = {"action": use["action"], "of": use["of"], **({"on": on} if on else {}), "member": member,
+                       "endpoint": endpoint}
+        if use.get("context") and "encryptionContext" in action:
+            forward["context"] = use["context"]
+        found.append(forward)
     return found
 
 
@@ -6148,14 +6238,16 @@ def validate(document: dict) -> list[str]:
     recorded_actions = document.get("forwardedActions")
     if not isinstance(recorded_actions, dict) or not all(
             isinstance(action, str) and OPERATION_RE.match(action) and isinstance(facts, dict)
-            and {"type", "format"} <= set(facts) <= {"type", "format", "viaService"}
+            and {"type", "format"} <= set(facts) <= {"type", "format", "viaService", "encryptionContext"}
             and isinstance(facts["type"], str) and isinstance(facts["format"], str)
             and facts["format"].startswith(f"arn:${{Partition}}:{namespace_of(action)}:")
             and len(set(VARIABLE_RE.findall(facts["format"])) - KNOWN_VARIABLES) == 1
             and facts.get("viaService", f"{namespace_of(action)}:ViaService") == f"{namespace_of(action)}:ViaService"
+            and facts.get("encryptionContext", f"{namespace_of(action)}:EncryptionContext:")
+            == f"{namespace_of(action)}:EncryptionContext:"
             for action, facts in recorded_actions.items()):
-        problems.append("forwardedActions is not each forwarded action's type, its ARN format of one variable and its "
-                        "namespace's ViaService key")
+        problems.append("forwardedActions is not each forwarded action's type, its ARN format of one variable, its "
+                        "namespace's ViaService key and its encryption context keys")
         recorded_actions = {}
     problems += _statement_problems(document.get("statementActions"), document.get("statements"), operations, formats)
     for operation, entry in operations.items():
@@ -6258,14 +6350,36 @@ def validate(document: dict) -> list[str]:
             problems.append(f"{operation} does not give each body member it leaves unread as a path")
         forwarded = entry.get("forwarded", [])
         if not isinstance(forwarded, list) or not forwarded and "forwarded" in entry or not all(
-                isinstance(use, dict) and set(use) == {"action", "of", "member", "endpoint"}
-                and use["action"] in recorded_actions and use["of"] in types and use["of"] in formats.get(namespace, {})
-                and isinstance(use["member"], str) and PATH_RE.match(use["member"]) and not use["member"].endswith("[]")
-                and isinstance(use["endpoint"], str) and use["endpoint"]
+                _forwarded_use_holds(operation, use, types, formats.get(namespace, {}), recorded_actions)
                 for use in forwarded):
-            problems.append(f"{operation} forwards no recorded action on a member of one of its types' records, from an "
-                            f"endpoint prefix")
+            problems.append(f"{operation} forwards no recorded action on a member of one of its types' records or of "
+                            f"its request, from an endpoint prefix")
     return problems
+
+
+def _forwarded_use_holds(operation: str, use: object, types: list[str], formats: dict[str, str],
+                         recorded_actions: dict) -> bool:
+    """Whether a forwarded use is a recorded action on a member of the record of a type the operation acts on, or of
+    one its request names (`on`, rows of that type alone), or on a member of its request (`named`), from an endpoint
+    prefix, with an encryption context key only for an action taking one."""
+    if not isinstance(use, dict) or use.get("action") not in recorded_actions:
+        return False
+    key = "named" if "named" in use else "member"
+    if not {"action", "of", key, "endpoint"} <= set(use) <= {"action", "of", key, "endpoint", "on", "context"} \
+            or "named" in use and "on" in use:
+        return False
+    on = use.get("on")
+    if on is None and use["of"] not in types or use["of"] not in formats:
+        return False
+    if on is not None and (not isinstance(on, list) or not on or any(
+            not isinstance(row, dict) or _kinds(row) != [use["of"]]
+            or _resource_problems(operation, row, {use["of"]}, formats) for row in on)):
+        return False
+    context = use.get("context")
+    return isinstance(use[key], str) and bool(PATH_RE.match(use[key])) and not use[key].endswith("[]") \
+        and isinstance(use["endpoint"], str) and bool(use["endpoint"]) \
+        and (context is None or isinstance(context, str) and bool(context)
+             and "encryptionContext" in recorded_actions[use["action"]])
 
 
 def _apis_problems(operation: str, resource: object) -> list[str]:

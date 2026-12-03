@@ -1840,10 +1840,86 @@ def test_a_forwarded_entry_is_refused_unless_it_cites_aws_for_what_the_metadata_
         r.build(forwarding_documents(tmp_path, **change), "test", tmp_path, "botocore test")
 
 
+CONTEXT_KEYS = ["keys:ViaService", "keys:EncryptionContext:${EncryptionContextKey}"]
+
+
+def forwarding_from_request_documents(tmp_path, condition_keys: list[str] | None = None) -> list[dict]:
+    """`svc`, whose `GetThing` is given a key in its request, whose `ListThings`, acting on no type, names a thing,
+    and whose things' record is the response describing one."""
+    svc = model({"GetThing": {"ThingName": "String", "KeysKeyIdentifier": "String"},
+                 "ListThings": {"ThingName": "String"}})
+    svc["metadata"]["endpointPrefix"] = "svc"
+    svc["shapes"]["DescribeThingResponse"] = {"type": "structure", "members": {
+        "ThingName": {"shape": "String"}, "KeysKeyIdentifier": {"shape": "String"}}}
+    write_models(tmp_path, {"svc": svc})
+    return [dict(DOCUMENTS[0]), *DOCUMENTS[1:], keys_reference(condition_keys=condition_keys or CONTEXT_KEYS)]
+
+
+def test_a_forwarded_operation_is_checked_on_what_its_request_names_or_gives_with_its_encryption_context(
+        isolated, tmp_path):
+    isolated.setattr(r, "MEASURED", {
+        "svc:GetThing": ([{"action": "keys:Decrypt", "of": "thing", "request": True, "context": "svc:thing:arn"}],
+                         GUIDE_SAYS),
+        "svc:ListThings": ([{"action": "keys:Decrypt", "of": "thing", "context": "svc:thing:arn"}], GUIDE_SAYS)})
+    document = r.build(forwarding_from_request_documents(tmp_path), "test", tmp_path, "botocore test")
+    # The key the request gives, spelled out as an identifier; the context the action takes.
+    assert document["operations"]["svc:GetThing"]["forwarded"] == [
+        {"action": "keys:Decrypt", "of": "thing", "named": "KeysKeyIdentifier", "endpoint": "svc",
+         "context": "svc:thing:arn"}]
+    # A type the operation acts on none of is the one its request names, read as the rules read it, and its record is
+    # the response describing it.
+    assert document["operations"]["svc:ListThings"]["forwarded"] == [
+        {"action": "keys:Decrypt", "of": "thing", "on": [{"type": "thing", "fill": {"ThingName": "ThingName"}}],
+         "member": "KeysKeyIdentifier", "endpoint": "svc", "context": "svc:thing:arn"}]
+    assert document["forwardedActions"] == {"keys:Decrypt": {
+        "type": "key", "format": KEY_FORMAT, "viaService": "keys:ViaService",
+        "encryptionContext": "keys:EncryptionContext:"}}
+    assert r.validate(with_apis_named(document)) == []
+    assert r.derive(document, tmp_path) == []
+    # An action taking no encryption context carries none.
+    documents = forwarding_from_request_documents(tmp_path / "plain", condition_keys=["keys:ViaService"])
+    plain = r.build(documents, "test", tmp_path / "plain", "botocore test")
+    assert "context" not in plain["operations"]["svc:GetThing"]["forwarded"][0]
+
+
+@pytest.mark.parametrize("use, problem", [
+    # A type neither the operation acts on nor its request names.
+    ({"action": "keys:Decrypt", "of": "group"}, "no type its action acts on or its request names"),
+    # A key the request gives must be of a type the operation acts on.
+    ({"action": "keys:Decrypt", "of": "group", "request": True}, "no type its action acts on or its request names"),
+])
+def test_a_forwarded_entry_on_what_the_request_names_is_refused_unless_it_names_it(isolated, tmp_path, use, problem):
+    isolated.setattr(r, "MEASURED", {"svc:ListThings": ([use], GUIDE_SAYS)})
+    with pytest.raises(ValueError, match=problem):
+        r.build(forwarding_from_request_documents(tmp_path), "test", tmp_path, "botocore test")
+
+
+def test_a_forwarded_entry_given_by_the_request_is_refused_when_the_request_has_no_such_member(isolated, tmp_path):
+    isolated.setattr(r, "MEASURED", {"svc:GetThing": ([{"action": "keys:Decrypt", "of": "thing", "request": True}],
+                                                      GUIDE_SAYS)})
+    with pytest.raises(ValueError, match="which has no keysKeyId member"):
+        r.build(forwarding_documents(tmp_path), "test", tmp_path, "botocore test")
+
+
 def test_a_forwarded_entry_must_name_an_operation_the_file_reads(isolated, tmp_path):
     isolated.setattr(r, "MEASURED", {"svc:Gone": ([{"action": "keys:Decrypt", "of": "thing"}], GUIDE_SAYS)})
     with pytest.raises(ValueError, match="MEASURED gives svc:Gone, which the file does not read"):
         r.build(forwarding_documents(tmp_path), "test", tmp_path, "botocore test")
+
+
+def forwarding_from_request_document() -> dict:
+    """A document forwarding a decrypt on the key a thing's request gives and on the key of the thing a request names,
+    each with the encryption context the action takes."""
+    document = good_document()
+    document["forwardedActions"] = {"keys:Decrypt": {"type": "key", "format": KEY_FORMAT, "viaService": "keys:ViaService",
+                                                     "encryptionContext": "keys:EncryptionContext:"}}
+    document["operations"]["svc:A"]["forwarded"] = [
+        {"action": "keys:Decrypt", "of": "thing", "named": "KeysKeyIdentifier", "endpoint": "svc",
+         "context": "svc:thing:arn"}]
+    document["operations"]["svc:C"]["forwarded"] = [
+        {"action": "keys:Decrypt", "of": "thing", "on": [{"type": "thing", "fill": {"ThingName": "ThingName"}}],
+         "member": "KeysKeyIdentifier", "endpoint": "svc", "context": "svc:thing:arn"}]
+    return document
 
 
 def forwarding_document() -> dict:
@@ -1864,9 +1940,21 @@ def forwarding_document() -> dict:
     (lambda d: d["forwardedActions"]["keys:Decrypt"].update(format="arn:${Partition}:other:::key/${KeyId}"),
      "forwardedActions is not"),
     (lambda d: d.pop("forwardedActions"), "forwardedActions is not"),
+    (lambda d: d["forwardedActions"]["keys:Decrypt"].update(encryptionContext="other:EncryptionContext:"),
+     "forwardedActions is not"),
+    # A context only an action taking one carries.
+    (lambda d: d["operations"]["svc:A"]["forwarded"][0].update(context="svc:thing:arn"), "forwards no recorded action"),
+    # What a type the operation does not act on holds, unless its request names it, by rows of that type alone.
+    (lambda d: d["operations"]["svc:A"]["forwarded"][0].update(of="group"), "forwards no recorded action"),
+    (lambda d: d["operations"]["svc:A"]["forwarded"][0].update(on=[]), "forwards no recorded action"),
+    (lambda d: d["operations"]["svc:A"]["forwarded"][0].update(
+        on=[{"type": "group", "fill": {"GroupName": "GroupName", "GroupId": "GroupId"}}]), "forwards no recorded action"),
+    # The request's own member, or the record's, not both.
+    (lambda d: d["operations"]["svc:A"]["forwarded"][0].update(named="KeysKeyId"), "forwards no recorded action"),
 ])
 def test_a_malformed_forwarded_entry_is_rejected(change, problem):
     assert r.validate(forwarding_document()) == []
+    assert r.validate(forwarding_from_request_document()) == []
     document = forwarding_document()
     change(document)
     assert any(problem in found for found in r.validate(document))
