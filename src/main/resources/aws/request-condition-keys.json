@@ -1026,10 +1026,15 @@
     "ec2:ResetSnapshotAttribute": [
       "ec2:Attribute"
     ],
+    "ecs:AssociateGatewayWithCluster": [
+      "ecs:cluster"
+    ],
     "ecs:CreateExpressGatewayService": [
+      "ecs:cluster",
       "ecs:subnet"
     ],
     "ecs:CreateService": [
+      "ecs:cluster",
       "ecs:namespace",
       "ecs:subnet"
     ],
@@ -1060,11 +1065,23 @@
     "ecs:DescribeTasks": [
       "ecs:cluster"
     ],
+    "ecs:DisassociateGatewayFromCluster": [
+      "ecs:cluster"
+    ],
     "ecs:ExecuteCommand": [
       "ecs:cluster",
       "ecs:task"
     ],
     "ecs:GetTaskProtection": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayClusterAssociations": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayRoutes": [
+      "ecs:cluster"
+    ],
+    "ecs:ListServiceDeployments": [
       "ecs:cluster"
     ],
     "ecs:ListServices": [
@@ -1104,6 +1121,7 @@
       "ecs:subnet"
     ],
     "ecs:UpdateService": [
+      "ecs:cluster",
       "ecs:namespace",
       "ecs:subnet"
     ],
@@ -4373,6 +4391,12 @@
       "ec2:Attribute/ResetPolicy": [
         "vpc-endpoint"
       ]
+    },
+    "ecs:ListGatewayRoutes": {
+      "ecs:cluster": [
+        "cluster",
+        "service"
+      ]
     }
   },
   "actionResourceTypes": {
@@ -4531,6 +4555,12 @@
       "security-group",
       "subnet",
       "vpc-endpoint"
+    ],
+    "ecs:ListGatewayRoutes": [
+      "cluster",
+      "gateway",
+      "gateway-route",
+      "service"
     ]
   },
   "members": {
@@ -6712,12 +6742,23 @@
         "Attribute"
       ]
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
     "ecs:CreateExpressGatewayService": {
+      "ecs:cluster": [
+        "cluster"
+      ],
       "ecs:subnet": [
         "networkConfiguration.subnets.*"
       ]
     },
     "ecs:CreateService": {
+      "ecs:cluster": [
+        "cluster"
+      ],
       "ecs:namespace": [
         "serviceConnectConfiguration.namespace"
       ],
@@ -6774,6 +6815,11 @@
         "cluster"
       ]
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
     "ecs:ExecuteCommand": {
       "ecs:cluster": [
         "cluster"
@@ -6783,6 +6829,21 @@
       ]
     },
     "ecs:GetTaskProtection": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayRoutes": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListServiceDeployments": {
       "ecs:cluster": [
         "cluster"
       ]
@@ -6848,6 +6909,9 @@
       ]
     },
     "ecs:UpdateService": {
+      "ecs:cluster": [
+        "cluster"
+      ],
       "ecs:namespace": [
         "serviceConnectConfiguration.namespace"
       ],
@@ -9959,10 +10023,15 @@
     "ec2:ResetSnapshotAttribute": {
       "Attribute": "SnapshotAttributeName"
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "cluster": "String"
+    },
     "ecs:CreateExpressGatewayService": {
+      "cluster": "String",
       "networkConfiguration.subnets.*": "String"
     },
     "ecs:CreateService": {
+      "cluster": "String",
       "networkConfiguration.awsvpcConfiguration.subnets.*": "String",
       "serviceConnectConfiguration.namespace": "String"
     },
@@ -9993,11 +10062,23 @@
     "ecs:DescribeTasks": {
       "cluster": "String"
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "cluster": "String"
+    },
     "ecs:ExecuteCommand": {
       "cluster": "String",
       "task": "String"
     },
     "ecs:GetTaskProtection": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayRoutes": {
+      "cluster": "String"
+    },
+    "ecs:ListServiceDeployments": {
       "cluster": "String"
     },
     "ecs:ListServices": {
@@ -10037,6 +10118,7 @@
       "networkConfiguration.subnets.*": "String"
     },
     "ecs:UpdateService": {
+      "cluster": "String",
       "networkConfiguration.awsvpcConfiguration.subnets.*": "String",
       "serviceConnectConfiguration.namespace": "String"
     },
@@ -12084,10 +12166,15 @@
     "ec2:ResetSnapshotAttribute": {
       "Attribute": "string"
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "cluster": "string"
+    },
     "ecs:CreateExpressGatewayService": {
+      "cluster": "string",
       "networkConfiguration.subnets.*": "string"
     },
     "ecs:CreateService": {
+      "cluster": "string",
       "networkConfiguration.awsvpcConfiguration.subnets.*": "string",
       "serviceConnectConfiguration.namespace": "string"
     },
@@ -12118,11 +12205,23 @@
     "ecs:DescribeTasks": {
       "cluster": "string"
     },
+    "ecs:DisassociateGatewayFromCluster": {
+      "cluster": "string"
+    },
     "ecs:ExecuteCommand": {
       "cluster": "string",
       "task": "string"
     },
     "ecs:GetTaskProtection": {
+      "cluster": "string"
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "cluster": "string"
+    },
+    "ecs:ListGatewayRoutes": {
+      "cluster": "string"
+    },
+    "ecs:ListServiceDeployments": {
       "cluster": "string"
     },
     "ecs:ListServices": {
@@ -12162,6 +12261,7 @@
       "networkConfiguration.subnets.*": "string"
     },
     "ecs:UpdateService": {
+      "cluster": "string",
       "networkConfiguration.awsvpcConfiguration.subnets.*": "string",
       "serviceConnectConfiguration.namespace": "string"
     },
@@ -13468,6 +13568,7 @@
     "ec2:ResetFpgaImageAttribute": "ec2",
     "ec2:ResetImageAttribute": "ec2",
     "ec2:ResetSnapshotAttribute": "ec2",
+    "ecs:AssociateGatewayWithCluster": "json",
     "ecs:CreateExpressGatewayService": "json",
     "ecs:CreateService": "json",
     "ecs:CreateTaskSet": "json",
@@ -13478,8 +13579,12 @@
     "ecs:DescribeServices": "json",
     "ecs:DescribeTaskSets": "json",
     "ecs:DescribeTasks": "json",
+    "ecs:DisassociateGatewayFromCluster": "json",
     "ecs:ExecuteCommand": "json",
     "ecs:GetTaskProtection": "json",
+    "ecs:ListGatewayClusterAssociations": "json",
+    "ecs:ListGatewayRoutes": "json",
+    "ecs:ListServiceDeployments": "json",
     "ecs:ListServices": "json",
     "ecs:ListServicesByNamespace": "json",
     "ecs:ListTasks": "json",
@@ -13942,7 +14047,35 @@
         "place": "^X-Amzn-Bedrock-GuardrailIdentifier"
       }
     },
+    "ecs:AssociateGatewayWithCluster": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        }
+      }
+    },
+    "ecs:CreateExpressGatewayService": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
+        }
+      }
+    },
     "ecs:CreateService": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
+        }
+      },
       "ecs:namespace": {
         "namespace": "servicediscovery",
         "type": "namespace"
@@ -13971,6 +14104,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -13979,6 +14115,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14005,6 +14144,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14013,6 +14155,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14039,6 +14184,17 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
+        }
+      }
+    },
+    "ecs:DisassociateGatewayFromCluster": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
         }
       }
     },
@@ -14047,6 +14203,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       },
       "ecs:task": {
@@ -14071,11 +14230,41 @@
         }
       }
     },
+    "ecs:ListGatewayClusterAssociations": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        }
+      }
+    },
+    "ecs:ListGatewayRoutes": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        }
+      }
+    },
+    "ecs:ListServiceDeployments": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
+        }
+      }
+    },
     "ecs:ListServices": {
       "ecs:cluster": {
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14090,6 +14279,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14098,6 +14290,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14106,6 +14301,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14114,6 +14312,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14122,6 +14323,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14130,6 +14334,9 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
@@ -14138,10 +14345,22 @@
         "type": "cluster",
         "fill": {
           "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
         }
       }
     },
     "ecs:UpdateService": {
+      "ecs:cluster": {
+        "type": "cluster",
+        "fill": {
+          "ClusterName": "cluster"
+        },
+        "defaults": {
+          "cluster": "cluster"
+        }
+      },
       "ecs:namespace": {
         "namespace": "servicediscovery",
         "type": "namespace"

@@ -5425,6 +5425,10 @@ floci populates:
   cannot join this way rather than leave its key without a value. A member giving the resource by its ID reads the
   same way where a vendored page names the resource (`emr-containers:JobTemplateArn`, below), and one naming another
   service's resource by its name where a vendored page names that service's resource type (`ecs:namespace`, below).
+  Where botocore documents the member with "If you do not specify a cluster, the default cluster is assumed", a
+  request leaving it out gives `ecs:cluster` the `default` cluster's ARN (the resource's `defaults`), and
+  `ecs:cluster` is read also for an action that takes it on its resource type alone, as `CreateService` and
+  `UpdateService` take it on their `service`, whose ARN the request's `cluster` fills (see [ECS](ecs.md)).
   This is Floci's reading of the key's type and has not been verified against AWS.
   In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
   that path, from the top of the request: `codebuild:vpcConfig.vpcId` from a `CreateProject`'s `vpcConfig.vpcId`. A

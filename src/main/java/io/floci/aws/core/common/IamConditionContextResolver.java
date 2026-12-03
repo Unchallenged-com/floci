@@ -1269,9 +1269,12 @@ public class IamConditionContextResolver {
                                 shape, spelling, false);
                     }
                     // A member naming the resource by a name or an id gives the key that resource's ARN, the one the
-                    // request is checked on: ECS's cluster of that name, the secret Secrets Manager finds by it.
+                    // request is checked on: ECS's cluster of that name, the secret Secrets Manager finds by it. A
+                    // member left out whose service then acts on its default of the type gives the default's ARN
+                    // ("If you do not specify a cluster, the default cluster is assumed").
                     RequestResourceMembers.Resource resource = RequestConditionKeys.arnResource(action, key);
-                    if (resource != null && given.stream().anyMatch(value -> !AwsArnUtils.isArn(value))) {
+                    if (resource != null && (given.stream().anyMatch(value -> !AwsArnUtils.isArn(value))
+                            || given.isEmpty() && resource.defaults().containsKey(member))) {
                         addConditions(conditions, key, resourceArns.apply(resource), true, null, null, false);
                     }
                     continue;

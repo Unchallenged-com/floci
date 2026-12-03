@@ -1559,7 +1559,7 @@ class IamConditionContextResolverTest {
                 read++;
             }
         }
-        assertEquals(49, read);
+        assertEquals(57, read);
         assertEquals(6, found);
         assertEquals(4, placed);
         assertEquals(new RequestConditionKeys.FoundResource("kms", "key"), RequestConditionKeys.foundResource(
