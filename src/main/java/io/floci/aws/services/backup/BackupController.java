@@ -527,7 +527,7 @@ public class BackupController {
         JsonNode req = objectMapper.readTree(body);
         List<String> tagKeys = readStringList(req.path("TagKeyList"));
         service.untagResource(resourceArn, tagKeys);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     // ── Supported resource types ───────────────────────────────────────────────
