@@ -1,6 +1,7 @@
 package io.floci.aws.services.kms;
 
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.StoredResourceArns;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.services.iam.ResourcePolicyProvider.ResourcePolicy;
 import io.floci.aws.services.kms.model.KmsAlias;
@@ -138,12 +139,12 @@ class KmsKeyOfAccountTest {
         owners.disableKey(key.getKeyId(), REGION);
         assertEquals(Optional.of(key.getArn()), stored.find("key", List.of(key.getKeyId()), REGION));
         assertEquals(Optional.of(key.getArn()), stored.find("key", List.of("alias/snapshots"), REGION));
-        assertFalse(stored.usable(key.getArn()));
+        assertEquals(Optional.of(StoredResourceArns.ForwardRefusal.DISABLED), stored.unusable(key.getArn()));
         owners.enableKey(key.getKeyId(), REGION);
-        assertTrue(stored.usable(key.getArn()));
+        assertEquals(Optional.empty(), stored.unusable(key.getArn()));
         owners.scheduleKeyDeletion(key.getKeyId(), 7, REGION);
         assertEquals(Optional.of(key.getArn()), stored.find("key", List.of(key.getKeyId()), REGION));
-        assertFalse(stored.usable(key.getArn()));
+        assertEquals(Optional.of(StoredResourceArns.ForwardRefusal.INVALID_STATE), stored.unusable(key.getArn()));
     }
 
     /**

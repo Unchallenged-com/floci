@@ -210,12 +210,37 @@ public interface StoredResourceArns {
     }
 
     /**
-     * Whether the service acts on the resource {@code arn} names, one {@link #find} gave, for a request another service
-     * forwards as the caller: false for a KMS key disabled or pending deletion, which KMS refuses such a request with,
-     * as for a resource it does not hold. True for any other.
+     * Why a request one service forwards to another as the caller fails, as the forwarding service answers it with
+     * its own error ({@link #forwardedRefusal}).
      */
-    default boolean usable(String arn) {
-        return true;
+    enum ForwardRefusal {
+        /** The action's service holds nothing of the name the record holds (a key since deleted). */
+        NOT_HELD,
+        /** It holds it disabled (a disabled KMS key). */
+        DISABLED,
+        /** It holds it in another state it refuses the request in (a KMS key pending deletion). */
+        INVALID_STATE,
+        /** The caller's policies, or the resource's, do not allow the action. */
+        ACCESS_DENIED
+    }
+
+    /**
+     * Why the service does not act on the resource {@code arn} names, one {@link #find} gave, for a request another
+     * service forwards as the caller, or empty when it does: KMS refuses one for a key that is disabled
+     * ({@link ForwardRefusal#DISABLED}), or pending deletion, pending import or unavailable
+     * ({@link ForwardRefusal#INVALID_STATE}). Empty for any other.
+     */
+    default Optional<ForwardRefusal> unusable(String arn) {
+        return Optional.empty();
+    }
+
+    /**
+     * The error this service answers its own request with when a request it forwards to another service as the
+     * caller, {@code action}, fails for {@code refusal}; empty for the access denied answer every other refusal gets.
+     * SQS and SNS answer with the KMS errors their API references list for a send, a receive and a publish.
+     */
+    default Optional<AwsException> forwardedRefusal(String action, ForwardRefusal refusal) {
+        return Optional.empty();
     }
 
     /**

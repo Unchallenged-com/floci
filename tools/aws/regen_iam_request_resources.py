@@ -233,12 +233,15 @@ Functions' `SendTask*` (the token's activity or state machine) are its entries.
 An operation whose service asks another service, as the caller, to act on a resource one of the operation's own
 holds is also checked as that request (`forwarded`): its action, on the resource botocore's record of the
 operation's type holds in the member named after the action's namespace and the variable of the type the action
-acts on (a Redshift snapshot's `KmsKeyId`: `kms` and `key/${KeyId}`), which the reader asks the type's service for
+acts on (a Redshift snapshot's `KmsKeyId`: `kms` and `key/${KeyId}`), or, for a type botocore records as a map of
+attributes, in the one attribute it lists whose name begins with the namespace and ends with the variable (an SQS
+queue's and an SNS topic's `KmsMasterKeyId`), which the reader asks the type's service for
 and then the action's service to find, with `aws:ViaAWSService` and, where the Service Reference lists the
 namespace's `ViaService` key for the action, that key naming the operation's endpoint. Which operations do this,
 neither botocore nor the Service Reference says, so `MEASURED` states it, its evidence cited and the action not
 one the reference lists for the operation, which a rule would read instead: a Redshift or
-Redshift Serverless restore asks KMS to decrypt with the snapshot's key. `forwardedActions` records what the
+Redshift Serverless restore asks KMS to decrypt with the snapshot's key, an SQS send or an SNS publish asks KMS for a
+data key and to decrypt it with the queue's or the topic's key, and an SQS receive asks KMS to decrypt with it. `forwardedActions` records what the
 reference gives each such action, the type it acts on, that type's ARN format and the `ViaService` key, which
 `--verify` checks against AWS.
 An operation whose request carries a statement its service runs against another service as the caller (Athena's
@@ -465,7 +468,8 @@ NAMESPACES = ("access-analyzer", "account", "acm", "appconfig", "application-aut
 # namespace's `ViaService` key where the reference lists it for the action. Rules 1 and 4 hold for it as for any
 # entry; for 2, the reference does not list the action among the operation's authorized actions, and for 3, the
 # action acts on one resource type with an ARN format, `of` is a type the operation's action acts on, and botocore's
-# record of it has the member (`check_forwarded`, `forwarded_actions`, `forwarded_for`).
+# record of it has the member, or the attribute of a type it records as a map of attributes (`check_forwarded`,
+# `forwarded_actions`, `forwarded_for`, `record_member`).
 #
 # The generator enforces 2 to 4 (`measured_resources`); review enforces 1. Never add an entry to make a check pass,
 # to keep Floci's existing behaviour, or because a handler acts on a resource: find what AWS does first, or leave the
@@ -492,6 +496,20 @@ _SNAPSHOT_KEY_EVIDENCE = (
     "an Amazon Redshift provisioned cluster or an Amazon Redshift Serverless resource that is encrypted with a "
     "customer managed key, a user must have permission to call the following operations on the customer managed key', "
     "kms:Decrypt among them; the Service Reference lists no KMS action for either restore")
+_QUEUE_KEY_EVIDENCE = (
+    "the Amazon SQS Developer Guide, 'Amazon SQS Key management' "
+    "(https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html): 'the "
+    "producer's next call to SendMessage or SendMessageBatch also triggers calls to kms:Decrypt and "
+    "kms:GenerateDataKey. [...] Therefore, the producer must have the kms:Decrypt and kms:GenerateDataKey permissions "
+    "for the KMS key', and 'the consumer's next call to ReceiveMessage also triggers a call to kms:Decrypt [...] "
+    "Therefore, the consumer must have the kms:Decrypt permission for any KMS key that is used to encrypt the messages "
+    "in the specified queue', the KMS key being the queue's KmsMasterKeyId; the Service Reference lists no KMS action "
+    "for SendMessage, SendMessageBatch or ReceiveMessage")
+_TOPIC_KEY_EVIDENCE = (
+    "the Amazon SNS Developer Guide, 'Managing Amazon SNS encryption keys and costs' "
+    "(https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html), 'Allow a user to send messages to a topic "
+    "with SSE': 'The publisher must have the kms:GenerateDataKey* and kms:Decrypt permissions for the AWS KMS key', "
+    "the topic's KmsMasterKeyId; the Service Reference lists no KMS action for Publish or PublishBatch")
 MEASURED: dict[str, tuple[list[dict], str]] = {
     "dsql:ListClusters": (
         [{"type": "Cluster", "fill": {}}],
@@ -553,6 +571,13 @@ MEASURED: dict[str, tuple[list[dict], str]] = {
        for operation in ("SendTaskSuccess", "SendTaskFailure", "SendTaskHeartbeat")},
     **{operation: ([{"action": "kms:Decrypt", "of": "snapshot"}], _SNAPSHOT_KEY_EVIDENCE)
        for operation in ("redshift:RestoreFromClusterSnapshot", "redshift-serverless:RestoreFromSnapshot")},
+    **{operation: ([{"action": "kms:GenerateDataKey", "of": "queue"}, {"action": "kms:Decrypt", "of": "queue"}],
+                   _QUEUE_KEY_EVIDENCE)
+       for operation in ("sqs:SendMessage", "sqs:SendMessageBatch")},
+    "sqs:ReceiveMessage": ([{"action": "kms:Decrypt", "of": "queue"}], _QUEUE_KEY_EVIDENCE),
+    **{operation: ([{"action": "kms:GenerateDataKey", "of": "topic"}, {"action": "kms:Decrypt", "of": "topic"}],
+                   _TOPIC_KEY_EVIDENCE)
+       for operation in ("sns:Publish", "sns:PublishBatch")},
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -4211,23 +4236,53 @@ def check_forwarded(authorized: dict[str, set[str]]) -> None:
                              f"a rule reads those, so take it out")
 
 
-def record_member(models: dict[str, dict], kind: str, word: str) -> str | None:
-    """The member named `word`, whatever its case, of botocore's record of the type: the structure named after it
-    (Redshift's and Redshift Serverless' `Snapshot`, `KmsKeyId` and `kmsKeyId`)."""
+_CODE_RE = re.compile(r"<code>([A-Za-z][A-Za-z0-9]*)</code>")
+
+
+def record_member(models: dict[str, dict], kind: str, namespace: str, variable: str) -> str | None:
+    """The member of botocore's record of the type named after `namespace` and `variable`, whatever its case: of the
+    structure named after the type, the one named both (Redshift's and Redshift Serverless' `Snapshot`, `KmsKeyId` and
+    `kmsKeyId`); else, for a type botocore records as a map of attributes, the one attribute it lists for the type
+    whose name begins with the namespace and ends with the variable (an SQS queue's and an SNS topic's
+    `KmsMasterKeyId`)."""
+    word = (namespace + variable).lower()
     record = re.sub(r"[^a-z0-9]", "", kind.lower())
     for model in models.values():
         for name, shape in model["shapes"].items():
             if shape.get("type") == "structure" and name.lower() == record:
-                member = next((member for member in shape.get("members", {}) if member.lower() == word.lower()), None)
+                member = next((member for member in shape.get("members", {}) if member.lower() == word), None)
                 if member is not None:
                     return member
-    return None
+    named = sorted({attribute for attribute in attribute_names(models, record)
+                    if attribute.lower().startswith(namespace.lower()) and attribute.lower().endswith(variable.lower())})
+    return named[0] if len(named) == 1 else None
+
+
+def attribute_names(models: dict[str, dict], record: str) -> set[str]:
+    """The attributes botocore lists for a type it records as a map of attributes, `record` being the type's name in
+    lowercase letters and digits: the values of the enum named after it (SQS's `QueueAttributeName`), and the names the
+    documentation of the `Attributes` member of its `Get<Type>Attributes` response lists (SNS's
+    `GetTopicAttributesResponse`)."""
+    found: set[str] = set()
+    for model in models.values():
+        shapes = model["shapes"]
+        for name, shape in shapes.items():
+            if name.lower() == record + "attributename" and shape.get("type") == "string":
+                found.update(shape.get("enum", []))
+        for operation, spec in model.get("operations", {}).items():
+            output = spec.get("output", {}).get("shape")
+            if operation.lower() != f"get{record}attributes" or output not in shapes:
+                continue
+            attributes = shapes[output].get("members", {}).get("Attributes", {})
+            found.update(_CODE_RE.findall(attributes.get("documentation", "")))
+    return found
 
 
 def forwarded_for(operation: str, types: list[str], models: dict[str, dict], actions: dict[str, dict]) -> list[dict]:
     """What the operation's service asks another to do as the caller (`MEASURED`): each action, on the resource
     botocore's record of `of` holds in the member named after the action's namespace and the variable of the format
-    of the type it acts on (`kms` and `${KeyId}`, a snapshot's `KmsKeyId`), sent from the operation's endpoint prefix."""
+    of the type it acts on (`kms` and `${KeyId}`, a snapshot's `KmsKeyId`, a queue's `KmsMasterKeyId` attribute), sent
+    from the operation's endpoint prefix."""
     uses, _ = measured_actions()[operation]
     prefixes = {model.get("metadata", {}).get("endpointPrefix") for model in models.values()}
     if len(prefixes) != 1 or None in prefixes:
@@ -4242,7 +4297,7 @@ def forwarded_for(operation: str, types: list[str], models: dict[str, dict], act
             raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, no type its "
                              f"action acts on")
         variable = next(iter(set(VARIABLE_RE.findall(action["format"])) - KNOWN_VARIABLES))
-        member = record_member(models, use["of"], namespace_of(use["action"]) + variable)
+        member = record_member(models, use["of"], namespace_of(use["action"]), variable)
         if member is None:
             raise ValueError(f"MEASURED gives {operation} {use['action']} on what a {use['of']} holds, which "
                              f"botocore's record of it has no {namespace_of(use['action'])}{variable} member for")

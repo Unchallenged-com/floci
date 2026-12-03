@@ -1363,7 +1363,8 @@ class RequestResourcesTest {
     /**
      * A restore whose service asks KMS, as the caller, to decrypt with the key its snapshot records is also checked
      * as {@code kms:Decrypt} on that key, found in the snapshot's own account and Region, the caller's or another's;
-     * one KMS no longer holds is forwarded as the value the snapshot records, not held, which refuses it; a snapshot
+     * one KMS no longer holds is forwarded as the value the snapshot records, not held, and one it holds disabled as
+     * the key with why KMS refuses it, either of which refuses the restore; a snapshot
      * recording no key, or one under a key AWS manages, whose policy lets the account use it through the service,
      * forwards nothing.
      */
@@ -1376,9 +1377,11 @@ class RequestResourcesTest {
         String plain = "arn:aws:redshift-serverless:us-east-1:" + caller + ":snapshot/plain";
         String lost = "arn:aws:redshift-serverless:us-east-1:" + caller + ":snapshot/lost";
         String managed = "arn:aws:redshift-serverless:us-east-1:" + caller + ":snapshot/managed";
+        String off = "arn:aws:redshift-serverless:us-east-1:" + caller + ":snapshot/off";
         String awsKey = "arn:aws:kms:us-east-1:" + caller + ":key/aws-redshift";
+        String disabledKey = "arn:aws:kms:us-east-1:" + caller + ":key/k-off";
         Map<String, String> keys = Map.of(own, "k-own", shared, "alias/theirs", lost, "deleted",
-                managed, "alias/aws/redshift");
+                managed, "alias/aws/redshift", off, "k-off");
         StoredResourceArns serverless = new StoredResourceArns() {
             @Override
             public String namespace() {
@@ -1407,7 +1410,13 @@ class RequestResourcesTest {
                     return Optional.empty();
                 }
                 return names.equals(List.of("k-own")) ? Optional.of("arn:aws:kms:" + region + ":" + caller + ":key/k-own")
-                        : names.equals(List.of("alias/aws/redshift")) ? Optional.of(awsKey) : Optional.empty();
+                        : names.equals(List.of("alias/aws/redshift")) ? Optional.of(awsKey)
+                        : names.equals(List.of("k-off")) ? Optional.of(disabledKey) : Optional.empty();
+            }
+
+            @Override
+            public Optional<ForwardRefusal> unusable(String arn) {
+                return disabledKey.equals(arn) ? Optional.of(ForwardRefusal.DISABLED) : Optional.empty();
             }
 
             @Override
@@ -1424,12 +1433,14 @@ class RequestResourcesTest {
         String operation = "redshift-serverless:RestoreFromSnapshot";
         assertEquals(List.of(
                 new RequestResources.Forwarded("kms:Decrypt", "arn:aws:kms:us-east-1:" + caller + ":key/k-own",
-                        "kms:ViaService", "redshift-serverless", true),
+                        "kms:ViaService", "redshift-serverless", null, null),
                 new RequestResources.Forwarded("kms:Decrypt", "arn:aws:kms:eu-west-1:" + owner + ":key/k-theirs",
-                        "kms:ViaService", "redshift-serverless", true),
+                        "kms:ViaService", "redshift-serverless", null, null),
                 new RequestResources.Forwarded("kms:Decrypt", "deleted", "kms:ViaService", "redshift-serverless",
-                        false)),
-                RequestResources.forwarded(operation, List.of("*", own, shared, plain, lost, managed), caller,
+                        StoredResourceArns.ForwardRefusal.NOT_HELD, null),
+                new RequestResources.Forwarded("kms:Decrypt", disabledKey, "kms:ViaService", "redshift-serverless",
+                        StoredResourceArns.ForwardRefusal.DISABLED, null)),
+                RequestResources.forwarded(operation, List.of("*", own, shared, plain, lost, managed, off), caller,
                         serverless, namespace -> "kms".equals(namespace) ? kms : null));
         // Without the snapshot's or the key's service, or for an operation forwarding nothing, nothing is forwarded.
         assertEquals(List.of(), RequestResources.forwarded(operation, List.of(own), caller, null, namespace -> kms));
