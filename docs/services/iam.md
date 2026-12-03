@@ -5086,7 +5086,9 @@ floci populates:
   Where botocore documents the member with "If you do not specify a cluster, the default cluster is assumed", a
   request leaving it out gives `ecs:cluster` the `default` cluster's ARN (the resource's `defaults`), and
   `ecs:cluster` is read also for an action that takes it on its resource type alone, as `CreateService` and
-  `UpdateService` take it on their `service`, whose ARN the request's `cluster` fills (see [ECS](ecs.md)).
+  `UpdateService` take it on their `service`, whose ARN the request's `cluster` fills (see [ECS](ecs.md)). The ECS
+  call a state machine's task makes as its role carries `ecs:cluster` the same way (see
+  [Step Functions](step-functions.md)).
   This is Floci's reading of the key's type and has not been verified against AWS.
   In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
   that path, from the top of the request: `codebuild:vpcConfig.vpcId` from a `CreateProject`'s `vpcConfig.vpcId`. A

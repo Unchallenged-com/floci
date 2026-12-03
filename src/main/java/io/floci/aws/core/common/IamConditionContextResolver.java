@@ -1304,6 +1304,43 @@ public class IamConditionContextResolver {
     }
 
     /**
+     * The keys a JSON request for {@code action} carries in its own members, read as the same request made directly
+     * is ({@link #requestMemberConditions}), for a call that is not an HTTP request of its own (a state machine's
+     * task), in the partition, Region and account given, {@code stored} giving the resources of the action's service
+     * and the default it uses for a member left out; null when it carries none, or its request is not sent as JSON.
+     * Members a direct request sends in its query string or path are not in such a body, and name nothing; another
+     * service's resource the request names by its name is not looked up there, and gives its key no value.
+     */
+    static Map<String, List<String>> requestConditionsOfBody(String action, JsonNode body, String partition,
+                                                              String region, String accountId,
+                                                              StoredResourceArns stored) {
+        String protocol = RequestConditionKeys.protocol(action);
+        if (body == null || !("json".equals(protocol) || "rest-json".equals(protocol))) {
+            return null;
+        }
+        Function<String, List<String>> values = member -> member.startsWith("?") || member.startsWith("/")
+                ? List.of() : memberValues(body, member, "boolean".equals(RequestConditionKeys.type(action, member)));
+        Function<String, Map<String, List<String>>> filled = member -> filledValues(body, member,
+                "boolean".equals(RequestConditionKeys.type(action, member)));
+        Function<RequestResourceMembers.Resource, List<String>> named = resource -> {
+            List<String> arns = RequestResources.resourceArns(action, resource, body, partition, region, accountId,
+                    stored);
+            if (!arns.isEmpty() || stored == null) {
+                return arns;
+            }
+            // A name is looked up in the account alone, which finds no default: a member left out names the one its
+            // service acts on, as it does for the same request made directly.
+            return resource.defaults().entrySet().stream()
+                    .filter(defaulted -> values.apply(defaulted.getKey()).isEmpty())
+                    .map(defaulted -> stored.findDefault(defaulted.getValue(), region))
+                    .flatMap(Optional::stream).distinct().toList();
+        };
+        return requestConditions(action, member -> formattedValues(action, member, values), filled, named,
+                new ValueArns((resource, value) -> Optional.empty(), (resource, id) -> RequestResources.idArn(
+                        resource.namespace(), resource.type(), id, partition, region, accountId)), null);
+    }
+
+    /**
      * {@code conditions}, the keys a request for {@code operation}, as {@code <namespace>:<Operation>}, carries as its
      * service reads them itself, each the request condition key table gives that operation's request as the ARN of
      * another service's resource ({@link RequestConditionKeys#foundResource}) holding what the table reads it as: a
