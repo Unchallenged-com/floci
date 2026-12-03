@@ -170,6 +170,13 @@ identify an SQS queue with a region. Both require a published AWS partition and 
 12-digit account ID. Queue names are limited to 80 characters, including a FIFO
 suffix when present. These checks do not verify resource existence or permissions.
 
+An SQS target's `SqsParameters.MessageGroupId`, and an ECS target's `TaskDefinitionArn`, `Group`, and
+`NetworkConfiguration` `Subnets` and `SecurityGroups` entries, can be a JSON path as a whole (`$.detail.tenant`): it
+is replaced with that value of the matched event, before `Input`, `InputPath` or `InputTransformer` apply, as API
+destination `HttpParameters` and Redshift Data API parameters are. A value that only contains a path is sent as
+written. A path that matches nothing, `null`, an object or an array is a permanent failure: the event goes to the
+dead-letter queue with `ERROR_CODE` `INVALID_PARAMETER`, and the queue receives no message or no task runs.
+
 ## Default Event Bus
 
 EventBridge includes a default event bus (`default`) that accepts events from AWS services. Custom buses are for your own application events.
@@ -360,7 +367,8 @@ runs as the stored `RoleArn`. With enforcement off the role is not checked.
 
 String parameters, including entries in `Sqls`, can be complete JSONPath references such as
 `$.detail.database`, `$.detail.query` or `$.detail.queries[0]`. Paths resolve against the original event, before
-`Input`, `InputPath` or `InputTransformer`; embedded paths inside SQL text are left unchanged.
+`Input`, `InputPath` or `InputTransformer`; embedded paths inside SQL text are left unchanged. A path that matches
+nothing, `null`, an object or an array fails the delivery without retries, with `ERROR_CODE` `INVALID_PARAMETER`.
 Dispatch is rejected when the `redshift-data` service is disabled.
 
 ## Target Roles

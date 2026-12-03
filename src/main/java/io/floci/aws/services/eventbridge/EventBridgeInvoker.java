@@ -283,7 +283,7 @@ public class EventBridgeInvoker {
             } else if (arn.contains(":sqs:")) {
                 String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
                 String messageGroupId = target.getSqsParameters() != null
-                        ? target.getSqsParameters().getMessageGroupId() : null;
+                        ? resolveDynamicParameter(target.getSqsParameters().getMessageGroupId(), eventJson) : null;
                 sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
                 LOG.debugv("EventBridge delivered to SQS: {0}", arn);
             } else if (arn.contains(":sns:")) {
@@ -314,7 +314,7 @@ public class EventBridgeInvoker {
                 boolean inputOverridden = target.getInput() != null
                         || target.getInputPath() != null
                         || target.getInputTransformer() != null;
-                deliverToEcsRunTask(target, payload, inputOverridden, targetRegion);
+                deliverToEcsRunTask(target, payload, eventJson, inputOverridden, targetRegion);
                 LOG.debugv("EventBridge delivered to ECS RunTask: {0}", arn);
             } else if (arn.contains(":firehose:") && arn.contains(":deliverystream/")) {
                 if (firehoseService == null) {
@@ -479,24 +479,10 @@ public class EventBridgeInvoker {
                 parameters.getSql(), parameters.getSqls(), parameters.getStatementName(), parameters.getWithEvent());
         // EventBridge assumes the target's role, so the role has to trust events.amazonaws.com.
         redshiftSubmitter.submit(targetArn, statement, target.getRoleArn(), ruleAccount, targetRegion,
-                value -> resolveRedshiftParameter(value, eventJson),
+                value -> resolveDynamicParameter(value, eventJson),
                 permissions -> redshiftTargetAuthorizer == null ? Optional.empty()
                         : redshiftTargetAuthorizer.refusal(EVENTS_PRINCIPAL, target.getRoleArn(), ruleAccount,
                                 ruleArn, permissions));
-    }
-
-    private String resolveRedshiftParameter(String value, String eventJson) {
-        if (value == null || !DYNAMIC_PARAMETER_PATH.matcher(value).matches()) {
-            return value;
-        }
-        JsonNode node = extractNode(value, eventJson);
-        if (node.isMissingNode()) {
-            throw new AwsException("ValidationException", "Cannot resolve Redshift target path: " + value, 400);
-        }
-        if (node.isNull()) {
-            throw new AwsException("ValidationException", "Redshift target path resolved to null: " + value, 400);
-        }
-        return node.isString() ? JsonNodes.asText(node) : node.toString();
     }
 
     /**
@@ -511,11 +497,7 @@ public class EventBridgeInvoker {
             return null;
         }
         HttpParameters resolved = new HttpParameters();
-        if (parameters.getPathParameterValues() != null) {
-            resolved.setPathParameterValues(parameters.getPathParameterValues().stream()
-                    .map(value -> resolveHttpParameter(value, eventJson))
-                    .toList());
-        }
+        resolved.setPathParameterValues(resolveDynamicParameters(parameters.getPathParameterValues(), eventJson));
         resolved.setHeaderParameters(resolveHttpParameterValues(parameters.getHeaderParameters(), eventJson));
         resolved.setQueryStringParameters(resolveHttpParameterValues(parameters.getQueryStringParameters(), eventJson));
         return resolved;
@@ -526,22 +508,35 @@ public class EventBridgeInvoker {
             return null;
         }
         Map<String, String> resolved = new LinkedHashMap<>();
-        values.forEach((name, value) -> resolved.put(name, resolveHttpParameter(value, eventJson)));
+        values.forEach((name, value) -> resolved.put(name, resolveDynamicParameter(value, eventJson)));
         return resolved;
     }
 
-    // AWS does not document a path that matches nothing, null, an object or an array. The event is not delivered
-    // rather than calling a URL the rule does not describe; it is not retried, as the same event fails the same way.
-    private String resolveHttpParameter(String value, String eventJson) {
+    /**
+     * A target parameter's value, or the value of the event it names when it is a JSON path as a whole: "The entire
+     * value must be a JSON path, not just part of it", on "all string, non-enum fields" of EcsParameters,
+     * HttpParameters, RedshiftDataParameters, SageMakerPipelineParameters and SqsParameters (EventBridge User Guide,
+     * "Dynamic path parameters"). {@code eventJson} is the event as it matched: "Dynamic path parameters cannot
+     * reference new or transformed values from input transformation".
+     *
+     * <p>AWS does not document a path that matches nothing, null, an object or an array. The event is not delivered
+     * rather than calling the target with parameters the rule does not describe; it is not retried, as the same
+     * event fails the same way.
+     */
+    private String resolveDynamicParameter(String value, String eventJson) {
         if (value == null || !value.startsWith("$.") || !DYNAMIC_PARAMETER_PATH.matcher(value).matches()) {
             return value;
         }
         JsonNode node = extractNode(value, eventJson);
         if (node.isMissingNode() || node.isNull() || node.isContainer()) {
-            throw new AwsException("InvalidParameterException", "The HTTP parameter " + value
+            throw new AwsException("ValidationException", "The target parameter " + value
                     + " does not resolve to a string, number or boolean of the event.", 400);
         }
         return JsonNodes.asText(node);
+    }
+
+    private List<String> resolveDynamicParameters(List<String> values, String eventJson) {
+        return values == null ? null : values.stream().map(value -> resolveDynamicParameter(value, eventJson)).toList();
     }
 
     /**
@@ -550,10 +545,16 @@ public class EventBridgeInvoker {
      * {@code containerOverrides}, so that member is parsed out and passed through; a
      * payload that isn't the input-transformed shape (no Input/InputPath/InputTransformer
      * configured) or isn't parseable as JSON launches the task without overrides, matching
-     * the documented no-override case rather than failing the whole delivery.
+     * the documented no-override case rather than failing the whole delivery. The string parameters Floci sends
+     * resolve their JSON paths from {@code eventJson}, the event as it matched.
      */
-    private void deliverToEcsRunTask(Target target, String payload, boolean inputOverridden, String region) {
+    private void deliverToEcsRunTask(Target target, String payload, String eventJson, boolean inputOverridden,
+                                     String region) {
         EcsParameters ecs = target.getEcsParameters();
+        String taskDefinition = resolveDynamicParameter(ecs.getTaskDefinitionArn(), eventJson);
+        String group = resolveDynamicParameter(ecs.getGroup(), eventJson);
+        io.floci.aws.services.ecs.model.NetworkConfiguration networkConfiguration =
+                ecsNetworkConfiguration(ecs.getNetworkConfiguration(), eventJson);
         List<ContainerOverride> containerOverrides = List.of();
         if (inputOverridden) {
             try {
@@ -566,13 +567,13 @@ public class EventBridgeInvoker {
         }
         ecsService.runTask(
                 target.getArn(),
-                ecs.getTaskDefinitionArn(),
+                taskDefinition,
                 ecs.getTaskCount() != null ? ecs.getTaskCount() : 1,
                 parseLaunchType(ecs.getLaunchType()),
                 null,
-                ecs.getGroup() != null ? ecs.getGroup() : "eventbridge",
+                group != null ? group : "eventbridge",
                 containerOverrides,
-                ecsNetworkConfiguration(ecs.getNetworkConfiguration()),
+                networkConfiguration,
                 region);
     }
 
@@ -588,16 +589,16 @@ public class EventBridgeInvoker {
         }
     }
 
-    private static io.floci.aws.services.ecs.model.NetworkConfiguration ecsNetworkConfiguration(
-            io.floci.aws.services.eventbridge.model.NetworkConfiguration source) {
+    private io.floci.aws.services.ecs.model.NetworkConfiguration ecsNetworkConfiguration(
+            io.floci.aws.services.eventbridge.model.NetworkConfiguration source, String eventJson) {
         if (source == null || source.getAwsvpcConfiguration() == null) {
             return null;
         }
         io.floci.aws.services.eventbridge.model.AwsVpcConfiguration sourceVpc = source.getAwsvpcConfiguration();
         io.floci.aws.services.ecs.model.AwsVpcConfiguration targetVpc =
                 new io.floci.aws.services.ecs.model.AwsVpcConfiguration();
-        targetVpc.setSubnets(sourceVpc.getSubnets());
-        targetVpc.setSecurityGroups(sourceVpc.getSecurityGroups());
+        targetVpc.setSubnets(resolveDynamicParameters(sourceVpc.getSubnets(), eventJson));
+        targetVpc.setSecurityGroups(resolveDynamicParameters(sourceVpc.getSecurityGroups(), eventJson));
         targetVpc.setAssignPublicIp(sourceVpc.getAssignPublicIp());
 
         io.floci.aws.services.ecs.model.NetworkConfiguration target =
