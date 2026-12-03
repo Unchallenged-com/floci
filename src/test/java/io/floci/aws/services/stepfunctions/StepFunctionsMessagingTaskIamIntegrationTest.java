@@ -737,6 +737,11 @@ class StepFunctionsMessagingTaskIamIntegrationTest {
     /** As {@link #eventSink(String, String)}, for a bus, rule and queue of {@code account}. */
     private SqsTestQueue eventSink(String account, String bus, String source) {
         SqsTestQueue sink = sfn().queue(sqsService, account, REGION, "sfn-msg-iam-");
+        // A rule's queue target without a role takes the event only if its policy allows EventBridge.
+        sink.setPolicy("""
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                 "Principal":{"Service":"events.amazonaws.com"},"Action":"sqs:SendMessage","Resource":"%s"}]}"""
+                .formatted(sink.arn()));
         String rule = "sfn-iam-" + UUID.randomUUID();
         events(account, "PutRule", Map.of("Name", rule, "EventBusName", bus,
                 "EventPattern", "{\"source\":[\"" + source + "\"]}"));
