@@ -304,7 +304,8 @@ public class DsqlService implements Resettable {
 
     /**
      * Gives the cluster {@code policy}, or none when it is null, as CloudFormation's update does
-     * (measured): a policy the cluster already keeps is left as it is, version included.
+     * (measured): a policy the cluster already keeps is left as it is, version included. That
+     * policy is not put again, so the checks a put makes against its caller do not apply to it.
      */
     public void replaceClusterPolicy(String region, String identifier, String policy) {
         DsqlCluster cluster = getCluster(region, identifier);
@@ -314,7 +315,9 @@ public class DsqlService implements Resettable {
             }
             return;
         }
-        if (!checkedPolicy(policy, cluster.getArn(), region, false).equals(cluster.getPolicy())) {
+        String kept = DsqlClusterPolicies.canonical(objectMapper, policy, regionResolver.getPartition(),
+                principals::exists);
+        if (!kept.equals(cluster.getPolicy())) {
             putClusterPolicy(region, identifier, policy, null, false);
         }
     }
