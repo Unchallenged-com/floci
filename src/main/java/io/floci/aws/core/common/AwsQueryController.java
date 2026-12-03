@@ -1,6 +1,7 @@
 package io.floci.aws.core.common;
 
 import io.floci.aws.services.autoscaling.AutoScalingQueryHandler;
+import io.floci.aws.services.cloudformation.CloudFormationCloudTrailEvents;
 import io.floci.aws.services.cloudformation.CloudFormationQueryHandler;
 import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsQueryHandler;
 import io.floci.aws.services.cognito.CognitoJsonHandler;
@@ -66,6 +67,7 @@ public class AwsQueryController {
     private static final Logger LOG = Logger.getLogger(AwsQueryController.class);
 
     private final CloudFormationQueryHandler cloudFormationQueryHandler;
+    private final CloudFormationCloudTrailEvents cloudFormationCloudTrailEvents;
     private final ElastiCacheQueryHandler elastiCacheQueryHandler;
     private final RdsQueryHandler rdsQueryHandler;
     private final NeptuneQueryHandler neptuneQueryHandler;
@@ -95,6 +97,7 @@ public class AwsQueryController {
 
     @Inject
     public AwsQueryController(CloudFormationQueryHandler cloudFormationQueryHandler,
+                              CloudFormationCloudTrailEvents cloudFormationCloudTrailEvents,
                               ElastiCacheQueryHandler elastiCacheQueryHandler,
                               RdsQueryHandler rdsQueryHandler,
                               NeptuneQueryHandler neptuneQueryHandler,
@@ -118,6 +121,7 @@ public class AwsQueryController {
                               AwsQueryServiceResolver serviceResolver,
                               RegionResolver regionResolver) {
         this.cloudFormationQueryHandler = cloudFormationQueryHandler;
+        this.cloudFormationCloudTrailEvents = cloudFormationCloudTrailEvents;
         this.elastiCacheQueryHandler = elastiCacheQueryHandler;
         this.rdsQueryHandler = rdsQueryHandler;
         this.neptuneQueryHandler = neptuneQueryHandler;
@@ -253,7 +257,8 @@ public class AwsQueryController {
             }
             case "email" -> sesQueryHandler.handle(action, formParams, region);
             case "monitoring" -> cloudWatchMetricsQueryHandler.handle(action, formParams, region);
-            case "cloudformation" -> cloudFormationQueryHandler.handle(action, formParams, region);
+            case "cloudformation" -> cloudFormationCloudTrailEvents.recorded(action, formParams, region, authorization,
+                    () -> cloudFormationQueryHandler.handle(action, formParams, region));
             case "cognito-idp" -> handleCognitoQuery(action, formParams, region);
             case "ec2" -> ec2CloudTrailEvents.recorded(action, formParams, region, authorization,
                     () -> ec2QueryHandler.handle(action, formParams, region));

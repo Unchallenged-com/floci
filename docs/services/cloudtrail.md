@@ -408,6 +408,27 @@ The RDS Data API is a service of its own, not recorded here.
   answered. A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
 - No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
+## CloudFormation Coverage
+
+"All CloudFormation actions are logged by CloudTrail and are documented in the AWS CloudFormation API Reference"
+([CloudFormation User Guide](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-api-logging-cloudtrail.html)).
+Floci records every call of the CloudFormation API it serves (`cloudformation-cloudtrail-events.json`) under its own
+name, as the caller's call. The calls CloudFormation makes to other services while it provisions a stack are not
+recorded here.
+
+- `eventSource` is `cloudformation.amazonaws.com`. `requestParameters` are the request's members with a lower first
+  letter, typed as botocore's CloudFormation model types them (`"stackName"`, `"disableRollback": true`,
+  `"tags": [{"key": "test", "value": "tag"}]`, `"capabilities": ["CAPABILITY_IAM"]`).
+- "Only the input parameter key names are logged. Parameter values aren't logged": `parameters` and
+  `parameterOverrides` keep each parameter's `parameterKey` alone.
+- The template body is not written (`templateBody`), as records of `CreateStack` and `CreateStackSet` show; a
+  `templateURL` is.
+- `responseElements` is the answer in the same form (`"stackId"` for `CreateStack` and `UpdateStack`, `"stackSetId"`
+  for `CreateStackSet`, `"id"` and `"stackId"` for `CreateChangeSet`); `null` for a read-only call (`Describe*`,
+  `List*`, `GetTemplate`), a call that answers nothing (`DeleteStack`, `ExecuteChangeSet`) and a failed one.
+- A failed call keeps its members, under the code it answered (`AlreadyExistsException`, `ValidationError`); a call
+  IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
