@@ -1911,31 +1911,42 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
      * Resolves a taggable resource to the object that actually holds its tags. Resolving and
      * persisting have to work on the same instance — looking the owner up a second time to save it
      * would write back a copy that never saw the mutation under any non-in-memory storage mode.
+     * TagResource, UntagResource and ListTagsForResource list TargetNotFoundException for a missing
+     * resource of any kind, and not the not-found error of the kind the id names.
      */
     private TagOwner resolveTagOwner(Organization organization, String resourceId) {
         if (resourceId == null || resourceId.isEmpty()) {
             throw invalidInput("ResourceId is required.");
         }
         String master = organization.getMasterAccountId();
-        if (ACCOUNT_ID_PATTERN.matcher(resourceId).matches()) {
-            OrganizationAccount account = requireAccount(organization, resourceId);
-            return new TagOwner(account.getTags(),
-                    () -> accounts.putForAccount(master, resourceId, account));
+        Optional<OrganizationAccount> account = ACCOUNT_ID_PATTERN.matcher(resourceId).matches()
+                ? accountIn(organization, resourceId) : Optional.empty();
+        if (account.isPresent()) {
+            return new TagOwner(account.get().getTags(),
+                    () -> accounts.putForAccount(master, resourceId, account.get()));
         }
-        if (ROOT_ID_PATTERN.matcher(resourceId).matches()) {
-            Root root = requireRoot(organization, resourceId);
+        Root root = organization.getRoot();
+        if (root.getId().equals(resourceId)) {
             return new TagOwner(root.getTags(),
                     () -> organizations.putForAccount(master, organization.getId(), organization));
         }
-        if (OU_ID_PATTERN.matcher(resourceId).matches()) {
-            OrganizationalUnit unit = requireOrganizationalUnit(organization, resourceId);
-            return new TagOwner(unit.getTags(),
-                    () -> organizationalUnits.putForAccount(master, resourceId, unit));
+        Optional<OrganizationalUnit> unit = OU_ID_PATTERN.matcher(resourceId).matches()
+                ? organizationalUnitsIn(organization).stream()
+                        .filter(candidate -> resourceId.equals(candidate.getId()))
+                        .findFirst()
+                : Optional.empty();
+        if (unit.isPresent()) {
+            return new TagOwner(unit.get().getTags(),
+                    () -> organizationalUnits.putForAccount(master, resourceId, unit.get()));
         }
-        if (POLICY_ID_PATTERN.matcher(resourceId).matches()) {
-            OrganizationPolicy policy = requirePolicy(organization, resourceId);
-            return new TagOwner(policy.getTags(),
-                    () -> policies.putForAccount(master, resourceId, policy));
+        Optional<OrganizationPolicy> policy = POLICY_ID_PATTERN.matcher(resourceId).matches()
+                ? policiesIn(organization).stream()
+                        .filter(candidate -> resourceId.equals(candidate.getId()))
+                        .findFirst()
+                : Optional.empty();
+        if (policy.isPresent()) {
+            return new TagOwner(policy.get().getTags(),
+                    () -> policies.putForAccount(master, resourceId, policy.get()));
         }
         if (resourceId.equals(organization.getResourcePolicyId())) {
             return new TagOwner(organization.getResourcePolicyTags(),
