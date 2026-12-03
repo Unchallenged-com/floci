@@ -3,13 +3,160 @@
     "generator": "tools/aws/regen_request_condition_keys.py",
     "reference": "https://servicereference.us-east-1.amazonaws.com/",
     "botocore": "botocore 1.44.14 (local/aws/botocore)",
-    "note": "make request-condition-keys-check re-derives members, their shapes and the protocols from botocore; make request-condition-keys-verify checks actions against AWS."
+    "note": "make request-condition-keys-check re-derives members, defaults, their shapes and the protocols from botocore; make request-condition-keys-verify checks actions and arns against AWS."
   },
   "actions": {
     "ec2-instance-connect:OpenTunnel": [
       "ec2-instance-connect:MaxTunnelDuration",
       "ec2-instance-connect:privateIpAddress",
       "ec2-instance-connect:remotePort"
+    ],
+    "ecs:AssociateGatewayWithCluster": [
+      "ecs:cluster"
+    ],
+    "ecs:ContinueServiceDeployment": [
+      "ecs:cluster"
+    ],
+    "ecs:CreateDaemon": [
+      "ecs:cluster"
+    ],
+    "ecs:CreateExpressGatewayService": [
+      "ecs:cluster"
+    ],
+    "ecs:CreateService": [
+      "ecs:cluster"
+    ],
+    "ecs:CreateTaskSet": [
+      "ecs:cluster"
+    ],
+    "ecs:DeleteAttributes": [
+      "ecs:cluster"
+    ],
+    "ecs:DeleteDaemon": [
+      "ecs:cluster"
+    ],
+    "ecs:DeleteExpressGatewayService": [
+      "ecs:cluster"
+    ],
+    "ecs:DeleteService": [
+      "ecs:cluster"
+    ],
+    "ecs:DeleteTaskSet": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeContainerInstances": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeDaemon": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeDaemonDeployments": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeDaemonRevisions": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeExpressGatewayService": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeServiceDeployments": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeServiceRevisions": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeServices": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeTaskSets": [
+      "ecs:cluster"
+    ],
+    "ecs:DescribeTasks": [
+      "ecs:cluster"
+    ],
+    "ecs:DisassociateGatewayFromCluster": [
+      "ecs:cluster"
+    ],
+    "ecs:ExecuteCommand": [
+      "ecs:cluster"
+    ],
+    "ecs:GetTaskProtection": [
+      "ecs:cluster"
+    ],
+    "ecs:ListDaemonDeployments": [
+      "ecs:cluster"
+    ],
+    "ecs:ListDaemons": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayClusterAssociations": [
+      "ecs:cluster"
+    ],
+    "ecs:ListGatewayRoutes": [
+      "ecs:cluster"
+    ],
+    "ecs:ListServiceDeployments": [
+      "ecs:cluster"
+    ],
+    "ecs:ListServices": [
+      "ecs:cluster"
+    ],
+    "ecs:ListTasks": [
+      "ecs:cluster"
+    ],
+    "ecs:Poll": [
+      "ecs:cluster"
+    ],
+    "ecs:PutAttributes": [
+      "ecs:cluster"
+    ],
+    "ecs:PutSystemLogEvents": [
+      "ecs:cluster"
+    ],
+    "ecs:RunTask": [
+      "ecs:cluster"
+    ],
+    "ecs:StartTask": [
+      "ecs:cluster"
+    ],
+    "ecs:StartTelemetrySession": [
+      "ecs:cluster"
+    ],
+    "ecs:StopServiceDeployment": [
+      "ecs:cluster"
+    ],
+    "ecs:StopTask": [
+      "ecs:cluster"
+    ],
+    "ecs:TagResource": [
+      "ecs:cluster"
+    ],
+    "ecs:UntagResource": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateContainerAgent": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateContainerInstancesState": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateDaemon": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateExpressGatewayService": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateService": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateServicePrimaryTaskSet": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateTaskProtection": [
+      "ecs:cluster"
+    ],
+    "ecs:UpdateTaskSet": [
+      "ecs:cluster"
     ],
     "eks:AssociateAccessPolicy": [
       "eks:accessScope",
@@ -123,6 +270,9 @@
       "sts:SourceIdentity"
     ]
   },
+  "arns": {
+    "ecs:cluster": "cluster"
+  },
   "members": {
     "ec2-instance-connect:OpenTunnel": {
       "ec2-instance-connect:MaxTunnelDuration": [
@@ -133,6 +283,151 @@
       ],
       "ec2-instance-connect:remotePort": [
         "remotePort"
+      ]
+    },
+    "ecs:AssociateGatewayWithCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:CreateExpressGatewayService": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:CreateService": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:CreateTaskSet": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DeleteAttributes": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DeleteService": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DeleteTaskSet": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DescribeContainerInstances": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DescribeServices": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DescribeTaskSets": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DescribeTasks": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:DisassociateGatewayFromCluster": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ExecuteCommand": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:GetTaskProtection": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListGatewayRoutes": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListServiceDeployments": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListServices": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:ListTasks": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:PutAttributes": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:RunTask": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:StartTask": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:StopTask": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateContainerAgent": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateContainerInstancesState": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateService": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateServicePrimaryTaskSet": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateTaskProtection": {
+      "ecs:cluster": [
+        "cluster"
+      ]
+    },
+    "ecs:UpdateTaskSet": {
+      "ecs:cluster": [
+        "cluster"
       ]
     },
     "eks:AssociateAccessPolicy": {
@@ -282,7 +577,150 @@
       ]
     }
   },
+  "defaults": {
+    "ecs:CreateExpressGatewayService": {
+      "cluster": "cluster"
+    },
+    "ecs:CreateService": {
+      "cluster": "cluster"
+    },
+    "ecs:DeleteAttributes": {
+      "cluster": "cluster"
+    },
+    "ecs:DeleteService": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeContainerInstances": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeServices": {
+      "cluster": "cluster"
+    },
+    "ecs:DescribeTasks": {
+      "cluster": "cluster"
+    },
+    "ecs:ExecuteCommand": {
+      "cluster": "cluster"
+    },
+    "ecs:ListServiceDeployments": {
+      "cluster": "cluster"
+    },
+    "ecs:ListServices": {
+      "cluster": "cluster"
+    },
+    "ecs:ListTasks": {
+      "cluster": "cluster"
+    },
+    "ecs:PutAttributes": {
+      "cluster": "cluster"
+    },
+    "ecs:RunTask": {
+      "cluster": "cluster"
+    },
+    "ecs:StartTask": {
+      "cluster": "cluster"
+    },
+    "ecs:StopTask": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateContainerAgent": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateContainerInstancesState": {
+      "cluster": "cluster"
+    },
+    "ecs:UpdateService": {
+      "cluster": "cluster"
+    }
+  },
   "memberShapes": {
+    "ecs:AssociateGatewayWithCluster": {
+      "cluster": "String"
+    },
+    "ecs:CreateExpressGatewayService": {
+      "cluster": "String"
+    },
+    "ecs:CreateService": {
+      "cluster": "String"
+    },
+    "ecs:CreateTaskSet": {
+      "cluster": "String"
+    },
+    "ecs:DeleteAttributes": {
+      "cluster": "String"
+    },
+    "ecs:DeleteService": {
+      "cluster": "String"
+    },
+    "ecs:DeleteTaskSet": {
+      "cluster": "String"
+    },
+    "ecs:DescribeContainerInstances": {
+      "cluster": "String"
+    },
+    "ecs:DescribeServices": {
+      "cluster": "String"
+    },
+    "ecs:DescribeTaskSets": {
+      "cluster": "String"
+    },
+    "ecs:DescribeTasks": {
+      "cluster": "String"
+    },
+    "ecs:DisassociateGatewayFromCluster": {
+      "cluster": "String"
+    },
+    "ecs:ExecuteCommand": {
+      "cluster": "String"
+    },
+    "ecs:GetTaskProtection": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayClusterAssociations": {
+      "cluster": "String"
+    },
+    "ecs:ListGatewayRoutes": {
+      "cluster": "String"
+    },
+    "ecs:ListServiceDeployments": {
+      "cluster": "String"
+    },
+    "ecs:ListServices": {
+      "cluster": "String"
+    },
+    "ecs:ListTasks": {
+      "cluster": "String"
+    },
+    "ecs:PutAttributes": {
+      "cluster": "String"
+    },
+    "ecs:RunTask": {
+      "cluster": "String"
+    },
+    "ecs:StartTask": {
+      "cluster": "String"
+    },
+    "ecs:StopTask": {
+      "cluster": "String"
+    },
+    "ecs:UpdateContainerAgent": {
+      "cluster": "String"
+    },
+    "ecs:UpdateContainerInstancesState": {
+      "cluster": "String"
+    },
+    "ecs:UpdateService": {
+      "cluster": "String"
+    },
+    "ecs:UpdateServicePrimaryTaskSet": {
+      "cluster": "String"
+    },
+    "ecs:UpdateTaskProtection": {
+      "cluster": "String"
+    },
+    "ecs:UpdateTaskSet": {
+      "cluster": "String"
+    },
     "eks:AssociateAccessPolicy": {
       "accessScope.namespaces.*": "String",
       "policyArn": "String"
@@ -341,6 +779,7 @@
     }
   },
   "protocols": {
+    "ecs": "json",
     "eks": "rest-json",
     "events": "json",
     "lambda": "rest-json",

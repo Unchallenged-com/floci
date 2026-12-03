@@ -47,6 +47,24 @@ final class RequestConditionKeys {
         return keys;
     }
 
+    /**
+     * The resource type whose ARN {@code key} holds, as the Service Reference types it ({@code ecs:cluster}, a
+     * {@code cluster}), which a request may give by name; null for a key holding the value the request gives.
+     */
+    static String arnType(String key) {
+        JsonNode type = TABLE.path("arns").path(key);
+        return type.isString() ? JsonNodes.asText(type) : null;
+    }
+
+    /**
+     * The resource type whose default the service of {@code action} uses for a request leaving out {@code member}
+     * ("If you do not specify a cluster, the default cluster is assumed"); null when it uses none.
+     */
+    static String defaulted(String action, String member) {
+        JsonNode type = TABLE.path("defaults").path(action).path(member);
+        return type.isString() ? JsonNodes.asText(type) : null;
+    }
+
     /** The protocol a namespace's requests are sent in, as botocore gives it ({@code rest-xml}); null without one. */
     static String protocol(String namespace) {
         JsonNode protocol = TABLE.path("protocols").path(namespace);

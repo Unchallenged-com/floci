@@ -1001,6 +1001,18 @@ resource type in the Service Authorization Reference (`ListClusters`, `ListServi
 `DeregisterTaskDefinition`, the account settings) is checked on `*`. The roles a request passes are checked as
 `iam:PassRole` and the tags it sets as `ecs:TagResource`.
 
+A request is checked with `ecs:cluster`, "the ARN for the Amazon ECS cluster", for each action the Service
+Authorization Reference lists with the key whose request names its cluster in `cluster` (`RunTask`, `StartTask`,
+`ListTasks`, `DescribeTasks`, `StopTask`, `ListServices`, `CreateService`, `UpdateService`, `DeleteService`,
+`ExecuteCommand`, and the task set, container instance, attribute and task protection actions), from the generated
+request condition keys: a cluster given by name is the caller's cluster of that name in the request's Region, an ARN
+is taken as it is, and a request leaving `cluster` out names the `default` cluster where the API reference says "If
+you do not specify a cluster, the default cluster is assumed". So a policy scoping `ecs:RunTask` with
+`"ArnEquals": {"ecs:cluster": "arn:aws:ecs:us-east-1:123456789012:cluster/default"}` allows a `RunTask` naming no
+cluster. An action whose request names its cluster only inside another resource's ARN (`DescribeServiceDeployments`,
+`DescribeServiceRevisions`, the daemon and Express service actions, `TagResource` on a daemon) is checked without
+the key.
+
 ## Configuration
 
 Every `awsvpc` task receives an ENI in its subnet. With `FLOCI_NETWORK_SECURITY_GROUP_ENFORCEMENT_ENABLED=true`, a Docker-backed task's containers additionally share one protected network namespace built around that ENI, and packets are filtered against its security groups. Without enforcement, `FLOCI_SERVICES_ECS_SHARED_TASK_NETWORK=true` gives them one namespace with no filtering; see [Same-task localhost for awsvpc tasks](#same-task-localhost-for-awsvpc-tasks). A task without explicit security groups uses its subnet VPC's default group. Containers in the same task can communicate over localhost. Bridge and host task networking do not attach task-level `awsvpc` security groups. Mock mode reports control-plane state, including the ENI, and does not enforce packet filtering.

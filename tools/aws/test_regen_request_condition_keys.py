@@ -4,7 +4,8 @@ import subprocess
 
 import pytest
 
-from regen_request_condition_keys import OUTPUT, action_keys, member_shapes, request_members, validate
+from regen_request_condition_keys import (OUTPUT, action_keys, arn_keys, member_defaults, member_shapes,
+                                          request_members, validate)
 
 
 def test_resource_and_action_keys_are_combined():
@@ -132,7 +133,7 @@ def test_the_vendored_table_covers_its_namespaces():
         "route53:ChangeResourceRecordSets"]
     assert document["memberShapes"]["route53:ChangeResourceRecordSets"][
         "ChangeBatch.Changes.Change.ResourceRecordSet.Name"] == "DNSName"
-    assert document["protocols"] == {"eks": "rest-json", "events": "json", "lambda": "rest-json",
+    assert document["protocols"] == {"ecs": "json", "eks": "rest-json", "events": "json", "lambda": "rest-json",
                                      "redshift": "query", "route53": "rest-xml", "sts": "query"}
 
 
@@ -142,6 +143,7 @@ def test_the_vendored_table_covers_its_namespaces():
     "tools/aws/test_regen_request_condition_keys.py",
     "tools/aws/regen_dynamodb_condition_keys.py",
     "tools/aws/regen_iam_tag_on_create.py",
+    "tools/aws/regen_iam_request_resources.py",
     "tools/aws/sources/eventbridge-condition-keys.json",
     "tools/aws/fetch_eventbridge_conditions.py",
     "tools/aws/test_fetch_eventbridge_conditions.py",
@@ -352,3 +354,39 @@ def test_the_vendored_table_reads_route53_vpcs():
         "route53:VPCs": ["VPCId={VPC.VPCId},VPCRegion={VPC.VPCRegion}"]}
     assert document["members"]["route53:ListHostedZonesByVPC"] == {
         "route53:VPCs": ["VPCId={?vpcid},VPCRegion={?vpcregion}"]}
+
+
+def test_a_key_typed_as_the_arn_of_a_type_named_as_it_takes_that_types_arn():
+    reference = {"Name": "ecs", "Resources": [{"Name": "cluster"}, {"Name": "service"}],
+                 "ConditionKeys": [{"Name": "ecs:cluster", "Types": ["ARN"]},
+                                   {"Name": "ecs:enable-execute-command", "Types": ["String"]},
+                                   {"Name": "ecs:namespace", "Types": ["ARN"]}],
+                 "Actions": []}
+    assert arn_keys("ecs", reference) == {"ecs:cluster": "cluster"}
+
+
+def test_a_member_whose_service_uses_its_default_of_the_keys_type_names_it_when_left_out():
+    model = {"metadata": {"protocol": "json"}, "operations": {
+        "RunTask": {"input": {"shape": "Run"}}, "CreateTaskSet": {"input": {"shape": "Create"}}}, "shapes": {
+        "Run": {"members": {"cluster": {"shape": "String", "documentation": (
+            "<p>The short name or full Amazon Resource Name (ARN) of the cluster to run your task on. If you do not "
+            "specify a cluster, the default cluster is assumed.</p>")}}},
+        "Create": {"required": ["cluster"], "members": {"cluster": {"shape": "String", "documentation": (
+            "<p>The short name or full Amazon Resource Name (ARN) of the cluster that hosts the service.</p>")}}},
+        "String": {"type": "string"}}}
+    members = {"ecs:RunTask": {"ecs:cluster": ["cluster"]}, "ecs:CreateTaskSet": {"ecs:cluster": ["cluster"]}}
+    assert member_defaults("ecs", model, members, {"ecs:cluster": "cluster"}) == {"ecs:RunTask": {"cluster": "cluster"}}
+
+
+def test_the_vendored_table_reads_ecs_clusters():
+    document = json.loads(OUTPUT.read_text())
+    assert document["arns"] == {"ecs:cluster": "cluster"}
+    for action in ("ecs:RunTask", "ecs:StartTask", "ecs:ListTasks", "ecs:DescribeTasks", "ecs:StopTask",
+                   "ecs:ListServices", "ecs:CreateService", "ecs:UpdateService", "ecs:DeleteService"):
+        assert document["members"][action] == {"ecs:cluster": ["cluster"]}
+        assert document["defaults"][action] == {"cluster": "cluster"}
+    # A required cluster has no default, and a request with no cluster member carries none.
+    assert document["members"]["ecs:CreateTaskSet"] == {"ecs:cluster": ["cluster"]}
+    assert "ecs:CreateTaskSet" not in document["defaults"]
+    assert "ecs:cluster" in document["actions"]["ecs:DescribeServiceDeployments"]
+    assert "ecs:DescribeServiceDeployments" not in document["members"]

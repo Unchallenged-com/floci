@@ -35,6 +35,13 @@ it. `SERVICES` names, for each namespace, the keys read and where:
   pattern leaving a field out names nothing. PutEvents, CreateEventSource and UpdateEventSource take `events:source`
   too, and PutEvents `events:detail-type`, from what they put or name, which the guide's table does not describe, so
   they are not read there.
+- `ecs`: a request is checked with the cluster it names in `cluster` as `ecs:cluster`, which the Service
+  Authorization Reference types as an ARN: "The context key is formatted "ecs:cluster":"cluster-arn" where
+  cluster-arn is the ARN for the Amazon ECS cluster" (Amazon ECS developer guide, How Amazon Elastic Container
+  Service works with IAM). `cluster` is "The short name or full Amazon Resource Name (ARN) of the cluster", so a
+  name is read as the cluster of that name, and where its documentation says "If you do not specify a cluster,
+  the default cluster is assumed", a request leaving it out names the default cluster (`defaults`). An action
+  whose request names its cluster otherwise, or not at all, is not read (`not_in_request`).
 - `sts`: an AssumeRole request is checked with the session name and external ID it passes as
   `sts:RoleSessionName` and `sts:ExternalId`, so the caller's identity-based policy can require them as a
   trust policy can; an AssumeRole without `ExternalId` names none. AssumeRoleWithWebIdentity carries
@@ -62,13 +69,16 @@ string member holding a JSON document is followed by `#` and the path inside the
 A Query request is read as a flat form, so its member must be top-level; an XML request is read from its body, so
 its member must not be in the URI or a header, nor reached through a map or a flattened list. A key read from the
 stored resource has no member, and an action whose request does not carry the key is in `not_in_request`, with
-the reason. `memberShapes` gives each member's botocore shape, which a service may spell its own way (Route 53's
+the reason. `arns` gives each key the reference types as an ARN, of the type its namespace names as the key
+(`ecs:cluster`, a `cluster` ARN), whose value a request may give by name; `defaults` gives, for every action, the
+members read for such a key whose botocore documentation says the service uses its default of that type for a
+request leaving them out. `memberShapes` gives each member's botocore shape, which a service may spell its own way (Route 53's
 `DNSName`), and `protocols` each modelled namespace's protocol, which says how its requests are read.
 
 The two gates split along the sources:
 
-- `--check` is offline and needs the pinned botocore: `members` must be exactly what botocore gives.
-- `--verify` is online and stdlib-only: `actions` must be exactly what the reference gives.
+- `--check` is offline and needs the pinned botocore: `members` and `defaults` must be exactly what botocore gives.
+- `--verify` is online and stdlib-only: `actions` and `arns` must be exactly what the reference gives.
 
 Run from anywhere in the repo:
     python3 tools/aws/regen_request_condition_keys.py           # rewrite the vendored file in place
@@ -90,6 +100,7 @@ import fetch_eventbridge_conditions
 import fetch_route53_conditions
 import fetch_sts_source_identity
 from regen_dynamodb_condition_keys import member_paths
+from regen_iam_request_resources import defaulted_members
 from regen_iam_tag_on_create import _condition_keys, _resource_keys
 from regen_partitions import resolve_botocore_data
 from regen_query_services import latest_model_dir, load_model
@@ -105,7 +116,31 @@ FORMAT_PLACE_RE = re.compile(r"\{(?P<member>[A-Za-z]+)}")
 # For each namespace: its botocore model, each key read from the request with the name of the member that
 # carries it, each key read from the stored resource, and the actions that take a key their request does not
 # carry, with the reason.
+# The ECS actions the Service Reference lists with ecs:cluster whose request does not carry the cluster in a `cluster`
+# member, with why.
+_ECS_DAEMON = "a daemon request, which Floci does not serve, names its cluster in clusterArn or its daemon's ARN"
+_ECS_BY_ARN = "its request names its resource by an ARN the cluster is a part of, not in a cluster member"
+_ECS_AGENT = "permission-only: the container agent's, with no API request"
+ECS_NOT_IN_REQUEST = {
+    **{action: _ECS_DAEMON for action in ("CreateDaemon", "DeleteDaemon", "DescribeDaemon",
+                                          "DescribeDaemonDeployments", "DescribeDaemonRevisions",
+                                          "ListDaemonDeployments", "ListDaemons", "UpdateDaemon")},
+    **{action: _ECS_BY_ARN for action in ("ContinueServiceDeployment", "DeleteExpressGatewayService",
+                                          "DescribeExpressGatewayService", "DescribeServiceDeployments",
+                                          "DescribeServiceRevisions", "StopServiceDeployment",
+                                          "UpdateExpressGatewayService")},
+    **{action: "the key is a daemon's, the one resource type of the action listing it, whose cluster is in its ARN"
+       for action in ("TagResource", "UntagResource")},
+    **{action: _ECS_AGENT for action in ("Poll", "PutSystemLogEvents", "StartTelemetrySession")},
+}
+
 SERVICES = {
+    "ecs": {
+        "model": "ecs",
+        "request": {"ecs:cluster": "cluster"},
+        "stored": (),
+        "not_in_request": {(f"ecs:{action}", "ecs:cluster"): reason for action, reason in ECS_NOT_IN_REQUEST.items()},
+    },
     "eks": {
         "model": "eks",
         "request": {
@@ -238,6 +273,39 @@ def action_keys(namespace: str, reference: dict) -> dict[str, list[str]]:
                 if key not in vendored or key in own}
         if keys:
             found[f"{namespace}:{action['Name']}"] = sorted(keys)
+    return found
+
+
+def arn_keys(namespace: str, reference: dict) -> dict[str, str]:
+    """Each key the namespace reads from its requests that the reference types as an ARN, with the resource type of
+    the namespace named as the key (`ecs:cluster` a `cluster`), whose ARN its value is; a key with no such type is
+    left out, its value read as the request gives it."""
+    service = SERVICES[namespace]
+    types = {resource["Name"] for resource in reference.get("Resources", [])}
+    found = {}
+    for key in reference.get("ConditionKeys", []):
+        named = key["Name"].split(":", 1)[1]
+        if key["Name"] in service["request"] and "ARN" in key.get("Types", []) and named in types:
+            found[key["Name"]] = named
+    return found
+
+
+def member_defaults(namespace: str, model: dict | None, members: dict[str, dict[str, list[str]]],
+                    arns: dict[str, str]) -> dict[str, dict[str, str]]:
+    """For every action of the namespace, each member read for a key typed as an ARN (`arns`) whose documentation says
+    its service uses its default of the key's type for a request leaving it out ("If you do not specify a cluster,
+    the default cluster is assumed"), with that type."""
+    found = {}
+    if model is None:
+        return found
+    for action, keys in sorted(members.items()):
+        if not action.startswith(f"{namespace}:"):
+            continue
+        defaulted = defaulted_members({namespace: model}, action.split(":", 1)[1])
+        for key, paths in keys.items():
+            for path in paths:
+                if key in arns and defaulted.get(path) == arns[key]:
+                    found.setdefault(action, {})[path] = arns[key]
     return found
 
 
@@ -400,6 +468,9 @@ def validate(document: dict) -> list[str]:
         problems.append("route53:ChangeResourceRecordSets does not read its record names from " + record_name)
     if document.get("memberShapes", {}).get("route53:ChangeResourceRecordSets", {}).get(record_name) != "DNSName":
         problems.append(f"route53:ChangeResourceRecordSets does not give {record_name} the shape DNSName")
+    if members.get("ecs:RunTask", {}).get("ecs:cluster") != ["cluster"] \
+            or document.get("arns", {}).get("ecs:cluster") != "cluster":
+        problems.append("ecs:RunTask does not read ecs:cluster from cluster as a cluster ARN")
     if document.get("protocols", {}).get("route53") != "rest-xml":
         problems.append("route53 is not read as rest-xml")
     return problems
@@ -413,25 +484,30 @@ def _reference(namespace: str, source_dir: Path | None) -> dict:
         return json.load(response)
 
 
-def _actions(source_dir: Path | None) -> dict[str, list[str]]:
-    actions = {}
+def _actions(source_dir: Path | None) -> dict[str, dict]:
+    """The `actions` and `arns` sections the reference gives."""
+    actions, arns = {}, {}
     for namespace in SERVICES:
-        actions.update(action_keys(namespace, _reference(namespace, source_dir)))
-    return dict(sorted(actions.items()))
+        reference = _reference(namespace, source_dir)
+        actions.update(action_keys(namespace, reference))
+        arns.update(arn_keys(namespace, reference))
+    return {"actions": dict(sorted(actions.items())), "arns": dict(sorted(arns.items()))}
 
 
-def _members(actions: dict[str, list[str]], botocore_data: Path | None) -> tuple[dict, str]:
-    """The `members`, `memberShapes` and `protocols` sections botocore gives, and its provenance."""
+def _members(actions: dict[str, list[str]], arns: dict[str, str], botocore_data: Path | None) -> tuple[dict, str]:
+    """The `members`, `defaults`, `memberShapes` and `protocols` sections botocore gives, and its provenance."""
     data, provenance = resolve_botocore_data(botocore_data)
-    members, shapes, protocols = {}, {}, {}
+    members, defaults, shapes, protocols = {}, {}, {}, {}
     for namespace, service in SERVICES.items():
         model = service["model"] and load_model(latest_model_dir(data, service["model"]))
-        members.update(request_members(namespace, model, actions))
+        read = request_members(namespace, model, actions)
+        members.update(read)
+        defaults.update(member_defaults(namespace, model, read, arns))
         shapes.update(member_shapes(namespace, model, actions))
         if model:
             protocols[namespace] = model["metadata"]["protocol"]
-    return {"members": dict(sorted(members.items())), "memberShapes": dict(sorted(shapes.items())),
-            "protocols": dict(sorted(protocols.items()))}, provenance
+    return {"members": dict(sorted(members.items())), "defaults": dict(sorted(defaults.items())),
+            "memberShapes": dict(sorted(shapes.items())), "protocols": dict(sorted(protocols.items()))}, provenance
 
 
 def verify_condition_sources() -> list[str]:
@@ -463,26 +539,28 @@ def main(argv: list[str] | None = None) -> int:
         document = json.loads(OUTPUT.read_text(encoding="utf-8"))
         problems = validate(document)
         if args.check and not problems:
-            sections, provenance = _members(document["actions"], args.botocore_data)
+            sections, provenance = _members(document["actions"], document.get("arns", {}), args.botocore_data)
             for section, expected in sections.items():
                 if document.get(section) != expected:
                     problems.append(f"{section} differ from {provenance}")
-        if args.verify and document.get("actions") != _actions(args.source_dir):
-            problems.append("actions differ from the AWS Service Reference")
+        if args.verify:
+            for section, expected in _actions(args.source_dir).items():
+                if document.get(section) != expected:
+                    problems.append(f"{section} differ from the AWS Service Reference")
         if args.verify:
             problems += verify_condition_sources()
         for problem in problems:
             print(f"{OUTPUT.name}: {problem}", file=sys.stderr)
         return 1 if problems else 0
 
-    actions = _actions(args.source_dir)
-    sections, provenance = _members(actions, args.botocore_data)
+    referenced = _actions(args.source_dir)
+    sections, provenance = _members(referenced["actions"], referenced["arns"], args.botocore_data)
     document = {"_source": {"generator": "tools/aws/regen_request_condition_keys.py", "reference": REFERENCE,
                             "botocore": provenance,
-                            "note": "make request-condition-keys-check re-derives members, their shapes and the "
-                                    "protocols from botocore; make request-condition-keys-verify checks actions "
-                                    "against AWS."},
-                "actions": actions, **sections}
+                            "note": "make request-condition-keys-check re-derives members, defaults, their shapes "
+                                    "and the protocols from botocore; make request-condition-keys-verify checks "
+                                    "actions and arns against AWS."},
+                **referenced, **sections}
     problems = validate(document)
     if problems:
         for problem in problems:

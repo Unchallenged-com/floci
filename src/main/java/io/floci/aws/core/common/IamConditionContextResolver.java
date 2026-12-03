@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -614,7 +615,7 @@ public class IamConditionContextResolver {
      * through {@code parameter} from the table in {@code request-condition-keys.json}; null when it carries none.
      */
     static Map<String, List<String>> requestConditions(String action, Function<String, String> parameter) {
-        return requestConditions(action, member -> {
+        return requestConditions(action, (key, member) -> {
             String value = parameter.apply(member);
             return value == null ? List.of() : List.of(value);
         }, null);
@@ -661,8 +662,33 @@ public class IamConditionContextResolver {
         Function<String, List<String>> values = member -> member.startsWith("?")
                 ? (query == null ? List.of() : query.getOrDefault(member.substring(1), List.of()))
                 : body.apply(member);
-        return requestConditions(action, member -> formattedValues(member, values),
-                requestConditionSpelling(namespace));
+        return requestConditions(action, (key, member) -> asArns(action, namespace, key, member,
+                formattedValues(member, values)), requestConditionSpelling(namespace));
+    }
+
+    /**
+     * The values a request gives a key the table types as the ARN of a resource type ({@code ecs:cluster}) as that
+     * type's ARNs: a name as the caller's resource of that name in the request's Region, an ARN as it is. A member
+     * left out whose service then uses its default of the type names that default, which the service gives, as
+     * "If you do not specify a cluster, the default cluster is assumed". Any other key's values are as given.
+     */
+    private List<String> asArns(String action, String namespace, String key, String member, List<String> values) {
+        String type = RequestConditionKeys.arnType(key);
+        if (type == null) {
+            return values;
+        }
+        String region = requestRegion();
+        if (values.isEmpty()) {
+            StoredResourceArns stored = type.equals(RequestConditionKeys.defaulted(action, member))
+                    ? storedResourceArns(namespace) : null;
+            return stored == null ? values : stored.findDefault(type, region).map(List::of).orElse(values);
+        }
+        // A blank value names nothing, as for every key read from a request.
+        List<String> given = values.stream().filter(value -> value != null && !value.isBlank()).toList();
+        String partition = regionResolver.partitionForRegion(region);
+        String account = requestContext.getAccountId();
+        return given.stream().map(value -> AwsArnUtils.isArn(value) ? value
+                : RequestResources.idArn(namespace, type, value, partition, region, account)).toList();
     }
 
     /**
@@ -746,16 +772,17 @@ public class IamConditionContextResolver {
     }
 
     /**
-     * Every value {@code values} reads for each member the table names for each key {@code action} takes, spelled by
-     * {@code spelling} as the namespace's service spells the member's shape; null when there are none.
+     * Every value {@code values} reads for each key {@code action} takes from each member the table names for it,
+     * spelled by {@code spelling} as the namespace's service spells the member's shape; null when there are none.
      */
-    private static Map<String, List<String>> requestConditions(String action, Function<String, List<String>> values,
+    private static Map<String, List<String>> requestConditions(String action,
+                                                               BiFunction<String, String, List<String>> values,
                                                                RequestConditionSpelling spelling) {
         Map<String, List<String>> conditions = new LinkedHashMap<>();
         for (String key : RequestConditionKeys.requestKeys(action)) {
             for (String member : RequestConditionKeys.members(action, key)) {
                 String shape = RequestConditionKeys.shape(action, member);
-                for (String value : values.apply(member)) {
+                for (String value : values.apply(key, member)) {
                     if (value != null && !value.isBlank()) {
                         conditions.computeIfAbsent(key, ignored -> new ArrayList<>())
                                 .add(spelling == null ? value : spelling.spell(shape, value));
