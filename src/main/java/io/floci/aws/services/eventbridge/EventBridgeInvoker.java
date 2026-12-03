@@ -8,6 +8,7 @@ import io.floci.aws.core.common.JacksonExceptions;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.core.common.SsrfProtection;
@@ -27,6 +28,7 @@ import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Service;
 import io.floci.aws.services.firehose.FirehoseService;
 import io.floci.aws.services.firehose.model.Record;
+import io.floci.aws.services.iam.IamPolicyEvaluator.Decision;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
@@ -99,6 +101,7 @@ public class EventBridgeInvoker {
     private final RedshiftDataTargetSubmitter redshiftSubmitter;
     private final AppSyncTargetInvoker appSyncTargetInvoker;
     private final EventBridgeV2Service eventBridgeV2Service;
+    private final ServiceCallAuthorizer serviceCallAuthorizer;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -114,12 +117,12 @@ public class EventBridgeInvoker {
                               RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                               ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker,
-                              EventBridgeV2Service eventBridgeV2Service) {
+                              EventBridgeV2Service eventBridgeV2Service, ServiceCallAuthorizer serviceCallAuthorizer) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
-                eventBridgeV2Service);
+                eventBridgeV2Service, serviceCallAuthorizer);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -131,7 +134,7 @@ public class EventBridgeInvoker {
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -188,7 +191,7 @@ public class EventBridgeInvoker {
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -198,7 +201,7 @@ public class EventBridgeInvoker {
                                RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                                ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker,
-                               EventBridgeV2Service eventBridgeV2Service) {
+                               EventBridgeV2Service eventBridgeV2Service, ServiceCallAuthorizer serviceCallAuthorizer) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -214,6 +217,7 @@ public class EventBridgeInvoker {
         this.redshiftSubmitter = new RedshiftDataTargetSubmitter(redshiftDataService, objectMapper);
         this.appSyncTargetInvoker = appSyncTargetInvoker;
         this.eventBridgeV2Service = eventBridgeV2Service;
+        this.serviceCallAuthorizer = serviceCallAuthorizer;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -278,15 +282,18 @@ public class EventBridgeInvoker {
 
         try {
             if (arn.contains(":lambda:") || arn.contains(":function:")) {
+                authorizeAsEventBridge(target, "lambda:InvokeFunction", ruleArn);
                 lambdaService.invokeArn(arn, payload.getBytes(), InvocationType.Event);
                 LOG.debugv("EventBridge delivered to Lambda: {0}", arn);
             } else if (arn.contains(":sqs:")) {
+                authorizeAsEventBridge(target, "sqs:SendMessage", ruleArn);
                 String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
                 String messageGroupId = target.getSqsParameters() != null
                         ? target.getSqsParameters().getMessageGroupId() : null;
                 sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
                 LOG.debugv("EventBridge delivered to SQS: {0}", arn);
             } else if (arn.contains(":sns:")) {
+                authorizeAsEventBridge(target, "sns:Publish", ruleArn);
                 String topicRegion = extractRegionFromArn(arn, region);
                 snsService.publish(arn, null, payload, "EventBridge", topicRegion);
                 LOG.debugv("EventBridge delivered to SNS: {0}", arn);
@@ -455,6 +462,25 @@ public class EventBridgeInvoker {
             }
         } catch (JacksonException e) {
             throw new UncheckedIOException(JacksonExceptions.asIOException(e));
+        }
+    }
+
+    /**
+     * A Lambda function, SNS topic or SQS queue target without a role is reached as EventBridge itself, so the
+     * target's resource policy has to allow {@code events.amazonaws.com}: "If no execution role is configured,
+     * EventBridge uses resource-based policies on the target resource" (EventBridge User Guide, "Using resource-based
+     * policies for Amazon EventBridge"). The rule is the source a policy's {@code aws:SourceArn} names. A refusal is
+     * an {@code AccessDeniedException}, which the dispatcher dead-letters as {@code NO_PERMISSIONS}.
+     */
+    private void authorizeAsEventBridge(Target target, String action, String ruleArn) {
+        if (serviceCallAuthorizer == null || (target.getRoleArn() != null && !target.getRoleArn().isBlank())) {
+            return;
+        }
+        String sourceAccount = AwsArnUtils.isArn(ruleArn) ? AwsArnUtils.parse(ruleArn).accountId() : null;
+        if (serviceCallAuthorizer.authorize("events", action, target.getArn(), ruleArn, sourceAccount)
+                != Decision.ALLOW) {
+            throw new AwsException("AccessDeniedException", EVENTS_PRINCIPAL + " is not authorized to perform "
+                    + action + " on " + target.getArn() + ".", 403);
         }
     }
 

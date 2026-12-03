@@ -386,6 +386,18 @@ trust and permissions, including source-rule conditions. With enforcement off,
 these checks are skipped. Other target types store the role as
 configuration without assuming it or enforcing its IAM policies.
 
+## Target Identity
+
+A Lambda function, SNS topic or SQS queue target without a `RoleArn` is reached as EventBridge itself:
+"If no execution role is configured, EventBridge uses resource-based policies on the target resource"
+([Using resource-based policies for Amazon EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html)).
+With IAM enforcement on, the function policy, topic policy or queue policy has to allow
+`events.amazonaws.com` the action (`lambda:InvokeFunction`, `sns:Publish` or `sqs:SendMessage`), with
+`aws:SourceArn` the rule's ARN and `aws:SourceAccount` the rule's account. A statement that names only the
+sender, or no policy at all, refuses the delivery with `AccessDeniedException`, which the dispatcher records
+as `NO_PERMISSIONS` and dead-letters without retrying. The same targets with a `RoleArn` are not checked.
+With enforcement off, nothing is checked.
+
 ## API Destination Targets
 
 A matching rule can send events directly to HTTP or HTTPS endpoints via API destinations. An API destination pairs an HTTP endpoint URL and HTTP method with an EventBridge Connection for authentication (API key, basic auth, or OAuth client credentials).
