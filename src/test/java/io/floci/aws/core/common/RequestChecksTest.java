@@ -47,6 +47,20 @@ class RequestChecksTest {
                         "{\"applicationId\":\"a\",\"executionRoleArn\":\"" + role + "\",\"tags\":{\"team\":\"data\"}}"));
     }
 
+    /**
+     * The keys a request gives in its own members are checked with its action, as the filter reads the same request:
+     * {@code ecs:cluster} is the ARN of the cluster it names by name or ARN.
+     */
+    @Test
+    void theKeysARequestGivesInItsMembersAreCheckedWithItsAction() throws Exception {
+        String cluster = "arn:aws:ecs:us-east-1:000000000000:cluster/c";
+        Map<String, List<String>> onCluster = Map.of("ecs:cluster", List.of(cluster));
+        assertEquals(List.of(new RequestChecks.Check("ecs:ListServices", "*", onCluster)),
+                checks("ecs:ListServices", "{\"cluster\":\"c\"}"));
+        assertEquals(List.of(new RequestChecks.Check("ecs:ListServices", "*", onCluster)),
+                checks("ecs:ListServices", "{\"cluster\":\"" + cluster + "\"}"));
+    }
+
     /** An operation whose passed roles are read by hand, from a request of its own, is refused rather than misread. */
     @Test
     void anOperationPassingRolesReadByHandIsNotReadFromABody() {

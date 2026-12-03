@@ -53,6 +53,12 @@ class TaskPermissionsTest {
     private static final String ANY_REVISION = "arn:aws:ecs:eu-west-1:111122223333:task-definition/*:*";
     private static final String EMR_CLUSTER = "arn:aws:elasticmapreduce:eu-west-1:111122223333:cluster/j-1";
     private static final String APPLICATION = "arn:aws:emr-serverless:eu-west-1:111122223333:/applications/a";
+    /** The {@code ecs:cluster} of an ECS request naming no cluster, which is on the default one, as made directly. */
+    private static final Map<String, List<String>> ON_DEFAULT =
+            Map.of("ecs:cluster", List.of("arn:aws:ecs:eu-west-1:111122223333:cluster/default"));
+    /** The {@code ecs:cluster} of an ECS request naming cluster {@code c}, by name or ARN. */
+    private static final Map<String, List<String>> ON_C =
+            Map.of("ecs:cluster", List.of("arn:aws:ecs:eu-west-1:111122223333:cluster/c"));
 
     /** Each form resolves in the state machine's Region, whichever host it names, as the queue lookup does. */
     @ParameterizedTest
@@ -541,7 +547,8 @@ class TaskPermissionsTest {
     @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync"})
     void runTaskIsCheckedOnTheRevisionEcsResolves(String tail) throws Exception {
         for (String reference : List.of("orders", "orders:7", TASK_DEFINITION)) {
-            assertEquals(TaskPermissions.accessDenied("ECS.", List.of(new Permission("ecs:RunTask", TASK_DEFINITION))),
+            assertEquals(TaskPermissions.accessDenied("ECS.",
+                    List.of(new Permission("ecs:RunTask", TASK_DEFINITION, ON_DEFAULT))),
                     ecsPermissions(tail, "{\"TaskDefinition\":\"" + reference + "\"}", ecs()), reference);
         }
     }
@@ -556,7 +563,7 @@ class TaskPermissionsTest {
     /** {@code executeTaskState} strips the suffix, so this is a {@code .waitForTaskToken} as the dispatch sees it. */
     @Test
     void runTaskWithATokenIsChecked() throws Exception {
-        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION)),
+        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION, ON_DEFAULT)),
                 TaskPermissions.of(integration("ecs:runTask"), json("{\"TaskDefinition\":\"orders\"}"), machine("aws"),
                         null, ecs(), true).orElseThrow().permissions());
     }
@@ -568,7 +575,7 @@ class TaskPermissionsTest {
             assertEquals(TaskPermissions.accessDenied("ECS.", List.of()), ecsPermissions("ecs:runTask", request, ecs()),
                     request);
         }
-        assertEquals(List.of(new Permission("ecs:RunTask", ANY_REVISION)),
+        assertEquals(List.of(new Permission("ecs:RunTask", ANY_REVISION, ON_DEFAULT)),
                 ecsPermissions("ecs:runTask", "{\"TaskDefinition\":\"no-such\"}", ecs()).permissions());
         assertEquals(List.of(new Permission("ecs:RunTask", ANY_REVISION)), TaskPermissions.of(integration("ecs:runTask"),
                 json("{\"TaskDefinition\":\"orders\"}"), machine("aws")).orElseThrow().permissions());
@@ -579,13 +586,14 @@ class TaskPermissionsTest {
     @ValueSource(strings = {"{\"Cluster\":\"c\",\"Service\":\"s\"}", "{\"cluster\":\"c\",\"service\":\"s\"}",
             "{\"Cluster\":\"arn:aws:ecs:eu-west-1:111122223333:cluster/c\",\"Service\":\"s\"}"})
     void updateServiceIsCheckedOnTheServiceItNames(String request) throws Exception {
-        assertEquals(TaskPermissions.accessDenied("Ecs.", List.of(new Permission("ecs:UpdateService", SERVICE))),
+        assertEquals(TaskPermissions.accessDenied("Ecs.", List.of(new Permission("ecs:UpdateService", SERVICE, ON_C))),
                 ecsPermissions("aws-sdk:ecs:updateService", request, ecs()));
     }
 
     @Test
     void updateServiceWithNoClusterIsOnTheDefaultCluster() throws Exception {
-        assertEquals(List.of(new Permission("ecs:UpdateService", "arn:aws:ecs:eu-west-1:111122223333:service/default/s")),
+        assertEquals(List.of(new Permission("ecs:UpdateService",
+                        "arn:aws:ecs:eu-west-1:111122223333:service/default/s", ON_DEFAULT)),
                 ecsPermissions("aws-sdk:ecs:updateService", "{\"Service\":\"s\"}", ecs()).permissions());
     }
 
@@ -593,9 +601,9 @@ class TaskPermissionsTest {
     @Test
     void describeServicesIsCheckedOnEachServiceItNames() throws Exception {
         String inC = "arn:aws:ecs:eu-west-1:111122223333:service/c/";
-        assertEquals(List.of(new Permission("ecs:DescribeServices", SERVICE),
-                        new Permission("ecs:DescribeServices", inC + "a"),
-                        new Permission("ecs:DescribeServices", inC + "missing")),
+        assertEquals(List.of(new Permission("ecs:DescribeServices", SERVICE, ON_C),
+                        new Permission("ecs:DescribeServices", inC + "a", ON_C),
+                        new Permission("ecs:DescribeServices", inC + "missing", ON_C)),
                 ecsPermissions("aws-sdk:ecs:describeServices",
                         "{\"Cluster\":\"c\",\"Services\":[\"a\",\"" + SERVICE + "\",\"missing\",\"a\"]}", ecs())
                         .permissions());
@@ -755,7 +763,7 @@ class TaskPermissionsTest {
     @ParameterizedTest
     @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync"})
     void runTaskNeedsPassRoleOnTheTaskDefinitionsRolesAndAnOverride(String tail) throws Exception {
-        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION),
+        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION, ON_DEFAULT),
                         new Permission("iam:PassRole", TASK_ROLE, TO_ECS_TASKS),
                         new Permission("iam:PassRole", EXECUTION_ROLE, TO_ECS_TASKS),
                         new Permission("iam:PassRole", "arn:aws:iam::111122223333:role/override", TO_ECS_TASKS)),
@@ -847,7 +855,9 @@ class TaskPermissionsTest {
     @ParameterizedTest
     @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync"})
     void tagsARunTaskSendsNeedTagResource(String tail) throws Exception {
-        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION, TAGGED),
+        Map<String, List<String>> runTask = new LinkedHashMap<>(TAGGED);
+        runTask.putAll(ON_DEFAULT);
+        assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION, runTask),
                         new Permission("iam:PassRole", TASK_ROLE, TO_ECS_TASKS),
                         new Permission("iam:PassRole", EXECUTION_ROLE, TO_ECS_TASKS),
                         new Permission("ecs:TagResource", TASK_DEFINITION, tagged("ecs", "RunTask"))),

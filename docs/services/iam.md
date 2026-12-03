@@ -4312,7 +4312,8 @@ floci populates:
   request's Region; where the member's botocore documentation says "If you do not specify a cluster, the default
   cluster is assumed", a request leaving it out carries the `default` cluster's ARN (see [ECS](ecs.md)). The
   actions, members, the key's type (`arns`) and the members that default (`defaults`) come from the same
-  `request-condition-keys.json`.
+  `request-condition-keys.json`. The ECS call a state machine's task makes as its role carries the key the same
+  way (see [Step Functions](step-functions.md)).
 - `redshift:DbUser`: the database user a `GetClusterCredentials` request names in `DbUser`, and the
   same value for the `redshift:CreateClusterUser` check its `AutoCreate` adds, as the value is given,
   so a policy can scope both actions to `dbuser:<cluster>/${redshift:DbUser}`. The actions and request

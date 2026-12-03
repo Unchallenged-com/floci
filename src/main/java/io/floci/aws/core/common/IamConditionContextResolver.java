@@ -662,33 +662,60 @@ public class IamConditionContextResolver {
         Function<String, List<String>> values = member -> member.startsWith("?")
                 ? (query == null ? List.of() : query.getOrDefault(member.substring(1), List.of()))
                 : body.apply(member);
+        // Only a key holding an ARN reads where the request is made.
+        boolean arns = keys.stream().anyMatch(key -> RequestConditionKeys.arnType(key) != null);
+        String region = arns ? requestRegion() : null;
+        String partition = arns ? regionResolver.partitionForRegion(region) : null;
+        String account = arns ? requestContext.getAccountId() : null;
+        StoredResourceArns stored = arns ? storedResourceArns(namespace) : null;
         return requestConditions(action, (key, member) -> asArns(action, namespace, key, member,
-                formattedValues(member, values)), requestConditionSpelling(namespace));
+                formattedValues(member, values), partition, region, account, stored),
+                requestConditionSpelling(namespace));
+    }
+
+    /**
+     * The keys a JSON request for {@code action} carries in its own members, read as the same request made directly
+     * is ({@link #requestMemberConditions}), for a call that is not an HTTP request of its own (a state machine's
+     * task), in the partition, Region and account given, {@code stored} giving the default the service uses for a
+     * member left out; null when it carries none, or its namespace is not sent as JSON. Members a direct request
+     * sends in its query string are not in such a body, and name nothing.
+     */
+    static Map<String, List<String>> requestConditionsOfBody(String action, JsonNode body, String partition,
+                                                              String region, String accountId,
+                                                              StoredResourceArns stored) {
+        String namespace = action.substring(0, action.indexOf(':'));
+        String protocol = RequestConditionKeys.protocol(namespace);
+        if (body == null || !("json".equals(protocol) || "rest-json".equals(protocol))) {
+            return null;
+        }
+        Function<String, List<String>> values = member -> member.startsWith("?") ? List.of()
+                : memberValues(body, member);
+        return requestConditions(action, (key, member) -> asArns(action, namespace, key, member,
+                formattedValues(member, values), partition, region, accountId, stored), null);
     }
 
     /**
      * The values a request gives a key the table types as the ARN of a resource type ({@code ecs:cluster}) as that
      * type's ARNs: a name as the caller's resource of that name in the request's Region, an ARN as it is. A member
-     * left out whose service then uses its default of the type names that default, which the service gives, as
-     * "If you do not specify a cluster, the default cluster is assumed". Any other key's values are as given.
+     * left out whose service then uses its default of the type names that default, which the service gives
+     * ({@code stored}), as "If you do not specify a cluster, the default cluster is assumed". Any other key's values
+     * are as given.
      */
-    private List<String> asArns(String action, String namespace, String key, String member, List<String> values) {
+    private static List<String> asArns(String action, String namespace, String key, String member,
+                                       List<String> values, String partition, String region, String accountId,
+                                       StoredResourceArns stored) {
         String type = RequestConditionKeys.arnType(key);
         if (type == null) {
             return values;
         }
-        String region = requestRegion();
         if (values.isEmpty()) {
-            StoredResourceArns stored = type.equals(RequestConditionKeys.defaulted(action, member))
-                    ? storedResourceArns(namespace) : null;
-            return stored == null ? values : stored.findDefault(type, region).map(List::of).orElse(values);
+            return stored == null || !type.equals(RequestConditionKeys.defaulted(action, member)) ? values
+                    : stored.findDefault(type, region).map(List::of).orElse(values);
         }
         // A blank value names nothing, as for every key read from a request.
-        List<String> given = values.stream().filter(value -> value != null && !value.isBlank()).toList();
-        String partition = regionResolver.partitionForRegion(region);
-        String account = requestContext.getAccountId();
-        return given.stream().map(value -> AwsArnUtils.isArn(value) ? value
-                : RequestResources.idArn(namespace, type, value, partition, region, account)).toList();
+        return values.stream().filter(value -> value != null && !value.isBlank())
+                .map(value -> AwsArnUtils.isArn(value) ? value
+                        : RequestResources.idArn(namespace, type, value, partition, region, accountId)).toList();
     }
 
     /**

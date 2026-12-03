@@ -4,6 +4,7 @@ import io.floci.aws.services.iam.IamAuthorizedActions;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,8 +15,10 @@ import java.util.Optional;
  * runs as. That is the operation's action on each resource it names ({@link RequestResources#ofBody}), or on
  * {@code *} when it names none, as the filter falls back to, with the tags it carries where the action takes them;
  * {@code iam:PassRole} on each role it passes ({@link PassedRoles}), with {@code iam:PassedToService}; and the
- * service's tagging action on what it creates, for each set of tags it carries ({@link TagOnCreate}). A regeneration
- * of any of those tables moves the call and the direct request together.
+ * service's tagging action on what it creates, for each set of tags it carries ({@link TagOnCreate}). The operation's
+ * action carries the condition keys the request gives in its own members, as the filter reads them from the same
+ * request ({@code request-condition-keys.json}, such as {@code ecs:cluster}). A regeneration of any of those tables
+ * moves the call and the direct request together.
  */
 public final class RequestChecks {
 
@@ -56,9 +59,18 @@ public final class RequestChecks {
         // The operation's own action takes the tags where the table says it does, once for each reading of them.
         List<Map<String, List<String>>> contexts = tagging.filter(TagOnCreate.Tagging::requestTags)
                 .map(TagOnCreate::requestTagContexts).filter(found -> !found.isEmpty()).orElse(List.of(Map.of()));
+        // And the keys the request gives in its own members (ecs:cluster), with each reading of the tags.
+        Map<String, List<String>> members = IamConditionContextResolver.requestConditionsOfBody(action, body,
+                partition, region, accountId, stored);
         List<Check> checks = new ArrayList<>();
         for (String resource : resources) {
-            contexts.forEach(context -> checks.add(new Check(action, resource, Map.copyOf(context))));
+            for (Map<String, List<String>> context : contexts) {
+                Map<String, List<String>> keys = new HashMap<>(context);
+                if (members != null) {
+                    members.forEach(keys::putIfAbsent);
+                }
+                checks.add(new Check(action, resource, Map.copyOf(keys)));
+            }
         }
         checks.addAll(passedRoles(operation, body, partition, region, accountId, roles));
         if (tagging.isPresent()) {
