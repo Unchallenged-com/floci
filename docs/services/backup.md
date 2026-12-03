@@ -24,12 +24,9 @@
 | `GetBackupVaultAccessPolicy` | `GET` | `/backup-vaults/{backupVaultName}/access-policy` | Read a vault's resource policy |
 | `DeleteBackupVaultAccessPolicy` | `DELETE` | `/backup-vaults/{backupVaultName}/access-policy` | Remove a vault's resource policy |
 
-With IAM enforcement enabled, the stored policy is the vault's resource-based policy: IAM evaluates it beside
-the caller's own policies for a request on the vault, so an explicit `Deny` in it refuses the request. AWS
-honours one cross-account grant in a vault policy, `backup:CopyIntoBackupVault`, and rejects every other
-request from another account whatever the policy says. Floci does not refuse the others yet: a vault policy
-that allows another account any action lets that account call it. See
-[Resource-based policies](iam.md#resource-based-policies) for the rules.
+With IAM enforcement enabled, the stored policy is the vault's resource-based policy, evaluated for a call on the
+vault or on a recovery point it holds: see
+[Vault access policies under IAM enforcement](#vault-access-policies-under-iam-enforcement).
 
 ### Backup Vault Notifications
 
@@ -529,6 +526,22 @@ Where Floci differs or does not check:
   BACKUP_RECOVERY_POINT_ENCRYPTED.`).
 - When a scope names all ten resource types, AWS answers them in its own default order; Floci
   answers them in the order sent, as AWS does for fewer.
+
+## Vault access policies under IAM enforcement
+
+With `FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`, a backup vault's access policy takes part in the check of a call
+on the vault or on a recovery point it holds, as [IAM](iam.md) evaluates a resource-based policy:
+
+- Within the account, an `Allow` in either the caller's policies or the vault's grants the call, and a `Deny` in
+  either refuses it. A call on a recovery point is checked on the recovery point's ARN and takes the policy of the
+  vault that holds it, so the Developer Guide's policy denying `backup:DeleteRecoveryPoint` with `"Resource": "*"`
+  keeps a caller allowed `backup:*` from deleting the recovery points of that vault, and of no other.
+- A call on another account's vault, recovery point or plan is refused whatever the vault's access policy allows:
+  AWS Backup rejects every cross-account request but `backup:CopyIntoBackupVault` "regardless of the AWS Backup
+  vault's access policy"
+  ([Vault access policies](https://docs.aws.amazon.com/aws-backup/latest/devguide/create-a-vault-access-policy.html)).
+  Floci runs no copy job, so no call checks `backup:CopyIntoBackupVault`.
+- A refused call is answered `AccessDeniedException` with HTTP 403.
 
 ## Configuration
 
