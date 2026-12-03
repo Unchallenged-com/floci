@@ -15,6 +15,7 @@ public class RequestContext {
     private String partition;
     private String accessKeyId;
     private String sessionToken;
+    private String invokedBy;
     private Boolean iamGovernanceBypass;
     private String s3VirtualHostBucket;
     /**
@@ -67,6 +68,19 @@ public class RequestContext {
 
     public void setSessionToken(String sessionToken) {
         this.sessionToken = sessionToken;
+    }
+
+    /**
+     * The service principal that makes this scope's calls for the caller whose credential it carries, such as
+     * {@code cloudformation.amazonaws.com} provisioning a stack, or null for a caller's own request. Set only by
+     * {@link RequestScopes#runOnBehalf}.
+     */
+    public String getInvokedBy() {
+        return invokedBy;
+    }
+
+    public void setInvokedBy(String invokedBy) {
+        this.invokedBy = invokedBy;
     }
 
     /**

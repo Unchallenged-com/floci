@@ -90,8 +90,66 @@ public final class RequestScopes {
      * activated.
      */
     public static <T> T callAsChecked(String accountId, String region, Callable<T> body) throws Exception {
+        return call(accountId, region, null, body);
+    }
+
+    /**
+     * A caller a service acts for on another thread, after the caller's request has returned: the credential the
+     * caller signed with, and the service principal that makes the calls, as CloudFormation makes a stack's calls
+     * "using forward access sessions (FAS)" from the caller's credentials (CloudTrail userIdentity reference).
+     */
+    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy) {
+    }
+
+    /**
+     * The caller of the current request, for {@code invokedBy} to act for later with {@link #runOnBehalf}; null
+     * outside a request.
+     */
+    public static OnBehalf onBehalfOfCaller(String invokedBy) {
         ArcContainer container = Arc.container();
-        if ((accountId == null && region == null) || container == null || !container.isRunning()) {
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        RequestContext ctx = container.instance(RequestContext.class).get();
+        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy);
+    }
+
+    /**
+     * {@link #runAs(String, String, Runnable)} that also carries {@code onBehalf}'s credential and service, so the
+     * calls {@code body} makes are its caller's, made through that service ({@link #invokedBy()}). A null
+     * {@code onBehalf} runs as {@link #runAs(String, String, Runnable)} does.
+     */
+    public static void runOnBehalf(String accountId, String region, OnBehalf onBehalf, Runnable body) {
+        try {
+            call(accountId, region, onBehalf, () -> {
+                body.run();
+                return null;
+            });
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            // A Runnable cannot throw a checked exception, so this is unreachable in practice.
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The service principal making the current scope's calls for its caller ({@link #runOnBehalf}), or null for a
+     * caller's own request and outside any request.
+     */
+    public static String invokedBy() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        return container.instance(RequestContext.class).get().getInvokedBy();
+    }
+
+    private static <T> T call(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
+            throws Exception {
+        ArcContainer container = Arc.container();
+        if ((accountId == null && region == null && onBehalf == null) || container == null
+                || !container.isRunning()) {
             return body.call();
         }
         ManagedContext requestContext = container.requestContext();
@@ -103,6 +161,9 @@ public final class RequestScopes {
         String previousAccountId = alreadyActive ? ctx.getAccountId() : null;
         String previousRegion = alreadyActive ? ctx.getRegion() : null;
         String previousPartition = alreadyActive ? ctx.getPartition() : null;
+        String previousAccessKeyId = alreadyActive ? ctx.getAccessKeyId() : null;
+        String previousSessionToken = alreadyActive ? ctx.getSessionToken() : null;
+        String previousInvokedBy = alreadyActive ? ctx.getInvokedBy() : null;
         try {
             if (accountId != null) {
                 ctx.setAccountId(accountId);
@@ -110,6 +171,11 @@ public final class RequestScopes {
             if (region != null) {
                 ctx.setRegion(region);
                 ctx.setPartition(AwsPartitions.forRegion(region).map(AwsPartition::id).orElse(null));
+            }
+            if (onBehalf != null) {
+                ctx.setAccessKeyId(onBehalf.accessKeyId());
+                ctx.setSessionToken(onBehalf.sessionToken());
+                ctx.setInvokedBy(onBehalf.invokedBy());
             }
             return body.call();
         } finally {
@@ -119,6 +185,11 @@ public final class RequestScopes {
                 ctx.setAccountId(previousAccountId);
                 ctx.setRegion(previousRegion);
                 ctx.setPartition(previousPartition);
+                if (onBehalf != null) {
+                    ctx.setAccessKeyId(previousAccessKeyId);
+                    ctx.setSessionToken(previousSessionToken);
+                    ctx.setInvokedBy(previousInvokedBy);
+                }
             }
         }
     }
