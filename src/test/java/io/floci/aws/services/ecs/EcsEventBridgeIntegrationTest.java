@@ -70,6 +70,7 @@ class EcsEventBridgeIntegrationTest {
                 null,
                 null,
                 mock(AppSyncTargetValidator.class),
+                null,
                 null
         );
 
