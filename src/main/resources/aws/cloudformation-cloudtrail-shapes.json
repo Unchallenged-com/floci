@@ -1,0 +1,4213 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_cloudformation_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.14 (installed package)"
+  },
+  "operations": {
+    "ActivateOrganizationsAccess": "ActivateOrganizationsAccessInput",
+    "ActivateType": "ActivateTypeInput",
+    "BatchDescribeTypeConfigurations": "BatchDescribeTypeConfigurationsInput",
+    "CancelUpdateStack": "CancelUpdateStackInput",
+    "ContinueUpdateRollback": "ContinueUpdateRollbackInput",
+    "CreateChangeSet": "CreateChangeSetInput",
+    "CreateGeneratedTemplate": "CreateGeneratedTemplateInput",
+    "CreateStack": "CreateStackInput",
+    "CreateStackInstances": "CreateStackInstancesInput",
+    "CreateStackRefactor": "CreateStackRefactorInput",
+    "CreateStackSet": "CreateStackSetInput",
+    "DeactivateOrganizationsAccess": "DeactivateOrganizationsAccessInput",
+    "DeactivateType": "DeactivateTypeInput",
+    "DeleteChangeSet": "DeleteChangeSetInput",
+    "DeleteGeneratedTemplate": "DeleteGeneratedTemplateInput",
+    "DeleteStack": "DeleteStackInput",
+    "DeleteStackInstances": "DeleteStackInstancesInput",
+    "DeleteStackSet": "DeleteStackSetInput",
+    "DeregisterType": "DeregisterTypeInput",
+    "DescribeAccountLimits": "DescribeAccountLimitsInput",
+    "DescribeChangeSet": "DescribeChangeSetInput",
+    "DescribeChangeSetHooks": "DescribeChangeSetHooksInput",
+    "DescribeEvents": "DescribeEventsInput",
+    "DescribeGeneratedTemplate": "DescribeGeneratedTemplateInput",
+    "DescribeOrganizationsAccess": "DescribeOrganizationsAccessInput",
+    "DescribePublisher": "DescribePublisherInput",
+    "DescribeResourceScan": "DescribeResourceScanInput",
+    "DescribeStackDriftDetectionStatus": "DescribeStackDriftDetectionStatusInput",
+    "DescribeStackEvents": "DescribeStackEventsInput",
+    "DescribeStackInstance": "DescribeStackInstanceInput",
+    "DescribeStackRefactor": "DescribeStackRefactorInput",
+    "DescribeStackResource": "DescribeStackResourceInput",
+    "DescribeStackResourceDrifts": "DescribeStackResourceDriftsInput",
+    "DescribeStackResources": "DescribeStackResourcesInput",
+    "DescribeStackSet": "DescribeStackSetInput",
+    "DescribeStackSetOperation": "DescribeStackSetOperationInput",
+    "DescribeStacks": "DescribeStacksInput",
+    "DescribeType": "DescribeTypeInput",
+    "DescribeTypeRegistration": "DescribeTypeRegistrationInput",
+    "DetectStackDrift": "DetectStackDriftInput",
+    "DetectStackResourceDrift": "DetectStackResourceDriftInput",
+    "DetectStackSetDrift": "DetectStackSetDriftInput",
+    "EstimateTemplateCost": "EstimateTemplateCostInput",
+    "ExecuteChangeSet": "ExecuteChangeSetInput",
+    "ExecuteStackRefactor": "ExecuteStackRefactorInput",
+    "GetGeneratedTemplate": "GetGeneratedTemplateInput",
+    "GetHookResult": "GetHookResultInput",
+    "GetStackPolicy": "GetStackPolicyInput",
+    "GetTemplate": "GetTemplateInput",
+    "GetTemplateSummary": "GetTemplateSummaryInput",
+    "ImportStacksToStackSet": "ImportStacksToStackSetInput",
+    "ListChangeSets": "ListChangeSetsInput",
+    "ListExports": "ListExportsInput",
+    "ListGeneratedTemplates": "ListGeneratedTemplatesInput",
+    "ListHookResults": "ListHookResultsInput",
+    "ListImports": "ListImportsInput",
+    "ListResourceScanRelatedResources": "ListResourceScanRelatedResourcesInput",
+    "ListResourceScanResources": "ListResourceScanResourcesInput",
+    "ListResourceScans": "ListResourceScansInput",
+    "ListStackInstanceResourceDrifts": "ListStackInstanceResourceDriftsInput",
+    "ListStackInstances": "ListStackInstancesInput",
+    "ListStackRefactorActions": "ListStackRefactorActionsInput",
+    "ListStackRefactors": "ListStackRefactorsInput",
+    "ListStackResources": "ListStackResourcesInput",
+    "ListStackSetAutoDeploymentTargets": "ListStackSetAutoDeploymentTargetsInput",
+    "ListStackSetOperationResults": "ListStackSetOperationResultsInput",
+    "ListStackSetOperations": "ListStackSetOperationsInput",
+    "ListStackSets": "ListStackSetsInput",
+    "ListStacks": "ListStacksInput",
+    "ListTypeRegistrations": "ListTypeRegistrationsInput",
+    "ListTypeVersions": "ListTypeVersionsInput",
+    "ListTypes": "ListTypesInput",
+    "PublishType": "PublishTypeInput",
+    "RecordHandlerProgress": "RecordHandlerProgressInput",
+    "RegisterPublisher": "RegisterPublisherInput",
+    "RegisterType": "RegisterTypeInput",
+    "RemoveAlias": "RemoveAliasInput",
+    "RollbackStack": "RollbackStackInput",
+    "SetAlias": "SetAliasInput",
+    "SetStackPolicy": "SetStackPolicyInput",
+    "SetTypeConfiguration": "SetTypeConfigurationInput",
+    "SetTypeDefaultVersion": "SetTypeDefaultVersionInput",
+    "SignalResource": "SignalResourceInput",
+    "StartResourceScan": "StartResourceScanInput",
+    "StopStackSetOperation": "StopStackSetOperationInput",
+    "TestType": "TestTypeInput",
+    "UpdateGeneratedTemplate": "UpdateGeneratedTemplateInput",
+    "UpdateStack": "UpdateStackInput",
+    "UpdateStackInstances": "UpdateStackInstancesInput",
+    "UpdateStackSet": "UpdateStackSetInput",
+    "UpdateTerminationProtection": "UpdateTerminationProtectionInput",
+    "ValidateTemplate": "ValidateTemplateInput"
+  },
+  "results": {
+    "ActivateOrganizationsAccess": {
+      "shape": "ActivateOrganizationsAccessOutput",
+      "resultWrapper": "ActivateOrganizationsAccessResult"
+    },
+    "ActivateType": {
+      "shape": "ActivateTypeOutput",
+      "resultWrapper": "ActivateTypeResult"
+    },
+    "BatchDescribeTypeConfigurations": {
+      "shape": "BatchDescribeTypeConfigurationsOutput",
+      "resultWrapper": "BatchDescribeTypeConfigurationsResult"
+    },
+    "ContinueUpdateRollback": {
+      "shape": "ContinueUpdateRollbackOutput",
+      "resultWrapper": "ContinueUpdateRollbackResult"
+    },
+    "CreateChangeSet": {
+      "shape": "CreateChangeSetOutput",
+      "resultWrapper": "CreateChangeSetResult"
+    },
+    "CreateGeneratedTemplate": {
+      "shape": "CreateGeneratedTemplateOutput",
+      "resultWrapper": "CreateGeneratedTemplateResult"
+    },
+    "CreateStack": {
+      "shape": "CreateStackOutput",
+      "resultWrapper": "CreateStackResult"
+    },
+    "CreateStackInstances": {
+      "shape": "CreateStackInstancesOutput",
+      "resultWrapper": "CreateStackInstancesResult"
+    },
+    "CreateStackRefactor": {
+      "shape": "CreateStackRefactorOutput",
+      "resultWrapper": "CreateStackRefactorResult"
+    },
+    "CreateStackSet": {
+      "shape": "CreateStackSetOutput",
+      "resultWrapper": "CreateStackSetResult"
+    },
+    "DeactivateOrganizationsAccess": {
+      "shape": "DeactivateOrganizationsAccessOutput",
+      "resultWrapper": "DeactivateOrganizationsAccessResult"
+    },
+    "DeactivateType": {
+      "shape": "DeactivateTypeOutput",
+      "resultWrapper": "DeactivateTypeResult"
+    },
+    "DeleteChangeSet": {
+      "shape": "DeleteChangeSetOutput",
+      "resultWrapper": "DeleteChangeSetResult"
+    },
+    "DeleteStackInstances": {
+      "shape": "DeleteStackInstancesOutput",
+      "resultWrapper": "DeleteStackInstancesResult"
+    },
+    "DeleteStackSet": {
+      "shape": "DeleteStackSetOutput",
+      "resultWrapper": "DeleteStackSetResult"
+    },
+    "DeregisterType": {
+      "shape": "DeregisterTypeOutput",
+      "resultWrapper": "DeregisterTypeResult"
+    },
+    "DescribeAccountLimits": {
+      "shape": "DescribeAccountLimitsOutput",
+      "resultWrapper": "DescribeAccountLimitsResult"
+    },
+    "DescribeChangeSet": {
+      "shape": "DescribeChangeSetOutput",
+      "resultWrapper": "DescribeChangeSetResult"
+    },
+    "DescribeChangeSetHooks": {
+      "shape": "DescribeChangeSetHooksOutput",
+      "resultWrapper": "DescribeChangeSetHooksResult"
+    },
+    "DescribeEvents": {
+      "shape": "DescribeEventsOutput",
+      "resultWrapper": "DescribeEventsResult"
+    },
+    "DescribeGeneratedTemplate": {
+      "shape": "DescribeGeneratedTemplateOutput",
+      "resultWrapper": "DescribeGeneratedTemplateResult"
+    },
+    "DescribeOrganizationsAccess": {
+      "shape": "DescribeOrganizationsAccessOutput",
+      "resultWrapper": "DescribeOrganizationsAccessResult"
+    },
+    "DescribePublisher": {
+      "shape": "DescribePublisherOutput",
+      "resultWrapper": "DescribePublisherResult"
+    },
+    "DescribeResourceScan": {
+      "shape": "DescribeResourceScanOutput",
+      "resultWrapper": "DescribeResourceScanResult"
+    },
+    "DescribeStackDriftDetectionStatus": {
+      "shape": "DescribeStackDriftDetectionStatusOutput",
+      "resultWrapper": "DescribeStackDriftDetectionStatusResult"
+    },
+    "DescribeStackEvents": {
+      "shape": "DescribeStackEventsOutput",
+      "resultWrapper": "DescribeStackEventsResult"
+    },
+    "DescribeStackInstance": {
+      "shape": "DescribeStackInstanceOutput",
+      "resultWrapper": "DescribeStackInstanceResult"
+    },
+    "DescribeStackRefactor": {
+      "shape": "DescribeStackRefactorOutput",
+      "resultWrapper": "DescribeStackRefactorResult"
+    },
+    "DescribeStackResource": {
+      "shape": "DescribeStackResourceOutput",
+      "resultWrapper": "DescribeStackResourceResult"
+    },
+    "DescribeStackResourceDrifts": {
+      "shape": "DescribeStackResourceDriftsOutput",
+      "resultWrapper": "DescribeStackResourceDriftsResult"
+    },
+    "DescribeStackResources": {
+      "shape": "DescribeStackResourcesOutput",
+      "resultWrapper": "DescribeStackResourcesResult"
+    },
+    "DescribeStackSet": {
+      "shape": "DescribeStackSetOutput",
+      "resultWrapper": "DescribeStackSetResult"
+    },
+    "DescribeStackSetOperation": {
+      "shape": "DescribeStackSetOperationOutput",
+      "resultWrapper": "DescribeStackSetOperationResult"
+    },
+    "DescribeStacks": {
+      "shape": "DescribeStacksOutput",
+      "resultWrapper": "DescribeStacksResult"
+    },
+    "DescribeType": {
+      "shape": "DescribeTypeOutput",
+      "resultWrapper": "DescribeTypeResult"
+    },
+    "DescribeTypeRegistration": {
+      "shape": "DescribeTypeRegistrationOutput",
+      "resultWrapper": "DescribeTypeRegistrationResult"
+    },
+    "DetectStackDrift": {
+      "shape": "DetectStackDriftOutput",
+      "resultWrapper": "DetectStackDriftResult"
+    },
+    "DetectStackResourceDrift": {
+      "shape": "DetectStackResourceDriftOutput",
+      "resultWrapper": "DetectStackResourceDriftResult"
+    },
+    "DetectStackSetDrift": {
+      "shape": "DetectStackSetDriftOutput",
+      "resultWrapper": "DetectStackSetDriftResult"
+    },
+    "EstimateTemplateCost": {
+      "shape": "EstimateTemplateCostOutput",
+      "resultWrapper": "EstimateTemplateCostResult"
+    },
+    "ExecuteChangeSet": {
+      "shape": "ExecuteChangeSetOutput",
+      "resultWrapper": "ExecuteChangeSetResult"
+    },
+    "GetGeneratedTemplate": {
+      "shape": "GetGeneratedTemplateOutput",
+      "resultWrapper": "GetGeneratedTemplateResult"
+    },
+    "GetHookResult": {
+      "shape": "GetHookResultOutput",
+      "resultWrapper": "GetHookResultResult"
+    },
+    "GetStackPolicy": {
+      "shape": "GetStackPolicyOutput",
+      "resultWrapper": "GetStackPolicyResult"
+    },
+    "GetTemplate": {
+      "shape": "GetTemplateOutput",
+      "resultWrapper": "GetTemplateResult"
+    },
+    "GetTemplateSummary": {
+      "shape": "GetTemplateSummaryOutput",
+      "resultWrapper": "GetTemplateSummaryResult"
+    },
+    "ImportStacksToStackSet": {
+      "shape": "ImportStacksToStackSetOutput",
+      "resultWrapper": "ImportStacksToStackSetResult"
+    },
+    "ListChangeSets": {
+      "shape": "ListChangeSetsOutput",
+      "resultWrapper": "ListChangeSetsResult"
+    },
+    "ListExports": {
+      "shape": "ListExportsOutput",
+      "resultWrapper": "ListExportsResult"
+    },
+    "ListGeneratedTemplates": {
+      "shape": "ListGeneratedTemplatesOutput",
+      "resultWrapper": "ListGeneratedTemplatesResult"
+    },
+    "ListHookResults": {
+      "shape": "ListHookResultsOutput",
+      "resultWrapper": "ListHookResultsResult"
+    },
+    "ListImports": {
+      "shape": "ListImportsOutput",
+      "resultWrapper": "ListImportsResult"
+    },
+    "ListResourceScanRelatedResources": {
+      "shape": "ListResourceScanRelatedResourcesOutput",
+      "resultWrapper": "ListResourceScanRelatedResourcesResult"
+    },
+    "ListResourceScanResources": {
+      "shape": "ListResourceScanResourcesOutput",
+      "resultWrapper": "ListResourceScanResourcesResult"
+    },
+    "ListResourceScans": {
+      "shape": "ListResourceScansOutput",
+      "resultWrapper": "ListResourceScansResult"
+    },
+    "ListStackInstanceResourceDrifts": {
+      "shape": "ListStackInstanceResourceDriftsOutput",
+      "resultWrapper": "ListStackInstanceResourceDriftsResult"
+    },
+    "ListStackInstances": {
+      "shape": "ListStackInstancesOutput",
+      "resultWrapper": "ListStackInstancesResult"
+    },
+    "ListStackRefactorActions": {
+      "shape": "ListStackRefactorActionsOutput",
+      "resultWrapper": "ListStackRefactorActionsResult"
+    },
+    "ListStackRefactors": {
+      "shape": "ListStackRefactorsOutput",
+      "resultWrapper": "ListStackRefactorsResult"
+    },
+    "ListStackResources": {
+      "shape": "ListStackResourcesOutput",
+      "resultWrapper": "ListStackResourcesResult"
+    },
+    "ListStackSetAutoDeploymentTargets": {
+      "shape": "ListStackSetAutoDeploymentTargetsOutput",
+      "resultWrapper": "ListStackSetAutoDeploymentTargetsResult"
+    },
+    "ListStackSetOperationResults": {
+      "shape": "ListStackSetOperationResultsOutput",
+      "resultWrapper": "ListStackSetOperationResultsResult"
+    },
+    "ListStackSetOperations": {
+      "shape": "ListStackSetOperationsOutput",
+      "resultWrapper": "ListStackSetOperationsResult"
+    },
+    "ListStackSets": {
+      "shape": "ListStackSetsOutput",
+      "resultWrapper": "ListStackSetsResult"
+    },
+    "ListStacks": {
+      "shape": "ListStacksOutput",
+      "resultWrapper": "ListStacksResult"
+    },
+    "ListTypeRegistrations": {
+      "shape": "ListTypeRegistrationsOutput",
+      "resultWrapper": "ListTypeRegistrationsResult"
+    },
+    "ListTypeVersions": {
+      "shape": "ListTypeVersionsOutput",
+      "resultWrapper": "ListTypeVersionsResult"
+    },
+    "ListTypes": {
+      "shape": "ListTypesOutput",
+      "resultWrapper": "ListTypesResult"
+    },
+    "PublishType": {
+      "shape": "PublishTypeOutput",
+      "resultWrapper": "PublishTypeResult"
+    },
+    "RecordHandlerProgress": {
+      "shape": "RecordHandlerProgressOutput",
+      "resultWrapper": "RecordHandlerProgressResult"
+    },
+    "RegisterPublisher": {
+      "shape": "RegisterPublisherOutput",
+      "resultWrapper": "RegisterPublisherResult"
+    },
+    "RegisterType": {
+      "shape": "RegisterTypeOutput",
+      "resultWrapper": "RegisterTypeResult"
+    },
+    "RollbackStack": {
+      "shape": "RollbackStackOutput",
+      "resultWrapper": "RollbackStackResult"
+    },
+    "SetTypeConfiguration": {
+      "shape": "SetTypeConfigurationOutput",
+      "resultWrapper": "SetTypeConfigurationResult"
+    },
+    "SetTypeDefaultVersion": {
+      "shape": "SetTypeDefaultVersionOutput",
+      "resultWrapper": "SetTypeDefaultVersionResult"
+    },
+    "StartResourceScan": {
+      "shape": "StartResourceScanOutput",
+      "resultWrapper": "StartResourceScanResult"
+    },
+    "StopStackSetOperation": {
+      "shape": "StopStackSetOperationOutput",
+      "resultWrapper": "StopStackSetOperationResult"
+    },
+    "TestType": {
+      "shape": "TestTypeOutput",
+      "resultWrapper": "TestTypeResult"
+    },
+    "UpdateGeneratedTemplate": {
+      "shape": "UpdateGeneratedTemplateOutput",
+      "resultWrapper": "UpdateGeneratedTemplateResult"
+    },
+    "UpdateStack": {
+      "shape": "UpdateStackOutput",
+      "resultWrapper": "UpdateStackResult"
+    },
+    "UpdateStackInstances": {
+      "shape": "UpdateStackInstancesOutput",
+      "resultWrapper": "UpdateStackInstancesResult"
+    },
+    "UpdateStackSet": {
+      "shape": "UpdateStackSetOutput",
+      "resultWrapper": "UpdateStackSetResult"
+    },
+    "UpdateTerminationProtection": {
+      "shape": "UpdateTerminationProtectionOutput",
+      "resultWrapper": "UpdateTerminationProtectionResult"
+    },
+    "ValidateTemplate": {
+      "shape": "ValidateTemplateOutput",
+      "resultWrapper": "ValidateTemplateResult"
+    }
+  },
+  "shapes": {
+    "AcceptTermsAndConditions": {
+      "type": "boolean"
+    },
+    "Account": {
+      "type": "string"
+    },
+    "AccountFilterType": {
+      "type": "string"
+    },
+    "AccountGateResult": {
+      "type": "structure",
+      "members": {
+        "Status": "AccountGateStatus",
+        "StatusReason": "AccountGateStatusReason"
+      }
+    },
+    "AccountGateStatus": {
+      "type": "string"
+    },
+    "AccountGateStatusReason": {
+      "type": "string"
+    },
+    "AccountLimit": {
+      "type": "structure",
+      "members": {
+        "Name": "LimitName",
+        "Value": "LimitValue"
+      }
+    },
+    "AccountLimitList": {
+      "type": "list",
+      "member": "AccountLimit"
+    },
+    "AccountList": {
+      "type": "list",
+      "member": "Account"
+    },
+    "AccountsUrl": {
+      "type": "string"
+    },
+    "ActivateOrganizationsAccessInput": {
+      "type": "structure",
+      "members": {}
+    },
+    "ActivateOrganizationsAccessOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "ActivateTypeInput": {
+      "type": "structure",
+      "members": {
+        "Type": "ThirdPartyType",
+        "PublicTypeArn": "ThirdPartyTypeArn",
+        "PublisherId": "PublisherId",
+        "TypeName": "TypeName",
+        "TypeNameAlias": "TypeName",
+        "AutoUpdate": "AutoUpdate",
+        "LoggingConfig": "LoggingConfig",
+        "ExecutionRoleArn": "RoleArn",
+        "VersionBump": "VersionBump",
+        "MajorVersion": "MajorVersion"
+      }
+    },
+    "ActivateTypeOutput": {
+      "type": "structure",
+      "members": {
+        "Arn": "PrivateTypeArn"
+      }
+    },
+    "AfterContext": {
+      "type": "string"
+    },
+    "AfterValue": {
+      "type": "string"
+    },
+    "AfterValueFrom": {
+      "type": "string"
+    },
+    "AliasName": {
+      "type": "string"
+    },
+    "AllowedValue": {
+      "type": "string"
+    },
+    "AllowedValues": {
+      "type": "list",
+      "member": "AllowedValue"
+    },
+    "Annotation": {
+      "type": "structure",
+      "members": {
+        "AnnotationName": "AnnotationName",
+        "Status": "AnnotationStatus",
+        "StatusMessage": "RemediationMessageStatusMessage",
+        "RemediationMessage": "RemediationMessageRemediationMessage",
+        "RemediationLink": "AnnotationRemediationLink",
+        "SeverityLevel": "AnnotationSeverityLevel"
+      }
+    },
+    "AnnotationList": {
+      "type": "list",
+      "member": "Annotation"
+    },
+    "AnnotationName": {
+      "type": "string"
+    },
+    "AnnotationRemediationLink": {
+      "type": "string"
+    },
+    "AnnotationSeverityLevel": {
+      "type": "string"
+    },
+    "AnnotationStatus": {
+      "type": "string"
+    },
+    "Arn": {
+      "type": "string"
+    },
+    "AttributeChangeType": {
+      "type": "string"
+    },
+    "AutoDeployment": {
+      "type": "structure",
+      "members": {
+        "Enabled": "AutoDeploymentNullable",
+        "RetainStacksOnAccountRemoval": "RetainStacksOnAccountRemovalNullable",
+        "DependsOn": "StackSetARNList"
+      }
+    },
+    "AutoDeploymentNullable": {
+      "type": "boolean"
+    },
+    "AutoUpdate": {
+      "type": "boolean"
+    },
+    "BatchDescribeTypeConfigurationsError": {
+      "type": "structure",
+      "members": {
+        "ErrorCode": "ErrorCode",
+        "ErrorMessage": "ErrorMessage",
+        "TypeConfigurationIdentifier": "TypeConfigurationIdentifier"
+      }
+    },
+    "BatchDescribeTypeConfigurationsErrors": {
+      "type": "list",
+      "member": "BatchDescribeTypeConfigurationsError"
+    },
+    "BatchDescribeTypeConfigurationsInput": {
+      "type": "structure",
+      "members": {
+        "TypeConfigurationIdentifiers": "TypeConfigurationIdentifiers"
+      }
+    },
+    "BatchDescribeTypeConfigurationsOutput": {
+      "type": "structure",
+      "members": {
+        "Errors": "BatchDescribeTypeConfigurationsErrors",
+        "UnprocessedTypeConfigurations": "UnprocessedTypeConfigurations",
+        "TypeConfigurations": "TypeConfigurationDetailsList"
+      }
+    },
+    "BeaconStackOperationStatus": {
+      "type": "string"
+    },
+    "BeforeContext": {
+      "type": "string"
+    },
+    "BeforeValue": {
+      "type": "string"
+    },
+    "BeforeValueFrom": {
+      "type": "string"
+    },
+    "BoxedInteger": {
+      "type": "integer"
+    },
+    "BoxedMaxResults": {
+      "type": "integer"
+    },
+    "CallAs": {
+      "type": "string"
+    },
+    "CancelUpdateStackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "ClientRequestToken": "ClientRequestToken"
+      }
+    },
+    "CancelledStackInstancesCount": {
+      "type": "integer"
+    },
+    "Capabilities": {
+      "type": "list",
+      "member": "Capability"
+    },
+    "CapabilitiesReason": {
+      "type": "string"
+    },
+    "Capability": {
+      "type": "string"
+    },
+    "Category": {
+      "type": "string"
+    },
+    "CausingEntity": {
+      "type": "string"
+    },
+    "Change": {
+      "type": "structure",
+      "members": {
+        "Type": "ChangeType",
+        "HookInvocationCount": "HookInvocationCount",
+        "ResourceChange": "ResourceChange"
+      }
+    },
+    "ChangeAction": {
+      "type": "string"
+    },
+    "ChangeSetHook": {
+      "type": "structure",
+      "members": {
+        "InvocationPoint": "HookInvocationPoint",
+        "FailureMode": "HookFailureMode",
+        "TypeName": "HookTypeName",
+        "TypeVersionId": "HookTypeVersionId",
+        "TypeConfigurationVersionId": "HookTypeConfigurationVersionId",
+        "TargetDetails": "ChangeSetHookTargetDetails"
+      }
+    },
+    "ChangeSetHookResourceTargetDetails": {
+      "type": "structure",
+      "members": {
+        "LogicalResourceId": "LogicalResourceId",
+        "ResourceType": "HookTargetTypeName",
+        "ResourceAction": "ChangeAction"
+      }
+    },
+    "ChangeSetHookTargetDetails": {
+      "type": "structure",
+      "members": {
+        "TargetType": "HookTargetType",
+        "ResourceTargetDetails": "ChangeSetHookResourceTargetDetails"
+      }
+    },
+    "ChangeSetHooks": {
+      "type": "list",
+      "member": "ChangeSetHook"
+    },
+    "ChangeSetHooksStatus": {
+      "type": "string"
+    },
+    "ChangeSetId": {
+      "type": "string"
+    },
+    "ChangeSetName": {
+      "type": "string"
+    },
+    "ChangeSetNameOrId": {
+      "type": "string"
+    },
+    "ChangeSetStatus": {
+      "type": "string"
+    },
+    "ChangeSetStatusReason": {
+      "type": "string"
+    },
+    "ChangeSetSummaries": {
+      "type": "list",
+      "member": "ChangeSetSummary"
+    },
+    "ChangeSetSummary": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "StackName": "StackName",
+        "ChangeSetId": "ChangeSetId",
+        "ChangeSetName": "ChangeSetName",
+        "ExecutionStatus": "ExecutionStatus",
+        "Status": "ChangeSetStatus",
+        "StatusReason": "ChangeSetStatusReason",
+        "CreationTime": "CreationTime",
+        "Description": "Description",
+        "IncludeNestedStacks": "IncludeNestedStacks",
+        "ParentChangeSetId": "ChangeSetId",
+        "RootChangeSetId": "ChangeSetId",
+        "ImportExistingResources": "ImportExistingResources"
+      }
+    },
+    "ChangeSetType": {
+      "type": "string"
+    },
+    "ChangeSource": {
+      "type": "string"
+    },
+    "ChangeType": {
+      "type": "string"
+    },
+    "Changes": {
+      "type": "list",
+      "member": "Change"
+    },
+    "ClientRequestToken": {
+      "type": "string"
+    },
+    "ClientToken": {
+      "type": "string"
+    },
+    "CompletedAccountsCount": {
+      "type": "integer"
+    },
+    "CompletedStackInstancesCount": {
+      "type": "integer"
+    },
+    "ConcurrencyMode": {
+      "type": "string"
+    },
+    "ConfigurationSchema": {
+      "type": "string"
+    },
+    "ConnectionArn": {
+      "type": "string"
+    },
+    "ContinueUpdateRollbackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "RoleARN": "RoleARN",
+        "ResourcesToSkip": "ResourcesToSkip",
+        "ClientRequestToken": "ClientRequestToken",
+        "ForceRollback": "ForceRollback"
+      }
+    },
+    "ContinueUpdateRollbackOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "CreateChangeSetInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "UsePreviousTemplate": "UsePreviousTemplate",
+        "Parameters": "Parameters",
+        "Capabilities": "Capabilities",
+        "ResourceTypes": "ResourceTypes",
+        "RoleARN": "RoleARN",
+        "RollbackConfiguration": "RollbackConfiguration",
+        "NotificationARNs": "NotificationARNs",
+        "Tags": "Tags",
+        "ChangeSetName": "ChangeSetName",
+        "ClientToken": "ClientToken",
+        "Description": "Description",
+        "ChangeSetType": "ChangeSetType",
+        "ResourcesToImport": "ResourcesToImport",
+        "IncludeNestedStacks": "IncludeNestedStacks",
+        "OnStackFailure": "OnStackFailure",
+        "ImportExistingResources": "ImportExistingResources",
+        "DeploymentMode": "DeploymentMode",
+        "DeploymentConfig": "DeploymentConfig",
+        "DisableValidation": "DisableValidation"
+      }
+    },
+    "CreateChangeSetOutput": {
+      "type": "structure",
+      "members": {
+        "Id": "ChangeSetId",
+        "StackId": "StackId"
+      }
+    },
+    "CreateGeneratedTemplateInput": {
+      "type": "structure",
+      "members": {
+        "Resources": "ResourceDefinitions",
+        "GeneratedTemplateName": "GeneratedTemplateName",
+        "StackName": "StackName",
+        "TemplateConfiguration": "TemplateConfiguration"
+      }
+    },
+    "CreateGeneratedTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateId": "GeneratedTemplateId"
+      }
+    },
+    "CreateStackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "Parameters": "Parameters",
+        "DisableRollback": "DisableRollback",
+        "RollbackConfiguration": "RollbackConfiguration",
+        "TimeoutInMinutes": "TimeoutMinutes",
+        "NotificationARNs": "NotificationARNs",
+        "Capabilities": "Capabilities",
+        "ResourceTypes": "ResourceTypes",
+        "RoleARN": "RoleARN",
+        "OnFailure": "OnFailure",
+        "StackPolicyBody": "StackPolicyBody",
+        "StackPolicyURL": "StackPolicyURL",
+        "Tags": "Tags",
+        "ClientRequestToken": "ClientRequestToken",
+        "EnableTerminationProtection": "EnableTerminationProtection",
+        "RetainExceptOnCreate": "RetainExceptOnCreate",
+        "DeploymentConfig": "DeploymentConfig",
+        "DisableValidation": "DisableValidation"
+      }
+    },
+    "CreateStackInstancesInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "Accounts": "AccountList",
+        "DeploymentTargets": "DeploymentTargets",
+        "Regions": "RegionList",
+        "ParameterOverrides": "Parameters",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "CreateStackInstancesOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "CreateStackOutput": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "OperationId": "OperationId"
+      }
+    },
+    "CreateStackRefactorInput": {
+      "type": "structure",
+      "members": {
+        "Description": "Description",
+        "EnableStackCreation": "EnableStackCreation",
+        "ResourceMappings": "ResourceMappings",
+        "StackDefinitions": "StackDefinitions"
+      }
+    },
+    "CreateStackRefactorOutput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorId": "StackRefactorId"
+      }
+    },
+    "CreateStackSetInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "Description": "Description",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "StackId": "StackId",
+        "Parameters": "Parameters",
+        "Capabilities": "Capabilities",
+        "Tags": "Tags",
+        "AdministrationRoleARN": "RoleARN",
+        "ExecutionRoleName": "ExecutionRoleName",
+        "PermissionModel": "PermissionModels",
+        "AutoDeployment": "AutoDeployment",
+        "CallAs": "CallAs",
+        "ClientRequestToken": "ClientRequestToken",
+        "ManagedExecution": "ManagedExecution",
+        "ExecutionRoleTemplateBody": "TemplateBody",
+        "ExecutionRoleTemplateUrl": "TemplateURL",
+        "StackSetOutputBucket": "StackSetOutputBucket"
+      }
+    },
+    "CreateStackSetOutput": {
+      "type": "structure",
+      "members": {
+        "StackSetId": "StackSetId"
+      }
+    },
+    "CreationTime": {
+      "type": "timestamp"
+    },
+    "DeactivateOrganizationsAccessInput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeactivateOrganizationsAccessOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeactivateTypeInput": {
+      "type": "structure",
+      "members": {
+        "TypeName": "TypeName",
+        "Type": "ThirdPartyType",
+        "Arn": "PrivateTypeArn"
+      }
+    },
+    "DeactivateTypeOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteChangeSetInput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetName": "ChangeSetNameOrId",
+        "StackName": "StackNameOrId"
+      }
+    },
+    "DeleteChangeSetOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteGeneratedTemplateInput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateName": "GeneratedTemplateName"
+      }
+    },
+    "DeleteStackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "RetainResources": "RetainResources",
+        "RoleARN": "RoleARN",
+        "ClientRequestToken": "ClientRequestToken",
+        "DeletionMode": "DeletionMode",
+        "DeploymentConfig": "DeploymentConfig"
+      }
+    },
+    "DeleteStackInstancesInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "Accounts": "AccountList",
+        "DeploymentTargets": "DeploymentTargets",
+        "Regions": "RegionList",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "RetainStacks": "RetainStacks",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "DeleteStackInstancesOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "DeleteStackSetInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "CallAs": "CallAs"
+      }
+    },
+    "DeleteStackSetOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeletionMode": {
+      "type": "string"
+    },
+    "DeletionTime": {
+      "type": "timestamp"
+    },
+    "DeploymentConfig": {
+      "type": "structure",
+      "members": {
+        "Mode": "DeploymentConfigMode",
+        "DisableRollback": "DisableRollback"
+      }
+    },
+    "DeploymentConfigMode": {
+      "type": "string"
+    },
+    "DeploymentMode": {
+      "type": "string"
+    },
+    "DeploymentTargets": {
+      "type": "structure",
+      "members": {
+        "Accounts": "AccountList",
+        "AccountsUrl": "AccountsUrl",
+        "OrganizationalUnitIds": "OrganizationalUnitIdList",
+        "AccountFilterType": "AccountFilterType"
+      }
+    },
+    "DeprecatedStatus": {
+      "type": "string"
+    },
+    "DeregisterTypeInput": {
+      "type": "structure",
+      "members": {
+        "Arn": "PrivateTypeArn",
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "VersionId": "TypeVersionId"
+      }
+    },
+    "DeregisterTypeOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeAccountLimitsInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeAccountLimitsOutput": {
+      "type": "structure",
+      "members": {
+        "AccountLimits": "AccountLimitList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeChangeSetHooksInput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetName": "ChangeSetNameOrId",
+        "StackName": "StackNameOrId",
+        "NextToken": "NextToken",
+        "LogicalResourceId": "LogicalResourceId"
+      }
+    },
+    "DescribeChangeSetHooksOutput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetId": "ChangeSetId",
+        "ChangeSetName": "ChangeSetName",
+        "Hooks": "ChangeSetHooks",
+        "Status": "ChangeSetHooksStatus",
+        "NextToken": "NextToken",
+        "StackId": "StackId",
+        "StackName": "StackName"
+      }
+    },
+    "DescribeChangeSetInput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetName": "ChangeSetNameOrId",
+        "StackName": "StackNameOrId",
+        "NextToken": "NextToken",
+        "IncludePropertyValues": "IncludePropertyValues"
+      }
+    },
+    "DescribeChangeSetOutput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetName": "ChangeSetName",
+        "ChangeSetId": "ChangeSetId",
+        "StackId": "StackId",
+        "StackName": "StackName",
+        "Description": "Description",
+        "Parameters": "Parameters",
+        "CreationTime": "CreationTime",
+        "ExecutionStatus": "ExecutionStatus",
+        "Status": "ChangeSetStatus",
+        "StatusReason": "ChangeSetStatusReason",
+        "StackDriftStatus": "StackDriftStatus",
+        "NotificationARNs": "NotificationARNs",
+        "RollbackConfiguration": "RollbackConfiguration",
+        "Capabilities": "Capabilities",
+        "Tags": "Tags",
+        "Changes": "Changes",
+        "NextToken": "NextToken",
+        "IncludeNestedStacks": "IncludeNestedStacks",
+        "ParentChangeSetId": "ChangeSetId",
+        "RootChangeSetId": "ChangeSetId",
+        "OnStackFailure": "OnStackFailure",
+        "ImportExistingResources": "ImportExistingResources",
+        "DeploymentMode": "DeploymentMode",
+        "DeploymentConfig": "DeploymentConfig"
+      }
+    },
+    "DescribeEventsInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "ChangeSetName": "ChangeSetNameOrId",
+        "OperationId": "OperationId",
+        "Filters": "EventFilter",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeEventsOutput": {
+      "type": "structure",
+      "members": {
+        "OperationEvents": "OperationEvents",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeGeneratedTemplateInput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateName": "GeneratedTemplateName"
+      }
+    },
+    "DescribeGeneratedTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateId": "GeneratedTemplateId",
+        "GeneratedTemplateName": "GeneratedTemplateName",
+        "Resources": "ResourceDetails",
+        "Status": "GeneratedTemplateStatus",
+        "StatusReason": "TemplateStatusReason",
+        "CreationTime": "CreationTime",
+        "LastUpdatedTime": "LastUpdatedTime",
+        "Progress": "TemplateProgress",
+        "StackId": "StackId",
+        "TemplateConfiguration": "TemplateConfiguration",
+        "TotalWarnings": "TotalWarnings"
+      }
+    },
+    "DescribeOrganizationsAccessInput": {
+      "type": "structure",
+      "members": {
+        "CallAs": "CallAs"
+      }
+    },
+    "DescribeOrganizationsAccessOutput": {
+      "type": "structure",
+      "members": {
+        "Status": "OrganizationStatus"
+      }
+    },
+    "DescribePublisherInput": {
+      "type": "structure",
+      "members": {
+        "PublisherId": "PublisherId"
+      }
+    },
+    "DescribePublisherOutput": {
+      "type": "structure",
+      "members": {
+        "PublisherId": "PublisherId",
+        "PublisherStatus": "PublisherStatus",
+        "IdentityProvider": "IdentityProvider",
+        "PublisherProfile": "PublisherProfile"
+      }
+    },
+    "DescribeResourceScanInput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId"
+      }
+    },
+    "DescribeResourceScanOutput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId",
+        "Status": "ResourceScanStatus",
+        "StatusReason": "ResourceScanStatusReason",
+        "StartTime": "Timestamp",
+        "EndTime": "Timestamp",
+        "PercentageCompleted": "PercentageCompleted",
+        "ResourceTypes": "ResourceTypes",
+        "ResourcesScanned": "ResourcesScanned",
+        "ResourcesRead": "ResourcesRead",
+        "ScanFilters": "ScanFilters"
+      }
+    },
+    "DescribeStackDriftDetectionStatusInput": {
+      "type": "structure",
+      "members": {
+        "StackDriftDetectionId": "StackDriftDetectionId"
+      }
+    },
+    "DescribeStackDriftDetectionStatusOutput": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "StackDriftDetectionId": "StackDriftDetectionId",
+        "StackDriftStatus": "StackDriftStatus",
+        "DetectionStatus": "StackDriftDetectionStatus",
+        "DetectionStatusReason": "StackDriftDetectionStatusReason",
+        "DriftedStackResourceCount": "BoxedInteger",
+        "Timestamp": "Timestamp"
+      }
+    },
+    "DescribeStackEventsInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeStackEventsOutput": {
+      "type": "structure",
+      "members": {
+        "StackEvents": "StackEvents",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeStackInstanceInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "StackInstanceAccount": "Account",
+        "StackInstanceRegion": "Region",
+        "CallAs": "CallAs"
+      }
+    },
+    "DescribeStackInstanceOutput": {
+      "type": "structure",
+      "members": {
+        "StackInstance": "StackInstance"
+      }
+    },
+    "DescribeStackRefactorInput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorId": "StackRefactorId"
+      }
+    },
+    "DescribeStackRefactorOutput": {
+      "type": "structure",
+      "members": {
+        "Description": "Description",
+        "StackRefactorId": "StackRefactorId",
+        "StackIds": "StackIds",
+        "ExecutionStatus": "StackRefactorExecutionStatus",
+        "ExecutionStatusReason": "ExecutionStatusReason",
+        "Status": "StackRefactorStatus",
+        "StatusReason": "StackRefactorStatusReason"
+      }
+    },
+    "DescribeStackResourceDriftsInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "StackResourceDriftStatusFilters": "StackResourceDriftStatusFilters",
+        "NextToken": "NextToken",
+        "MaxResults": "BoxedMaxResults"
+      }
+    },
+    "DescribeStackResourceDriftsOutput": {
+      "type": "structure",
+      "members": {
+        "StackResourceDrifts": "StackResourceDrifts",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeStackResourceInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "LogicalResourceId": "LogicalResourceId"
+      }
+    },
+    "DescribeStackResourceOutput": {
+      "type": "structure",
+      "members": {
+        "StackResourceDetail": "StackResourceDetail"
+      }
+    },
+    "DescribeStackResourcesInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId"
+      }
+    },
+    "DescribeStackResourcesOutput": {
+      "type": "structure",
+      "members": {
+        "StackResources": "StackResources"
+      }
+    },
+    "DescribeStackSetInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "CallAs": "CallAs"
+      }
+    },
+    "DescribeStackSetOperationInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "DescribeStackSetOperationOutput": {
+      "type": "structure",
+      "members": {
+        "StackSetOperation": "StackSetOperation"
+      }
+    },
+    "DescribeStackSetOutput": {
+      "type": "structure",
+      "members": {
+        "StackSet": "StackSet"
+      }
+    },
+    "DescribeStacksInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeStacksOutput": {
+      "type": "structure",
+      "members": {
+        "Stacks": "Stacks",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeTypeInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "Arn": "TypeArn",
+        "VersionId": "TypeVersionId",
+        "PublisherId": "PublisherId",
+        "PublicVersionNumber": "PublicVersionNumber"
+      }
+    },
+    "DescribeTypeOutput": {
+      "type": "structure",
+      "members": {
+        "Arn": "TypeArn",
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "DefaultVersionId": "TypeVersionId",
+        "IsDefaultVersion": "IsDefaultVersion",
+        "TypeTestsStatus": "TypeTestsStatus",
+        "TypeTestsStatusDescription": "TypeTestsStatusDescription",
+        "Description": "Description",
+        "Schema": "TypeSchema",
+        "ProvisioningType": "ProvisioningType",
+        "DeprecatedStatus": "DeprecatedStatus",
+        "LoggingConfig": "LoggingConfig",
+        "RequiredActivatedTypes": "RequiredActivatedTypes",
+        "ExecutionRoleArn": "RoleArn",
+        "Visibility": "Visibility",
+        "SourceUrl": "OptionalSecureUrl",
+        "DocumentationUrl": "OptionalSecureUrl",
+        "LastUpdated": "Timestamp",
+        "TimeCreated": "Timestamp",
+        "ConfigurationSchema": "ConfigurationSchema",
+        "PublisherId": "PublisherId",
+        "OriginalTypeName": "TypeName",
+        "OriginalTypeArn": "TypeArn",
+        "PublicVersionNumber": "PublicVersionNumber",
+        "LatestPublicVersion": "PublicVersionNumber",
+        "IsActivated": "IsActivated",
+        "AutoUpdate": "AutoUpdate"
+      }
+    },
+    "DescribeTypeRegistrationInput": {
+      "type": "structure",
+      "members": {
+        "RegistrationToken": "RegistrationToken"
+      }
+    },
+    "DescribeTypeRegistrationOutput": {
+      "type": "structure",
+      "members": {
+        "ProgressStatus": "RegistrationStatus",
+        "Description": "Description",
+        "TypeArn": "TypeArn",
+        "TypeVersionArn": "TypeArn"
+      }
+    },
+    "Description": {
+      "type": "string"
+    },
+    "DetailedStatus": {
+      "type": "string"
+    },
+    "DetectStackDriftInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "LogicalResourceIds": "LogicalResourceIds"
+      }
+    },
+    "DetectStackDriftOutput": {
+      "type": "structure",
+      "members": {
+        "StackDriftDetectionId": "StackDriftDetectionId"
+      }
+    },
+    "DetectStackResourceDriftInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "LogicalResourceId": "LogicalResourceId"
+      }
+    },
+    "DetectStackResourceDriftOutput": {
+      "type": "structure",
+      "members": {
+        "StackResourceDrift": "StackResourceDrift"
+      }
+    },
+    "DetectStackSetDriftInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetNameOrId",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "DetectStackSetDriftOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "DetectionReason": {
+      "type": "string"
+    },
+    "DifferenceType": {
+      "type": "string"
+    },
+    "DisableRollback": {
+      "type": "boolean"
+    },
+    "DisableValidation": {
+      "type": "boolean"
+    },
+    "DriftIgnoredReason": {
+      "type": "string"
+    },
+    "DriftedStackInstancesCount": {
+      "type": "integer"
+    },
+    "EnableStackCreation": {
+      "type": "boolean"
+    },
+    "EnableTerminationProtection": {
+      "type": "boolean"
+    },
+    "ErrorCode": {
+      "type": "string"
+    },
+    "ErrorMessage": {
+      "type": "string"
+    },
+    "EstimateTemplateCostInput": {
+      "type": "structure",
+      "members": {
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "Parameters": "Parameters"
+      }
+    },
+    "EstimateTemplateCostOutput": {
+      "type": "structure",
+      "members": {
+        "Url": "Url"
+      }
+    },
+    "EvaluationType": {
+      "type": "string"
+    },
+    "EventFilter": {
+      "type": "structure",
+      "members": {
+        "FailedEvents": "FailedEventsFilter"
+      }
+    },
+    "EventId": {
+      "type": "string"
+    },
+    "EventType": {
+      "type": "string"
+    },
+    "ExecuteChangeSetInput": {
+      "type": "structure",
+      "members": {
+        "ChangeSetName": "ChangeSetNameOrId",
+        "StackName": "StackNameOrId",
+        "ClientRequestToken": "ClientRequestToken",
+        "DisableRollback": "DisableRollback",
+        "RetainExceptOnCreate": "RetainExceptOnCreate"
+      }
+    },
+    "ExecuteChangeSetOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "ExecuteStackRefactorInput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorId": "StackRefactorId"
+      }
+    },
+    "ExecutionRoleName": {
+      "type": "string"
+    },
+    "ExecutionStatus": {
+      "type": "string"
+    },
+    "ExecutionStatusReason": {
+      "type": "string"
+    },
+    "Export": {
+      "type": "structure",
+      "members": {
+        "ExportingStackId": "StackId",
+        "Name": "ExportName",
+        "Value": "ExportValue"
+      }
+    },
+    "ExportName": {
+      "type": "string"
+    },
+    "ExportValue": {
+      "type": "string"
+    },
+    "Exports": {
+      "type": "list",
+      "member": "Export"
+    },
+    "FailedAccountsCount": {
+      "type": "integer"
+    },
+    "FailedEventsFilter": {
+      "type": "boolean"
+    },
+    "FailedStackInstancesCount": {
+      "type": "integer"
+    },
+    "FailureToleranceCount": {
+      "type": "integer"
+    },
+    "FailureTolerancePercentage": {
+      "type": "integer"
+    },
+    "ForceRollback": {
+      "type": "boolean"
+    },
+    "GeneratedTemplateDeletionPolicy": {
+      "type": "string"
+    },
+    "GeneratedTemplateId": {
+      "type": "string"
+    },
+    "GeneratedTemplateName": {
+      "type": "string"
+    },
+    "GeneratedTemplateResourceStatus": {
+      "type": "string"
+    },
+    "GeneratedTemplateStatus": {
+      "type": "string"
+    },
+    "GeneratedTemplateUpdateReplacePolicy": {
+      "type": "string"
+    },
+    "GetGeneratedTemplateInput": {
+      "type": "structure",
+      "members": {
+        "Format": "TemplateFormat",
+        "GeneratedTemplateName": "GeneratedTemplateName"
+      }
+    },
+    "GetGeneratedTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "Status": "GeneratedTemplateStatus",
+        "TemplateBody": "TemplateBody"
+      }
+    },
+    "GetHookResultInput": {
+      "type": "structure",
+      "members": {
+        "HookResultId": "HookInvocationId"
+      }
+    },
+    "GetHookResultOutput": {
+      "type": "structure",
+      "members": {
+        "HookResultId": "HookInvocationId",
+        "InvocationPoint": "HookInvocationPoint",
+        "FailureMode": "HookFailureMode",
+        "TypeName": "HookTypeName",
+        "OriginalTypeName": "HookTypeName",
+        "TypeVersionId": "HookTypeVersionId",
+        "TypeConfigurationVersionId": "HookTypeConfigurationVersionId",
+        "TypeArn": "HookTypeArn",
+        "Status": "HookStatus",
+        "HookStatusReason": "HookStatusReason",
+        "InvokedAt": "Timestamp",
+        "Target": "HookTarget",
+        "Annotations": "AnnotationList"
+      }
+    },
+    "GetStackPolicyInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName"
+      }
+    },
+    "GetStackPolicyOutput": {
+      "type": "structure",
+      "members": {
+        "StackPolicyBody": "StackPolicyBody"
+      }
+    },
+    "GetTemplateInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "ChangeSetName": "ChangeSetNameOrId",
+        "TemplateStage": "TemplateStage"
+      }
+    },
+    "GetTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "TemplateBody": "TemplateBody",
+        "StagesAvailable": "StageList"
+      }
+    },
+    "GetTemplateSummaryInput": {
+      "type": "structure",
+      "members": {
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "StackName": "StackNameOrId",
+        "StackSetName": "StackSetNameOrId",
+        "CallAs": "CallAs",
+        "TemplateSummaryConfig": "TemplateSummaryConfig"
+      }
+    },
+    "GetTemplateSummaryOutput": {
+      "type": "structure",
+      "members": {
+        "Parameters": "ParameterDeclarations",
+        "Description": "Description",
+        "Capabilities": "Capabilities",
+        "CapabilitiesReason": "CapabilitiesReason",
+        "ResourceTypes": "ResourceTypes",
+        "Version": "Version",
+        "Metadata": "Metadata",
+        "DeclaredTransforms": "TransformsList",
+        "ResourceIdentifierSummaries": "ResourceIdentifierSummaries",
+        "Warnings": "Warnings"
+      }
+    },
+    "HandlerErrorCode": {
+      "type": "string"
+    },
+    "HookFailureMode": {
+      "type": "string"
+    },
+    "HookInvocationCount": {
+      "type": "integer"
+    },
+    "HookInvocationId": {
+      "type": "string"
+    },
+    "HookInvocationPoint": {
+      "type": "string"
+    },
+    "HookResultId": {
+      "type": "string"
+    },
+    "HookResultSummaries": {
+      "type": "list",
+      "member": "HookResultSummary"
+    },
+    "HookResultSummary": {
+      "type": "structure",
+      "members": {
+        "HookResultId": "HookInvocationId",
+        "InvocationPoint": "HookInvocationPoint",
+        "FailureMode": "HookFailureMode",
+        "TypeName": "HookTypeName",
+        "TypeVersionId": "HookTypeVersionId",
+        "TypeConfigurationVersionId": "HookTypeConfigurationVersionId",
+        "Status": "HookStatus",
+        "HookStatusReason": "HookStatusReason",
+        "InvokedAt": "Timestamp",
+        "TargetType": "ListHookResultsTargetType",
+        "TargetId": "HookResultId",
+        "TypeArn": "HookTypeArn",
+        "HookExecutionTarget": "HookResultId"
+      }
+    },
+    "HookStatus": {
+      "type": "string"
+    },
+    "HookStatusReason": {
+      "type": "string"
+    },
+    "HookTarget": {
+      "type": "structure",
+      "members": {
+        "TargetType": "HookTargetType",
+        "TargetTypeName": "HookTargetTypeName",
+        "TargetId": "HookTargetId",
+        "Action": "HookTargetAction"
+      }
+    },
+    "HookTargetAction": {
+      "type": "string"
+    },
+    "HookTargetId": {
+      "type": "string"
+    },
+    "HookTargetType": {
+      "type": "string"
+    },
+    "HookTargetTypeName": {
+      "type": "string"
+    },
+    "HookType": {
+      "type": "string"
+    },
+    "HookTypeArn": {
+      "type": "string"
+    },
+    "HookTypeConfigurationVersionId": {
+      "type": "string"
+    },
+    "HookTypeName": {
+      "type": "string"
+    },
+    "HookTypeVersionId": {
+      "type": "string"
+    },
+    "IdentityProvider": {
+      "type": "string"
+    },
+    "ImportExistingResources": {
+      "type": "boolean"
+    },
+    "ImportStacksToStackSetInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetNameOrId",
+        "StackIds": "StackIdList",
+        "StackIdsUrl": "StackIdsUrl",
+        "OrganizationalUnitIds": "OrganizationalUnitIdList",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "ImportStacksToStackSetOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "Imports": {
+      "type": "list",
+      "member": "StackName"
+    },
+    "InProgressStackInstancesCount": {
+      "type": "integer"
+    },
+    "InSyncStackInstancesCount": {
+      "type": "integer"
+    },
+    "IncludeNestedStacks": {
+      "type": "boolean"
+    },
+    "IncludePropertyValues": {
+      "type": "boolean"
+    },
+    "IsActivated": {
+      "type": "boolean"
+    },
+    "IsDefaultConfiguration": {
+      "type": "boolean"
+    },
+    "IsDefaultVersion": {
+      "type": "boolean"
+    },
+    "JazzLogicalResourceIds": {
+      "type": "list",
+      "member": "LogicalResourceId"
+    },
+    "JazzResourceIdentifierProperties": {
+      "type": "map",
+      "value": "JazzResourceIdentifierPropertyValue"
+    },
+    "JazzResourceIdentifierPropertyValue": {
+      "type": "string"
+    },
+    "Key": {
+      "type": "string"
+    },
+    "LastOperations": {
+      "type": "list",
+      "member": "OperationEntry"
+    },
+    "LastUpdatedTime": {
+      "type": "timestamp"
+    },
+    "LimitName": {
+      "type": "string"
+    },
+    "LimitValue": {
+      "type": "integer"
+    },
+    "ListChangeSetsInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListChangeSetsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "ChangeSetSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListExportsInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken"
+      }
+    },
+    "ListExportsOutput": {
+      "type": "structure",
+      "members": {
+        "Exports": "Exports",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListGeneratedTemplatesInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListGeneratedTemplatesOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "TemplateSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListHookResultsInput": {
+      "type": "structure",
+      "members": {
+        "TargetType": "ListHookResultsTargetType",
+        "TargetId": "HookResultId",
+        "TypeArn": "HookTypeArn",
+        "Status": "HookStatus",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListHookResultsOutput": {
+      "type": "structure",
+      "members": {
+        "TargetType": "ListHookResultsTargetType",
+        "TargetId": "HookResultId",
+        "HookResults": "HookResultSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListHookResultsTargetType": {
+      "type": "string"
+    },
+    "ListImportsInput": {
+      "type": "structure",
+      "members": {
+        "ExportName": "ExportName",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListImportsOutput": {
+      "type": "structure",
+      "members": {
+        "Imports": "Imports",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListResourceScanRelatedResourcesInput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId",
+        "Resources": "ScannedResourceIdentifiers",
+        "NextToken": "NextToken",
+        "MaxResults": "BoxedMaxResults"
+      }
+    },
+    "ListResourceScanRelatedResourcesOutput": {
+      "type": "structure",
+      "members": {
+        "RelatedResources": "RelatedResources",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListResourceScanResourcesInput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId",
+        "ResourceIdentifier": "ResourceIdentifier",
+        "ResourceTypePrefix": "ResourceTypePrefix",
+        "TagKey": "TagKey",
+        "TagValue": "TagValue",
+        "NextToken": "NextToken",
+        "MaxResults": "ResourceScannerMaxResults"
+      }
+    },
+    "ListResourceScanResourcesOutput": {
+      "type": "structure",
+      "members": {
+        "Resources": "ScannedResources",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListResourceScansInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "ResourceScannerMaxResults",
+        "ScanTypeFilter": "ScanType"
+      }
+    },
+    "ListResourceScansOutput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanSummaries": "ResourceScanSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackInstanceResourceDriftsInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetNameOrId",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "StackInstanceResourceDriftStatuses": "StackResourceDriftStatusFilters",
+        "StackInstanceAccount": "Account",
+        "StackInstanceRegion": "Region",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "ListStackInstanceResourceDriftsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackInstanceResourceDriftsSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackInstancesInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "Filters": "StackInstanceFilters",
+        "StackInstanceAccount": "Account",
+        "StackInstanceRegion": "Region",
+        "CallAs": "CallAs"
+      }
+    },
+    "ListStackInstancesOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackInstanceSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackRefactorActionsInput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorId": "StackRefactorId",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListStackRefactorActionsOutput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorActions": "StackRefactorActions",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackRefactorsInput": {
+      "type": "structure",
+      "members": {
+        "ExecutionStatusFilter": "StackRefactorExecutionStatusFilter",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListStackRefactorsOutput": {
+      "type": "structure",
+      "members": {
+        "StackRefactorSummaries": "StackRefactorSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackResourcesInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackResourcesOutput": {
+      "type": "structure",
+      "members": {
+        "StackResourceSummaries": "StackResourceSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackSetAutoDeploymentTargetsInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetNameOrId",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "CallAs": "CallAs"
+      }
+    },
+    "ListStackSetAutoDeploymentTargetsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackSetAutoDeploymentTargetSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackSetOperationResultsInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "OperationId": "ClientRequestToken",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "CallAs": "CallAs",
+        "Filters": "OperationResultFilters"
+      }
+    },
+    "ListStackSetOperationResultsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackSetOperationResultSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackSetOperationsInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "CallAs": "CallAs"
+      }
+    },
+    "ListStackSetOperationsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackSetOperationSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStackSetsInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "Status": "StackSetStatus",
+        "CallAs": "CallAs"
+      }
+    },
+    "ListStackSetsOutput": {
+      "type": "structure",
+      "members": {
+        "Summaries": "StackSetSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStacksInput": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "StackStatusFilter": "StackStatusFilter"
+      }
+    },
+    "ListStacksOutput": {
+      "type": "structure",
+      "members": {
+        "StackSummaries": "StackSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTypeRegistrationsInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "TypeArn": "TypeArn",
+        "RegistrationStatusFilter": "RegistrationStatus",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTypeRegistrationsOutput": {
+      "type": "structure",
+      "members": {
+        "RegistrationTokenList": "RegistrationTokenList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTypeVersionsInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "Arn": "TypeArn",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "DeprecatedStatus": "DeprecatedStatus",
+        "PublisherId": "PublisherId"
+      }
+    },
+    "ListTypeVersionsOutput": {
+      "type": "structure",
+      "members": {
+        "TypeVersionSummaries": "TypeVersionSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTypesInput": {
+      "type": "structure",
+      "members": {
+        "Visibility": "Visibility",
+        "ProvisioningType": "ProvisioningType",
+        "DeprecatedStatus": "DeprecatedStatus",
+        "Type": "RegistryType",
+        "Filters": "TypeFilters",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTypesOutput": {
+      "type": "structure",
+      "members": {
+        "TypeSummaries": "TypeSummaries",
+        "NextToken": "NextToken"
+      }
+    },
+    "LiveResourceDrift": {
+      "type": "structure",
+      "members": {
+        "PreviousValue": "ResourceDriftPreviousValue",
+        "ActualValue": "ResourceDriftActualValue",
+        "DriftDetectionTimestamp": "Timestamp"
+      }
+    },
+    "LogGroupName": {
+      "type": "string"
+    },
+    "LoggingConfig": {
+      "type": "structure",
+      "members": {
+        "LogRoleArn": "RoleArn",
+        "LogGroupName": "LogGroupName"
+      }
+    },
+    "LogicalIdHierarchy": {
+      "type": "string"
+    },
+    "LogicalResourceId": {
+      "type": "string"
+    },
+    "LogicalResourceIds": {
+      "type": "list",
+      "member": "LogicalResourceId"
+    },
+    "MajorVersion": {
+      "type": "long"
+    },
+    "ManagedByStack": {
+      "type": "boolean"
+    },
+    "ManagedExecution": {
+      "type": "structure",
+      "members": {
+        "Active": "ManagedExecutionNullable"
+      }
+    },
+    "ManagedExecutionNullable": {
+      "type": "boolean"
+    },
+    "MaxConcurrentCount": {
+      "type": "integer"
+    },
+    "MaxConcurrentPercentage": {
+      "type": "integer"
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "Metadata": {
+      "type": "string"
+    },
+    "ModuleInfo": {
+      "type": "structure",
+      "members": {
+        "TypeHierarchy": "TypeHierarchy",
+        "LogicalIdHierarchy": "LogicalIdHierarchy"
+      }
+    },
+    "MonitoringTimeInMinutes": {
+      "type": "integer"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "NoEcho": {
+      "type": "boolean"
+    },
+    "NotificationARN": {
+      "type": "string"
+    },
+    "NotificationARNs": {
+      "type": "list",
+      "member": "NotificationARN"
+    },
+    "NumberOfResources": {
+      "type": "integer"
+    },
+    "OnFailure": {
+      "type": "string"
+    },
+    "OnStackFailure": {
+      "type": "string"
+    },
+    "OperationEntry": {
+      "type": "structure",
+      "members": {
+        "OperationType": "OperationType",
+        "OperationId": "OperationId"
+      }
+    },
+    "OperationEvent": {
+      "type": "structure",
+      "members": {
+        "EventId": "EventId",
+        "StackId": "StackId",
+        "OperationId": "OperationId",
+        "OperationType": "OperationType",
+        "OperationStatus": "BeaconStackOperationStatus",
+        "EventType": "EventType",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "Timestamp": "Timestamp",
+        "StartTime": "Timestamp",
+        "EndTime": "Timestamp",
+        "ResourceStatus": "ResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "ResourceProperties": "ResourceProperties",
+        "ClientRequestToken": "ClientRequestToken",
+        "HookType": "HookType",
+        "HookStatus": "HookStatus",
+        "HookStatusReason": "HookStatusReason",
+        "HookInvocationPoint": "HookInvocationPoint",
+        "HookFailureMode": "HookFailureMode",
+        "DetailedStatus": "DetailedStatus",
+        "ValidationFailureMode": "HookFailureMode",
+        "ValidationName": "ValidationName",
+        "ValidationStatus": "ValidationStatus",
+        "ValidationStatusReason": "ValidationStatusReason",
+        "ValidationPath": "ValidationPath"
+      }
+    },
+    "OperationEvents": {
+      "type": "list",
+      "member": "OperationEvent"
+    },
+    "OperationId": {
+      "type": "string"
+    },
+    "OperationResultFilter": {
+      "type": "structure",
+      "members": {
+        "Name": "OperationResultFilterName",
+        "Values": "OperationResultFilterValues"
+      }
+    },
+    "OperationResultFilterName": {
+      "type": "string"
+    },
+    "OperationResultFilterValues": {
+      "type": "string"
+    },
+    "OperationResultFilters": {
+      "type": "list",
+      "member": "OperationResultFilter"
+    },
+    "OperationStatus": {
+      "type": "string"
+    },
+    "OperationType": {
+      "type": "string"
+    },
+    "OptionalSecureUrl": {
+      "type": "string"
+    },
+    "OrganizationStatus": {
+      "type": "string"
+    },
+    "OrganizationalUnitId": {
+      "type": "string"
+    },
+    "OrganizationalUnitIdList": {
+      "type": "list",
+      "member": "OrganizationalUnitId"
+    },
+    "Output": {
+      "type": "structure",
+      "members": {
+        "OutputKey": "OutputKey",
+        "OutputValue": "OutputValue",
+        "Description": "Description",
+        "ExportName": "ExportName"
+      }
+    },
+    "OutputKey": {
+      "type": "string"
+    },
+    "OutputValue": {
+      "type": "string"
+    },
+    "Outputs": {
+      "type": "list",
+      "member": "Output"
+    },
+    "Parameter": {
+      "type": "structure",
+      "members": {
+        "ParameterKey": "ParameterKey",
+        "ParameterValue": "ParameterValue",
+        "UsePreviousValue": "UsePreviousValue",
+        "ResolvedValue": "ParameterValue"
+      }
+    },
+    "ParameterConstraints": {
+      "type": "structure",
+      "members": {
+        "AllowedValues": "AllowedValues"
+      }
+    },
+    "ParameterDeclaration": {
+      "type": "structure",
+      "members": {
+        "ParameterKey": "ParameterKey",
+        "DefaultValue": "ParameterValue",
+        "ParameterType": "ParameterType",
+        "NoEcho": "NoEcho",
+        "Description": "Description",
+        "ParameterConstraints": "ParameterConstraints"
+      }
+    },
+    "ParameterDeclarations": {
+      "type": "list",
+      "member": "ParameterDeclaration"
+    },
+    "ParameterKey": {
+      "type": "string"
+    },
+    "ParameterType": {
+      "type": "string"
+    },
+    "ParameterValue": {
+      "type": "string"
+    },
+    "Parameters": {
+      "type": "list",
+      "member": "Parameter"
+    },
+    "PendingAccountsCount": {
+      "type": "integer"
+    },
+    "PendingStackInstancesCount": {
+      "type": "integer"
+    },
+    "PercentageCompleted": {
+      "type": "double"
+    },
+    "PermissionModels": {
+      "type": "string"
+    },
+    "PhysicalResourceId": {
+      "type": "string"
+    },
+    "PhysicalResourceIdContext": {
+      "type": "list",
+      "member": "PhysicalResourceIdContextKeyValuePair"
+    },
+    "PhysicalResourceIdContextKeyValuePair": {
+      "type": "structure",
+      "members": {
+        "Key": "Key",
+        "Value": "Value"
+      }
+    },
+    "PolicyAction": {
+      "type": "string"
+    },
+    "PreviousDeploymentContext": {
+      "type": "string"
+    },
+    "PrivateTypeArn": {
+      "type": "string"
+    },
+    "Properties": {
+      "type": "string"
+    },
+    "PropertyDescription": {
+      "type": "string"
+    },
+    "PropertyDifference": {
+      "type": "structure",
+      "members": {
+        "PropertyPath": "PropertyPath",
+        "ExpectedValue": "PropertyValue",
+        "ActualValue": "PropertyValue",
+        "DifferenceType": "DifferenceType"
+      }
+    },
+    "PropertyDifferences": {
+      "type": "list",
+      "member": "PropertyDifference"
+    },
+    "PropertyName": {
+      "type": "string"
+    },
+    "PropertyPath": {
+      "type": "string"
+    },
+    "PropertyValue": {
+      "type": "string"
+    },
+    "ProvisioningType": {
+      "type": "string"
+    },
+    "PublicVersionNumber": {
+      "type": "string"
+    },
+    "PublishTypeInput": {
+      "type": "structure",
+      "members": {
+        "Type": "ThirdPartyType",
+        "Arn": "PrivateTypeArn",
+        "TypeName": "TypeName",
+        "PublicVersionNumber": "PublicVersionNumber"
+      }
+    },
+    "PublishTypeOutput": {
+      "type": "structure",
+      "members": {
+        "PublicTypeArn": "TypeArn"
+      }
+    },
+    "PublisherId": {
+      "type": "string"
+    },
+    "PublisherName": {
+      "type": "string"
+    },
+    "PublisherProfile": {
+      "type": "string"
+    },
+    "PublisherStatus": {
+      "type": "string"
+    },
+    "Reason": {
+      "type": "string"
+    },
+    "RecordHandlerProgressInput": {
+      "type": "structure",
+      "members": {
+        "BearerToken": "ClientToken",
+        "OperationStatus": "OperationStatus",
+        "CurrentOperationStatus": "OperationStatus",
+        "StatusMessage": "StatusMessage",
+        "ErrorCode": "HandlerErrorCode",
+        "ResourceModel": "ResourceModel",
+        "ClientRequestToken": "ClientRequestToken"
+      }
+    },
+    "RecordHandlerProgressOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "RefreshAllResources": {
+      "type": "boolean"
+    },
+    "Region": {
+      "type": "string"
+    },
+    "RegionConcurrencyType": {
+      "type": "string"
+    },
+    "RegionList": {
+      "type": "list",
+      "member": "Region"
+    },
+    "RegionalStackInstancesDeployment": {
+      "type": "structure",
+      "members": {
+        "Status": "StageStatus",
+        "SucceededStackInstancesCount": "SucceededStackInstancesCount",
+        "FailedStackInstancesCount": "StackInstancesDeploymentFailedStackInstancesCount",
+        "CompletedStackInstancesCount": "CompletedStackInstancesCount",
+        "PendingStackInstancesCount": "PendingStackInstancesCount",
+        "CancelledStackInstancesCount": "CancelledStackInstancesCount",
+        "SkippedStackInstancesCount": "SkippedStackInstancesCount",
+        "TotalStackInstancesCount": "RegionalTotalStackInstancesCount",
+        "PercentageCompleted": "StagePercentageCompleted"
+      }
+    },
+    "RegionalStages": {
+      "type": "structure",
+      "members": {
+        "RegionalStackInstancesDeployment": "RegionalStackInstancesDeployment"
+      }
+    },
+    "RegionalStatusDetail": {
+      "type": "structure",
+      "members": {
+        "Stages": "RegionalStages"
+      }
+    },
+    "RegionalStatusDetails": {
+      "type": "map",
+      "value": "RegionalStatusDetail"
+    },
+    "RegionalTotalStackInstancesCount": {
+      "type": "integer"
+    },
+    "RegisterPublisherInput": {
+      "type": "structure",
+      "members": {
+        "AcceptTermsAndConditions": "AcceptTermsAndConditions",
+        "ConnectionArn": "ConnectionArn"
+      }
+    },
+    "RegisterPublisherOutput": {
+      "type": "structure",
+      "members": {
+        "PublisherId": "PublisherId"
+      }
+    },
+    "RegisterTypeInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "SchemaHandlerPackage": "S3Url",
+        "LoggingConfig": "LoggingConfig",
+        "ExecutionRoleArn": "RoleArn",
+        "ClientRequestToken": "RequestToken"
+      }
+    },
+    "RegisterTypeOutput": {
+      "type": "structure",
+      "members": {
+        "RegistrationToken": "RegistrationToken"
+      }
+    },
+    "RegistrationStatus": {
+      "type": "string"
+    },
+    "RegistrationToken": {
+      "type": "string"
+    },
+    "RegistrationTokenList": {
+      "type": "list",
+      "member": "RegistrationToken"
+    },
+    "RegistryType": {
+      "type": "string"
+    },
+    "RelatedResources": {
+      "type": "list",
+      "member": "ScannedResource"
+    },
+    "RemediationMessageRemediationMessage": {
+      "type": "string"
+    },
+    "RemediationMessageStatusMessage": {
+      "type": "string"
+    },
+    "RemoveAliasInput": {
+      "type": "structure",
+      "members": {
+        "AliasName": "AliasName"
+      }
+    },
+    "Replacement": {
+      "type": "string"
+    },
+    "RequestToken": {
+      "type": "string"
+    },
+    "RequiredActivatedType": {
+      "type": "structure",
+      "members": {
+        "TypeNameAlias": "TypeName",
+        "OriginalTypeName": "TypeName",
+        "PublisherId": "PublisherId",
+        "SupportedMajorVersions": "SupportedMajorVersions"
+      }
+    },
+    "RequiredActivatedTypes": {
+      "type": "list",
+      "member": "RequiredActivatedType"
+    },
+    "RequiredProperty": {
+      "type": "boolean"
+    },
+    "RequiresRecreation": {
+      "type": "string"
+    },
+    "ResourceAttribute": {
+      "type": "string"
+    },
+    "ResourceChange": {
+      "type": "structure",
+      "members": {
+        "PolicyAction": "PolicyAction",
+        "Action": "ChangeAction",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "Replacement": "Replacement",
+        "Scope": "Scope",
+        "ResourceDriftStatus": "StackResourceDriftStatus",
+        "ResourceDriftIgnoredAttributes": "ResourceDriftIgnoredAttributes",
+        "Details": "ResourceChangeDetails",
+        "ChangeSetId": "ChangeSetId",
+        "ModuleInfo": "ModuleInfo",
+        "BeforeContext": "BeforeContext",
+        "AfterContext": "AfterContext",
+        "PreviousDeploymentContext": "PreviousDeploymentContext"
+      }
+    },
+    "ResourceChangeDetail": {
+      "type": "structure",
+      "members": {
+        "Target": "ResourceTargetDefinition",
+        "Evaluation": "EvaluationType",
+        "ChangeSource": "ChangeSource",
+        "CausingEntity": "CausingEntity"
+      }
+    },
+    "ResourceChangeDetails": {
+      "type": "list",
+      "member": "ResourceChangeDetail"
+    },
+    "ResourceDefinition": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "LogicalResourceId": "LogicalResourceId",
+        "ResourceIdentifier": "ResourceIdentifierProperties"
+      }
+    },
+    "ResourceDefinitions": {
+      "type": "list",
+      "member": "ResourceDefinition"
+    },
+    "ResourceDetail": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "LogicalResourceId": "LogicalResourceId",
+        "ResourceIdentifier": "ResourceIdentifierProperties",
+        "ResourceStatus": "GeneratedTemplateResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "Warnings": "WarningDetails"
+      }
+    },
+    "ResourceDetails": {
+      "type": "list",
+      "member": "ResourceDetail"
+    },
+    "ResourceDriftActualValue": {
+      "type": "string"
+    },
+    "ResourceDriftIgnoredAttribute": {
+      "type": "structure",
+      "members": {
+        "Path": "ResourcePropertyPath",
+        "Reason": "DriftIgnoredReason"
+      }
+    },
+    "ResourceDriftIgnoredAttributes": {
+      "type": "list",
+      "member": "ResourceDriftIgnoredAttribute"
+    },
+    "ResourceDriftPreviousValue": {
+      "type": "string"
+    },
+    "ResourceIdentifier": {
+      "type": "string"
+    },
+    "ResourceIdentifierProperties": {
+      "type": "map",
+      "value": "ResourceIdentifierPropertyValue"
+    },
+    "ResourceIdentifierPropertyKey": {
+      "type": "string"
+    },
+    "ResourceIdentifierPropertyValue": {
+      "type": "string"
+    },
+    "ResourceIdentifierSummaries": {
+      "type": "list",
+      "member": "ResourceIdentifierSummary"
+    },
+    "ResourceIdentifierSummary": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "LogicalResourceIds": "LogicalResourceIds",
+        "ResourceIdentifiers": "ResourceIdentifiers"
+      }
+    },
+    "ResourceIdentifiers": {
+      "type": "list",
+      "member": "ResourceIdentifierPropertyKey"
+    },
+    "ResourceLocation": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "LogicalResourceId": "LogicalResourceId"
+      }
+    },
+    "ResourceMapping": {
+      "type": "structure",
+      "members": {
+        "Source": "ResourceLocation",
+        "Destination": "ResourceLocation"
+      }
+    },
+    "ResourceMappings": {
+      "type": "list",
+      "member": "ResourceMapping"
+    },
+    "ResourceModel": {
+      "type": "string"
+    },
+    "ResourceProperties": {
+      "type": "string"
+    },
+    "ResourcePropertyPath": {
+      "type": "string"
+    },
+    "ResourceScanId": {
+      "type": "string"
+    },
+    "ResourceScanStatus": {
+      "type": "string"
+    },
+    "ResourceScanStatusReason": {
+      "type": "string"
+    },
+    "ResourceScanSummaries": {
+      "type": "list",
+      "member": "ResourceScanSummary"
+    },
+    "ResourceScanSummary": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId",
+        "Status": "ResourceScanStatus",
+        "StatusReason": "ResourceScanStatusReason",
+        "StartTime": "Timestamp",
+        "EndTime": "Timestamp",
+        "PercentageCompleted": "PercentageCompleted",
+        "ScanType": "ScanType"
+      }
+    },
+    "ResourceScannerMaxResults": {
+      "type": "integer"
+    },
+    "ResourceSignalStatus": {
+      "type": "string"
+    },
+    "ResourceSignalUniqueId": {
+      "type": "string"
+    },
+    "ResourceStatus": {
+      "type": "string"
+    },
+    "ResourceStatusReason": {
+      "type": "string"
+    },
+    "ResourceTargetDefinition": {
+      "type": "structure",
+      "members": {
+        "Attribute": "ResourceAttribute",
+        "Name": "PropertyName",
+        "RequiresRecreation": "RequiresRecreation",
+        "Path": "ResourcePropertyPath",
+        "BeforeValue": "BeforeValue",
+        "AfterValue": "AfterValue",
+        "BeforeValueFrom": "BeforeValueFrom",
+        "AfterValueFrom": "AfterValueFrom",
+        "Drift": "LiveResourceDrift",
+        "AttributeChangeType": "AttributeChangeType"
+      }
+    },
+    "ResourceToImport": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "LogicalResourceId": "LogicalResourceId",
+        "ResourceIdentifier": "ResourceIdentifierProperties"
+      }
+    },
+    "ResourceToSkip": {
+      "type": "string"
+    },
+    "ResourceType": {
+      "type": "string"
+    },
+    "ResourceTypeFilter": {
+      "type": "string"
+    },
+    "ResourceTypeFilters": {
+      "type": "list",
+      "member": "ResourceTypeFilter"
+    },
+    "ResourceTypePrefix": {
+      "type": "string"
+    },
+    "ResourceTypes": {
+      "type": "list",
+      "member": "ResourceType"
+    },
+    "ResourcesFailed": {
+      "type": "integer"
+    },
+    "ResourcesPending": {
+      "type": "integer"
+    },
+    "ResourcesProcessing": {
+      "type": "integer"
+    },
+    "ResourcesRead": {
+      "type": "integer"
+    },
+    "ResourcesScanned": {
+      "type": "integer"
+    },
+    "ResourcesSucceeded": {
+      "type": "integer"
+    },
+    "ResourcesToImport": {
+      "type": "list",
+      "member": "ResourceToImport"
+    },
+    "ResourcesToSkip": {
+      "type": "list",
+      "member": "ResourceToSkip"
+    },
+    "RetainExceptOnCreate": {
+      "type": "boolean"
+    },
+    "RetainResources": {
+      "type": "list",
+      "member": "LogicalResourceId"
+    },
+    "RetainStacks": {
+      "type": "boolean"
+    },
+    "RetainStacksNullable": {
+      "type": "boolean"
+    },
+    "RetainStacksOnAccountRemovalNullable": {
+      "type": "boolean"
+    },
+    "RoleARN": {
+      "type": "string"
+    },
+    "RoleArn": {
+      "type": "string"
+    },
+    "RoleProvisioning": {
+      "type": "structure",
+      "members": {
+        "Status": "StageStatus",
+        "SucceededAccountsCount": "SucceededAccountsCount",
+        "FailedAccountsCount": "FailedAccountsCount",
+        "CompletedAccountsCount": "CompletedAccountsCount",
+        "PendingAccountsCount": "PendingAccountsCount",
+        "PercentageCompleted": "StagePercentageCompleted"
+      }
+    },
+    "RollbackConfiguration": {
+      "type": "structure",
+      "members": {
+        "RollbackTriggers": "RollbackTriggers",
+        "MonitoringTimeInMinutes": "MonitoringTimeInMinutes"
+      }
+    },
+    "RollbackStackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "RoleARN": "RoleARN",
+        "ClientRequestToken": "ClientRequestToken",
+        "RetainExceptOnCreate": "RetainExceptOnCreate",
+        "DeploymentConfig": "DeploymentConfig"
+      }
+    },
+    "RollbackStackOutput": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "OperationId": "OperationId"
+      }
+    },
+    "RollbackTrigger": {
+      "type": "structure",
+      "members": {
+        "Arn": "Arn",
+        "Type": "Type"
+      }
+    },
+    "RollbackTriggers": {
+      "type": "list",
+      "member": "RollbackTrigger"
+    },
+    "S3Bucket": {
+      "type": "string"
+    },
+    "S3Url": {
+      "type": "string"
+    },
+    "ScanFilter": {
+      "type": "structure",
+      "members": {
+        "Types": "ResourceTypeFilters"
+      }
+    },
+    "ScanFilters": {
+      "type": "list",
+      "member": "ScanFilter"
+    },
+    "ScanType": {
+      "type": "string"
+    },
+    "ScannedResource": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "ResourceIdentifier": "JazzResourceIdentifierProperties",
+        "ManagedByStack": "ManagedByStack"
+      }
+    },
+    "ScannedResourceIdentifier": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "ResourceType",
+        "ResourceIdentifier": "JazzResourceIdentifierProperties"
+      }
+    },
+    "ScannedResourceIdentifiers": {
+      "type": "list",
+      "member": "ScannedResourceIdentifier"
+    },
+    "ScannedResources": {
+      "type": "list",
+      "member": "ScannedResource"
+    },
+    "Scope": {
+      "type": "list",
+      "member": "ResourceAttribute"
+    },
+    "SetAliasInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "AliasName": "AliasName"
+      }
+    },
+    "SetStackPolicyInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "StackPolicyBody": "StackPolicyBody",
+        "StackPolicyURL": "StackPolicyURL"
+      }
+    },
+    "SetTypeConfigurationInput": {
+      "type": "structure",
+      "members": {
+        "TypeArn": "TypeArn",
+        "Configuration": "TypeConfiguration",
+        "ConfigurationAlias": "TypeConfigurationAlias",
+        "TypeName": "TypeName",
+        "Type": "ThirdPartyType"
+      }
+    },
+    "SetTypeConfigurationOutput": {
+      "type": "structure",
+      "members": {
+        "ConfigurationArn": "TypeConfigurationArn"
+      }
+    },
+    "SetTypeDefaultVersionInput": {
+      "type": "structure",
+      "members": {
+        "Arn": "PrivateTypeArn",
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "VersionId": "TypeVersionId"
+      }
+    },
+    "SetTypeDefaultVersionOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "SignalResourceInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackNameOrId",
+        "LogicalResourceId": "LogicalResourceId",
+        "UniqueId": "ResourceSignalUniqueId",
+        "Status": "ResourceSignalStatus"
+      }
+    },
+    "SkippedStackInstancesCount": {
+      "type": "integer"
+    },
+    "Stack": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "StackName": "StackName",
+        "ChangeSetId": "ChangeSetId",
+        "Description": "Description",
+        "Parameters": "Parameters",
+        "CreationTime": "CreationTime",
+        "DeletionTime": "DeletionTime",
+        "LastUpdatedTime": "LastUpdatedTime",
+        "RollbackConfiguration": "RollbackConfiguration",
+        "StackStatus": "StackStatus",
+        "StackStatusReason": "StackStatusReason",
+        "DisableRollback": "DisableRollback",
+        "DeploymentConfig": "DeploymentConfig",
+        "NotificationARNs": "NotificationARNs",
+        "TimeoutInMinutes": "TimeoutMinutes",
+        "Capabilities": "Capabilities",
+        "Outputs": "Outputs",
+        "RoleARN": "RoleARN",
+        "Tags": "Tags",
+        "EnableTerminationProtection": "EnableTerminationProtection",
+        "ParentId": "StackId",
+        "RootId": "StackId",
+        "DriftInformation": "StackDriftInformation",
+        "RetainExceptOnCreate": "RetainExceptOnCreate",
+        "DeletionMode": "DeletionMode",
+        "DetailedStatus": "DetailedStatus",
+        "LastOperations": "LastOperations",
+        "AliasName": "AliasName"
+      }
+    },
+    "StackDefinition": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL"
+      }
+    },
+    "StackDefinitions": {
+      "type": "list",
+      "member": "StackDefinition"
+    },
+    "StackDriftDetectionId": {
+      "type": "string"
+    },
+    "StackDriftDetectionStatus": {
+      "type": "string"
+    },
+    "StackDriftDetectionStatusReason": {
+      "type": "string"
+    },
+    "StackDriftInformation": {
+      "type": "structure",
+      "members": {
+        "StackDriftStatus": "StackDriftStatus",
+        "LastCheckTimestamp": "Timestamp"
+      }
+    },
+    "StackDriftInformationSummary": {
+      "type": "structure",
+      "members": {
+        "StackDriftStatus": "StackDriftStatus",
+        "LastCheckTimestamp": "Timestamp"
+      }
+    },
+    "StackDriftStatus": {
+      "type": "string"
+    },
+    "StackEvent": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "EventId": "EventId",
+        "StackName": "StackName",
+        "OperationId": "OperationId",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "Timestamp": "Timestamp",
+        "ResourceStatus": "ResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "ResourceProperties": "ResourceProperties",
+        "ClientRequestToken": "ClientRequestToken",
+        "HookType": "HookType",
+        "HookStatus": "HookStatus",
+        "HookStatusReason": "HookStatusReason",
+        "HookInvocationPoint": "HookInvocationPoint",
+        "HookInvocationId": "HookInvocationId",
+        "HookFailureMode": "HookFailureMode",
+        "DetailedStatus": "DetailedStatus"
+      }
+    },
+    "StackEvents": {
+      "type": "list",
+      "member": "StackEvent"
+    },
+    "StackId": {
+      "type": "string"
+    },
+    "StackIdList": {
+      "type": "list",
+      "member": "StackId"
+    },
+    "StackIds": {
+      "type": "list",
+      "member": "StackId"
+    },
+    "StackIdsUrl": {
+      "type": "string"
+    },
+    "StackInstance": {
+      "type": "structure",
+      "members": {
+        "StackSetId": "StackSetId",
+        "Region": "Region",
+        "Account": "Account",
+        "StackId": "StackId",
+        "ParameterOverrides": "Parameters",
+        "Status": "StackInstanceStatus",
+        "StackInstanceStatus": "StackInstanceComprehensiveStatus",
+        "StatusReason": "Reason",
+        "OrganizationalUnitId": "OrganizationalUnitId",
+        "DriftStatus": "StackDriftStatus",
+        "LastDriftCheckTimestamp": "Timestamp",
+        "LastOperationId": "ClientRequestToken"
+      }
+    },
+    "StackInstanceComprehensiveStatus": {
+      "type": "structure",
+      "members": {
+        "DetailedStatus": "StackInstanceDetailedStatus"
+      }
+    },
+    "StackInstanceDetailedStatus": {
+      "type": "string"
+    },
+    "StackInstanceFilter": {
+      "type": "structure",
+      "members": {
+        "Name": "StackInstanceFilterName",
+        "Values": "StackInstanceFilterValues"
+      }
+    },
+    "StackInstanceFilterName": {
+      "type": "string"
+    },
+    "StackInstanceFilterValues": {
+      "type": "string"
+    },
+    "StackInstanceFilters": {
+      "type": "list",
+      "member": "StackInstanceFilter"
+    },
+    "StackInstanceResourceDriftsSummaries": {
+      "type": "list",
+      "member": "StackInstanceResourceDriftsSummary"
+    },
+    "StackInstanceResourceDriftsSummary": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "PhysicalResourceIdContext": "PhysicalResourceIdContext",
+        "ResourceType": "ResourceType",
+        "PropertyDifferences": "PropertyDifferences",
+        "StackResourceDriftStatus": "StackResourceDriftStatus",
+        "Timestamp": "Timestamp"
+      }
+    },
+    "StackInstanceStatus": {
+      "type": "string"
+    },
+    "StackInstanceSummaries": {
+      "type": "list",
+      "member": "StackInstanceSummary"
+    },
+    "StackInstanceSummary": {
+      "type": "structure",
+      "members": {
+        "StackSetId": "StackSetId",
+        "Region": "Region",
+        "Account": "Account",
+        "StackId": "StackId",
+        "Status": "StackInstanceStatus",
+        "StatusReason": "Reason",
+        "StackInstanceStatus": "StackInstanceComprehensiveStatus",
+        "OrganizationalUnitId": "OrganizationalUnitId",
+        "DriftStatus": "StackDriftStatus",
+        "LastDriftCheckTimestamp": "Timestamp",
+        "LastOperationId": "ClientRequestToken"
+      }
+    },
+    "StackInstancesDeployment": {
+      "type": "structure",
+      "members": {
+        "Status": "StageStatus",
+        "SucceededStackInstancesCount": "SucceededStackInstancesCount",
+        "FailedStackInstancesCount": "StackInstancesDeploymentFailedStackInstancesCount",
+        "CompletedStackInstancesCount": "CompletedStackInstancesCount",
+        "PendingStackInstancesCount": "PendingStackInstancesCount",
+        "CancelledStackInstancesCount": "CancelledStackInstancesCount",
+        "SkippedStackInstancesCount": "SkippedStackInstancesCount",
+        "PercentageCompleted": "StagePercentageCompleted"
+      }
+    },
+    "StackInstancesDeploymentFailedStackInstancesCount": {
+      "type": "integer"
+    },
+    "StackName": {
+      "type": "string"
+    },
+    "StackNameOrId": {
+      "type": "string"
+    },
+    "StackPolicyBody": {
+      "type": "string"
+    },
+    "StackPolicyDuringUpdateBody": {
+      "type": "string"
+    },
+    "StackPolicyDuringUpdateURL": {
+      "type": "string"
+    },
+    "StackPolicyURL": {
+      "type": "string"
+    },
+    "StackRefactorAction": {
+      "type": "structure",
+      "members": {
+        "Action": "StackRefactorActionType",
+        "Entity": "StackRefactorActionEntity",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceIdentifier": "StackRefactorResourceIdentifier",
+        "Description": "Description",
+        "Detection": "StackRefactorDetection",
+        "DetectionReason": "DetectionReason",
+        "TagResources": "StackRefactorTagResources",
+        "UntagResources": "StackRefactorUntagResources",
+        "ResourceMapping": "ResourceMapping"
+      }
+    },
+    "StackRefactorActionEntity": {
+      "type": "string"
+    },
+    "StackRefactorActionType": {
+      "type": "string"
+    },
+    "StackRefactorActions": {
+      "type": "list",
+      "member": "StackRefactorAction"
+    },
+    "StackRefactorDetection": {
+      "type": "string"
+    },
+    "StackRefactorExecutionStatus": {
+      "type": "string"
+    },
+    "StackRefactorExecutionStatusFilter": {
+      "type": "list",
+      "member": "StackRefactorExecutionStatus"
+    },
+    "StackRefactorId": {
+      "type": "string"
+    },
+    "StackRefactorResourceIdentifier": {
+      "type": "string"
+    },
+    "StackRefactorStatus": {
+      "type": "string"
+    },
+    "StackRefactorStatusReason": {
+      "type": "string"
+    },
+    "StackRefactorSummaries": {
+      "type": "list",
+      "member": "StackRefactorSummary"
+    },
+    "StackRefactorSummary": {
+      "type": "structure",
+      "members": {
+        "StackRefactorId": "StackRefactorId",
+        "Description": "Description",
+        "ExecutionStatus": "StackRefactorExecutionStatus",
+        "ExecutionStatusReason": "ExecutionStatusReason",
+        "Status": "StackRefactorStatus",
+        "StatusReason": "StackRefactorStatusReason"
+      }
+    },
+    "StackRefactorTagResources": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "StackRefactorUntagResources": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "StackResource": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "StackId": "StackId",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "Timestamp": "Timestamp",
+        "ResourceStatus": "ResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "Description": "Description",
+        "DriftInformation": "StackResourceDriftInformation",
+        "ModuleInfo": "ModuleInfo"
+      }
+    },
+    "StackResourceDetail": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "StackId": "StackId",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "LastUpdatedTimestamp": "Timestamp",
+        "ResourceStatus": "ResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "Description": "Description",
+        "Metadata": "Metadata",
+        "DriftInformation": "StackResourceDriftInformation",
+        "ModuleInfo": "ModuleInfo"
+      }
+    },
+    "StackResourceDrift": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "PhysicalResourceIdContext": "PhysicalResourceIdContext",
+        "ResourceType": "ResourceType",
+        "ExpectedProperties": "Properties",
+        "ActualProperties": "Properties",
+        "PropertyDifferences": "PropertyDifferences",
+        "StackResourceDriftStatus": "StackResourceDriftStatus",
+        "Timestamp": "Timestamp",
+        "ModuleInfo": "ModuleInfo",
+        "DriftStatusReason": "StackResourceDriftStatusReason"
+      }
+    },
+    "StackResourceDriftInformation": {
+      "type": "structure",
+      "members": {
+        "StackResourceDriftStatus": "StackResourceDriftStatus",
+        "LastCheckTimestamp": "Timestamp"
+      }
+    },
+    "StackResourceDriftInformationSummary": {
+      "type": "structure",
+      "members": {
+        "StackResourceDriftStatus": "StackResourceDriftStatus",
+        "LastCheckTimestamp": "Timestamp"
+      }
+    },
+    "StackResourceDriftStatus": {
+      "type": "string"
+    },
+    "StackResourceDriftStatusFilters": {
+      "type": "list",
+      "member": "StackResourceDriftStatus"
+    },
+    "StackResourceDriftStatusReason": {
+      "type": "string"
+    },
+    "StackResourceDrifts": {
+      "type": "list",
+      "member": "StackResourceDrift"
+    },
+    "StackResourceSummaries": {
+      "type": "list",
+      "member": "StackResourceSummary"
+    },
+    "StackResourceSummary": {
+      "type": "structure",
+      "members": {
+        "LogicalResourceId": "LogicalResourceId",
+        "PhysicalResourceId": "PhysicalResourceId",
+        "ResourceType": "ResourceType",
+        "LastUpdatedTimestamp": "Timestamp",
+        "ResourceStatus": "ResourceStatus",
+        "ResourceStatusReason": "ResourceStatusReason",
+        "DriftInformation": "StackResourceDriftInformationSummary",
+        "ModuleInfo": "ModuleInfo"
+      }
+    },
+    "StackResources": {
+      "type": "list",
+      "member": "StackResource"
+    },
+    "StackSet": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "StackSetId": "StackSetId",
+        "Description": "Description",
+        "Status": "StackSetStatus",
+        "TemplateBody": "TemplateBody",
+        "Parameters": "Parameters",
+        "Capabilities": "Capabilities",
+        "Tags": "Tags",
+        "StackSetARN": "StackSetARN",
+        "AdministrationRoleARN": "RoleARN",
+        "ExecutionRoleName": "ExecutionRoleName",
+        "StackSetDriftDetectionDetails": "StackSetDriftDetectionDetails",
+        "AutoDeployment": "AutoDeployment",
+        "PermissionModel": "PermissionModels",
+        "OrganizationalUnitIds": "OrganizationalUnitIdList",
+        "ManagedExecution": "ManagedExecution",
+        "Regions": "RegionList",
+        "StackSetOutputBucketPath": "StackSetOutputBucketPath"
+      }
+    },
+    "StackSetARN": {
+      "type": "string"
+    },
+    "StackSetARNList": {
+      "type": "list",
+      "member": "StackSetARN"
+    },
+    "StackSetAutoDeploymentTargetSummaries": {
+      "type": "list",
+      "member": "StackSetAutoDeploymentTargetSummary"
+    },
+    "StackSetAutoDeploymentTargetSummary": {
+      "type": "structure",
+      "members": {
+        "OrganizationalUnitId": "OrganizationalUnitId",
+        "Regions": "RegionList"
+      }
+    },
+    "StackSetDriftDetectionDetails": {
+      "type": "structure",
+      "members": {
+        "DriftStatus": "StackSetDriftStatus",
+        "DriftDetectionStatus": "StackSetDriftDetectionStatus",
+        "LastDriftCheckTimestamp": "Timestamp",
+        "TotalStackInstancesCount": "TotalStackInstancesCount",
+        "DriftedStackInstancesCount": "DriftedStackInstancesCount",
+        "InSyncStackInstancesCount": "InSyncStackInstancesCount",
+        "InProgressStackInstancesCount": "InProgressStackInstancesCount",
+        "FailedStackInstancesCount": "FailedStackInstancesCount"
+      }
+    },
+    "StackSetDriftDetectionStatus": {
+      "type": "string"
+    },
+    "StackSetDriftStatus": {
+      "type": "string"
+    },
+    "StackSetId": {
+      "type": "string"
+    },
+    "StackSetName": {
+      "type": "string"
+    },
+    "StackSetNameOrId": {
+      "type": "string"
+    },
+    "StackSetOperation": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken",
+        "StackSetId": "StackSetId",
+        "Action": "StackSetOperationAction",
+        "Status": "StackSetOperationStatus",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "RetainStacks": "RetainStacksNullable",
+        "AdministrationRoleARN": "RoleARN",
+        "ExecutionRoleName": "ExecutionRoleName",
+        "CreationTimestamp": "Timestamp",
+        "EndTimestamp": "Timestamp",
+        "DeploymentTargets": "DeploymentTargets",
+        "StackSetDriftDetectionDetails": "StackSetDriftDetectionDetails",
+        "StatusReason": "StackSetOperationStatusReason",
+        "StatusDetails": "StackSetOperationStatusDetails",
+        "RegionalStatusDetails": "RegionalStatusDetails"
+      }
+    },
+    "StackSetOperationAction": {
+      "type": "string"
+    },
+    "StackSetOperationPreferences": {
+      "type": "structure",
+      "members": {
+        "RegionConcurrencyType": "RegionConcurrencyType",
+        "RegionOrder": "RegionList",
+        "FailureToleranceCount": "FailureToleranceCount",
+        "FailureTolerancePercentage": "FailureTolerancePercentage",
+        "MaxConcurrentCount": "MaxConcurrentCount",
+        "MaxConcurrentPercentage": "MaxConcurrentPercentage",
+        "ConcurrencyMode": "ConcurrencyMode"
+      }
+    },
+    "StackSetOperationResultStatus": {
+      "type": "string"
+    },
+    "StackSetOperationResultSummaries": {
+      "type": "list",
+      "member": "StackSetOperationResultSummary"
+    },
+    "StackSetOperationResultSummary": {
+      "type": "structure",
+      "members": {
+        "Account": "Account",
+        "Region": "Region",
+        "Status": "StackSetOperationResultStatus",
+        "StatusReason": "Reason",
+        "AccountGateResult": "AccountGateResult",
+        "OrganizationalUnitId": "OrganizationalUnitId"
+      }
+    },
+    "StackSetOperationStatus": {
+      "type": "string"
+    },
+    "StackSetOperationStatusDetails": {
+      "type": "structure",
+      "members": {
+        "Stages": "Stages",
+        "TotalAccountsCount": "TotalAccountsCount",
+        "TotalStackInstancesCount": "StackSetOperationTotalStackInstancesCount",
+        "FailedStackInstancesCount": "FailedStackInstancesCount"
+      }
+    },
+    "StackSetOperationStatusReason": {
+      "type": "string"
+    },
+    "StackSetOperationSummaries": {
+      "type": "list",
+      "member": "StackSetOperationSummary"
+    },
+    "StackSetOperationSummary": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken",
+        "Action": "StackSetOperationAction",
+        "Status": "StackSetOperationStatus",
+        "CreationTimestamp": "Timestamp",
+        "EndTimestamp": "Timestamp",
+        "StatusReason": "StackSetOperationStatusReason",
+        "StatusDetails": "StackSetOperationStatusDetails",
+        "OperationPreferences": "StackSetOperationPreferences"
+      }
+    },
+    "StackSetOperationTotalStackInstancesCount": {
+      "type": "integer"
+    },
+    "StackSetOutputBucket": {
+      "type": "string"
+    },
+    "StackSetOutputBucketPath": {
+      "type": "string"
+    },
+    "StackSetStatus": {
+      "type": "string"
+    },
+    "StackSetSummaries": {
+      "type": "list",
+      "member": "StackSetSummary"
+    },
+    "StackSetSummary": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "StackSetId": "StackSetId",
+        "Description": "Description",
+        "Status": "StackSetStatus",
+        "AutoDeployment": "AutoDeployment",
+        "PermissionModel": "PermissionModels",
+        "DriftStatus": "StackDriftStatus",
+        "LastDriftCheckTimestamp": "Timestamp",
+        "ManagedExecution": "ManagedExecution"
+      }
+    },
+    "StackStatus": {
+      "type": "string"
+    },
+    "StackStatusFilter": {
+      "type": "list",
+      "member": "StackStatus"
+    },
+    "StackStatusReason": {
+      "type": "string"
+    },
+    "StackSummaries": {
+      "type": "list",
+      "member": "StackSummary"
+    },
+    "StackSummary": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "StackName": "StackName",
+        "TemplateDescription": "TemplateDescription",
+        "CreationTime": "CreationTime",
+        "LastUpdatedTime": "LastUpdatedTime",
+        "DeletionTime": "DeletionTime",
+        "StackStatus": "StackStatus",
+        "StackStatusReason": "StackStatusReason",
+        "ParentId": "StackId",
+        "RootId": "StackId",
+        "DriftInformation": "StackDriftInformationSummary",
+        "LastOperations": "LastOperations"
+      }
+    },
+    "Stacks": {
+      "type": "list",
+      "member": "Stack"
+    },
+    "StageList": {
+      "type": "list",
+      "member": "TemplateStage"
+    },
+    "StagePercentageCompleted": {
+      "type": "double"
+    },
+    "StageStatus": {
+      "type": "string"
+    },
+    "Stages": {
+      "type": "structure",
+      "members": {
+        "RoleProvisioning": "RoleProvisioning",
+        "StackInstancesDeployment": "StackInstancesDeployment"
+      }
+    },
+    "StartResourceScanInput": {
+      "type": "structure",
+      "members": {
+        "ClientRequestToken": "ClientRequestToken",
+        "ScanFilters": "ScanFilters"
+      }
+    },
+    "StartResourceScanOutput": {
+      "type": "structure",
+      "members": {
+        "ResourceScanId": "ResourceScanId"
+      }
+    },
+    "StatusMessage": {
+      "type": "string"
+    },
+    "StopStackSetOperationInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "StopStackSetOperationOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "SucceededAccountsCount": {
+      "type": "integer"
+    },
+    "SucceededStackInstancesCount": {
+      "type": "integer"
+    },
+    "SupportedMajorVersion": {
+      "type": "integer"
+    },
+    "SupportedMajorVersions": {
+      "type": "list",
+      "member": "SupportedMajorVersion"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "Tags": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TemplateBody": {
+      "type": "string"
+    },
+    "TemplateConfiguration": {
+      "type": "structure",
+      "members": {
+        "DeletionPolicy": "GeneratedTemplateDeletionPolicy",
+        "UpdateReplacePolicy": "GeneratedTemplateUpdateReplacePolicy"
+      }
+    },
+    "TemplateDescription": {
+      "type": "string"
+    },
+    "TemplateFormat": {
+      "type": "string"
+    },
+    "TemplateParameter": {
+      "type": "structure",
+      "members": {
+        "ParameterKey": "ParameterKey",
+        "DefaultValue": "ParameterValue",
+        "NoEcho": "NoEcho",
+        "Description": "Description"
+      }
+    },
+    "TemplateParameters": {
+      "type": "list",
+      "member": "TemplateParameter"
+    },
+    "TemplateProgress": {
+      "type": "structure",
+      "members": {
+        "ResourcesSucceeded": "ResourcesSucceeded",
+        "ResourcesFailed": "ResourcesFailed",
+        "ResourcesProcessing": "ResourcesProcessing",
+        "ResourcesPending": "ResourcesPending"
+      }
+    },
+    "TemplateStage": {
+      "type": "string"
+    },
+    "TemplateStatusReason": {
+      "type": "string"
+    },
+    "TemplateSummaries": {
+      "type": "list",
+      "member": "TemplateSummary"
+    },
+    "TemplateSummary": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateId": "GeneratedTemplateId",
+        "GeneratedTemplateName": "GeneratedTemplateName",
+        "Status": "GeneratedTemplateStatus",
+        "StatusReason": "TemplateStatusReason",
+        "CreationTime": "CreationTime",
+        "LastUpdatedTime": "LastUpdatedTime",
+        "NumberOfResources": "NumberOfResources"
+      }
+    },
+    "TemplateSummaryConfig": {
+      "type": "structure",
+      "members": {
+        "TreatUnrecognizedResourceTypesAsWarnings": "TreatUnrecognizedResourceTypesAsWarnings"
+      }
+    },
+    "TemplateURL": {
+      "type": "string"
+    },
+    "TestTypeInput": {
+      "type": "structure",
+      "members": {
+        "Arn": "TypeArn",
+        "Type": "ThirdPartyType",
+        "TypeName": "TypeName",
+        "VersionId": "TypeVersionId",
+        "LogDeliveryBucket": "S3Bucket"
+      }
+    },
+    "TestTypeOutput": {
+      "type": "structure",
+      "members": {
+        "TypeVersionArn": "TypeArn"
+      }
+    },
+    "ThirdPartyType": {
+      "type": "string"
+    },
+    "ThirdPartyTypeArn": {
+      "type": "string"
+    },
+    "TimeoutMinutes": {
+      "type": "integer"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "TotalAccountsCount": {
+      "type": "integer"
+    },
+    "TotalStackInstancesCount": {
+      "type": "integer"
+    },
+    "TotalWarnings": {
+      "type": "integer"
+    },
+    "TransformName": {
+      "type": "string"
+    },
+    "TransformsList": {
+      "type": "list",
+      "member": "TransformName"
+    },
+    "TreatUnrecognizedResourceTypesAsWarnings": {
+      "type": "boolean"
+    },
+    "Type": {
+      "type": "string"
+    },
+    "TypeArn": {
+      "type": "string"
+    },
+    "TypeConfiguration": {
+      "type": "string"
+    },
+    "TypeConfigurationAlias": {
+      "type": "string"
+    },
+    "TypeConfigurationArn": {
+      "type": "string"
+    },
+    "TypeConfigurationDetails": {
+      "type": "structure",
+      "members": {
+        "Arn": "TypeConfigurationArn",
+        "Alias": "TypeConfigurationAlias",
+        "Configuration": "TypeConfiguration",
+        "LastUpdated": "Timestamp",
+        "TypeArn": "TypeArn",
+        "TypeName": "TypeName",
+        "IsDefaultConfiguration": "IsDefaultConfiguration"
+      }
+    },
+    "TypeConfigurationDetailsList": {
+      "type": "list",
+      "member": "TypeConfigurationDetails"
+    },
+    "TypeConfigurationIdentifier": {
+      "type": "structure",
+      "members": {
+        "TypeArn": "TypeArn",
+        "TypeConfigurationAlias": "TypeConfigurationAlias",
+        "TypeConfigurationArn": "TypeConfigurationArn",
+        "Type": "ThirdPartyType",
+        "TypeName": "TypeName"
+      }
+    },
+    "TypeConfigurationIdentifiers": {
+      "type": "list",
+      "member": "TypeConfigurationIdentifier"
+    },
+    "TypeFilters": {
+      "type": "structure",
+      "members": {
+        "Category": "Category",
+        "PublisherId": "PublisherId",
+        "TypeNamePrefix": "TypeNamePrefix"
+      }
+    },
+    "TypeHierarchy": {
+      "type": "string"
+    },
+    "TypeName": {
+      "type": "string"
+    },
+    "TypeNamePrefix": {
+      "type": "string"
+    },
+    "TypeSchema": {
+      "type": "string"
+    },
+    "TypeSummaries": {
+      "type": "list",
+      "member": "TypeSummary"
+    },
+    "TypeSummary": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "DefaultVersionId": "TypeVersionId",
+        "TypeArn": "TypeArn",
+        "LastUpdated": "Timestamp",
+        "Description": "Description",
+        "PublisherId": "PublisherId",
+        "OriginalTypeName": "TypeName",
+        "PublicVersionNumber": "PublicVersionNumber",
+        "LatestPublicVersion": "PublicVersionNumber",
+        "PublisherIdentity": "IdentityProvider",
+        "PublisherName": "PublisherName",
+        "IsActivated": "IsActivated"
+      }
+    },
+    "TypeTestsStatus": {
+      "type": "string"
+    },
+    "TypeTestsStatusDescription": {
+      "type": "string"
+    },
+    "TypeVersionId": {
+      "type": "string"
+    },
+    "TypeVersionSummaries": {
+      "type": "list",
+      "member": "TypeVersionSummary"
+    },
+    "TypeVersionSummary": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "VersionId": "TypeVersionId",
+        "IsDefaultVersion": "IsDefaultVersion",
+        "Arn": "TypeArn",
+        "TimeCreated": "Timestamp",
+        "Description": "Description",
+        "PublicVersionNumber": "PublicVersionNumber"
+      }
+    },
+    "UnprocessedTypeConfigurations": {
+      "type": "list",
+      "member": "TypeConfigurationIdentifier"
+    },
+    "UpdateGeneratedTemplateInput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateName": "GeneratedTemplateName",
+        "NewGeneratedTemplateName": "GeneratedTemplateName",
+        "AddResources": "ResourceDefinitions",
+        "RemoveResources": "JazzLogicalResourceIds",
+        "RefreshAllResources": "RefreshAllResources",
+        "TemplateConfiguration": "TemplateConfiguration"
+      }
+    },
+    "UpdateGeneratedTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "GeneratedTemplateId": "GeneratedTemplateId"
+      }
+    },
+    "UpdateStackInput": {
+      "type": "structure",
+      "members": {
+        "StackName": "StackName",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "UsePreviousTemplate": "UsePreviousTemplate",
+        "StackPolicyDuringUpdateBody": "StackPolicyDuringUpdateBody",
+        "StackPolicyDuringUpdateURL": "StackPolicyDuringUpdateURL",
+        "Parameters": "Parameters",
+        "Capabilities": "Capabilities",
+        "ResourceTypes": "ResourceTypes",
+        "RoleARN": "RoleARN",
+        "RollbackConfiguration": "RollbackConfiguration",
+        "StackPolicyBody": "StackPolicyBody",
+        "StackPolicyURL": "StackPolicyURL",
+        "NotificationARNs": "NotificationARNs",
+        "Tags": "Tags",
+        "DisableRollback": "DisableRollback",
+        "ClientRequestToken": "ClientRequestToken",
+        "RetainExceptOnCreate": "RetainExceptOnCreate",
+        "DeploymentConfig": "DeploymentConfig",
+        "DisableValidation": "DisableValidation"
+      }
+    },
+    "UpdateStackInstancesInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetNameOrId",
+        "Accounts": "AccountList",
+        "DeploymentTargets": "DeploymentTargets",
+        "Regions": "RegionList",
+        "ParameterOverrides": "Parameters",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "OperationId": "ClientRequestToken",
+        "CallAs": "CallAs"
+      }
+    },
+    "UpdateStackInstancesOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "UpdateStackOutput": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId",
+        "OperationId": "OperationId"
+      }
+    },
+    "UpdateStackSetInput": {
+      "type": "structure",
+      "members": {
+        "StackSetName": "StackSetName",
+        "Description": "Description",
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL",
+        "UsePreviousTemplate": "UsePreviousTemplate",
+        "Parameters": "Parameters",
+        "Capabilities": "Capabilities",
+        "Tags": "Tags",
+        "OperationPreferences": "StackSetOperationPreferences",
+        "AdministrationRoleARN": "RoleARN",
+        "ExecutionRoleName": "ExecutionRoleName",
+        "DeploymentTargets": "DeploymentTargets",
+        "PermissionModel": "PermissionModels",
+        "AutoDeployment": "AutoDeployment",
+        "OperationId": "ClientRequestToken",
+        "Accounts": "AccountList",
+        "Regions": "RegionList",
+        "CallAs": "CallAs",
+        "ManagedExecution": "ManagedExecution",
+        "ExecutionRoleTemplateBody": "TemplateBody",
+        "ExecutionRoleTemplateUrl": "TemplateURL",
+        "UseAdminExecutionRole": "UseAdminExecutionRoleNullable",
+        "StackSetOutputBucket": "StackSetOutputBucket"
+      }
+    },
+    "UpdateStackSetOutput": {
+      "type": "structure",
+      "members": {
+        "OperationId": "ClientRequestToken"
+      }
+    },
+    "UpdateTerminationProtectionInput": {
+      "type": "structure",
+      "members": {
+        "EnableTerminationProtection": "EnableTerminationProtection",
+        "StackName": "StackNameOrId"
+      }
+    },
+    "UpdateTerminationProtectionOutput": {
+      "type": "structure",
+      "members": {
+        "StackId": "StackId"
+      }
+    },
+    "Url": {
+      "type": "string"
+    },
+    "UseAdminExecutionRoleNullable": {
+      "type": "boolean"
+    },
+    "UsePreviousTemplate": {
+      "type": "boolean"
+    },
+    "UsePreviousValue": {
+      "type": "boolean"
+    },
+    "ValidateTemplateInput": {
+      "type": "structure",
+      "members": {
+        "TemplateBody": "TemplateBody",
+        "TemplateURL": "TemplateURL"
+      }
+    },
+    "ValidateTemplateOutput": {
+      "type": "structure",
+      "members": {
+        "Parameters": "TemplateParameters",
+        "Description": "Description",
+        "Capabilities": "Capabilities",
+        "CapabilitiesReason": "CapabilitiesReason",
+        "DeclaredTransforms": "TransformsList"
+      }
+    },
+    "ValidationName": {
+      "type": "string"
+    },
+    "ValidationPath": {
+      "type": "string"
+    },
+    "ValidationStatus": {
+      "type": "string"
+    },
+    "ValidationStatusReason": {
+      "type": "string"
+    },
+    "Value": {
+      "type": "string"
+    },
+    "Version": {
+      "type": "string"
+    },
+    "VersionBump": {
+      "type": "string"
+    },
+    "Visibility": {
+      "type": "string"
+    },
+    "WarningDetail": {
+      "type": "structure",
+      "members": {
+        "Type": "WarningType",
+        "Properties": "WarningProperties"
+      }
+    },
+    "WarningDetails": {
+      "type": "list",
+      "member": "WarningDetail"
+    },
+    "WarningProperties": {
+      "type": "list",
+      "member": "WarningProperty"
+    },
+    "WarningProperty": {
+      "type": "structure",
+      "members": {
+        "PropertyPath": "PropertyPath",
+        "Required": "RequiredProperty",
+        "Description": "PropertyDescription"
+      }
+    },
+    "WarningType": {
+      "type": "string"
+    },
+    "Warnings": {
+      "type": "structure",
+      "members": {
+        "UnrecognizedResourceTypes": "ResourceTypes"
+      }
+    }
+  }
+}

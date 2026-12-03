@@ -28,6 +28,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - RDS (https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/logging-using-cloudtrail.html): "All Amazon
   RDS actions are logged by CloudTrail", so every operation of botocore's RDS model. Neptune and DocumentDB
   calls are "logged as calls made to the Amazon RDS API" (their guides' CloudTrail pages), under these names.
+- CloudFormation (https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-api-logging-cloudtrail.html):
+  "All CloudFormation actions are logged by CloudTrail and are documented in the AWS CloudFormation API
+  Reference", so every operation of botocore's CloudFormation model.
 - Lambda (https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html): "Lambda supports
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
@@ -106,6 +109,34 @@ SERVICES: dict[str, Service] = {
             "UntagQueue",
         ),
         read_only_anchors={"ListMessageMoveTasks": True, "DeleteQueue": False},
+    ),
+    "cloudformation": Service(
+        guide="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-api-logging-cloudtrail.html",
+        # Every operation of botocore's CloudFormation model, each of which the Service Reference publishes.
+        management_events=(
+            "ActivateOrganizationsAccess", "ActivateType", "BatchDescribeTypeConfigurations", "CancelUpdateStack",
+            "ContinueUpdateRollback", "CreateChangeSet", "CreateGeneratedTemplate", "CreateStack",
+            "CreateStackInstances", "CreateStackRefactor", "CreateStackSet", "DeactivateOrganizationsAccess",
+            "DeactivateType", "DeleteChangeSet", "DeleteGeneratedTemplate", "DeleteStack", "DeleteStackInstances",
+            "DeleteStackSet", "DeregisterType", "DescribeAccountLimits", "DescribeChangeSet", "DescribeChangeSetHooks",
+            "DescribeEvents", "DescribeGeneratedTemplate", "DescribeOrganizationsAccess", "DescribePublisher",
+            "DescribeResourceScan", "DescribeStackDriftDetectionStatus", "DescribeStackEvents",
+            "DescribeStackInstance", "DescribeStackRefactor", "DescribeStackResource", "DescribeStackResourceDrifts",
+            "DescribeStackResources", "DescribeStackSet", "DescribeStackSetOperation", "DescribeStacks",
+            "DescribeType", "DescribeTypeRegistration", "DetectStackDrift", "DetectStackResourceDrift",
+            "DetectStackSetDrift", "EstimateTemplateCost", "ExecuteChangeSet", "ExecuteStackRefactor",
+            "GetGeneratedTemplate", "GetHookResult", "GetStackPolicy", "GetTemplate", "GetTemplateSummary",
+            "ImportStacksToStackSet", "ListChangeSets", "ListExports", "ListGeneratedTemplates", "ListHookResults",
+            "ListImports", "ListResourceScanRelatedResources", "ListResourceScanResources", "ListResourceScans",
+            "ListStackInstanceResourceDrifts", "ListStackInstances", "ListStackRefactorActions", "ListStackRefactors",
+            "ListStackResources", "ListStackSetAutoDeploymentTargets", "ListStackSetOperationResults",
+            "ListStackSetOperations", "ListStackSets", "ListStacks", "ListTypeRegistrations", "ListTypeVersions",
+            "ListTypes", "PublishType", "RecordHandlerProgress", "RegisterPublisher", "RegisterType", "RemoveAlias",
+            "RollbackStack", "SetAlias", "SetStackPolicy", "SetTypeConfiguration", "SetTypeDefaultVersion",
+            "SignalResource", "StartResourceScan", "StopStackSetOperation", "TestType", "UpdateGeneratedTemplate",
+            "UpdateStack", "UpdateStackInstances", "UpdateStackSet", "UpdateTerminationProtection", "ValidateTemplate",
+        ),
+        read_only_anchors={"DescribeStacks": True, "ListStacks": True, "CreateStack": False, "DeleteStack": False},
     ),
     "cloudwatch": Service(
         guide="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/logging_cw_api_calls.html",
