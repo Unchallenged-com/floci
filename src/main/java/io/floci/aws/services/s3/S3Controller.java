@@ -2,6 +2,7 @@ package io.floci.aws.services.s3;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsArnUtils;
@@ -210,6 +211,7 @@ public class S3Controller {
             String userAgent = null;
             String sourceIp = null;
             Map<String, List<String>> queryParameters = new HashMap<>();
+            ObjectNode requestHeaders = null;
             try {
                 var ctx = currentVertxRequest.getCurrent();
                 if (ctx != null) {
@@ -221,6 +223,7 @@ public class S3Controller {
                         for (String name : req.params().names()) {
                             queryParameters.put(name, req.params().getAll(name));
                         }
+                        requestHeaders = S3CloudTrailEvents.recordedRequestHeaders(eventName, req::getHeader);
                     }
                 }
             } catch (Exception e) {
@@ -245,6 +248,7 @@ public class S3Controller {
                     .errorMessage(errorMessage)
                     .eventTimeMillis(System.currentTimeMillis())
                     .queryParameters(query)
+                    .requestHeaders(requestHeaders)
                     .responseElements(response == null ? null
                             : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query))
                     .build());
