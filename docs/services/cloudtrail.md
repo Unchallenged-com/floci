@@ -383,6 +383,7 @@ backup plans and selections, backup jobs, recovery points and tags.
   (`"creationDate": "Jan 10, 2019 1:45:24 PM"`); `null` for a read-only call, a call that answers nothing
   (`DeleteRecoveryPoint`, `DeleteBackupVault`) and a failed one.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`).
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 - The events AWS Backup logs on its own (`AwsServiceEvent`, such as `BackupJobCompleted` or `RecoveryPointCreated`)
   are not recorded.
 
