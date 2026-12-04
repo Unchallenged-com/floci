@@ -181,6 +181,9 @@ reaches the account's event history whether or not a trail records it.
 - An error is recorded under its shape's name (`QueueDoesNotExist`), with SQS's message. A call IAM enforcement
   refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal
   answers with.
+- `resources` names the queue a `CreateQueue` created, as
+  `[{"accountId": ..., "type": "AWS::SQS::Queue", "ARN": ...}]`, as a 2025 record of that call does. The other
+  records carry none: no record of them shows any.
 
 Not recorded:
 
@@ -218,8 +221,9 @@ with a `NextToken` for the rest (as on AWS, the token is accepted only with the 
 `AccessKeyId`). Each event carries `CloudTrailEvent`, the full record as a trail delivers it.
 
 The history keeps 90 days and at most 10,000 events per account and region, in memory: it does not
-survive a restart, and an emulator reset empties it. Records name no resources, so `Resources` is empty and a `ResourceType` or
-`ResourceName` attribute matches nothing. Floci records no Insights events, so `EventCategory: insight`
+survive a restart, and an emulator reset empties it. `LookupEvents` does not read the resources a record names (the
+queue an SQS `CreateQueue` record names), so `Resources` is empty and a `ResourceType` or `ResourceName` attribute
+matches nothing. Floci records no Insights events, so `EventCategory: insight`
 returns an empty page; any other category is refused with `InvalidEventCategoryException`.
 
 ## Configuration
