@@ -23,7 +23,7 @@ public interface BedrockBackend {
      * {@code application/vnd.amazon.eventstream} response body. A failure found before it is returned
      * is thrown as an {@link AwsException}, so the caller gets a regular HTTP error.
      *
-     * <p>Only the {@code cli} backend implements it. This default rejects the request with 501
+     * <p>The {@code stub} and {@code cli} backends implement it. This default rejects the request with 501
      * {@code UnsupportedOperationException}, the answer every backend gave before.
      */
     default Consumer<OutputStream> invokeModelWithResponseStream(String modelId, byte[] body) {
