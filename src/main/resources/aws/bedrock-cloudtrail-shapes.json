@@ -1,0 +1,1392 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_bedrock_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.14 (installed package)"
+  },
+  "operations": {
+    "CreateGuardrail": "CreateGuardrailRequest",
+    "CreateGuardrailVersion": "CreateGuardrailVersionRequest",
+    "CreateInferenceProfile": "CreateInferenceProfileRequest",
+    "DeleteEnforcedGuardrailConfiguration": "DeleteEnforcedGuardrailConfigurationRequest",
+    "DeleteGuardrail": "DeleteGuardrailRequest",
+    "DeleteInferenceProfile": "DeleteInferenceProfileRequest",
+    "DeleteResourcePolicy": "DeleteResourcePolicyRequest",
+    "GetFoundationModel": "GetFoundationModelRequest",
+    "GetGuardrail": "GetGuardrailRequest",
+    "GetInferenceProfile": "GetInferenceProfileRequest",
+    "GetResourcePolicy": "GetResourcePolicyRequest",
+    "ListEnforcedGuardrailsConfiguration": "ListEnforcedGuardrailsConfigurationRequest",
+    "ListFoundationModels": "ListFoundationModelsRequest",
+    "ListGuardrails": "ListGuardrailsRequest",
+    "ListInferenceProfiles": "ListInferenceProfilesRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "PutEnforcedGuardrailConfiguration": "PutEnforcedGuardrailConfigurationRequest",
+    "PutResourcePolicy": "PutResourcePolicyRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdateGuardrail": "UpdateGuardrailRequest"
+  },
+  "results": {
+    "CreateGuardrail": {
+      "shape": "CreateGuardrailResponse",
+      "resultWrapper": null
+    },
+    "CreateGuardrailVersion": {
+      "shape": "CreateGuardrailVersionResponse",
+      "resultWrapper": null
+    },
+    "CreateInferenceProfile": {
+      "shape": "CreateInferenceProfileResponse",
+      "resultWrapper": null
+    },
+    "DeleteEnforcedGuardrailConfiguration": {
+      "shape": "DeleteEnforcedGuardrailConfigurationResponse",
+      "resultWrapper": null
+    },
+    "DeleteGuardrail": {
+      "shape": "DeleteGuardrailResponse",
+      "resultWrapper": null
+    },
+    "DeleteInferenceProfile": {
+      "shape": "DeleteInferenceProfileResponse",
+      "resultWrapper": null
+    },
+    "DeleteResourcePolicy": {
+      "shape": "DeleteResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "GetFoundationModel": {
+      "shape": "GetFoundationModelResponse",
+      "resultWrapper": null
+    },
+    "GetGuardrail": {
+      "shape": "GetGuardrailResponse",
+      "resultWrapper": null
+    },
+    "GetInferenceProfile": {
+      "shape": "GetInferenceProfileResponse",
+      "resultWrapper": null
+    },
+    "GetResourcePolicy": {
+      "shape": "GetResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "ListEnforcedGuardrailsConfiguration": {
+      "shape": "ListEnforcedGuardrailsConfigurationResponse",
+      "resultWrapper": null
+    },
+    "ListFoundationModels": {
+      "shape": "ListFoundationModelsResponse",
+      "resultWrapper": null
+    },
+    "ListGuardrails": {
+      "shape": "ListGuardrailsResponse",
+      "resultWrapper": null
+    },
+    "ListInferenceProfiles": {
+      "shape": "ListInferenceProfilesResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "PutEnforcedGuardrailConfiguration": {
+      "shape": "PutEnforcedGuardrailConfigurationResponse",
+      "resultWrapper": null
+    },
+    "PutResourcePolicy": {
+      "shape": "PutResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    },
+    "UpdateGuardrail": {
+      "shape": "UpdateGuardrailResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccountEnforcedGuardrailConfigurationId": {
+      "type": "string"
+    },
+    "AccountEnforcedGuardrailInferenceInputConfiguration": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "guardrailVersion": "GuardrailNumericalVersion",
+        "selectiveContentGuarding": "SelectiveContentGuarding",
+        "modelEnforcement": "ModelEnforcement"
+      }
+    },
+    "AccountEnforcedGuardrailOutputConfiguration": {
+      "type": "structure",
+      "members": {
+        "configId": "AccountEnforcedGuardrailConfigurationId",
+        "guardrailArn": "GuardrailArn",
+        "guardrailId": "GuardrailId",
+        "inputTags": "InputTags",
+        "selectiveContentGuarding": "SelectiveContentGuarding",
+        "guardrailVersion": "GuardrailNumericalVersion",
+        "createdAt": "Timestamp",
+        "createdBy": "String",
+        "updatedAt": "Timestamp",
+        "updatedBy": "String",
+        "owner": "ConfigurationOwner",
+        "modelEnforcement": "ModelEnforcement"
+      }
+    },
+    "AccountEnforcedGuardrailsOutputConfiguration": {
+      "type": "list",
+      "member": "AccountEnforcedGuardrailOutputConfiguration"
+    },
+    "AutomatedReasoningConfidenceFilterThreshold": {
+      "type": "double"
+    },
+    "AutomatedReasoningPolicyArn": {
+      "type": "string"
+    },
+    "BedrockModelId": {
+      "type": "string"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "BrandedName": {
+      "type": "string"
+    },
+    "ConfigurationOwner": {
+      "type": "string"
+    },
+    "CreateGuardrailRequest": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailName",
+        "description": "GuardrailDescription",
+        "topicPolicyConfig": "GuardrailTopicPolicyConfig",
+        "contentPolicyConfig": "GuardrailContentPolicyConfig",
+        "wordPolicyConfig": "GuardrailWordPolicyConfig",
+        "sensitiveInformationPolicyConfig": "GuardrailSensitiveInformationPolicyConfig",
+        "contextualGroundingPolicyConfig": "GuardrailContextualGroundingPolicyConfig",
+        "automatedReasoningPolicyConfig": "GuardrailAutomatedReasoningPolicyConfig",
+        "crossRegionConfig": "GuardrailCrossRegionConfig",
+        "blockedInputMessaging": "GuardrailBlockedMessaging",
+        "blockedOutputsMessaging": "GuardrailBlockedMessaging",
+        "kmsKeyId": "KmsKeyId",
+        "tags": "TagList",
+        "clientRequestToken": "IdempotencyToken"
+      }
+    },
+    "CreateGuardrailResponse": {
+      "type": "structure",
+      "members": {
+        "guardrailId": "GuardrailId",
+        "guardrailArn": "GuardrailArn",
+        "version": "GuardrailDraftVersion",
+        "createdAt": "Timestamp"
+      }
+    },
+    "CreateGuardrailVersionRequest": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "description": "GuardrailDescription",
+        "clientRequestToken": "IdempotencyToken"
+      },
+      "locations": {
+        "guardrailIdentifier": {
+          "location": "uri",
+          "name": "guardrailIdentifier"
+        }
+      }
+    },
+    "CreateGuardrailVersionResponse": {
+      "type": "structure",
+      "members": {
+        "guardrailId": "GuardrailId",
+        "version": "GuardrailNumericalVersion"
+      }
+    },
+    "CreateInferenceProfileRequest": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileName": "InferenceProfileName",
+        "description": "InferenceProfileDescription",
+        "clientRequestToken": "IdempotencyToken",
+        "modelSource": "InferenceProfileModelSource",
+        "tags": "TagList"
+      }
+    },
+    "CreateInferenceProfileResponse": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileArn": "InferenceProfileArn",
+        "status": "InferenceProfileStatus"
+      }
+    },
+    "DeleteEnforcedGuardrailConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "configId": "AccountEnforcedGuardrailConfigurationId"
+      },
+      "locations": {
+        "configId": {
+          "location": "uri",
+          "name": "configId"
+        }
+      }
+    },
+    "DeleteEnforcedGuardrailConfigurationResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteGuardrailRequest": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "guardrailVersion": "GuardrailNumericalVersion"
+      },
+      "locations": {
+        "guardrailIdentifier": {
+          "location": "uri",
+          "name": "guardrailIdentifier"
+        },
+        "guardrailVersion": {
+          "location": "querystring",
+          "name": "guardrailVersion"
+        }
+      }
+    },
+    "DeleteGuardrailResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteInferenceProfileRequest": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileIdentifier": "InferenceProfileIdentifier"
+      },
+      "locations": {
+        "inferenceProfileIdentifier": {
+          "location": "uri",
+          "name": "inferenceProfileIdentifier"
+        }
+      }
+    },
+    "DeleteInferenceProfileResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "ResourcePolicyResourceArn"
+      },
+      "locations": {
+        "resourceArn": {
+          "location": "uri",
+          "name": "resourceArn"
+        }
+      }
+    },
+    "DeleteResourcePolicyResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "ExcludedModelId": {
+      "type": "string"
+    },
+    "ExcludedModelsList": {
+      "type": "list",
+      "member": "ExcludedModelId"
+    },
+    "FoundationModelArn": {
+      "type": "string"
+    },
+    "FoundationModelDetails": {
+      "type": "structure",
+      "members": {
+        "modelArn": "FoundationModelArn",
+        "modelId": "BedrockModelId",
+        "modelName": "BrandedName",
+        "providerName": "BrandedName",
+        "inputModalities": "ModelModalityList",
+        "outputModalities": "ModelModalityList",
+        "responseStreamingSupported": "Boolean",
+        "customizationsSupported": "ModelCustomizationList",
+        "inferenceTypesSupported": "InferenceTypeList",
+        "modelLifecycle": "FoundationModelLifecycle"
+      }
+    },
+    "FoundationModelLifecycle": {
+      "type": "structure",
+      "members": {
+        "status": "FoundationModelLifecycleStatus",
+        "startOfLifeTime": "Timestamp",
+        "endOfLifeTime": "Timestamp",
+        "legacyTime": "Timestamp",
+        "publicExtendedAccessTime": "Timestamp"
+      }
+    },
+    "FoundationModelLifecycleStatus": {
+      "type": "string"
+    },
+    "FoundationModelSummary": {
+      "type": "structure",
+      "members": {
+        "modelArn": "FoundationModelArn",
+        "modelId": "BedrockModelId",
+        "modelName": "BrandedName",
+        "providerName": "BrandedName",
+        "inputModalities": "ModelModalityList",
+        "outputModalities": "ModelModalityList",
+        "responseStreamingSupported": "Boolean",
+        "customizationsSupported": "ModelCustomizationList",
+        "inferenceTypesSupported": "InferenceTypeList",
+        "modelLifecycle": "FoundationModelLifecycle"
+      }
+    },
+    "FoundationModelSummaryList": {
+      "type": "list",
+      "member": "FoundationModelSummary"
+    },
+    "GetFoundationModelIdentifier": {
+      "type": "string"
+    },
+    "GetFoundationModelRequest": {
+      "type": "structure",
+      "members": {
+        "modelIdentifier": "GetFoundationModelIdentifier",
+        "projectIdentifier": "ProjectIdentifier"
+      },
+      "locations": {
+        "modelIdentifier": {
+          "location": "uri",
+          "name": "modelIdentifier"
+        },
+        "projectIdentifier": {
+          "location": "querystring",
+          "name": "projectIdentifier"
+        }
+      }
+    },
+    "GetFoundationModelResponse": {
+      "type": "structure",
+      "members": {
+        "modelDetails": "FoundationModelDetails"
+      }
+    },
+    "GetGuardrailRequest": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "guardrailVersion": "GuardrailVersion"
+      },
+      "locations": {
+        "guardrailIdentifier": {
+          "location": "uri",
+          "name": "guardrailIdentifier"
+        },
+        "guardrailVersion": {
+          "location": "querystring",
+          "name": "guardrailVersion"
+        }
+      }
+    },
+    "GetGuardrailResponse": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailName",
+        "description": "GuardrailDescription",
+        "guardrailId": "GuardrailId",
+        "guardrailArn": "GuardrailArn",
+        "version": "GuardrailVersion",
+        "status": "GuardrailStatus",
+        "topicPolicy": "GuardrailTopicPolicy",
+        "contentPolicy": "GuardrailContentPolicy",
+        "wordPolicy": "GuardrailWordPolicy",
+        "sensitiveInformationPolicy": "GuardrailSensitiveInformationPolicy",
+        "contextualGroundingPolicy": "GuardrailContextualGroundingPolicy",
+        "automatedReasoningPolicy": "GuardrailAutomatedReasoningPolicy",
+        "crossRegionDetails": "GuardrailCrossRegionDetails",
+        "createdAt": "Timestamp",
+        "updatedAt": "Timestamp",
+        "statusReasons": "GuardrailStatusReasons",
+        "failureRecommendations": "GuardrailFailureRecommendations",
+        "blockedInputMessaging": "GuardrailBlockedMessaging",
+        "blockedOutputsMessaging": "GuardrailBlockedMessaging",
+        "kmsKeyArn": "KmsKeyArn"
+      }
+    },
+    "GetInferenceProfileRequest": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileIdentifier": "InferenceProfileIdentifier",
+        "projectIdentifier": "ProjectIdentifier"
+      },
+      "locations": {
+        "inferenceProfileIdentifier": {
+          "location": "uri",
+          "name": "inferenceProfileIdentifier"
+        },
+        "projectIdentifier": {
+          "location": "querystring",
+          "name": "projectIdentifier"
+        }
+      }
+    },
+    "GetInferenceProfileResponse": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileName": "InferenceProfileName",
+        "description": "InferenceProfileDescription",
+        "createdAt": "Timestamp",
+        "updatedAt": "Timestamp",
+        "inferenceProfileArn": "InferenceProfileArn",
+        "models": "InferenceProfileModels",
+        "inferenceProfileId": "InferenceProfileId",
+        "status": "InferenceProfileStatus",
+        "type": "InferenceProfileType"
+      }
+    },
+    "GetResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "ResourcePolicyResourceArn"
+      },
+      "locations": {
+        "resourceArn": {
+          "location": "uri",
+          "name": "resourceArn"
+        }
+      }
+    },
+    "GetResourcePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "resourcePolicy": "ResourcePolicyDocument"
+      }
+    },
+    "GuardrailArn": {
+      "type": "string"
+    },
+    "GuardrailAutomatedReasoningPolicy": {
+      "type": "structure",
+      "members": {
+        "policies": "GuardrailAutomatedReasoningPolicyPoliciesList",
+        "confidenceThreshold": "AutomatedReasoningConfidenceFilterThreshold"
+      }
+    },
+    "GuardrailAutomatedReasoningPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "policies": "GuardrailAutomatedReasoningPolicyConfigPoliciesList",
+        "confidenceThreshold": "AutomatedReasoningConfidenceFilterThreshold"
+      }
+    },
+    "GuardrailAutomatedReasoningPolicyConfigPoliciesList": {
+      "type": "list",
+      "member": "AutomatedReasoningPolicyArn"
+    },
+    "GuardrailAutomatedReasoningPolicyPoliciesList": {
+      "type": "list",
+      "member": "AutomatedReasoningPolicyArn"
+    },
+    "GuardrailBlockedMessaging": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailContentFilter": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailContentFilterType",
+        "inputStrength": "GuardrailFilterStrength",
+        "outputStrength": "GuardrailFilterStrength",
+        "inputModalities": "GuardrailModalities",
+        "outputModalities": "GuardrailModalities",
+        "inputAction": "GuardrailContentFilterAction",
+        "outputAction": "GuardrailContentFilterAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailContentFilterAction": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailContentFilterConfig": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailContentFilterType",
+        "inputStrength": "GuardrailFilterStrength",
+        "outputStrength": "GuardrailFilterStrength",
+        "inputModalities": "GuardrailModalities",
+        "outputModalities": "GuardrailModalities",
+        "inputAction": "GuardrailContentFilterAction",
+        "outputAction": "GuardrailContentFilterAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailContentFilterType": {
+      "type": "string"
+    },
+    "GuardrailContentFilters": {
+      "type": "list",
+      "member": "GuardrailContentFilter"
+    },
+    "GuardrailContentFiltersConfig": {
+      "type": "list",
+      "member": "GuardrailContentFilterConfig"
+    },
+    "GuardrailContentFiltersTier": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailContentFiltersTierName"
+      }
+    },
+    "GuardrailContentFiltersTierConfig": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailContentFiltersTierName"
+      }
+    },
+    "GuardrailContentFiltersTierName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailContentPolicy": {
+      "type": "structure",
+      "members": {
+        "filters": "GuardrailContentFilters",
+        "tier": "GuardrailContentFiltersTier"
+      }
+    },
+    "GuardrailContentPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "filtersConfig": "GuardrailContentFiltersConfig",
+        "tierConfig": "GuardrailContentFiltersTierConfig"
+      }
+    },
+    "GuardrailContextualGroundingAction": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailContextualGroundingFilter": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailContextualGroundingFilterType",
+        "threshold": "GuardrailContextualGroundingFilterThresholdDouble",
+        "action": "GuardrailContextualGroundingAction",
+        "enabled": "Boolean"
+      }
+    },
+    "GuardrailContextualGroundingFilterConfig": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailContextualGroundingFilterType",
+        "threshold": "GuardrailContextualGroundingFilterConfigThresholdDouble",
+        "action": "GuardrailContextualGroundingAction",
+        "enabled": "Boolean"
+      }
+    },
+    "GuardrailContextualGroundingFilterConfigThresholdDouble": {
+      "type": "double"
+    },
+    "GuardrailContextualGroundingFilterThresholdDouble": {
+      "type": "double"
+    },
+    "GuardrailContextualGroundingFilterType": {
+      "type": "string"
+    },
+    "GuardrailContextualGroundingFilters": {
+      "type": "list",
+      "member": "GuardrailContextualGroundingFilter"
+    },
+    "GuardrailContextualGroundingFiltersConfig": {
+      "type": "list",
+      "member": "GuardrailContextualGroundingFilterConfig"
+    },
+    "GuardrailContextualGroundingPolicy": {
+      "type": "structure",
+      "members": {
+        "filters": "GuardrailContextualGroundingFilters",
+        "tier": "GuardrailContextualGroundingTier"
+      }
+    },
+    "GuardrailContextualGroundingPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "filtersConfig": "GuardrailContextualGroundingFiltersConfig",
+        "tierConfig": "GuardrailContextualGroundingTierConfig"
+      }
+    },
+    "GuardrailContextualGroundingTier": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailContextualGroundingTierName"
+      }
+    },
+    "GuardrailContextualGroundingTierConfig": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailContextualGroundingTierName"
+      }
+    },
+    "GuardrailContextualGroundingTierName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailCrossRegionConfig": {
+      "type": "structure",
+      "members": {
+        "guardrailProfileIdentifier": "GuardrailCrossRegionGuardrailProfileIdentifier"
+      }
+    },
+    "GuardrailCrossRegionDetails": {
+      "type": "structure",
+      "members": {
+        "guardrailProfileId": "GuardrailCrossRegionGuardrailProfileId",
+        "guardrailProfileArn": "GuardrailCrossRegionGuardrailProfileArn"
+      }
+    },
+    "GuardrailCrossRegionGuardrailProfileArn": {
+      "type": "string"
+    },
+    "GuardrailCrossRegionGuardrailProfileId": {
+      "type": "string"
+    },
+    "GuardrailCrossRegionGuardrailProfileIdentifier": {
+      "type": "string"
+    },
+    "GuardrailDescription": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailDraftVersion": {
+      "type": "string"
+    },
+    "GuardrailFailureRecommendation": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailFailureRecommendations": {
+      "type": "list",
+      "member": "GuardrailFailureRecommendation"
+    },
+    "GuardrailFilterStrength": {
+      "type": "string"
+    },
+    "GuardrailId": {
+      "type": "string"
+    },
+    "GuardrailIdentifier": {
+      "type": "string"
+    },
+    "GuardrailManagedWordLists": {
+      "type": "list",
+      "member": "GuardrailManagedWords"
+    },
+    "GuardrailManagedWordListsConfig": {
+      "type": "list",
+      "member": "GuardrailManagedWordsConfig"
+    },
+    "GuardrailManagedWords": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailManagedWordsType",
+        "inputAction": "GuardrailWordAction",
+        "outputAction": "GuardrailWordAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailManagedWordsConfig": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailManagedWordsType",
+        "inputAction": "GuardrailWordAction",
+        "outputAction": "GuardrailWordAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailManagedWordsType": {
+      "type": "string"
+    },
+    "GuardrailModalities": {
+      "type": "list",
+      "member": "GuardrailModality"
+    },
+    "GuardrailModality": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailNumericalVersion": {
+      "type": "string"
+    },
+    "GuardrailPiiEntities": {
+      "type": "list",
+      "member": "GuardrailPiiEntity"
+    },
+    "GuardrailPiiEntitiesConfig": {
+      "type": "list",
+      "member": "GuardrailPiiEntityConfig"
+    },
+    "GuardrailPiiEntity": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailPiiEntityType",
+        "action": "GuardrailSensitiveInformationAction",
+        "inputAction": "GuardrailSensitiveInformationAction",
+        "outputAction": "GuardrailSensitiveInformationAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailPiiEntityConfig": {
+      "type": "structure",
+      "members": {
+        "type": "GuardrailPiiEntityType",
+        "action": "GuardrailSensitiveInformationAction",
+        "inputAction": "GuardrailSensitiveInformationAction",
+        "outputAction": "GuardrailSensitiveInformationAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailPiiEntityType": {
+      "type": "string"
+    },
+    "GuardrailRegex": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailRegexNameString",
+        "description": "GuardrailRegexDescriptionString",
+        "pattern": "GuardrailRegexPatternString",
+        "action": "GuardrailSensitiveInformationAction",
+        "inputAction": "GuardrailSensitiveInformationAction",
+        "outputAction": "GuardrailSensitiveInformationAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailRegexConfig": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailRegexConfigNameString",
+        "description": "GuardrailRegexConfigDescriptionString",
+        "pattern": "GuardrailRegexConfigPatternString",
+        "action": "GuardrailSensitiveInformationAction",
+        "inputAction": "GuardrailSensitiveInformationAction",
+        "outputAction": "GuardrailSensitiveInformationAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailRegexConfigDescriptionString": {
+      "type": "string"
+    },
+    "GuardrailRegexConfigNameString": {
+      "type": "string"
+    },
+    "GuardrailRegexConfigPatternString": {
+      "type": "string"
+    },
+    "GuardrailRegexDescriptionString": {
+      "type": "string"
+    },
+    "GuardrailRegexNameString": {
+      "type": "string"
+    },
+    "GuardrailRegexPatternString": {
+      "type": "string"
+    },
+    "GuardrailRegexes": {
+      "type": "list",
+      "member": "GuardrailRegex"
+    },
+    "GuardrailRegexesConfig": {
+      "type": "list",
+      "member": "GuardrailRegexConfig"
+    },
+    "GuardrailSensitiveInformationAction": {
+      "type": "string"
+    },
+    "GuardrailSensitiveInformationPolicy": {
+      "type": "structure",
+      "members": {
+        "piiEntities": "GuardrailPiiEntities",
+        "regexes": "GuardrailRegexes"
+      }
+    },
+    "GuardrailSensitiveInformationPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "piiEntitiesConfig": "GuardrailPiiEntitiesConfig",
+        "regexesConfig": "GuardrailRegexesConfig"
+      }
+    },
+    "GuardrailStatus": {
+      "type": "string"
+    },
+    "GuardrailStatusReason": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailStatusReasons": {
+      "type": "list",
+      "member": "GuardrailStatusReason"
+    },
+    "GuardrailSummaries": {
+      "type": "list",
+      "member": "GuardrailSummary"
+    },
+    "GuardrailSummary": {
+      "type": "structure",
+      "members": {
+        "id": "GuardrailId",
+        "arn": "GuardrailArn",
+        "status": "GuardrailStatus",
+        "name": "GuardrailName",
+        "description": "GuardrailDescription",
+        "version": "GuardrailVersion",
+        "createdAt": "Timestamp",
+        "updatedAt": "Timestamp",
+        "crossRegionDetails": "GuardrailCrossRegionDetails"
+      }
+    },
+    "GuardrailTopic": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailTopicName",
+        "definition": "GuardrailTopicDefinition",
+        "examples": "GuardrailTopicExamples",
+        "type": "GuardrailTopicType",
+        "inputAction": "GuardrailTopicAction",
+        "outputAction": "GuardrailTopicAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailTopicAction": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailTopicConfig": {
+      "type": "structure",
+      "members": {
+        "name": "GuardrailTopicName",
+        "definition": "GuardrailTopicDefinition",
+        "examples": "GuardrailTopicExamples",
+        "type": "GuardrailTopicType",
+        "inputAction": "GuardrailTopicAction",
+        "outputAction": "GuardrailTopicAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailTopicDefinition": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailTopicExample": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailTopicExamples": {
+      "type": "list",
+      "member": "GuardrailTopicExample"
+    },
+    "GuardrailTopicName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailTopicPolicy": {
+      "type": "structure",
+      "members": {
+        "topics": "GuardrailTopics",
+        "tier": "GuardrailTopicsTier"
+      }
+    },
+    "GuardrailTopicPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "topicsConfig": "GuardrailTopicsConfig",
+        "tierConfig": "GuardrailTopicsTierConfig"
+      }
+    },
+    "GuardrailTopicType": {
+      "type": "string"
+    },
+    "GuardrailTopics": {
+      "type": "list",
+      "member": "GuardrailTopic"
+    },
+    "GuardrailTopicsConfig": {
+      "type": "list",
+      "member": "GuardrailTopicConfig"
+    },
+    "GuardrailTopicsTier": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailTopicsTierName"
+      }
+    },
+    "GuardrailTopicsTierConfig": {
+      "type": "structure",
+      "members": {
+        "tierName": "GuardrailTopicsTierName"
+      }
+    },
+    "GuardrailTopicsTierName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailVersion": {
+      "type": "string"
+    },
+    "GuardrailWord": {
+      "type": "structure",
+      "members": {
+        "text": "GuardrailWordTextString",
+        "inputAction": "GuardrailWordAction",
+        "outputAction": "GuardrailWordAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailWordAction": {
+      "type": "string",
+      "sensitive": true
+    },
+    "GuardrailWordConfig": {
+      "type": "structure",
+      "members": {
+        "text": "GuardrailWordConfigTextString",
+        "inputAction": "GuardrailWordAction",
+        "outputAction": "GuardrailWordAction",
+        "inputEnabled": "Boolean",
+        "outputEnabled": "Boolean"
+      }
+    },
+    "GuardrailWordConfigTextString": {
+      "type": "string"
+    },
+    "GuardrailWordPolicy": {
+      "type": "structure",
+      "members": {
+        "words": "GuardrailWords",
+        "managedWordLists": "GuardrailManagedWordLists"
+      }
+    },
+    "GuardrailWordPolicyConfig": {
+      "type": "structure",
+      "members": {
+        "wordsConfig": "GuardrailWordsConfig",
+        "managedWordListsConfig": "GuardrailManagedWordListsConfig"
+      }
+    },
+    "GuardrailWordTextString": {
+      "type": "string"
+    },
+    "GuardrailWords": {
+      "type": "list",
+      "member": "GuardrailWord"
+    },
+    "GuardrailWordsConfig": {
+      "type": "list",
+      "member": "GuardrailWordConfig"
+    },
+    "IdempotencyToken": {
+      "type": "string"
+    },
+    "IncludedModelId": {
+      "type": "string"
+    },
+    "IncludedModelsList": {
+      "type": "list",
+      "member": "IncludedModelId"
+    },
+    "InferenceProfileArn": {
+      "type": "string"
+    },
+    "InferenceProfileDescription": {
+      "type": "string",
+      "sensitive": true
+    },
+    "InferenceProfileId": {
+      "type": "string"
+    },
+    "InferenceProfileIdentifier": {
+      "type": "string"
+    },
+    "InferenceProfileModel": {
+      "type": "structure",
+      "members": {
+        "modelArn": "FoundationModelArn"
+      }
+    },
+    "InferenceProfileModelSource": {
+      "type": "structure",
+      "members": {
+        "copyFrom": "InferenceProfileModelSourceArn"
+      }
+    },
+    "InferenceProfileModelSourceArn": {
+      "type": "string"
+    },
+    "InferenceProfileModels": {
+      "type": "list",
+      "member": "InferenceProfileModel"
+    },
+    "InferenceProfileName": {
+      "type": "string"
+    },
+    "InferenceProfileStatus": {
+      "type": "string"
+    },
+    "InferenceProfileSummaries": {
+      "type": "list",
+      "member": "InferenceProfileSummary"
+    },
+    "InferenceProfileSummary": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileName": "InferenceProfileName",
+        "description": "InferenceProfileDescription",
+        "createdAt": "Timestamp",
+        "updatedAt": "Timestamp",
+        "inferenceProfileArn": "InferenceProfileArn",
+        "models": "InferenceProfileModels",
+        "inferenceProfileId": "InferenceProfileId",
+        "status": "InferenceProfileStatus",
+        "type": "InferenceProfileType"
+      }
+    },
+    "InferenceProfileType": {
+      "type": "string"
+    },
+    "InferenceType": {
+      "type": "string"
+    },
+    "InferenceTypeList": {
+      "type": "list",
+      "member": "InferenceType"
+    },
+    "InputTags": {
+      "type": "string"
+    },
+    "KmsKeyArn": {
+      "type": "string"
+    },
+    "KmsKeyId": {
+      "type": "string"
+    },
+    "ListEnforcedGuardrailsConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "nextToken": "PaginationToken"
+      },
+      "locations": {
+        "nextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "ListEnforcedGuardrailsConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "guardrailsConfig": "AccountEnforcedGuardrailsOutputConfiguration",
+        "nextToken": "PaginationToken"
+      }
+    },
+    "ListFoundationModelsRequest": {
+      "type": "structure",
+      "members": {
+        "byProvider": "Provider",
+        "byCustomizationType": "ModelCustomization",
+        "byOutputModality": "ModelModality",
+        "byInferenceType": "InferenceType",
+        "projectIdentifier": "ProjectIdentifier"
+      },
+      "locations": {
+        "byProvider": {
+          "location": "querystring",
+          "name": "byProvider"
+        },
+        "byCustomizationType": {
+          "location": "querystring",
+          "name": "byCustomizationType"
+        },
+        "byOutputModality": {
+          "location": "querystring",
+          "name": "byOutputModality"
+        },
+        "byInferenceType": {
+          "location": "querystring",
+          "name": "byInferenceType"
+        },
+        "projectIdentifier": {
+          "location": "querystring",
+          "name": "projectIdentifier"
+        }
+      }
+    },
+    "ListFoundationModelsResponse": {
+      "type": "structure",
+      "members": {
+        "modelSummaries": "FoundationModelSummaryList"
+      }
+    },
+    "ListGuardrailsRequest": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "maxResults": "MaxResults",
+        "nextToken": "PaginationToken"
+      },
+      "locations": {
+        "guardrailIdentifier": {
+          "location": "querystring",
+          "name": "guardrailIdentifier"
+        },
+        "maxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "nextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "ListGuardrailsResponse": {
+      "type": "structure",
+      "members": {
+        "guardrails": "GuardrailSummaries",
+        "nextToken": "PaginationToken"
+      }
+    },
+    "ListInferenceProfilesRequest": {
+      "type": "structure",
+      "members": {
+        "maxResults": "MaxResults",
+        "nextToken": "PaginationToken",
+        "typeEquals": "InferenceProfileType",
+        "projectIdentifier": "ProjectIdentifier"
+      },
+      "locations": {
+        "maxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "nextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        },
+        "typeEquals": {
+          "location": "querystring",
+          "name": "type"
+        },
+        "projectIdentifier": {
+          "location": "querystring",
+          "name": "projectIdentifier"
+        }
+      }
+    },
+    "ListInferenceProfilesResponse": {
+      "type": "structure",
+      "members": {
+        "inferenceProfileSummaries": "InferenceProfileSummaries",
+        "nextToken": "PaginationToken"
+      }
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceARN": "TaggableResourcesArn"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "tags": "TagList"
+      }
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "ModelCustomization": {
+      "type": "string"
+    },
+    "ModelCustomizationList": {
+      "type": "list",
+      "member": "ModelCustomization"
+    },
+    "ModelEnforcement": {
+      "type": "structure",
+      "members": {
+        "includedModels": "IncludedModelsList",
+        "excludedModels": "ExcludedModelsList"
+      }
+    },
+    "ModelModality": {
+      "type": "string"
+    },
+    "ModelModalityList": {
+      "type": "list",
+      "member": "ModelModality"
+    },
+    "PaginationToken": {
+      "type": "string"
+    },
+    "ProjectIdentifier": {
+      "type": "string"
+    },
+    "Provider": {
+      "type": "string"
+    },
+    "PutEnforcedGuardrailConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "configId": "AccountEnforcedGuardrailConfigurationId",
+        "guardrailInferenceConfig": "AccountEnforcedGuardrailInferenceInputConfiguration"
+      }
+    },
+    "PutEnforcedGuardrailConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "configId": "AccountEnforcedGuardrailConfigurationId",
+        "updatedAt": "Timestamp",
+        "updatedBy": "String"
+      }
+    },
+    "PutResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "ResourcePolicyResourceArn",
+        "resourcePolicy": "ResourcePolicyDocument"
+      }
+    },
+    "PutResourcePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "ResourcePolicyResourceArn"
+      }
+    },
+    "ResourcePolicyDocument": {
+      "type": "string"
+    },
+    "ResourcePolicyResourceArn": {
+      "type": "string"
+    },
+    "SelectiveContentGuarding": {
+      "type": "structure",
+      "members": {
+        "system": "SelectiveGuardingMode",
+        "messages": "SelectiveGuardingMode"
+      }
+    },
+    "SelectiveGuardingMode": {
+      "type": "string"
+    },
+    "String": {
+      "type": "string"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "key": "TagKey",
+        "value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceARN": "TaggableResourcesArn",
+        "tags": "TagList"
+      }
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TaggableResourcesArn": {
+      "type": "string"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceARN": "TaggableResourcesArn",
+        "tagKeys": "TagKeyList"
+      }
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateGuardrailRequest": {
+      "type": "structure",
+      "members": {
+        "guardrailIdentifier": "GuardrailIdentifier",
+        "name": "GuardrailName",
+        "description": "GuardrailDescription",
+        "topicPolicyConfig": "GuardrailTopicPolicyConfig",
+        "contentPolicyConfig": "GuardrailContentPolicyConfig",
+        "wordPolicyConfig": "GuardrailWordPolicyConfig",
+        "sensitiveInformationPolicyConfig": "GuardrailSensitiveInformationPolicyConfig",
+        "contextualGroundingPolicyConfig": "GuardrailContextualGroundingPolicyConfig",
+        "automatedReasoningPolicyConfig": "GuardrailAutomatedReasoningPolicyConfig",
+        "crossRegionConfig": "GuardrailCrossRegionConfig",
+        "blockedInputMessaging": "GuardrailBlockedMessaging",
+        "blockedOutputsMessaging": "GuardrailBlockedMessaging",
+        "kmsKeyId": "KmsKeyId"
+      },
+      "locations": {
+        "guardrailIdentifier": {
+          "location": "uri",
+          "name": "guardrailIdentifier"
+        }
+      }
+    },
+    "UpdateGuardrailResponse": {
+      "type": "structure",
+      "members": {
+        "guardrailId": "GuardrailId",
+        "guardrailArn": "GuardrailArn",
+        "version": "GuardrailDraftVersion",
+        "updatedAt": "Timestamp"
+      }
+    }
+  }
+}
