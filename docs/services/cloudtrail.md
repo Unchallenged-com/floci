@@ -410,6 +410,7 @@ and `GetAccountInformation`.
   information".
 - A failed call keeps its members and is recorded under its error's type (`ResourceNotFoundException`) with its
   message; a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## EventBridge delivery
 
