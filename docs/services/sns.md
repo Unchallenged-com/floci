@@ -151,6 +151,10 @@ Supported subscription protocols:
 - `http` / `https`: posts to an HTTP endpoint
 - `application`: fans out to a mobile push platform endpoint (see [Mobile push](#mobile-push-mock))
 
+An `http`, `https`, `email` or `email-json` subscription waits for its endpoint to confirm it, and
+`Subscribe` answers `SubscriptionArn` with the string `pending confirmation` until then, as AWS
+does. Set `ReturnSubscriptionArn` to `true` to get the subscription's ARN at once.
+
 For `FilterPolicyScope=MessageBody`, nested policy objects descend into JSON objects and arrays.
 An object inside an array matches when one array element satisfies the complete nested policy.
 

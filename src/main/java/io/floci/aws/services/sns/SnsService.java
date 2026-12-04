@@ -169,6 +169,9 @@ public class SnsService implements Resettable, ResourceProvider {
             "aws-controltower-AggregateSecurityNotifications";
     private static final List<String> PENDING_CONFIRMATION_PROTOCOLS =
             List.of("http", "https", "email", "email-json", "sms");
+    /** The protocols whose subscriptions Subscribe answers as pending until the endpoint confirms them. */
+    private static final Set<String> CONFIRMED_BY_ENDPOINT_PROTOCOLS = Set.of("http", "https", "email", "email-json");
+    private static final String PENDING_CONFIRMATION_RESULT = "pending confirmation";
     /** Mobile-push platforms Floci mocks. iOS and Android only — anything else is rejected. */
     private static final Set<String> SUPPORTED_PUSH_PLATFORMS = Set.of(
             "APNS", "APNS_SANDBOX", "GCM", "FCM");
@@ -1084,6 +1087,20 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     public record SubscriptionCreation(Subscription subscription, boolean created) {
+    }
+
+    /**
+     * The {@code SubscriptionArn} Subscribe answers: "the ARN of the subscription if it is confirmed, or the string
+     * "pending confirmation" if the subscription requires confirmation. However, if the API request parameter
+     * {@code ReturnSubscriptionArn} is true, then the value is always the subscription ARN" (Subscribe API
+     * reference). The subscriptions requiring confirmation are those whose "endpoint type is HTTP/S or email".
+     */
+    public String subscribeResult(Subscription subscription, boolean returnSubscriptionArn) {
+        if (!returnSubscriptionArn && CONFIRMED_BY_ENDPOINT_PROTOCOLS.contains(subscription.getProtocol())
+                && "true".equals(subscription.getAttributes().get("PendingConfirmation"))) {
+            return PENDING_CONFIRMATION_RESULT;
+        }
+        return subscription.getSubscriptionArn();
     }
 
     public SubscriptionCreation subscribeWithStatus(String topicArn, String protocol,

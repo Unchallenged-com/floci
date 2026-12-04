@@ -296,7 +296,9 @@ public class SnsQueryHandler {
         try {
             Subscription sub = snsService.subscribe(topicArn, protocol, endpoint, region, attributes);
 
-            String result = new XmlBuilder().elem("SubscriptionArn", sub.getSubscriptionArn()).build();
+            boolean returnSubscriptionArn = Boolean.parseBoolean(getParam(params, "ReturnSubscriptionArn"));
+            String result = new XmlBuilder()
+                    .elem("SubscriptionArn", snsService.subscribeResult(sub, returnSubscriptionArn)).build();
             return Response.ok(AwsQueryResponse.envelope("Subscribe", AwsNamespaces.SNS, result)).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
