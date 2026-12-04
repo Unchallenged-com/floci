@@ -18,6 +18,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - CloudWatch Logs (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/logging_cw_api_calls_cwl.html):
   "CloudWatch Logs supports logging the following actions as events in CloudTrail log files", followed
   by the list. `PutLogEvents` is not in it.
+- AWS Config (https://docs.aws.amazon.com/config/latest/developerguide/log-api-calls.html): "All AWS
+  Config operations are logged by CloudTrail", so every call; the file lists the ones Floci serves, which
+  regen_config_cloudtrail_shapes.py vendors the shapes of.
 - EC2 (https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html): every EC2 API call
   is a management event, but an EC2 record's members follow EC2's own schema rather than botocore's,
   so Floci records only the calls whose record a recent capture shows (Ec2CloudTrailEvents).
@@ -99,6 +102,29 @@ SERVICES: dict[str, Service] = {
             "UntagQueue",
         ),
         read_only_anchors={"ListMessageMoveTasks": True, "DeleteQueue": False},
+    ),
+    "config": Service(
+        guide="https://docs.aws.amazon.com/config/latest/developerguide/log-api-calls.html",
+        # Every AWS Config call is a management event; these are the ones Floci serves. Records name each by
+        # its own name (the guide's DeleteDeliveryChannel and PutConfigurationRecorder examples, a
+        # StopConfigurationRecorder record of 2024).
+        management_events=(
+            "DeleteAggregationAuthorization", "DeleteConfigRule", "DeleteConfigurationAggregator",
+            "DeleteConfigurationRecorder", "DeleteConformancePack", "DeleteDeliveryChannel",
+            "DeleteEvaluationResults", "DeleteRetentionConfiguration", "DescribeAggregationAuthorizations",
+            "DescribeComplianceByConfigRule", "DescribeComplianceByResource", "DescribeConfigRuleEvaluationStatus",
+            "DescribeConfigRules", "DescribeConfigurationAggregators", "DescribeConfigurationRecorderStatus",
+            "DescribeConfigurationRecorders", "DescribeConformancePackStatus", "DescribeConformancePacks",
+            "DescribeDeliveryChannels", "DescribeRetentionConfigurations", "GetComplianceDetailsByConfigRule",
+            "GetComplianceDetailsByResource", "GetComplianceSummaryByConfigRule",
+            "GetComplianceSummaryByResourceType", "ListTagsForResource", "PutAggregationAuthorization",
+            "PutConfigRule", "PutConfigurationAggregator", "PutConfigurationRecorder", "PutConformancePack",
+            "PutDeliveryChannel", "PutEvaluations", "PutExternalEvaluation", "PutRetentionConfiguration",
+            "StartConfigRulesEvaluation", "StartConfigurationRecorder", "StopConfigurationRecorder",
+            "TagResource", "UntagResource",
+        ),
+        read_only_anchors={"DescribeConfigurationRecorders": True, "DescribeDeliveryChannels": True,
+                           "StopConfigurationRecorder": False, "DeleteDeliveryChannel": False},
     ),
     "ec2": Service(
         guide="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html",
