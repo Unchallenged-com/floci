@@ -42,7 +42,7 @@ Route53 emulation supporting hosted zones, reusable delegation sets, resource re
 
 ## Behavior
 
-- All changes return status `INSYNC` immediately (no async propagation simulation).
+- Changes return status `INSYNC` immediately by default. Set `FLOCI_SERVICES_ROUTE53_CHANGE_PROPAGATION_DELAY_MS` above `0` to answer as AWS does: every change call (`ChangeResourceRecordSets`, `CreateHostedZone`, `DeleteHostedZone`, `AssociateVPCWithHostedZone`, `DisassociateVPCFromHostedZone`) returns `PENDING`, and `GetChange` returns `INSYNC` once that many milliseconds have passed since `SubmittedAt`. AWS documents that changes "generally propagate to all Route 53 name servers managing the hosted zone within 60 seconds".
 - Every new hosted zone automatically gets SOA and NS records at the zone apex. These records cannot be deleted.
 - `DeleteHostedZone` fails with `HostedZoneNotEmpty` if the zone contains records other than the apex SOA and NS.
 - `ChangeResourceRecordSets` validates all changes atomically before applying any.
@@ -136,6 +136,7 @@ aws route53 create-hosted-zone \
 | `FLOCI_SERVICES_ROUTE53_DEFAULT_NAMESERVER3` | unset | Exact override for the third assigned nameserver |
 | `FLOCI_SERVICES_ROUTE53_DEFAULT_NAMESERVER4` | unset | Exact override for the fourth assigned nameserver |
 | `FLOCI_SERVICES_ROUTE53_VPC_ASSOCIATION_CONTROL_PLANE_DELAY_MS` | `0` | Optional VPC association/auth processing window used to reproduce documented retryable overlap errors |
+| `FLOCI_SERVICES_ROUTE53_CHANGE_PROPAGATION_DELAY_MS` | `0` | How long a change stays `PENDING` before `GetChange` returns `INSYNC`; `0` makes every change `INSYNC` at once |
 
 ## CLI Examples
 

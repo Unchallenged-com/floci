@@ -52,6 +52,8 @@ public class Route53Service implements Resettable, RequestConditionSpelling {
     private static final List<String> DEFAULT_NAME_SERVERS = List.of("ns-1.awsdns-01.org", "ns-2.awsdns-02.net",
             "ns-3.awsdns-03.com", "ns-4.awsdns-04.co.uk");
     private static final List<String> NAME_SERVER_TLDS = List.of("org", "net", "com", "co.uk");
+    private static final String CHANGE_PENDING = "PENDING";
+    private static final String CHANGE_INSYNC = "INSYNC";
     private static final int MAX_VPC_ASSOCIATIONS_PER_ZONE = 300;
     private static final int MAX_VPC_ASSOCIATION_AUTHORIZATIONS = 1000;
 
@@ -71,6 +73,7 @@ public class Route53Service implements Resettable, RequestConditionSpelling {
     private final RegionResolver regionResolver;
     private final Ec2Service ec2Service;
     private final long vpcAssociationControlPlaneDelayMs;
+    private final long changePropagationDelayMs;
     private final Map<String, Long> hostedZoneMutationBusyUntilNanos = new ConcurrentHashMap<>();
     private final Map<String, Long> authorizationMutationBusyUntilNanos = new ConcurrentHashMap<>();
     private final Map<String, Integer> privateZoneNameCounts = new ConcurrentHashMap<>();
@@ -113,6 +116,7 @@ public class Route53Service implements Resettable, RequestConditionSpelling {
         this.regionResolver = regionResolver;
         this.ec2Service = ec2Service;
         this.vpcAssociationControlPlaneDelayMs = Math.max(0, r53.vpcAssociationControlPlaneDelayMs());
+        this.changePropagationDelayMs = Math.max(0, r53.changePropagationDelayMs());
         for (OwnedZone owned : allHostedZonesAcrossAccounts()) {
             zoneNameCounts(owned.zone().isPrivateZone()).merge(
                     normalizeName(owned.zone().getName()).toLowerCase(), 1, Integer::sum);
@@ -679,10 +683,21 @@ public class Route53Service implements Resettable, RequestConditionSpelling {
 
     // ── Changes ───────────────────────────────────────────────────────────────
 
+    /**
+     * A change is {@code PENDING} until it has propagated, then {@code INSYNC} (GetChange API reference). It
+     * propagates once the configured delay has passed since it was submitted.
+     */
     public ChangeInfo getChange(String changeId) {
-        return changeStore.get(changeId).orElseThrow(() ->
+        ChangeInfo change = changeStore.get(changeId).orElseThrow(() ->
                 new AwsException("NoSuchChange",
                         "No change found with ID: " + changeId, 404));
+        if (CHANGE_PENDING.equals(change.getStatus())
+                && !Instant.now().isBefore(Instant.parse(change.getSubmittedAt())
+                        .plusMillis(changePropagationDelayMs))) {
+            change.setStatus(CHANGE_INSYNC);
+            changeStore.put(changeId, change);
+        }
+        return change;
     }
 
     // ── Health Checks ─────────────────────────────────────────────────────────
@@ -1168,6 +1183,9 @@ public class Route53Service implements Resettable, RequestConditionSpelling {
     private ChangeInfo newChange(String comment) {
         String id = generateChangeId();
         ChangeInfo change = new ChangeInfo(id, Instant.now().toString(), comment);
+        if (changePropagationDelayMs > 0) {
+            change.setStatus(CHANGE_PENDING);
+        }
         changeStore.put(id, change);
         return change;
     }

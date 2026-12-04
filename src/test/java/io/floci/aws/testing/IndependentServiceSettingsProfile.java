@@ -27,6 +27,9 @@ import java.util.Map;
  *   zone busy for 150 ms after a VPC association or authorization change, so an overlapping change
  *   is refused.
  *   {@code Route53VpcAssociationTransientErrorIntegrationTest} relies on it.</li>
+ *   <li>{@code floci.services.route53.change-propagation-delay-ms=2000} keeps a change {@code PENDING} for two
+ *   seconds before {@code GetChange} answers {@code INSYNC}.
+ *   {@code Route53ChangePropagationIntegrationTest} relies on it.</li>
  *   <li>{@code floci.services.cloudfront.allowed-private-origin-hosts=127.0.0.1} lets a distribution
  *   fetch from a custom origin at 127.0.0.1, which is otherwise refused as a private address.
  *   {@code CloudFrontCustomOriginServingTest} relies on it.</li>
@@ -119,6 +122,7 @@ public class IndependentServiceSettingsProfile implements QuarkusTestProfile {
                 Map.entry("floci.services.kinesis.list-shards-next-token-ttl-millis", "0"),
                 Map.entry("floci.services.neptune.db-type", "neo4j"),
                 Map.entry("floci.services.route53.vpc-association-control-plane-delay-ms", "150"),
+                Map.entry("floci.services.route53.change-propagation-delay-ms", "2000"),
                 Map.entry("floci.services.cloudfront.allowed-private-origin-hosts", "127.0.0.1"),
                 Map.entry("floci.services.cognito.enforce-token-validity-limits", "false"),
                 Map.entry("floci.services.scheduler.invocation-enabled", "false"),

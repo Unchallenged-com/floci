@@ -1489,6 +1489,13 @@ public interface EmulatorConfig {
          */
         @WithDefault("0")
         long vpcAssociationControlPlaneDelayMs();
+
+        /**
+         * How long a change stays {@code PENDING} before {@code GetChange} answers {@code INSYNC}. Zero, the
+         * default, makes every change {@code INSYNC} at once.
+         */
+        @WithDefault("0")
+        long changePropagationDelayMs();
     }
 
     interface ConfigServiceConfig {

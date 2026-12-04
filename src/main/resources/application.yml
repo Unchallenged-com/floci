@@ -1115,6 +1115,7 @@ floci:
     route53:
       enabled: true
       vpc-association-control-plane-delay-ms: 0
+      change-propagation-delay-ms: 0  # How long a change stays PENDING before GetChange answers INSYNC; 0 is INSYNC at once
     transfer:
       enabled: true
     textract:
