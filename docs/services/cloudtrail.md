@@ -7,8 +7,8 @@ Floci emulates a CloudTrail trail's full life cycle. It records S3 data and mana
 STS, CloudTrail itself, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2
 Instance Connect, SNS, RDS, AWS Backup, DynamoDB and DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account
 Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, IAM Identity Center SCIM,
-Route 53, Route 53 Resolver and AWS Config, each as its section below describes, and writes them to the trail's
-destination bucket as gzipped JSON log files at the AWS-shaped key path:
+Route 53, Route 53 Resolver, AWS Config and Amazon Bedrock, each as its section below describes, and writes them to the
+trail's destination bucket as gzipped JSON log files at the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
