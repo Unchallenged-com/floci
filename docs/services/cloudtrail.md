@@ -367,6 +367,40 @@ guide gives without a version where records of its neighbors carry one.
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
 
+## Amazon Bedrock Coverage
+
+"Amazon Bedrock logs Amazon Bedrock Runtime API operations (`InvokeModel`, `InvokeModelWithResponseStream`,
+`Converse`, and `ConverseStream`) as management events" and "the remainder of Amazon Bedrock API operations as
+management events" ([Amazon Bedrock User Guide](https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html)).
+Floci records every Amazon Bedrock call it serves (`bedrock-cloudtrail-events.json`) under the call's own name:
+`InvokeModel`, `Converse` and `ConverseStream`; guardrails, the enforced guardrail configuration, foundation models,
+inference profiles, resource policies and tags. `InvokeModelWithResponseStream`, which Floci answers as unsupported,
+is not recorded.
+
+- `eventSource` is `bedrock.amazonaws.com`, the runtime's calls included.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`bedrock.json`](https://servicereference.us-east-1.amazonaws.com/v1/bedrock/bedrock.json)) gives no mutating
+  access level, and for `Converse` and `ConverseStream`, which are authorized as `bedrock:InvokeModel` and
+  `bedrock:InvokeModelWithResponseStream`; `InvokeModel`'s records since 2024 carry `"readOnly": true`.
+- A runtime call's `requestParameters` are the model it names, as sent (`"modelId"`: a model ID or an inference
+  profile's ARN), and nothing of its prompt, as records of `InvokeModel` (2024) and `ConverseStream` (2025) show.
+- A control plane call's `requestParameters` are its members from its path, its query and its body, named and typed as
+  botocore's Amazon Bedrock model names and types them (`"guardrailIdentifier"`, `"maxResults": 1000`,
+  `bedrock-cloudtrail-shapes.json`); a member the model marks sensitive is written
+  `"HIDDEN_DUE_TO_SECURITY_REASONS"`, as an `UpdateGuardrail` record of 2025 writes its `"name"`.
+- `responseElements` is the answer in the same form, timestamps as answered (`UpdateGuardrail`'s `"updatedAt"`);
+  `null` for a read-only call, the runtime's included, for an answer that carries nothing (`DeleteGuardrail`) and for
+  a failed call.
+- A failed call keeps its members and is recorded under its error's type, with its message (`ValidationException`, as
+  a failed `InvokeModel`'s record of 2024 shows). A call IAM enforcement refuses keeps its members and is recorded as
+  `AccessDenied` with the refusal's message.
+- A call is answered in the Region it is made in, so its record carries no `additionalEventData`: an
+  `inferenceRegion` is written only for a request re-routed to another Region, which Floci does not emulate.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
+- The stream-completion event `ConverseStream` adds once its answer is consumed (`"eventType": "AwsServiceEvent"`),
+  and the calls the guide lists as data events (`ApplyGuardrail`, the asynchronous invocations, the agents' calls),
+  are not recorded.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
