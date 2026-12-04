@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_backup_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.9 (installed package)"
+    "botocore": "botocore 1.44.14 (installed package)"
   },
   "operations": {
     "CreateBackupPlan": "CreateBackupPlanInput",
@@ -257,7 +257,8 @@
         "EnableContinuousBackup": "Boolean",
         "ScheduleExpressionTimezone": "Timezone",
         "IndexActions": "IndexActions",
-        "ScanActions": "ScanActions"
+        "ScanActions": "ScanActions",
+        "LocalBackupConfiguration": "LocalBackupConfiguration"
       }
     },
     "BackupRuleInput": {
@@ -275,7 +276,8 @@
         "EnableContinuousBackup": "Boolean",
         "ScheduleExpressionTimezone": "Timezone",
         "IndexActions": "IndexActions",
-        "ScanActions": "ScanActions"
+        "ScanActions": "ScanActions",
+        "LocalBackupConfiguration": "LocalBackupConfiguration"
       }
     },
     "BackupRuleName": {
@@ -344,7 +346,8 @@
         "MinRetentionDays": "Long",
         "MaxRetentionDays": "Long",
         "LockDate": "timestamp",
-        "EncryptionKeyType": "EncryptionKeyType"
+        "EncryptionKeyType": "EncryptionKeyType",
+        "ApplianceArn": "ARN"
       }
     },
     "BackupVaultName": {
@@ -649,7 +652,8 @@
         "ChildJobsInState": "BackupJobChildJobsInState",
         "ResourceName": "string",
         "InitiationDate": "timestamp",
-        "MessageCategory": "string"
+        "MessageCategory": "string",
+        "JobStatusCode": "string"
       }
     },
     "DescribeBackupVaultInput": {
@@ -688,7 +692,8 @@
         "MpaApprovalTeamArn": "ARN",
         "MpaSessionArn": "ARN",
         "LatestMpaApprovalTeamUpdate": "LatestMpaApprovalTeamUpdate",
-        "EncryptionKeyType": "EncryptionKeyType"
+        "EncryptionKeyType": "EncryptionKeyType",
+        "ApplianceArn": "ARN"
       }
     },
     "DescribeRecoveryPointInput": {
@@ -852,7 +857,8 @@
         "BackupVaultName": "BackupVaultName",
         "BackupVaultArn": "ARN",
         "SNSTopicArn": "ARN",
-        "BackupVaultEvents": "BackupVaultEvents"
+        "BackupVaultEvents": "BackupVaultEvents",
+        "ReportsInS3": "ReportsInS3Configuration"
       }
     },
     "GetSupportedResourceTypesOutput": {
@@ -1173,6 +1179,14 @@
         "Tags": "Tags"
       }
     },
+    "LocalBackupConfiguration": {
+      "type": "structure",
+      "members": {
+        "BackupToLocalVaultOnly": "Boolean",
+        "DeleteAfterDays": "Long",
+        "DeleteAfterNextBackup": "Boolean"
+      }
+    },
     "Long": {
       "type": "long"
     },
@@ -1221,7 +1235,8 @@
       "members": {
         "BackupVaultName": "BackupVaultName",
         "SNSTopicArn": "ARN",
-        "BackupVaultEvents": "BackupVaultEvents"
+        "BackupVaultEvents": "BackupVaultEvents",
+        "ReportsInS3": "ReportsInS3Configuration"
       },
       "locations": {
         "BackupVaultName": {
@@ -1283,6 +1298,15 @@
     "RecoveryPointStatus": {
       "type": "string"
     },
+    "ReportsInS3Configuration": {
+      "type": "structure",
+      "members": {
+        "BucketName": "S3BucketName",
+        "KeyPrefix": "S3KeyPrefix",
+        "ExpectedBucketOwner": "AccountId",
+        "ResourceTypes": "ResourceTypes"
+      }
+    },
     "ResourceArns": {
       "type": "list",
       "member": "ARN"
@@ -1295,6 +1319,12 @@
       "member": "ResourceType"
     },
     "RuleExecutionType": {
+      "type": "string"
+    },
+    "S3BucketName": {
+      "type": "string"
+    },
+    "S3KeyPrefix": {
       "type": "string"
     },
     "ScanAction": {
