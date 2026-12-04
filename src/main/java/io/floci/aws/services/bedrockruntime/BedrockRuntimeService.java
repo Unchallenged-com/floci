@@ -40,6 +40,10 @@ public class BedrockRuntimeService {
         return backend().invokeModel(modelId, body);
     }
 
+    public Consumer<OutputStream> buildInvokeModelWithResponseStreamResponse(String modelId, byte[] body) {
+        return backend().invokeModelWithResponseStream(modelId, body);
+    }
+
     public Consumer<OutputStream> buildConverseStreamResponse(String modelId, ObjectNode bedrockRequest) {
         return backend().converseStream(modelId, bedrockRequest);
     }

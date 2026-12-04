@@ -107,6 +107,13 @@ public class ProxyBackend implements BedrockBackend {
     }
 
     @Override
+    public Consumer<OutputStream> invokeModelWithResponseStream(String modelId, byte[] body) {
+        throw new AwsException("ValidationException",
+                "InvokeModelWithResponseStream is not supported by the bedrock-runtime proxy backend; "
+                        + "use ConverseStream.", 400);
+    }
+
+    @Override
     public Consumer<OutputStream> converseStream(String modelId, ObjectNode bedrockRequest) {
         EmulatorConfig.BedrockProxyConfig proxyConfig = config.services().bedrockRuntime().proxy();
         String resolvedModel = resolveModel(modelId, proxyConfig);

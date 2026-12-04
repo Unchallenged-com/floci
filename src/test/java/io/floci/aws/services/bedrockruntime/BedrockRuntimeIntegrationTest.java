@@ -1,17 +1,30 @@
 package io.floci.aws.services.bedrockruntime;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 
 /**
- * Integration tests for the Bedrock Runtime stub (Converse + InvokeModel).
+ * Integration tests for the Bedrock Runtime stub (Converse, InvokeModel and their streaming forms).
  * Uses RestAssured directly against the REST JSON wire format.
  */
 @QuarkusTest
@@ -208,16 +221,81 @@ class BedrockRuntimeIntegrationTest {
     }
 
     @Test
-    void invokeModelWithResponseStream_returns501() {
-        given()
+    void invokeModelWithResponseStream_anthropicModelStreamsMessagesApiEventsAsChunks() {
+        Response response = given()
             .contentType("application/json")
             .header("Authorization", AUTH_HEADER)
-            .body("{}")
+            .body("""
+                {"anthropic_version": "bedrock-2023-05-31", "max_tokens": 64,
+                 "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]}
+                """)
         .when()
-            .post("/model/anthropic.claude-3-haiku-20240307-v1:0/invoke-with-response-stream")
-        .then()
-            .statusCode(501)
-            .body("__type", equalTo("UnsupportedOperationException"));
+            .post("/model/anthropic.claude-3-haiku-20240307-v1:0/invoke-with-response-stream");
+        response.then()
+            .statusCode(200)
+            .header("Content-Type", containsString("application/vnd.amazon.eventstream"))
+            .header("X-Amzn-Bedrock-Content-Type", equalTo("application/json"));
+
+        List<JsonNode> chunks = chunks(response.asByteArray());
+        assertThat(chunks.stream().map(chunk -> chunk.path("type").asString()).toList(), contains(
+                "message_start", "content_block_start", "content_block_delta", "content_block_delta",
+                "content_block_stop", "message_delta", "message_stop"));
+        assertThat(chunks.get(0).path("message").path("model").asString(),
+                equalTo("anthropic.claude-3-haiku-20240307-v1:0"));
+        assertThat(chunks.get(2).path("delta").path("text").asString()
+                + chunks.get(3).path("delta").path("text").asString(), equalTo("Floci stub response"));
+        assertThat(chunks.get(5).path("delta").path("stop_reason").asString(), equalTo("end_turn"));
+    }
+
+    @Test
+    void invokeModelWithResponseStream_otherModelStreamsTheInvokeModelBodyInOneChunk() {
+        Response response = given()
+            .contentType("application/json")
+            .header("Authorization", AUTH_HEADER)
+            .body("""
+                {"prompt": "hi", "max_gen_len": 100}
+                """)
+        .when()
+            .post("/model/meta.llama3-8b-instruct-v1:0/invoke-with-response-stream");
+        response.then().statusCode(200);
+
+        List<JsonNode> chunks = chunks(response.asByteArray());
+        assertThat(chunks, hasSize(1));
+        assertThat(chunks.get(0).path("outputs").path(0).path("text").asString(), equalTo("Floci stub response"));
+    }
+
+    /**
+     * The JSON body each {@code chunk} event of an {@code application/vnd.amazon.eventstream} response carries,
+     * base64 in the event's {@code bytes} member, in order. Every frame must be a {@code chunk} event.
+     */
+    private static List<JsonNode> chunks(byte[] stream) {
+        ObjectMapper mapper = new ObjectMapper();
+        List<JsonNode> found = new ArrayList<>();
+        ByteBuffer buffer = ByteBuffer.wrap(stream);
+        while (buffer.hasRemaining()) {
+            int start = buffer.position();
+            int totalLength = buffer.getInt();
+            int headersLength = buffer.getInt();
+            buffer.getInt();
+            Map<String, String> headers = new HashMap<>();
+            int headersEnd = buffer.position() + headersLength;
+            while (buffer.position() < headersEnd) {
+                byte[] name = new byte[buffer.get() & 0xFF];
+                buffer.get(name);
+                assertThat("header value type", buffer.get(), equalTo((byte) 7));
+                byte[] value = new byte[buffer.getShort() & 0xFFFF];
+                buffer.get(value);
+                headers.put(new String(name, StandardCharsets.UTF_8), new String(value, StandardCharsets.UTF_8));
+            }
+            byte[] payload = new byte[start + totalLength - 4 - buffer.position()];
+            buffer.get(payload);
+            buffer.getInt();
+            assertThat(headers.get(":message-type"), equalTo("event"));
+            assertThat(headers.get(":event-type"), equalTo("chunk"));
+            byte[] bytes = Base64.getDecoder().decode(mapper.readTree(payload).path("bytes").asString());
+            found.add(mapper.readTree(bytes));
+        }
+        return found;
     }
 
     @Test

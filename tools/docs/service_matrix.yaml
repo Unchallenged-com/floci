@@ -173,8 +173,6 @@ action_count_sources:
   bedrock-runtime:
     sources:
       - { path: services/bedrockruntime/BedrockRuntimeController.java, mode: rest }
-    exclude_actions:
-      - InvokeModelWithResponseStream   # answers 501
   cloudcontrol: services/cloudcontrol/CloudControlJsonHandler.java
   cloudfront:
     sources:

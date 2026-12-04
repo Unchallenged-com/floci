@@ -16,5 +16,7 @@ public interface BedrockBackend {
 
     byte[] invokeModel(String modelId, byte[] body);
 
+    Consumer<OutputStream> invokeModelWithResponseStream(String modelId, byte[] body);
+
     Consumer<OutputStream> converseStream(String modelId, ObjectNode bedrockRequest);
 }
