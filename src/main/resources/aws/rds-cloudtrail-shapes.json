@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_rds_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.9 (installed package)"
+    "botocore": "botocore 1.44.14 (installed package)"
   },
   "operations": {
     "AddRoleToDBCluster": "AddRoleToDBClusterMessage",
@@ -2958,7 +2958,8 @@
         "DBClusterIdentifier": "String",
         "SkipFinalSnapshot": "Boolean",
         "FinalDBSnapshotIdentifier": "String",
-        "DeleteAutomatedBackups": "BooleanOptional"
+        "DeleteAutomatedBackups": "BooleanOptional",
+        "DeleteDBInstances": "BooleanOptional"
       }
     },
     "DeleteDBClusterParameterGroupMessage": {
