@@ -390,6 +390,7 @@ are not recorded.
 - An error is recorded under its `__type` (`ResourceNotFoundException`); a call IAM enforcement refuses as
   `AccessDenied` with `"requestParameters": null`, the message its refusal answers with and no `apiVersion`. A call an
   API Gateway integration makes is recorded too, without `invokedBy`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 - An EventBridge record a logging trail selects reaches the default bus as any other
   ([EventBridge delivery](#eventbridge-delivery)), as `aws.events`; that delivery is not a call, so it records nothing.
 
