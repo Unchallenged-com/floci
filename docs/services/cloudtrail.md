@@ -339,6 +339,7 @@ Other EC2 calls are not recorded yet.
   and `DetachVolume`; `null` for a read-only call (`GetPasswordData`) and a failed one.
 - An error is recorded as `Client.<code>` (`Client.InvalidNetworkAclID.NotFound`); a call IAM enforcement refuses as
   `Client.UnauthorizedOperation` with EC2's message and its members, as AWS keeps them for a refused EC2 call.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## Management events and selectors
 
