@@ -392,6 +392,7 @@ refused. Each reaches the account's event history whether or not a trail records
 - A failed call keeps its members, under its error's code (`NoSuchHostedZone`) and with its message. A call IAM
   enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`, the message its refusal answers
   with, and no `apiVersion`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## Route 53 Resolver Coverage
 
@@ -410,6 +411,7 @@ as Route 53's are: answered, failed and refused.
   read-only call and a failed one.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement
   refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 - Query logging (`CreateResolverQueryLogConfig`, `DeleteResolverQueryLogConfig`, ...) and the DNS Firewall rule
   groups are not served by Floci, so not recorded.
 
