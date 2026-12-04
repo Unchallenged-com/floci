@@ -106,6 +106,15 @@ IMDSv2. A long-term key carries no `sessionContext`.
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
+A service whose calls are recorded records every call IAM enforcement refuses, whichever permission is missing: the
+operation's own action, a role it passes (`iam:PassRole`), the tagging action a create carrying tags also needs
+(`logs:TagResource` for `CreateLogGroup`), a request the service makes to another as the caller (`kms:Decrypt` on a
+snapshot's key), or one a role session needs of its own policies (`sts:SetSourceIdentity`). The record is the
+operation's, as its service records a refused call, with the message the refusal answers with, which names the
+permission that is missing, as
+CloudTrail's `errorMessage` "includes messages for authorization failures"
+([record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)).
+
 ## Multi-Region trails
 
 `DescribeTrails` with no `trailNameList` returns the trails of the caller's Region and, as shadow trails, the multi-Region trails created in another Region. With `includeShadowTrails` set to false it returns only the trails whose home Region is the caller's, as on AWS, so a walk over every Region sees each trail once. A trail named by ARN is returned whatever the flag. Floci does not replicate organization trails into member accounts, so there are no organization shadow trails.
