@@ -77,6 +77,8 @@ public class EventBridgeInvoker {
     private static final int MAX_BUS_TO_BUS_DEPTH = 1;
     private static final int MAX_IDLE_RATE_WINDOWS = 256;
     private static final String EVENTS_PRINCIPAL = ServicePrincipals.of("events");
+    private static final String ECS_STARTED_BY_PREFIX = "events-rule/";
+    private static final int ECS_STARTED_BY_MAX_LENGTH = 36;
     private static final Pattern DYNAMIC_PARAMETER_PATH =
             Pattern.compile("\\$(?:\\.[\\w*/-]+|\\[\\d+\\])+");
     // Headers the JDK HttpClient manages itself; setting them by hand throws IllegalArgumentException.
@@ -314,7 +316,7 @@ public class EventBridgeInvoker {
                 boolean inputOverridden = target.getInput() != null
                         || target.getInputPath() != null
                         || target.getInputTransformer() != null;
-                deliverToEcsRunTask(target, payload, inputOverridden, targetRegion);
+                deliverToEcsRunTask(target, payload, inputOverridden, targetRegion, ruleArn);
                 LOG.debugv("EventBridge delivered to ECS RunTask: {0}", arn);
             } else if (arn.contains(":firehose:") && arn.contains(":deliverystream/")) {
                 if (firehoseService == null) {
@@ -507,7 +509,8 @@ public class EventBridgeInvoker {
      * configured) or isn't parseable as JSON launches the task without overrides, matching
      * the documented no-override case rather than failing the whole delivery.
      */
-    private void deliverToEcsRunTask(Target target, String payload, boolean inputOverridden, String region) {
+    private void deliverToEcsRunTask(Target target, String payload, boolean inputOverridden, String region,
+                                     String ruleArn) {
         EcsParameters ecs = target.getEcsParameters();
         List<ContainerOverride> containerOverrides = List.of();
         if (inputOverridden) {
@@ -524,11 +527,28 @@ public class EventBridgeInvoker {
                 ecs.getTaskDefinitionArn(),
                 ecs.getTaskCount() != null ? ecs.getTaskCount() : 1,
                 parseLaunchType(ecs.getLaunchType()),
-                null,
-                ecs.getGroup() != null ? ecs.getGroup() : "eventbridge",
+                ecs.getGroup(),
+                ecsStartedBy(ruleArn),
                 containerOverrides,
                 ecsNetworkConfiguration(ecs.getNetworkConfiguration()),
                 region);
+    }
+
+    /**
+     * The target's {@code Group} "Specifies an ECS task group for the task" (EcsParameters): it is RunTask's
+     * {@code group}, whose "default value is the family name of the task definition" (RunTask), not its
+     * {@code startedBy}. A task an EventBridge rule starts is {@code startedBy} {@code events-rule/} and the rule's
+     * name, cut to 36 characters, as DescribeTasks and the ECS task state change events show it for tasks EventBridge
+     * started, such as {@code "events-rule/sync-usage-stats-cron"}, and {@code "events-rule/QuartzService-MonthlySch"}
+     * for a longer name. None when the rule is not known.
+     */
+    private static String ecsStartedBy(String ruleArn) {
+        if (ruleArn == null) {
+            return null;
+        }
+        String startedBy = ECS_STARTED_BY_PREFIX + ruleArn.substring(ruleArn.lastIndexOf('/') + 1);
+        return startedBy.length() > ECS_STARTED_BY_MAX_LENGTH
+                ? startedBy.substring(0, ECS_STARTED_BY_MAX_LENGTH) : startedBy;
     }
 
     private static LaunchType parseLaunchType(String launchType) {

@@ -262,8 +262,8 @@ class EventBridgeInvokerTest {
                 eq("arn:aws:ecs:us-west-2:000000000000:task-definition/my-task:3"),
                 eq(2),
                 eq(LaunchType.FARGATE),
-                isNull(),
                 eq("my-group"),
+                isNull(),
                 eq(List.of()),
                 networkCaptor.capture(),
                 eq("us-west-2")
@@ -276,7 +276,7 @@ class EventBridgeInvokerTest {
     }
 
     @Test
-    void invokeTarget_ecsClusterTarget_defaultsTaskCountAndGroupWhenAbsent() {
+    void invokeTarget_ecsClusterTarget_defaultsTaskCountAndLeavesGroupToEcsWhenAbsent() {
         Target target = new Target("id1",
                 "arn:aws:ecs:us-west-2:000000000000:cluster/my-cluster", null, null);
         EcsParameters ecsParameters = new EcsParameters();
@@ -291,7 +291,7 @@ class EventBridgeInvokerTest {
                 eq(1),
                 isNull(),
                 isNull(),
-                eq("eventbridge"),
+                isNull(),
                 eq(List.of()),
                 isNull(),
                 eq("us-west-2")
@@ -321,7 +321,7 @@ class EventBridgeInvokerTest {
                 eq(1),
                 isNull(),
                 isNull(),
-                eq("eventbridge"),
+                isNull(),
                 overridesCaptor.capture(),
                 isNull(),
                 eq("us-west-2")
@@ -350,7 +350,7 @@ class EventBridgeInvokerTest {
                 eq(1),
                 isNull(),
                 isNull(),
-                eq("eventbridge"),
+                isNull(),
                 eq(List.of()),
                 isNull(),
                 eq("us-west-2")

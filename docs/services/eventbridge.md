@@ -161,6 +161,10 @@ aws events put-events \
 
 ## Target Settings
 
+A task an ECS target starts gets the target's `Group` as its task group (the task
+definition's `family:<name>` when omitted), and is `startedBy` `events-rule/` followed by
+the rule's name, cut to 36 characters.
+
 `PutTargets` defaults omitted ECS `TaskCount` to `1`, and `EnableECSManagedTags` and
 `EnableExecuteCommand` to `false`. Explicit values are preserved. A task count below
 one or a malformed target `RoleArn` or `DeadLetterConfig.Arn` returns a

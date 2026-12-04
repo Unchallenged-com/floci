@@ -13,6 +13,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
 
 /**
  * Verifies that a classic EventBridge rule target pointing at an ECS cluster (with
@@ -156,7 +157,8 @@ class EventBridgeEcsRunTaskIntegrationTest {
             .statusCode(200)
             .body("tasks[0].taskDefinitionArn", equalTo(taskDefinitionArn))
             .body("tasks[0].launchType", equalTo("FARGATE"))
-            .body("tasks[0].startedBy", equalTo("eb-ecs-group-" + suffix))
+            .body("tasks[0].group", equalTo("eb-ecs-group-" + suffix))
+            .body("tasks[0].startedBy", startsWith("events-rule/eb-ecs-rule-"))
             .body("tasks[0].lastStatus", notNullValue());
     }
 
