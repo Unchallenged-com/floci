@@ -708,10 +708,11 @@ public class SnsService implements Resettable, ResourceProvider {
         return new TopicCreation(topic, true);
     }
 
+    /** Idempotent, as AWS documents it: deleting a topic that does not exist succeeds. */
     public void deleteTopic(String topicArn, String region) {
         String key = topicKey(region, topicArn);
         if (topicStore.get(key).isEmpty()) {
-            throw new AwsException("NotFound", "Topic does not exist.", 404);
+            return;
         }
         Set<String> deleted = new HashSet<>();
         for (Subscription sub : subscriptionsByTopic(topicArn, region)) {

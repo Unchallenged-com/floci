@@ -238,8 +238,8 @@ class SnsServiceTest {
     }
 
     @Test
-    void deleteTopic_throwsForMissing() {
-        assertThrows(AwsException.class,
+    void deleteTopic_succeedsForMissing() {
+        assertDoesNotThrow(
             () -> snsService.deleteTopic("arn:aws:sns:us-east-1:000000000000:nonexistent", REGION));
     }
 
