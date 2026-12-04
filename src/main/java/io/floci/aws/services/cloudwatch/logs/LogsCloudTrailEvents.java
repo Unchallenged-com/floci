@@ -1,8 +1,10 @@
 package io.floci.aws.services.cloudwatch.logs;
 
 import io.floci.aws.core.common.AccountResolver;
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -18,6 +20,7 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.function.Supplier;
@@ -39,6 +42,12 @@ import java.util.function.Supplier;
  * {@code DeleteLogGroup} record carries too. {@code responseElements} is null for a read-only call,
  * for a call that answers nothing and for a failed one. A call another service makes for the caller,
  * such as an API Gateway integration, is recorded without {@code invokedBy}.
+ *
+ * <p>A {@code FilterLogEvents} that names its log group by {@code logGroupName} names it in
+ * {@code resources} too, as {@code [{"accountId", "type": "AWS::Logs::LogGroup", "ARN"}]} with the log
+ * group's ARN without {@code :*}, as a 2026 record of that call does. No other record names one:
+ * the 2024 to 2026 records of {@code CreateLogStream}, {@code DeleteLogGroup} and {@code DeleteLogStream}
+ * carry none, and no record shows it on the others.
  */
 @ApplicationScoped
 public class LogsCloudTrailEvents implements ManagementEventSource {
@@ -48,6 +57,7 @@ public class LogsCloudTrailEvents implements ManagementEventSource {
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     /** The API version CloudWatch Logs records carry: botocore's model is {@code logs/2014-03-28}. */
     private static final String API_VERSION = "20140328";
+    private static final String LOG_GROUP_TYPE = "AWS::Logs::LogGroup";
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -88,17 +98,21 @@ public class LogsCloudTrailEvents implements ManagementEventSource {
             String errorCode = error == null ? null : error.jsonType();
             String errorMessage = error == null ? null : error.getMessage();
             ObjectNode result = null;
+            ArrayNode resources = null;
             if (error == null && response != null) {
                 if (response.getEntity() instanceof AwsErrorResponse failure) {
                     errorCode = failure.type();
                     errorMessage = failure.message();
-                } else if (response.getStatus() < 400 && response.getEntity() != null && !catalog.isReadOnly(action)) {
-                    result = shapes.result(action, mapper.valueToTree(response.getEntity()));
+                } else if (response.getStatus() < 400) {
+                    if (response.getEntity() != null && !catalog.isReadOnly(action)) {
+                        result = shapes.result(action, mapper.valueToTree(response.getEntity()));
+                    }
+                    resources = resources(action, request, region, authorization);
                 }
             }
             cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request),
                     accounts.extractAccessKeyId(authorization), region, currentRequest.getCurrent(), result,
-                    errorCode, errorMessage));
+                    errorCode, errorMessage, resources));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
@@ -121,18 +135,33 @@ public class LogsCloudTrailEvents implements ManagementEventSource {
         if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)) {
             return null;
         }
-        return event(operation, null, accessKeyId, region, routingContext, null, REFUSED, refusalMessage(refusal));
+        return event(operation, null, accessKeyId, region, routingContext, null, REFUSED, refusalMessage(refusal),
+                null);
+    }
+
+    /** The log group a {@code FilterLogEvents} names by {@code logGroupName}; null for any other call. */
+    private ArrayNode resources(String action, JsonNode request, String region, String authorization) {
+        String name = request == null ? null : JsonNodes.asText(request.path("logGroupName"), null);
+        if (!"FilterLogEvents".equals(action) || name == null || name.isEmpty()) {
+            return null;
+        }
+        String account = accounts.resolve(authorization);
+        ArrayNode resources = mapper.createArrayNode();
+        resources.addObject().put("accountId", account).put("type", LOG_GROUP_TYPE)
+                .put("ARN", AwsArnUtils.Arn.of(SERVICE, region, account, "log-group:" + name).toString());
+        return resources;
     }
 
     private static CloudTrailService.ManagementEventInput event(String action, ObjectNode requestParameters,
                                                                 String accessKeyId, String region,
                                                                 RoutingContext context, ObjectNode result,
-                                                                String errorCode, String errorMessage) {
+                                                                String errorCode, String errorMessage,
+                                                                ArrayNode resources) {
         HttpServerRequest request = context == null ? null : context.request();
         String sourceIp = request == null ? null : RequestSourceAddress.of(request);
         String userAgent = request == null ? null : request.getHeader("User-Agent");
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
                 requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), sourceIp,
-                userAgent, null, errorCode, errorMessage, false, null, null, null, API_VERSION);
+                userAgent, null, errorCode, errorMessage, false, null, null, resources, API_VERSION);
     }
 }

@@ -287,6 +287,10 @@ leaves out, such as `PutLogEvents`, is not recorded.
 - `requestParameters` and `responseElements` hold the members as botocore's model names and types them
   (`logGroupName`, `"retentionInDays": 1`, `"taskId"`, `logs-cloudtrail-shapes.json`); `responseElements` is `null`
   for a read-only call, for a call that answers nothing and for a failed one.
+- `resources` names the log group a `FilterLogEvents` names by `logGroupName`, as
+  `[{"accountId": ..., "type": "AWS::Logs::LogGroup", "ARN": ...}]` with the log group's ARN without `:*`, as a 2026
+  record of that call does. The other records carry none, as the 2024 to 2026 records of `CreateLogStream`,
+  `DeleteLogGroup` and `DeleteLogStream` do.
 - An error is recorded under its `__type` (`ResourceNotFoundException`); a call IAM enforcement refuses as `AccessDenied`
   with `"requestParameters": null` and the message its refusal answers with. A call an
   API Gateway integration makes is recorded too, without `invokedBy`.
