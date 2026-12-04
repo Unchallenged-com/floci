@@ -129,6 +129,63 @@ class SecretsManagerCloudTrailIntegrationTest {
         JsonNode deleted = deletes.stream().filter(r -> !r.has("errorCode")).findFirst().orElseThrow();
         assertThat(deleted.path("requestParameters").path("forceDeleteWithoutRecovery").asBoolean(), equalTo(true));
         assertThat(deleted.path("responseElements").path("arn").asString(), equalTo(arn));
+
+        // The records of July 2026 that name a secret in resources all name it by its full ARN.
+        for (JsonNode record : records) {
+            assertThat(record.toString(), record.has("resources"), equalTo(false));
+        }
+    }
+
+    @Test
+    void aCallThatNamesTheSecretByItsArnNamesItInResources() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-secret-" + suffix;
+        String logs = "ct-sm-logs-" + suffix;
+        startTrail("ct-sm-" + suffix, logs);
+
+        String arn = secrets(ACCOUNT, "CreateSecret", """
+                {"Name": "%s", "SecretString": "value-%s"}""".formatted(name, suffix))
+                .statusCode(200).extract().path("ARN");
+        String missing = "arn:aws:secretsmanager:" + REGION + ":" + ACCOUNT + ":secret:ct-missing-" + suffix + "-AbCdEf";
+        secrets(ACCOUNT, "DescribeSecret", "{\"SecretId\": \"" + arn + "\"}").statusCode(200);
+        secrets(ACCOUNT, "DescribeSecret", "{\"SecretId\": \"" + missing + "\"}").statusCode(400);
+        secrets(ACCOUNT, "GetResourcePolicy", "{\"SecretId\": \"" + arn + "\"}").statusCode(200);
+        secrets(ACCOUNT, "GetSecretValue", "{\"SecretId\": \"" + arn + "\"}").statusCode(200);
+        secrets(ACCOUNT, "PutSecretValue", "{\"SecretId\": \"" + arn + "\", \"SecretString\": \"next-" + suffix + "\"}")
+                .statusCode(200);
+        secrets(ACCOUNT, "GetSecretValue", "{\"SecretId\": \"" + missing + "\"}").statusCode(400);
+        secrets(ACCOUNT, "DeleteSecret", "{\"SecretId\": \"" + arn + "\", \"ForceDeleteWithoutRecovery\": true}")
+                .statusCode(200);
+
+        List<JsonNode> records = secretRecords(logs, suffix, suffix);
+        // As records of these calls from July 2026 name the secret, in this key order.
+        String secret = """
+                [{"accountId":"%s","type":"AWS::SecretsManager::Secret","ARN":"%s"}]""".formatted(ACCOUNT, arn);
+        for (String call : List.of("GetResourcePolicy", "PutSecretValue", "DeleteSecret")) {
+            assertThat(call, only(records, call).path("resources").toString(), equalTo(secret));
+        }
+        List<JsonNode> described = records.stream()
+                .filter(r -> "DescribeSecret".equals(r.path("eventName").asString())).toList();
+        assertThat(described, hasSize(2));
+        JsonNode found = described.stream().filter(r -> !r.has("errorCode")).findFirst().orElseThrow();
+        assertThat(found.path("resources").toString(), equalTo(secret));
+        // A DescribeSecret that failed with ResourceNotFoundException names the secret it asked for, as one
+        // of those records does.
+        JsonNode notFound = described.stream().filter(r -> r.has("errorCode")).findFirst().orElseThrow();
+        assertThat(notFound.path("errorCode").asString(), equalTo("ResourceNotFoundException"));
+        assertThat(notFound.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SecretsManager::Secret","ARN":"%s"}]""".formatted(ACCOUNT, missing)));
+
+        List<JsonNode> reads = records.stream()
+                .filter(r -> "GetSecretValue".equals(r.path("eventName").asString())).toList();
+        assertThat(reads, hasSize(2));
+        JsonNode read = reads.stream().filter(r -> !r.has("errorCode")).findFirst().orElseThrow();
+        assertThat(read.path("resources").toString(), equalTo(secret));
+        // As a GetSecretValue that failed with ResourceNotFoundException names none, in a record of August 2026.
+        JsonNode failedRead = reads.stream().filter(r -> r.has("errorCode")).findFirst().orElseThrow();
+        assertThat(failedRead.has("resources"), equalTo(false));
+
+        assertThat(only(records, "CreateSecret").has("resources"), equalTo(false));
     }
 
     @Test
@@ -152,6 +209,7 @@ class SecretsManagerCloudTrailIntegrationTest {
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("responseElements").isNull(), equalTo(true));
+        assertThat(refused.has("resources"), equalTo(false));
     }
 
     private void startTrail(String trail, String bucket) {
