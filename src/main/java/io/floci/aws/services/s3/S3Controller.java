@@ -195,6 +195,13 @@ public class S3Controller {
     private void emitCloudTrailEvent(String eventName, String bucket, String key,
                                      long bytesIn, long bytesOut,
                                      String errorCode, String errorMessage) {
+        emitCloudTrailEvent(eventName, bucket, key, bytesIn, bytesOut, errorCode, errorMessage, null);
+    }
+
+    /** {@code response} is what a successful call answers, whose headers its record may carry; null for none. */
+    private void emitCloudTrailEvent(String eventName, String bucket, String key,
+                                     long bytesIn, long bytesOut,
+                                     String errorCode, String errorMessage, Response response) {
         if (!cloudTrailService.hasTrails() || !namesThisRequest(eventName, bucket, key)) {
             return;
         }
@@ -202,6 +209,7 @@ public class S3Controller {
             String authHeader = null;
             String userAgent = null;
             String sourceIp = null;
+            Map<String, List<String>> queryParameters = new HashMap<>();
             try {
                 var ctx = currentVertxRequest.getCurrent();
                 if (ctx != null) {
@@ -210,6 +218,9 @@ public class S3Controller {
                         authHeader = req.getHeader("Authorization");
                         userAgent = req.getHeader("User-Agent");
                         sourceIp = RequestSourceAddress.of(req);
+                        for (String name : req.params().names()) {
+                            queryParameters.put(name, req.params().getAll(name));
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -219,6 +230,7 @@ public class S3Controller {
                     ? accountResolver.extractAccessKeyId(authHeader) : accountResolver.extractS3AccessKeyId(authHeader);
             String region = requestContext.getRegion() != null
                     ? requestContext.getRegion() : regionResolver.getDefaultRegion();
+            Map<String, String> query = S3CloudTrailEvents.recordedQueryParameters(queryParameters);
             cloudTrailService.emitS3DataEvent(CloudTrailService.S3EventInput.builder()
                     .region(region)
                     .eventName(eventName)
@@ -232,6 +244,9 @@ public class S3Controller {
                     .errorCode(errorCode)
                     .errorMessage(errorMessage)
                     .eventTimeMillis(System.currentTimeMillis())
+                    .queryParameters(query)
+                    .responseElements(response == null ? null
+                            : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query))
                     .build());
         } catch (Exception e) {
             LOG.tracev(e, "CloudTrail event emission failed for {0} {1}/{2}", eventName, bucket, key);
@@ -1047,8 +1062,9 @@ public class S3Controller {
                 resp.header("x-amz-version-id", obj.getVersionId());
             }
             appendPutObjectResponseHeaders(resp, obj);
-            emitCloudTrailEvent("PutObject", bucket, key, obj.getSize(), 0L, null, null);
-            return resp.build();
+            Response response = resp.build();
+            emitCloudTrailEvent("PutObject", bucket, key, obj.getSize(), 0L, null, null, response);
+            return response;
         } catch (AwsException e) {
             emitCloudTrailEvent("PutObject", bucket, key, 0L, 0L, e.getErrorCode(), e.getMessage());
             return xmlErrorResponse(e, bucket);
@@ -1635,8 +1651,9 @@ public class S3Controller {
                 }
                 resp.header("x-amz-version-id", result.getVersionId() != null ? result.getVersionId() : "null");
             }
-            emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, null, null);
-            return resp.build();
+            Response response = resp.build();
+            emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, null, null, response);
+            return response;
         } catch (AwsException e) {
             emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, e.getErrorCode(), e.getMessage());
             return xmlErrorResponse(e, bucket);
