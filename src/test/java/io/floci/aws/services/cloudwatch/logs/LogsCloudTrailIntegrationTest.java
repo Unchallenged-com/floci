@@ -72,6 +72,8 @@ class LogsCloudTrailIntegrationTest {
                 + "[{\"timestamp\": " + System.currentTimeMillis() + ", \"message\": \"hello\"}]}").statusCode(200);
         logs(account, "GetLogEvents", "{\"logGroupName\": \"" + group + "\", \"logStreamName\": \"s\"}")
                 .statusCode(200);
+        logs(account, "FilterLogEvents", "{\"logGroupName\": \"" + group + "\", \"filterPattern\": \"hello\"}")
+                .statusCode(200);
         logs(account, "PutRetentionPolicy", "{\"logGroupName\": \"" + group + "\", \"retentionInDays\": 1}")
                 .statusCode(200);
         logs(account, "DeleteLogGroup", "{\"logGroupName\": \"" + group + "-missing\"}").statusCode(400);
@@ -90,6 +92,16 @@ class LogsCloudTrailIntegrationTest {
         JsonNode read = only(records, "GetLogEvents", false);
         assertThat(read.path("readOnly").asBoolean(), equalTo(true));
         assertThat(read.path("responseElements").isNull(), equalTo(true));
+
+        // As a 2026 FilterLogEvents record names the log group, in this key order and without ":*".
+        JsonNode filtered = only(records, "FilterLogEvents", false);
+        assertThat(filtered.path("resources").toString(), equalTo(
+                "[{\"accountId\":\"" + account + "\",\"type\":\"AWS::Logs::LogGroup\",\"ARN\":\"arn:aws:logs:"
+                        + REGION + ":" + account + ":log-group:" + group + "\"}]"));
+        // The 2024 to 2026 records of the other calls carry none.
+        assertThat(created.has("resources"), equalTo(false));
+        assertThat(only(records, "CreateLogStream", false).has("resources"), equalTo(false));
+        assertThat(only(records, "DeleteLogGroup", false).has("resources"), equalTo(false));
 
         JsonNode retention = only(records, "PutRetentionPolicy", false);
         assertThat(retention.path("requestParameters").path("retentionInDays").asInt(), equalTo(1));
@@ -123,6 +135,7 @@ class LogsCloudTrailIntegrationTest {
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
+        assertThat(refused.has("resources"), equalTo(false));
     }
 
     /** An account of its own, so that this test reads only its own records. */
