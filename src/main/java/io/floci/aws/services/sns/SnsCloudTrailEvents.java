@@ -1,6 +1,7 @@
 package io.floci.aws.services.sns;
 
 import io.floci.aws.core.common.AccountResolver;
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
@@ -21,6 +22,7 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Set;
@@ -49,6 +51,10 @@ import java.util.function.Supplier;
  *   {@code GetTopicAttributes} of 2026); one IAM enforcement refuses is recorded as {@code AccessDenied} with
  *   {@code "requestParameters": null} and the refusal's message (refused {@code ListTopics} and
  *   {@code GetSMSAttributes}, 2024).</li>
+ *   <li>A {@code GetTopicAttributes} that failed with {@code NotFoundException} names the topic it asked for in
+ *   {@code resources}, as {@code [{"accountId", "type": "AWS::SNS::Topic", "ARN"}]}, as that record of 2026 does. No
+ *   other record names one: successful {@code GetTopicAttributes} records of 2025, and the 2024 and 2025 records of
+ *   {@code CreateTopic}, {@code Subscribe} and {@code ListTopics}, carry none.</li>
  *   <li>"When you aren't logged in to Amazon Web Services (unauthenticated mode), CloudTrail does not log the
  *   ConfirmSubscription or Unsubscribe actions", such as a confirmation link followed from an email: an unsigned
  *   {@code ConfirmSubscription} or {@code Unsubscribe} is not recorded.</li>
@@ -65,6 +71,7 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
     private static final Set<String> UNLOGGED_WHEN_UNAUTHENTICATED = Set.of("ConfirmSubscription", "Unsubscribe");
     /** What a record writes in place of the address an email subscription names. */
     private static final String REDACTED = "REDACTED";
+    private static final String TOPIC_TYPE = "AWS::SNS::Topic";
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -142,7 +149,24 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
         if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)) {
             return null;
         }
-        return event(operation, null, null, accessKeyId, region, routingContext, REFUSED, refusalMessage(refusal));
+        return event(operation, null, null, accessKeyId, region, routingContext, REFUSED, refusalMessage(refusal),
+                null);
+    }
+
+    /**
+     * The topic a {@code GetTopicAttributes} that failed with {@code errorCode} NotFoundException asked for; null
+     * for any other call.
+     */
+    private ArrayNode resources(String action, ObjectNode requestParameters, String errorCode) {
+        String topicArn = requestParameters == null ? null : JsonNodes.asText(requestParameters.path("topicArn"), null);
+        if (!"GetTopicAttributes".equals(action) || !"NotFoundException".equals(errorCode)
+                || !AwsArnUtils.isArnFor(topicArn, SERVICE)) {
+            return null;
+        }
+        ArrayNode resources = mapper.createArrayNode();
+        resources.addObject().put("accountId", AwsArnUtils.accountOrDefault(topicArn, "")).put("type", TOPIC_TYPE)
+                .put("ARN", topicArn);
+        return resources;
     }
 
     /** What a record reads from the request or the answer, given the service's shapes. */
@@ -170,9 +194,10 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
             ObjectNode requestParameters = redacted(action, parameters.from(shapes));
             ObjectNode answered = errorCode == null && result != null && !catalog.isReadOnly(action)
                     ? result.from(shapes) : null;
+            String recordedError = shapes.recordedErrorCode(errorCode);
             cloudTrail.emitManagementEvent(event(action, requestParameters, answered,
-                    accounts.extractAccessKeyId(authorization), region, context, shapes.recordedErrorCode(errorCode),
-                    errorMessage));
+                    accounts.extractAccessKeyId(authorization), region, context, recordedError, errorMessage,
+                    resources(action, requestParameters, recordedError)));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
@@ -192,12 +217,12 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
     private static CloudTrailService.ManagementEventInput event(String action, ObjectNode requestParameters,
                                                                 ObjectNode result, String accessKeyId, String region,
                                                                 RoutingContext context, String errorCode,
-                                                                String errorMessage) {
+                                                                String errorMessage, ArrayNode resources) {
         HttpServerRequest request = context == null ? null : context.request();
         String sourceIp = request == null ? null : RequestSourceAddress.of(request);
         String userAgent = request == null ? null : request.getHeader("User-Agent");
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
                 requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), sourceIp, userAgent,
-                null, errorCode, errorMessage);
+                null, errorCode, errorMessage, resources);
     }
 }

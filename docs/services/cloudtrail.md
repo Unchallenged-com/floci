@@ -400,6 +400,10 @@ calls (`sns-cloudtrail-events.json`) under their own names, whether they are mad
   one.
 - A failed call keeps its members, under the name of the error shape that answers its code (`NotFoundException`); a
   call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- `resources` names the topic a `GetTopicAttributes` that failed with `NotFoundException` asked for, as
+  `[{"accountId": ..., "type": "AWS::SNS::Topic", "ARN": ...}]`, as a 2026 record of that call does. The other
+  records carry none, a successful `GetTopicAttributes` included, as 2024 and 2025 records of `GetTopicAttributes`,
+  `CreateTopic`, `Subscribe` and `ListTopics` do.
 - "When you aren't logged in to Amazon Web Services (unauthenticated mode), CloudTrail does not log the
   `ConfirmSubscription` or `Unsubscribe` actions": following a confirmation or unsubscribe link without credentials
   leaves no record.
