@@ -55,13 +55,17 @@ public final class CloudTrailShapes {
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
-     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}, with a comma after
-     * the year, as the STS events of the IAM User Guide's CloudTrail page do
-     * ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
+     * A timestamp as CloudTrail writes one in the {@code responseElements} of most JSON services' records, with a
+     * comma after the year, as the KMS guide's examples do ({@code "creationDate": "Aug 10, 2022, 10:38:27 PM"},
+     * https://docs.aws.amazon.com/kms/latest/developerguide/ct-createkey.html), and STS's, as the STS events of the
+     * IAM User Guide's CloudTrail page do ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
      * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
      */
-    private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
+    public static final DateTimeFormatter RECORD_TIMESTAMP_WITH_COMMA =
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+
+    /** What CloudTrail writes in place of a value it keeps out of a record. */
+    public static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
 
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
@@ -89,7 +93,7 @@ public final class CloudTrailShapes {
             String resourceName = "aws/" + name + "-cloudtrail-shapes.json";
             return VendoredResources.read(resourceName, name + " CloudTrail shapes",
                     in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in),
-                            "sts".equals(name) ? STS_RECORD_TIMESTAMP : RECORD_TIMESTAMP));
+                            "sts".equals(name) ? RECORD_TIMESTAMP_WITH_COMMA : RECORD_TIMESTAMP));
         });
     }
 
