@@ -381,6 +381,7 @@ publishing destinations, organization configuration and admin account, Malware P
   and for an answer that carries nothing (`UpdateDetector`, `DeleteDetector`).
 - A call IAM enforcement refuses is recorded as `AccessDenied` with its members and no `errorMessage`: a write carries
   the refusal's message as `"responseElements": {"message": "..."}`, a read-only call `"responseElements": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 - A call that fails otherwise is not recorded yet.
 
 ## EventBridge delivery
