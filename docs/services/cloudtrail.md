@@ -380,6 +380,7 @@ records a secret: a token, a client secret, an assertion or a credential is eith
   with `client_id` alone. Both are `signin.amazonaws.com`, read-only, with `"responseElements": null` and
   `"additionalEventData": {"success": "true", "x-amzn-vpce-id": ""}`, and are the account root user's, whom Floci's
   sign-in grants.
+  Neither carries `resources`, as the guide's records of them (2025) carry none.
 - **OIDC**, as the
   [IAM Identity Center guide lists it](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-info-in-cloudtrail.html#cloudtrail-events-oidc-operations):
   `CreateToken` (`sso.amazonaws.com`) and `CreateTokenWithIAM` (`sso-oauth.amazonaws.com`); `RegisterClient` and
