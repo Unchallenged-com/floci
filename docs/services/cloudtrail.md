@@ -406,6 +406,7 @@ The RDS Data API is a service of its own, not recorded here.
 - A failed call keeps its members, under the name of the error shape botocore's RDS model gives the code it answered
   (`DBInstanceNotFound` is recorded as `DBInstanceNotFoundFault`); a code the model does not declare is kept as
   answered. A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## EventBridge delivery
 
