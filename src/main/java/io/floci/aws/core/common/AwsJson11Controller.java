@@ -19,6 +19,7 @@ import io.floci.aws.services.codepipeline.CodePipelineJsonHandler;
 import io.floci.aws.services.cognito.CognitoJsonHandler;
 import io.floci.aws.services.cognitoidentity.CognitoIdentityJsonHandler;
 import io.floci.aws.services.comprehend.ComprehendJsonHandler;
+import io.floci.aws.services.configservice.ConfigCloudTrailEvents;
 import io.floci.aws.services.configservice.ConfigServiceJsonHandler;
 import io.floci.aws.services.cur.CurJsonHandler;
 import io.floci.aws.services.datasync.DataSyncJsonHandler;
@@ -136,6 +137,7 @@ public class AwsJson11Controller {
     private final CurJsonHandler curJsonHandler;
     private final BcmDataExportsJsonHandler bcmDataExportsJsonHandler;
     private final ConfigServiceJsonHandler configServiceJsonHandler;
+    private final ConfigCloudTrailEvents configCloudTrailEvents;
     private final CloudTrailJsonHandler cloudTrailJsonHandler;
     private final LightsailJsonHandler lightsailJsonHandler;
     private final Route53ResolverJsonHandler route53ResolverJsonHandler;
@@ -195,6 +197,7 @@ public class AwsJson11Controller {
                                CurJsonHandler curJsonHandler,
                                BcmDataExportsJsonHandler bcmDataExportsJsonHandler,
                                ConfigServiceJsonHandler configServiceJsonHandler,
+                               ConfigCloudTrailEvents configCloudTrailEvents,
                                CloudTrailJsonHandler cloudTrailJsonHandler,
                                LightsailJsonHandler lightsailJsonHandler,
                                Route53ResolverJsonHandler route53ResolverJsonHandler,
@@ -258,6 +261,7 @@ public class AwsJson11Controller {
         this.curJsonHandler = curJsonHandler;
         this.bcmDataExportsJsonHandler = bcmDataExportsJsonHandler;
         this.configServiceJsonHandler = configServiceJsonHandler;
+        this.configCloudTrailEvents = configCloudTrailEvents;
         this.cloudTrailJsonHandler = cloudTrailJsonHandler;
         this.lightsailJsonHandler = lightsailJsonHandler;
         this.route53ResolverJsonHandler = route53ResolverJsonHandler;
@@ -393,7 +397,8 @@ public class AwsJson11Controller {
             case "ce" -> costExplorerJsonHandler.handle(action, request, region);
             case "cur" -> curJsonHandler.handle(action, request, region);
             case "bcm-data-exports" -> bcmDataExportsJsonHandler.handle(action, request, region);
-            case "config" -> configServiceJsonHandler.handle(action, request, region);
+            case "config" -> configCloudTrailEvents.recorded(action, request, region, authorization,
+                    () -> configServiceJsonHandler.handle(action, request, region));
             case "cloudtrail" -> cloudTrailJsonHandler.handle(action, request, region);
             case "application-autoscaling" -> applicationAutoScalingJsonHandler.handle(action, request, region);
             case "lightsail" -> lightsailJsonHandler.handle(action, request, region);
