@@ -364,6 +364,9 @@ guide gives without a version where records of its neighbors carry one.
   `PublishLayerVersion` carries `"additionalEventData": {"signatureStatus": "VALID"}`.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement refuses
   is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as the 2026 records of these calls made by a user show none. A `GetFunction`,
+  `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
+  when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
 
 ## Management events and selectors
