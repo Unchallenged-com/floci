@@ -23,11 +23,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -75,7 +72,7 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final String KEY_TYPE = "AWS::KMS::Key";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(true,
-            DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
+            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
 
     /** The operations whose record carries the key's ARN as {@code responseElements.keyId} (the guide's list). */
     static final Set<String> KEY_ARN_IN_RESPONSE = Set.of("CreateAlias", "CreateGrant", "DeleteAlias",

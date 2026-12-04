@@ -54,6 +54,17 @@ public final class CloudTrailShapes {
     private static final DateTimeFormatter RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
+    /**
+     * A timestamp as CloudTrail writes one in the {@code responseElements} of most JSON services' records, with a
+     * comma after the year, as the KMS guide's examples do ({@code "creationDate": "Aug 10, 2022, 10:38:27 PM"},
+     * https://docs.aws.amazon.com/kms/latest/developerguide/ct-createkey.html).
+     */
+    public static final DateTimeFormatter RECORD_TIMESTAMP_WITH_COMMA =
+            DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+
+    /** What CloudTrail writes in place of a value it keeps out of a record. */
+    public static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
     private final JsonNode operations;
