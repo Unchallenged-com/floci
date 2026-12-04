@@ -1,0 +1,1375 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_config_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.14 (installed package)"
+  },
+  "operations": {
+    "DeleteAggregationAuthorization": "DeleteAggregationAuthorizationRequest",
+    "DeleteConfigRule": "DeleteConfigRuleRequest",
+    "DeleteConfigurationAggregator": "DeleteConfigurationAggregatorRequest",
+    "DeleteConfigurationRecorder": "DeleteConfigurationRecorderRequest",
+    "DeleteConformancePack": "DeleteConformancePackRequest",
+    "DeleteDeliveryChannel": "DeleteDeliveryChannelRequest",
+    "DeleteEvaluationResults": "DeleteEvaluationResultsRequest",
+    "DeleteRetentionConfiguration": "DeleteRetentionConfigurationRequest",
+    "DescribeAggregationAuthorizations": "DescribeAggregationAuthorizationsRequest",
+    "DescribeComplianceByConfigRule": "DescribeComplianceByConfigRuleRequest",
+    "DescribeComplianceByResource": "DescribeComplianceByResourceRequest",
+    "DescribeConfigRuleEvaluationStatus": "DescribeConfigRuleEvaluationStatusRequest",
+    "DescribeConfigRules": "DescribeConfigRulesRequest",
+    "DescribeConfigurationAggregators": "DescribeConfigurationAggregatorsRequest",
+    "DescribeConfigurationRecorderStatus": "DescribeConfigurationRecorderStatusRequest",
+    "DescribeConfigurationRecorders": "DescribeConfigurationRecordersRequest",
+    "DescribeConformancePackStatus": "DescribeConformancePackStatusRequest",
+    "DescribeConformancePacks": "DescribeConformancePacksRequest",
+    "DescribeDeliveryChannels": "DescribeDeliveryChannelsRequest",
+    "DescribeRetentionConfigurations": "DescribeRetentionConfigurationsRequest",
+    "GetComplianceDetailsByConfigRule": "GetComplianceDetailsByConfigRuleRequest",
+    "GetComplianceDetailsByResource": "GetComplianceDetailsByResourceRequest",
+    "GetComplianceSummaryByResourceType": "GetComplianceSummaryByResourceTypeRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "PutAggregationAuthorization": "PutAggregationAuthorizationRequest",
+    "PutConfigRule": "PutConfigRuleRequest",
+    "PutConfigurationAggregator": "PutConfigurationAggregatorRequest",
+    "PutConfigurationRecorder": "PutConfigurationRecorderRequest",
+    "PutConformancePack": "PutConformancePackRequest",
+    "PutDeliveryChannel": "PutDeliveryChannelRequest",
+    "PutEvaluations": "PutEvaluationsRequest",
+    "PutExternalEvaluation": "PutExternalEvaluationRequest",
+    "PutRetentionConfiguration": "PutRetentionConfigurationRequest",
+    "StartConfigRulesEvaluation": "StartConfigRulesEvaluationRequest",
+    "StartConfigurationRecorder": "StartConfigurationRecorderRequest",
+    "StopConfigurationRecorder": "StopConfigurationRecorderRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest"
+  },
+  "results": {
+    "DeleteEvaluationResults": {
+      "shape": "DeleteEvaluationResultsResponse",
+      "resultWrapper": null
+    },
+    "DescribeAggregationAuthorizations": {
+      "shape": "DescribeAggregationAuthorizationsResponse",
+      "resultWrapper": null
+    },
+    "DescribeComplianceByConfigRule": {
+      "shape": "DescribeComplianceByConfigRuleResponse",
+      "resultWrapper": null
+    },
+    "DescribeComplianceByResource": {
+      "shape": "DescribeComplianceByResourceResponse",
+      "resultWrapper": null
+    },
+    "DescribeConfigRuleEvaluationStatus": {
+      "shape": "DescribeConfigRuleEvaluationStatusResponse",
+      "resultWrapper": null
+    },
+    "DescribeConfigRules": {
+      "shape": "DescribeConfigRulesResponse",
+      "resultWrapper": null
+    },
+    "DescribeConfigurationAggregators": {
+      "shape": "DescribeConfigurationAggregatorsResponse",
+      "resultWrapper": null
+    },
+    "DescribeConfigurationRecorderStatus": {
+      "shape": "DescribeConfigurationRecorderStatusResponse",
+      "resultWrapper": null
+    },
+    "DescribeConfigurationRecorders": {
+      "shape": "DescribeConfigurationRecordersResponse",
+      "resultWrapper": null
+    },
+    "DescribeConformancePackStatus": {
+      "shape": "DescribeConformancePackStatusResponse",
+      "resultWrapper": null
+    },
+    "DescribeConformancePacks": {
+      "shape": "DescribeConformancePacksResponse",
+      "resultWrapper": null
+    },
+    "DescribeDeliveryChannels": {
+      "shape": "DescribeDeliveryChannelsResponse",
+      "resultWrapper": null
+    },
+    "DescribeRetentionConfigurations": {
+      "shape": "DescribeRetentionConfigurationsResponse",
+      "resultWrapper": null
+    },
+    "GetComplianceDetailsByConfigRule": {
+      "shape": "GetComplianceDetailsByConfigRuleResponse",
+      "resultWrapper": null
+    },
+    "GetComplianceDetailsByResource": {
+      "shape": "GetComplianceDetailsByResourceResponse",
+      "resultWrapper": null
+    },
+    "GetComplianceSummaryByConfigRule": {
+      "shape": "GetComplianceSummaryByConfigRuleResponse",
+      "resultWrapper": null
+    },
+    "GetComplianceSummaryByResourceType": {
+      "shape": "GetComplianceSummaryByResourceTypeResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "PutAggregationAuthorization": {
+      "shape": "PutAggregationAuthorizationResponse",
+      "resultWrapper": null
+    },
+    "PutConfigurationAggregator": {
+      "shape": "PutConfigurationAggregatorResponse",
+      "resultWrapper": null
+    },
+    "PutConformancePack": {
+      "shape": "PutConformancePackResponse",
+      "resultWrapper": null
+    },
+    "PutEvaluations": {
+      "shape": "PutEvaluationsResponse",
+      "resultWrapper": null
+    },
+    "PutExternalEvaluation": {
+      "shape": "PutExternalEvaluationResponse",
+      "resultWrapper": null
+    },
+    "PutRetentionConfiguration": {
+      "shape": "PutRetentionConfigurationResponse",
+      "resultWrapper": null
+    },
+    "StartConfigRulesEvaluation": {
+      "shape": "StartConfigRulesEvaluationResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccountAggregationSource": {
+      "type": "structure",
+      "members": {
+        "AccountIds": "AccountAggregationSourceAccountList",
+        "AllAwsRegions": "Boolean",
+        "AwsRegions": "AggregatorRegionList"
+      }
+    },
+    "AccountAggregationSourceAccountList": {
+      "type": "list",
+      "member": "AccountId"
+    },
+    "AccountAggregationSourceList": {
+      "type": "list",
+      "member": "AccountAggregationSource"
+    },
+    "AccountId": {
+      "type": "string"
+    },
+    "AggregationAuthorization": {
+      "type": "structure",
+      "members": {
+        "AggregationAuthorizationArn": "String",
+        "AuthorizedAccountId": "AccountId",
+        "AuthorizedAwsRegion": "AwsRegion",
+        "CreationTime": "Date"
+      }
+    },
+    "AggregationAuthorizationList": {
+      "type": "list",
+      "member": "AggregationAuthorization"
+    },
+    "AggregatorFilterResourceType": {
+      "type": "structure",
+      "members": {
+        "Type": "AggregatorFilterType",
+        "Value": "ResourceTypeValueList"
+      }
+    },
+    "AggregatorFilterServicePrincipal": {
+      "type": "structure",
+      "members": {
+        "Type": "AggregatorFilterType",
+        "Value": "ServicePrincipalValueList"
+      }
+    },
+    "AggregatorFilterType": {
+      "type": "string"
+    },
+    "AggregatorFilters": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "AggregatorFilterResourceType",
+        "ServicePrincipal": "AggregatorFilterServicePrincipal"
+      }
+    },
+    "AggregatorRegionList": {
+      "type": "list",
+      "member": "String"
+    },
+    "AllSupported": {
+      "type": "boolean"
+    },
+    "AmazonResourceName": {
+      "type": "string"
+    },
+    "AwsRegion": {
+      "type": "string"
+    },
+    "BaseResourceId": {
+      "type": "string"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "ChannelName": {
+      "type": "string"
+    },
+    "Compliance": {
+      "type": "structure",
+      "members": {
+        "ComplianceType": "ComplianceType",
+        "ComplianceContributorCount": "ComplianceContributorCount"
+      }
+    },
+    "ComplianceByConfigRule": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "StringWithCharLimit64",
+        "Compliance": "Compliance"
+      }
+    },
+    "ComplianceByConfigRules": {
+      "type": "list",
+      "member": "ComplianceByConfigRule"
+    },
+    "ComplianceByResource": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "StringWithCharLimit256",
+        "ResourceId": "BaseResourceId",
+        "Compliance": "Compliance"
+      }
+    },
+    "ComplianceByResources": {
+      "type": "list",
+      "member": "ComplianceByResource"
+    },
+    "ComplianceContributorCount": {
+      "type": "structure",
+      "members": {
+        "CappedCount": "Integer",
+        "CapExceeded": "Boolean"
+      }
+    },
+    "ComplianceResourceTypes": {
+      "type": "list",
+      "member": "StringWithCharLimit256"
+    },
+    "ComplianceSummariesByResourceType": {
+      "type": "list",
+      "member": "ComplianceSummaryByResourceType"
+    },
+    "ComplianceSummary": {
+      "type": "structure",
+      "members": {
+        "CompliantResourceCount": "ComplianceContributorCount",
+        "NonCompliantResourceCount": "ComplianceContributorCount",
+        "ComplianceSummaryTimestamp": "Date"
+      }
+    },
+    "ComplianceSummaryByResourceType": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "StringWithCharLimit256",
+        "ComplianceSummary": "ComplianceSummary"
+      }
+    },
+    "ComplianceType": {
+      "type": "string"
+    },
+    "ComplianceTypes": {
+      "type": "list",
+      "member": "ComplianceType"
+    },
+    "ConfigRule": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "ConfigRuleName",
+        "ConfigRuleArn": "StringWithCharLimit256",
+        "ConfigRuleId": "StringWithCharLimit64",
+        "Description": "EmptiableStringWithCharLimit256",
+        "Scope": "Scope",
+        "Source": "Source",
+        "InputParameters": "StringWithCharLimit1024",
+        "MaximumExecutionFrequency": "MaximumExecutionFrequency",
+        "ConfigRuleState": "ConfigRuleState",
+        "CreatedBy": "StringWithCharLimit256",
+        "EvaluationModes": "EvaluationModes",
+        "RuleEvaluationVisibility": "RuleEvaluationVisibility"
+      }
+    },
+    "ConfigRuleEvaluationStatus": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "ConfigRuleName",
+        "ConfigRuleArn": "String",
+        "ConfigRuleId": "String",
+        "LastSuccessfulInvocationTime": "Date",
+        "LastFailedInvocationTime": "Date",
+        "LastSuccessfulEvaluationTime": "Date",
+        "LastFailedEvaluationTime": "Date",
+        "FirstActivatedTime": "Date",
+        "LastDeactivatedTime": "Date",
+        "LastErrorCode": "String",
+        "LastErrorMessage": "String",
+        "FirstEvaluationStarted": "Boolean",
+        "LastDebugLogDeliveryStatus": "String",
+        "LastDebugLogDeliveryStatusReason": "String",
+        "LastDebugLogDeliveryTime": "Date"
+      }
+    },
+    "ConfigRuleEvaluationStatusList": {
+      "type": "list",
+      "member": "ConfigRuleEvaluationStatus"
+    },
+    "ConfigRuleName": {
+      "type": "string"
+    },
+    "ConfigRuleNames": {
+      "type": "list",
+      "member": "ConfigRuleName"
+    },
+    "ConfigRuleState": {
+      "type": "string"
+    },
+    "ConfigRules": {
+      "type": "list",
+      "member": "ConfigRule"
+    },
+    "ConfigSnapshotDeliveryProperties": {
+      "type": "structure",
+      "members": {
+        "deliveryFrequency": "MaximumExecutionFrequency"
+      }
+    },
+    "ConfigurationAggregator": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregatorName": "ConfigurationAggregatorName",
+        "ConfigurationAggregatorArn": "ConfigurationAggregatorArn",
+        "AccountAggregationSources": "AccountAggregationSourceList",
+        "OrganizationAggregationSource": "OrganizationAggregationSource",
+        "CreationTime": "Date",
+        "LastUpdatedTime": "Date",
+        "CreatedBy": "StringWithCharLimit256",
+        "AggregatorFilters": "AggregatorFilters"
+      }
+    },
+    "ConfigurationAggregatorArn": {
+      "type": "string"
+    },
+    "ConfigurationAggregatorList": {
+      "type": "list",
+      "member": "ConfigurationAggregator"
+    },
+    "ConfigurationAggregatorName": {
+      "type": "string"
+    },
+    "ConfigurationAggregatorNameList": {
+      "type": "list",
+      "member": "ConfigurationAggregatorName"
+    },
+    "ConfigurationRecorder": {
+      "type": "structure",
+      "members": {
+        "arn": "AmazonResourceName",
+        "name": "RecorderName",
+        "roleARN": "String",
+        "recordingGroup": "RecordingGroup",
+        "recordingMode": "RecordingMode",
+        "recordingScope": "RecordingScope",
+        "servicePrincipal": "ServicePrincipal",
+        "connectorArn": "AmazonResourceName",
+        "scopeConfiguration": "ScopeConfiguration"
+      }
+    },
+    "ConfigurationRecorderList": {
+      "type": "list",
+      "member": "ConfigurationRecorder"
+    },
+    "ConfigurationRecorderNameList": {
+      "type": "list",
+      "member": "RecorderName"
+    },
+    "ConfigurationRecorderStatus": {
+      "type": "structure",
+      "members": {
+        "arn": "AmazonResourceName",
+        "name": "String",
+        "lastStartTime": "Date",
+        "lastStopTime": "Date",
+        "recording": "Boolean",
+        "lastStatus": "RecorderStatus",
+        "lastErrorCode": "String",
+        "lastErrorMessage": "String",
+        "lastStatusChangeTime": "Date",
+        "servicePrincipal": "ServicePrincipal"
+      }
+    },
+    "ConfigurationRecorderStatusList": {
+      "type": "list",
+      "member": "ConfigurationRecorderStatus"
+    },
+    "ConformancePackArn": {
+      "type": "string"
+    },
+    "ConformancePackDetail": {
+      "type": "structure",
+      "members": {
+        "ConformancePackName": "ConformancePackName",
+        "ConformancePackArn": "ConformancePackArn",
+        "ConformancePackId": "ConformancePackId",
+        "DeliveryS3Bucket": "DeliveryS3Bucket",
+        "DeliveryS3KeyPrefix": "DeliveryS3KeyPrefix",
+        "ConformancePackInputParameters": "ConformancePackInputParameters",
+        "LastUpdateRequestedTime": "Date",
+        "CreatedBy": "StringWithCharLimit256",
+        "TemplateSSMDocumentDetails": "TemplateSSMDocumentDetails",
+        "Type": "ConformancePackType",
+        "Source": "ConformancePackSource",
+        "Scope": "ConformancePackScope"
+      }
+    },
+    "ConformancePackDetailList": {
+      "type": "list",
+      "member": "ConformancePackDetail"
+    },
+    "ConformancePackId": {
+      "type": "string"
+    },
+    "ConformancePackInputParameter": {
+      "type": "structure",
+      "members": {
+        "ParameterName": "ParameterName",
+        "ParameterValue": "ParameterValue"
+      }
+    },
+    "ConformancePackInputParameters": {
+      "type": "list",
+      "member": "ConformancePackInputParameter"
+    },
+    "ConformancePackName": {
+      "type": "string"
+    },
+    "ConformancePackNamesList": {
+      "type": "list",
+      "member": "ConformancePackName"
+    },
+    "ConformancePackScope": {
+      "type": "structure",
+      "members": {
+        "TagKey": "TagKey",
+        "TagValue": "TagValue"
+      }
+    },
+    "ConformancePackSource": {
+      "type": "structure",
+      "members": {
+        "SourceIdentifier": "ConformancePackSourceIdentifier"
+      }
+    },
+    "ConformancePackSourceIdentifier": {
+      "type": "string"
+    },
+    "ConformancePackState": {
+      "type": "string"
+    },
+    "ConformancePackStatusDetail": {
+      "type": "structure",
+      "members": {
+        "ConformancePackName": "ConformancePackName",
+        "ConformancePackId": "ConformancePackId",
+        "ConformancePackArn": "ConformancePackArn",
+        "ConformancePackState": "ConformancePackState",
+        "StackArn": "StackArn",
+        "ConformancePackStatusReason": "ConformancePackStatusReason",
+        "LastUpdateRequestedTime": "Date",
+        "LastUpdateCompletedTime": "Date",
+        "Type": "ConformancePackType"
+      }
+    },
+    "ConformancePackStatusDetailsList": {
+      "type": "list",
+      "member": "ConformancePackStatusDetail"
+    },
+    "ConformancePackStatusReason": {
+      "type": "string"
+    },
+    "ConformancePackType": {
+      "type": "string"
+    },
+    "ConformancePackTypeList": {
+      "type": "list",
+      "member": "ConformancePackType"
+    },
+    "CustomPolicyDetails": {
+      "type": "structure",
+      "members": {
+        "PolicyRuntime": "PolicyRuntime",
+        "PolicyText": "PolicyText",
+        "EnableDebugLogDelivery": "Boolean"
+      }
+    },
+    "Date": {
+      "type": "timestamp"
+    },
+    "DeleteAggregationAuthorizationRequest": {
+      "type": "structure",
+      "members": {
+        "AuthorizedAccountId": "AccountId",
+        "AuthorizedAwsRegion": "AwsRegion"
+      }
+    },
+    "DeleteConfigRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "ConfigRuleName"
+      }
+    },
+    "DeleteConfigurationAggregatorRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregatorName": "ConfigurationAggregatorName"
+      }
+    },
+    "DeleteConfigurationRecorderRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorderName": "RecorderName"
+      }
+    },
+    "DeleteConformancePackRequest": {
+      "type": "structure",
+      "members": {
+        "ConformancePackName": "ConformancePackName"
+      }
+    },
+    "DeleteDeliveryChannelRequest": {
+      "type": "structure",
+      "members": {
+        "DeliveryChannelName": "ChannelName"
+      }
+    },
+    "DeleteEvaluationResultsRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "StringWithCharLimit64"
+      }
+    },
+    "DeleteEvaluationResultsResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteRetentionConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "RetentionConfigurationName": "RetentionConfigurationName"
+      }
+    },
+    "DeliveryChannel": {
+      "type": "structure",
+      "members": {
+        "name": "ChannelName",
+        "s3BucketName": "String",
+        "s3KeyPrefix": "String",
+        "s3KmsKeyArn": "String",
+        "snsTopicARN": "String",
+        "configSnapshotDeliveryProperties": "ConfigSnapshotDeliveryProperties"
+      }
+    },
+    "DeliveryChannelList": {
+      "type": "list",
+      "member": "DeliveryChannel"
+    },
+    "DeliveryChannelNameList": {
+      "type": "list",
+      "member": "ChannelName"
+    },
+    "DeliveryS3Bucket": {
+      "type": "string"
+    },
+    "DeliveryS3KeyPrefix": {
+      "type": "string"
+    },
+    "DescribeAggregationAuthorizationsRequest": {
+      "type": "structure",
+      "members": {
+        "Limit": "Limit",
+        "NextToken": "String"
+      }
+    },
+    "DescribeAggregationAuthorizationsResponse": {
+      "type": "structure",
+      "members": {
+        "AggregationAuthorizations": "AggregationAuthorizationList",
+        "NextToken": "String"
+      }
+    },
+    "DescribeComplianceByConfigRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleNames": "ConfigRuleNames",
+        "ComplianceTypes": "ComplianceTypes",
+        "NextToken": "String"
+      }
+    },
+    "DescribeComplianceByConfigRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ComplianceByConfigRules": "ComplianceByConfigRules",
+        "NextToken": "String"
+      }
+    },
+    "DescribeComplianceByResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "StringWithCharLimit256",
+        "ResourceId": "BaseResourceId",
+        "ComplianceTypes": "ComplianceTypes",
+        "Limit": "Limit",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeComplianceByResourceResponse": {
+      "type": "structure",
+      "members": {
+        "ComplianceByResources": "ComplianceByResources",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeConfigRuleEvaluationStatusRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleNames": "ConfigRuleNames",
+        "NextToken": "String",
+        "Limit": "RuleLimit"
+      }
+    },
+    "DescribeConfigRuleEvaluationStatusResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigRulesEvaluationStatus": "ConfigRuleEvaluationStatusList",
+        "NextToken": "String"
+      }
+    },
+    "DescribeConfigRulesFilters": {
+      "type": "structure",
+      "members": {
+        "EvaluationMode": "EvaluationMode",
+        "RuleEvaluationVisibility": "RuleEvaluationVisibility"
+      }
+    },
+    "DescribeConfigRulesRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleNames": "ConfigRuleNames",
+        "Filters": "DescribeConfigRulesFilters",
+        "NextToken": "String"
+      }
+    },
+    "DescribeConfigRulesResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigRules": "ConfigRules",
+        "NextToken": "String"
+      }
+    },
+    "DescribeConfigurationAggregatorsRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregatorNames": "ConfigurationAggregatorNameList",
+        "NextToken": "String",
+        "Limit": "Limit"
+      }
+    },
+    "DescribeConfigurationAggregatorsResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregators": "ConfigurationAggregatorList",
+        "NextToken": "String"
+      }
+    },
+    "DescribeConfigurationRecorderStatusRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorderNames": "ConfigurationRecorderNameList",
+        "ServicePrincipal": "ServicePrincipal",
+        "Arn": "AmazonResourceName"
+      }
+    },
+    "DescribeConfigurationRecorderStatusResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecordersStatus": "ConfigurationRecorderStatusList"
+      }
+    },
+    "DescribeConfigurationRecordersRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorderNames": "ConfigurationRecorderNameList",
+        "ServicePrincipal": "ServicePrincipal",
+        "Arn": "AmazonResourceName"
+      }
+    },
+    "DescribeConfigurationRecordersResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorders": "ConfigurationRecorderList"
+      }
+    },
+    "DescribeConformancePackStatusRequest": {
+      "type": "structure",
+      "members": {
+        "ConformancePackNames": "ConformancePackNamesList",
+        "Filters": "DescribeConformancePacksFilters",
+        "Limit": "PageSizeLimit",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeConformancePackStatusResponse": {
+      "type": "structure",
+      "members": {
+        "ConformancePackStatusDetails": "ConformancePackStatusDetailsList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeConformancePacksFilters": {
+      "type": "structure",
+      "members": {
+        "Types": "ConformancePackTypeList"
+      }
+    },
+    "DescribeConformancePacksRequest": {
+      "type": "structure",
+      "members": {
+        "ConformancePackNames": "ConformancePackNamesList",
+        "Filters": "DescribeConformancePacksFilters",
+        "Limit": "PageSizeLimit",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeConformancePacksResponse": {
+      "type": "structure",
+      "members": {
+        "ConformancePackDetails": "ConformancePackDetailList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeDeliveryChannelsRequest": {
+      "type": "structure",
+      "members": {
+        "DeliveryChannelNames": "DeliveryChannelNameList"
+      }
+    },
+    "DescribeDeliveryChannelsResponse": {
+      "type": "structure",
+      "members": {
+        "DeliveryChannels": "DeliveryChannelList"
+      }
+    },
+    "DescribeRetentionConfigurationsRequest": {
+      "type": "structure",
+      "members": {
+        "RetentionConfigurationNames": "RetentionConfigurationNameList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeRetentionConfigurationsResponse": {
+      "type": "structure",
+      "members": {
+        "RetentionConfigurations": "RetentionConfigurationList",
+        "NextToken": "NextToken"
+      }
+    },
+    "Description": {
+      "type": "string"
+    },
+    "EmptiableStringWithCharLimit256": {
+      "type": "string"
+    },
+    "Evaluation": {
+      "type": "structure",
+      "members": {
+        "ComplianceResourceType": "StringWithCharLimit256",
+        "ComplianceResourceId": "BaseResourceId",
+        "ComplianceType": "ComplianceType",
+        "Annotation": "StringWithCharLimit256",
+        "OrderingTimestamp": "OrderingTimestamp"
+      }
+    },
+    "EvaluationMode": {
+      "type": "string"
+    },
+    "EvaluationModeConfiguration": {
+      "type": "structure",
+      "members": {
+        "Mode": "EvaluationMode"
+      }
+    },
+    "EvaluationModes": {
+      "type": "list",
+      "member": "EvaluationModeConfiguration"
+    },
+    "EvaluationResult": {
+      "type": "structure",
+      "members": {
+        "EvaluationResultIdentifier": "EvaluationResultIdentifier",
+        "ComplianceType": "ComplianceType",
+        "ResultRecordedTime": "Date",
+        "ConfigRuleInvokedTime": "Date",
+        "Annotation": "StringWithCharLimit256",
+        "ResultToken": "String"
+      }
+    },
+    "EvaluationResultIdentifier": {
+      "type": "structure",
+      "members": {
+        "EvaluationResultQualifier": "EvaluationResultQualifier",
+        "OrderingTimestamp": "Date",
+        "ResourceEvaluationId": "ResourceEvaluationId"
+      }
+    },
+    "EvaluationResultQualifier": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "ConfigRuleName",
+        "ResourceType": "StringWithCharLimit256",
+        "ResourceId": "BaseResourceId",
+        "EvaluationMode": "EvaluationMode"
+      }
+    },
+    "EvaluationResults": {
+      "type": "list",
+      "member": "EvaluationResult"
+    },
+    "Evaluations": {
+      "type": "list",
+      "member": "Evaluation"
+    },
+    "EventSource": {
+      "type": "string"
+    },
+    "ExclusionByResourceTypes": {
+      "type": "structure",
+      "members": {
+        "resourceTypes": "ResourceTypeList"
+      }
+    },
+    "ExternalEvaluation": {
+      "type": "structure",
+      "members": {
+        "ComplianceResourceType": "StringWithCharLimit256",
+        "ComplianceResourceId": "BaseResourceId",
+        "ComplianceType": "ComplianceType",
+        "Annotation": "StringWithCharLimit256",
+        "OrderingTimestamp": "OrderingTimestamp"
+      }
+    },
+    "GetComplianceDetailsByConfigRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "StringWithCharLimit64",
+        "ComplianceTypes": "ComplianceTypes",
+        "Limit": "Limit",
+        "NextToken": "NextToken"
+      }
+    },
+    "GetComplianceDetailsByConfigRuleResponse": {
+      "type": "structure",
+      "members": {
+        "EvaluationResults": "EvaluationResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "GetComplianceDetailsByResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceType": "StringWithCharLimit256",
+        "ResourceId": "BaseResourceId",
+        "ComplianceTypes": "ComplianceTypes",
+        "NextToken": "String",
+        "ResourceEvaluationId": "ResourceEvaluationId"
+      }
+    },
+    "GetComplianceDetailsByResourceResponse": {
+      "type": "structure",
+      "members": {
+        "EvaluationResults": "EvaluationResults",
+        "NextToken": "String"
+      }
+    },
+    "GetComplianceSummaryByConfigRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ComplianceSummary": "ComplianceSummary"
+      }
+    },
+    "GetComplianceSummaryByResourceTypeRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceTypes": "ResourceTypes"
+      }
+    },
+    "GetComplianceSummaryByResourceTypeResponse": {
+      "type": "structure",
+      "members": {
+        "ComplianceSummariesByResourceType": "ComplianceSummariesByResourceType"
+      }
+    },
+    "IncludeGlobalResourceTypes": {
+      "type": "boolean"
+    },
+    "IncludedRegions": {
+      "type": "list",
+      "member": "ThirdPartyCloudRegion"
+    },
+    "Integer": {
+      "type": "integer"
+    },
+    "Limit": {
+      "type": "integer"
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "AmazonResourceName",
+        "Limit": "Limit",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagList",
+        "NextToken": "NextToken"
+      }
+    },
+    "MaximumExecutionFrequency": {
+      "type": "string"
+    },
+    "MessageType": {
+      "type": "string"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "OrderingTimestamp": {
+      "type": "timestamp"
+    },
+    "OrganizationAggregationSource": {
+      "type": "structure",
+      "members": {
+        "RoleArn": "String",
+        "AwsRegions": "AggregatorRegionList",
+        "AllAwsRegions": "Boolean"
+      }
+    },
+    "Owner": {
+      "type": "string"
+    },
+    "PageSizeLimit": {
+      "type": "integer"
+    },
+    "ParameterName": {
+      "type": "string"
+    },
+    "ParameterValue": {
+      "type": "string"
+    },
+    "PolicyRuntime": {
+      "type": "string"
+    },
+    "PolicyText": {
+      "type": "string"
+    },
+    "PutAggregationAuthorizationRequest": {
+      "type": "structure",
+      "members": {
+        "AuthorizedAccountId": "AccountId",
+        "AuthorizedAwsRegion": "AwsRegion",
+        "Tags": "TagsList"
+      }
+    },
+    "PutAggregationAuthorizationResponse": {
+      "type": "structure",
+      "members": {
+        "AggregationAuthorization": "AggregationAuthorization"
+      }
+    },
+    "PutConfigRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRule": "ConfigRule",
+        "Tags": "TagsList"
+      }
+    },
+    "PutConfigurationAggregatorRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregatorName": "ConfigurationAggregatorName",
+        "AccountAggregationSources": "AccountAggregationSourceList",
+        "OrganizationAggregationSource": "OrganizationAggregationSource",
+        "Tags": "TagsList",
+        "AggregatorFilters": "AggregatorFilters"
+      }
+    },
+    "PutConfigurationAggregatorResponse": {
+      "type": "structure",
+      "members": {
+        "ConfigurationAggregator": "ConfigurationAggregator"
+      }
+    },
+    "PutConfigurationRecorderRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorder": "ConfigurationRecorder",
+        "Tags": "TagsList"
+      }
+    },
+    "PutConformancePackRequest": {
+      "type": "structure",
+      "members": {
+        "ConformancePackName": "ConformancePackName",
+        "TemplateS3Uri": "TemplateS3Uri",
+        "TemplateBody": "TemplateBody",
+        "DeliveryS3Bucket": "DeliveryS3Bucket",
+        "DeliveryS3KeyPrefix": "DeliveryS3KeyPrefix",
+        "ConformancePackInputParameters": "ConformancePackInputParameters",
+        "TemplateSSMDocumentDetails": "TemplateSSMDocumentDetails",
+        "Tags": "TagsList",
+        "Source": "ConformancePackSource",
+        "Scope": "ConformancePackScope"
+      }
+    },
+    "PutConformancePackResponse": {
+      "type": "structure",
+      "members": {
+        "ConformancePackArn": "ConformancePackArn"
+      }
+    },
+    "PutDeliveryChannelRequest": {
+      "type": "structure",
+      "members": {
+        "DeliveryChannel": "DeliveryChannel"
+      }
+    },
+    "PutEvaluationsRequest": {
+      "type": "structure",
+      "members": {
+        "Evaluations": "Evaluations",
+        "ResultToken": "String",
+        "TestMode": "Boolean"
+      }
+    },
+    "PutEvaluationsResponse": {
+      "type": "structure",
+      "members": {
+        "FailedEvaluations": "Evaluations"
+      }
+    },
+    "PutExternalEvaluationRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleName": "ConfigRuleName",
+        "ExternalEvaluation": "ExternalEvaluation"
+      }
+    },
+    "PutExternalEvaluationResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "PutRetentionConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "RetentionPeriodInDays": "RetentionPeriodInDays"
+      }
+    },
+    "PutRetentionConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "RetentionConfiguration": "RetentionConfiguration"
+      }
+    },
+    "RecorderName": {
+      "type": "string"
+    },
+    "RecorderStatus": {
+      "type": "string"
+    },
+    "RecordingFrequency": {
+      "type": "string"
+    },
+    "RecordingGroup": {
+      "type": "structure",
+      "members": {
+        "allSupported": "AllSupported",
+        "includeGlobalResourceTypes": "IncludeGlobalResourceTypes",
+        "resourceTypes": "ResourceTypeList",
+        "exclusionByResourceTypes": "ExclusionByResourceTypes",
+        "recordingStrategy": "RecordingStrategy"
+      }
+    },
+    "RecordingMode": {
+      "type": "structure",
+      "members": {
+        "recordingFrequency": "RecordingFrequency",
+        "recordingModeOverrides": "RecordingModeOverrides"
+      }
+    },
+    "RecordingModeOverride": {
+      "type": "structure",
+      "members": {
+        "description": "Description",
+        "resourceTypes": "RecordingModeResourceTypesList",
+        "recordingFrequency": "RecordingFrequency"
+      }
+    },
+    "RecordingModeOverrides": {
+      "type": "list",
+      "member": "RecordingModeOverride"
+    },
+    "RecordingModeResourceTypesList": {
+      "type": "list",
+      "member": "ResourceType"
+    },
+    "RecordingScope": {
+      "type": "string"
+    },
+    "RecordingStrategy": {
+      "type": "structure",
+      "members": {
+        "useOnly": "RecordingStrategyType"
+      }
+    },
+    "RecordingStrategyType": {
+      "type": "string"
+    },
+    "ReevaluateConfigRuleNames": {
+      "type": "list",
+      "member": "ConfigRuleName"
+    },
+    "ResourceEvaluationId": {
+      "type": "string"
+    },
+    "ResourceType": {
+      "type": "string"
+    },
+    "ResourceTypeList": {
+      "type": "list",
+      "member": "ResourceType"
+    },
+    "ResourceTypeValue": {
+      "type": "string"
+    },
+    "ResourceTypeValueList": {
+      "type": "list",
+      "member": "ResourceTypeValue"
+    },
+    "ResourceTypes": {
+      "type": "list",
+      "member": "StringWithCharLimit256"
+    },
+    "RetentionConfiguration": {
+      "type": "structure",
+      "members": {
+        "Name": "RetentionConfigurationName",
+        "RetentionPeriodInDays": "RetentionPeriodInDays"
+      }
+    },
+    "RetentionConfigurationList": {
+      "type": "list",
+      "member": "RetentionConfiguration"
+    },
+    "RetentionConfigurationName": {
+      "type": "string"
+    },
+    "RetentionConfigurationNameList": {
+      "type": "list",
+      "member": "RetentionConfigurationName"
+    },
+    "RetentionPeriodInDays": {
+      "type": "integer"
+    },
+    "RuleEvaluationVisibility": {
+      "type": "string"
+    },
+    "RuleLimit": {
+      "type": "integer"
+    },
+    "SSMDocumentName": {
+      "type": "string"
+    },
+    "SSMDocumentVersion": {
+      "type": "string"
+    },
+    "Scope": {
+      "type": "structure",
+      "members": {
+        "ComplianceResourceTypes": "ComplianceResourceTypes",
+        "TagKey": "StringWithCharLimit128",
+        "TagValue": "StringWithCharLimit256",
+        "ComplianceResourceId": "BaseResourceId",
+        "ServicePrincipals": "ServicePrincipals"
+      }
+    },
+    "ScopeConfiguration": {
+      "type": "structure",
+      "members": {
+        "scopeType": "ScopeType",
+        "scopeValues": "ScopeValues",
+        "allRegions": "Boolean",
+        "includedRegions": "IncludedRegions"
+      }
+    },
+    "ScopeType": {
+      "type": "string"
+    },
+    "ScopeValue": {
+      "type": "string"
+    },
+    "ScopeValues": {
+      "type": "list",
+      "member": "ScopeValue"
+    },
+    "ServicePrincipal": {
+      "type": "string"
+    },
+    "ServicePrincipalValue": {
+      "type": "string"
+    },
+    "ServicePrincipalValueList": {
+      "type": "list",
+      "member": "ServicePrincipalValue"
+    },
+    "ServicePrincipals": {
+      "type": "list",
+      "member": "StringWithCharLimit128"
+    },
+    "Source": {
+      "type": "structure",
+      "members": {
+        "Owner": "Owner",
+        "SourceIdentifier": "StringWithCharLimit256",
+        "SourceDetails": "SourceDetails",
+        "CustomPolicyDetails": "CustomPolicyDetails"
+      }
+    },
+    "SourceDetail": {
+      "type": "structure",
+      "members": {
+        "EventSource": "EventSource",
+        "MessageType": "MessageType",
+        "MaximumExecutionFrequency": "MaximumExecutionFrequency"
+      }
+    },
+    "SourceDetails": {
+      "type": "list",
+      "member": "SourceDetail"
+    },
+    "StackArn": {
+      "type": "string"
+    },
+    "StartConfigRulesEvaluationRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigRuleNames": "ReevaluateConfigRuleNames"
+      }
+    },
+    "StartConfigRulesEvaluationResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "StartConfigurationRecorderRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorderName": "RecorderName"
+      }
+    },
+    "StopConfigurationRecorderRequest": {
+      "type": "structure",
+      "members": {
+        "ConfigurationRecorderName": "RecorderName"
+      }
+    },
+    "String": {
+      "type": "string"
+    },
+    "StringWithCharLimit1024": {
+      "type": "string"
+    },
+    "StringWithCharLimit128": {
+      "type": "string"
+    },
+    "StringWithCharLimit256": {
+      "type": "string"
+    },
+    "StringWithCharLimit64": {
+      "type": "string"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "AmazonResourceName",
+        "Tags": "TagList"
+      }
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TagsList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TemplateBody": {
+      "type": "string"
+    },
+    "TemplateS3Uri": {
+      "type": "string"
+    },
+    "TemplateSSMDocumentDetails": {
+      "type": "structure",
+      "members": {
+        "DocumentName": "SSMDocumentName",
+        "DocumentVersion": "SSMDocumentVersion"
+      }
+    },
+    "ThirdPartyCloudRegion": {
+      "type": "string"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "AmazonResourceName",
+        "TagKeys": "TagKeyList"
+      }
+    }
+  }
+}
