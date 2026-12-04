@@ -132,6 +132,13 @@ class SnsCloudTrailIntegrationTest {
         assertThat(missing.path("errorCode").asString(), equalTo("NotFoundException"));
         assertThat(missing.path("requestParameters").path("topicArn").asString(), equalTo(topicArn + "-missing"));
         assertThat(missing.path("responseElements").isNull(), equalTo(true));
+        // As a GetTopicAttributes that failed with NotFoundException names the topic it asked for, in a 2026 record,
+        // in this key order; the successful ones of 2025 name none.
+        assertThat(missing.path("resources").toString(), equalTo("[{\"accountId\":\"" + account
+                + "\",\"type\":\"AWS::SNS::Topic\",\"ARN\":\"" + topicArn + "-missing\"}]"));
+        assertThat(read.has("resources"), equalTo(false));
+        assertThat(create.has("resources"), equalTo(false));
+        assertThat(failed.has("resources"), equalTo(false));
         assertThat(records.stream().anyMatch(r -> "ListTopics".equals(r.path("eventName").asString())),
                 equalTo(true));
 
@@ -168,6 +175,7 @@ class SnsCloudTrailIntegrationTest {
         assertThat(refused.path("errorMessage").asString(), equalTo(message));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
+        assertThat(refused.has("resources"), equalTo(false));
     }
 
     @Test
