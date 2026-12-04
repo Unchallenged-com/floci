@@ -44,8 +44,8 @@ public interface ManagementEventSource {
     String REFUSED = "AccessDenied";
 
     /**
-     * The message {@code refusal} answers with: a JSON error's {@code message}, or a Query or XML error's
-     * {@code Message}; null for one that carries neither, such as a CBOR one.
+     * The message {@code refusal} answers with: a JSON error's {@code message} ({@code Message} in Lambda's), or a
+     * Query or XML error's {@code Message}; null for one that carries neither, such as a CBOR one.
      */
     default String refusalMessage(Response refusal) {
         if (refusal == null) {
@@ -53,6 +53,9 @@ public interface ManagementEventSource {
         }
         if (refusal.getEntity() instanceof AwsErrorResponse error) {
             return error.message();
+        }
+        if (refusal.getEntity() instanceof Map<?, ?> error && error.get("Message") instanceof String message) {
+            return message;
         }
         return refusal.getEntity() instanceof String xml ? XmlParser.extractFirst(xml, "Message", null) : null;
     }

@@ -27,6 +27,7 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -136,6 +137,32 @@ class LogsCloudTrailIntegrationTest {
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.has("resources"), equalTo(false));
+    }
+
+    @Test
+    void aCreateRefusedForTheTagsItCarriesIsRecorded() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-logs-logs-" + suffix;
+        startTrail(account, "ct-logs-" + suffix, logs);
+        String user = "ct-user-" + suffix;
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), user);
+        EnforcementFixtures.putUserPolicy(baseUri.getPort(), auth(account, "iam"), user, "create",
+                "{\"Version\":\"2012-10-17\",\"Statement\":["
+                        + EnforcementFixtures.statement("Allow", "logs:CreateLogGroup", "*") + "]}");
+
+        JsonPath answer = logs(credentials.accessKeyId(), "CreateLogGroup",
+                "{\"logGroupName\": \"/ct/" + suffix + "\", \"tags\": {\"Team\": \"ops\"}}")
+                .statusCode(400).extract().jsonPath();
+
+        // The create is allowed, the tags it carries are not: the refused call is recorded all the same.
+        JsonNode refused = only(logsRecords(account, logs), "CreateLogGroup", true);
+        assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
+        assertThat(refused.path("errorMessage").asString(), containsString("logs:TagResource"));
+        assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("requestParameters").isNull(), equalTo(true));
     }
 
     /** An account of its own, so that this test reads only its own records. */
