@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and AWS Config API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -365,6 +365,29 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## AWS Config Coverage
+
+"All AWS Config operations are logged by CloudTrail"
+([AWS Config Developer Guide](https://docs.aws.amazon.com/config/latest/developerguide/log-api-calls.html)). Floci
+records every AWS Config call it serves (`config-cloudtrail-events.json`) under the call's own name: rules,
+evaluations and compliance, conformance packs, configuration recorders, delivery channels, retention configurations,
+aggregators and aggregation authorizations, and tags. A call it does not serve is not recorded.
+
+- `eventSource` is `config.amazonaws.com`, and the record carries no `apiVersion`, as the guide's examples and a
+  `StopConfigurationRecorder` record of 2024 show.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`config.json`](https://servicereference.us-east-1.amazonaws.com/v1/config/config.json)) gives no mutating access
+  level (`Describe*`, `Get*`, `ListTagsForResource`).
+- `requestParameters` and `responseElements` hold the members as botocore's model names and types them, with a lower
+  first letter (`"configurationRecorderName"`, `"deliveryChannel": {"s3BucketName": ...}`,
+  `"configurationRecorder": {"roleARN": ...}`, `config-cloudtrail-shapes.json`). A timestamp is written as the guide's
+  `GetResourceConfigHistory` example writes one (`"Dec 11, 2014 12:58:42 AM"`). `requestParameters` is `null` for a
+  call that sends nothing (`DescribeConfigurationRecorderStatus`); `responseElements` is `null` for a read-only call,
+  for a call that answers nothing (`PutConfigurationRecorder`, `StopConfigurationRecorder`, `DeleteDeliveryChannel`)
+  and for a failed one.
+- A failed call keeps its members, under its error's type (`NoSuchDeliveryChannelException`); a call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
 
 ## EventBridge delivery
 
