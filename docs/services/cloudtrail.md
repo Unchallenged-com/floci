@@ -383,6 +383,8 @@ not recorded here.
   nothing (`PutMetricAlarm`, `DeleteAlarms`, `SetAlarmState`) and a failed one.
 - A failed call keeps its members, under the code it answered (`ResourceNotFound`); a call IAM enforcement refuses is
   recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as `DescribeAlarms` (2025, 2026) and `DeleteAlarms` (2024) records show none. A
+  `ListDashboards` AWS Resource Explorer makes names `AWS::CloudWatch::Metric`; such calls are not emulated.
 
 ## EventBridge delivery
 
