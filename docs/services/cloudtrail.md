@@ -88,6 +88,15 @@ identity names it in `sessionContext.sourceIdentity`. A long-term key carries no
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
+A service whose calls are recorded records every call IAM enforcement refuses, whichever permission is missing: the
+operation's own action, a role it passes (`iam:PassRole`), the tagging action a create carrying tags also needs
+(`logs:TagResource` for `CreateLogGroup`), a request the service makes to another as the caller (`kms:Decrypt` on a
+snapshot's key), or one a role session needs of its own policies (`sts:SetSourceIdentity`). The record is the
+operation's, as its service records a refused call, with the message the refusal answers with, which names the
+permission that is missing, as
+CloudTrail's `errorMessage` "includes messages for authorization failures"
+([record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)).
+
 ## Encryption and CloudWatch Logs settings
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).

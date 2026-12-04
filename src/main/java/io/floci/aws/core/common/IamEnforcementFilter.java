@@ -424,7 +424,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         }
 
         if ("sts:GetFederationToken".equals(action) && IamService.isTemporaryAccessKey(akid)) {
-            ctx.abortWith(queryXmlAccessDenied(IamService.FEDERATION_TOKEN_SESSION_MESSAGE));
+            abortRecorded(ctx, queryXmlAccessDenied(IamService.FEDERATION_TOKEN_SESSION_MESSAGE), akid, action,
+                    credentialScope, region);
             return;
         }
 
@@ -628,7 +629,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             return;
         }
         if (abortIfConnectorPassDenied(ctx, caller, callerArns.orElse(null), resolvedOperation.operation(),
-                region, accountId, akid)) {
+                credentialScope, region, accountId, akid)) {
             return;
         }
         if (abortIfForwardedDenied(ctx, caller, principal, callerArns.orElse(null), action,
@@ -660,7 +661,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     && conditionContext.containsKey(companion.carried()));
             if (sets && roleSession && companion.callerPolicyWhenChained()
                     && abortIfOwnPolicyDenies(ctx, caller, companion.action(), credentialScope, checkedOn,
-                    targetContexts, accountId, akid)) {
+                    targetContexts, region, accountId, akid)) {
                 return;
             }
             if (sets && abortIfDenied(ctx, caller, principal, companion.action(), action, credentialScope, checkedOn,
@@ -994,8 +995,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * request was aborted.
      */
     private boolean abortIfConnectorPassDenied(ContainerRequestContext ctx, CallerContext caller,
-                                               CallerArns callerArns, String operation, String region,
-                                               String accountId, String akid) {
+                                               CallerArns callerArns, String operation, String credentialScope,
+                                               String region, String accountId, String akid) {
         String action = PassedNetworkConnectors.ACTION;
         for (String connector : PassedNetworkConnectors.of(operation, ctx, region)) {
             Map<String, List<String>> context = new HashMap<>();
@@ -1013,10 +1014,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     : keyUserArn(accountId, akid);
             String reason = AccessDeniedMessages.reason(decided.refusal(), caller,
                     iamService.heldPolicies(akid).orElse(null), action);
-            ctx.abortWith(Response.status(403).type(MediaType.APPLICATION_JSON)
+            abortRecorded(ctx, Response.status(403).type(MediaType.APPLICATION_JSON)
                     .header("X-Amzn-Errortype", "AccessDeniedException")
                     .entity(Map.of("Message", AccessDeniedMessages.notAuthorized(user, action, connector, reason)))
-                    .build());
+                    .build(), akid, action, credentialScope, region);
             return true;
         }
         return false;
@@ -1041,7 +1042,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                 // service refuses, failing the request whatever the policies say.
                 LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which its service does not hold",
                         akid, forwarded.action(), forwarded.resource());
-                ctx.abortWith(accessDeniedForRequest(forwarded.action(), credentialScope, ctx, forwarded.resource()));
+                abortRecorded(ctx, accessDeniedForRequest(forwarded.action(), credentialScope, ctx,
+                        forwarded.resource()), akid, forwarded.action(), credentialScope, region);
                 return true;
             }
             Map<String, List<String>> context = new HashMap<>();
@@ -1161,15 +1163,16 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      */
     private boolean abortIfOwnPolicyDenies(ContainerRequestContext ctx, CallerContext caller, String action,
                                            String credentialScope, List<String> resources,
-                                           List<Map<String, List<String>>> targetContexts, String accountId,
-                                           String akid) {
+                                           List<Map<String, List<String>>> targetContexts, String region,
+                                           String accountId, String akid) {
         for (String resource : resources) {
             for (Map<String, List<String>> context : targetContexts) {
                 DecisionRecord decided = evaluator.explain(caller, action, resource, context);
                 if (decided.decision() == Decision.DENY) {
                     LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}", akid, action, resource);
-                    ctx.abortWith(accessDeniedForRequest(action, credentialScope, ctx, resource,
-                            policyRefusal(caller, akid, accountId, action, resource, decided)));
+                    abortRecorded(ctx, accessDeniedForRequest(action, credentialScope, ctx, resource,
+                            policyRefusal(caller, akid, accountId, action, resource, decided)), akid, action,
+                            credentialScope, region);
                     return true;
                 }
             }
