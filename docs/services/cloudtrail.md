@@ -396,6 +396,9 @@ recorded.
   `dynamodbstreams-cloudtrail-shapes.json`), timestamps in an answer written as the guide's `UpdateTable` entry writes
   them (`"creationDateTime": "May 3, 2015 11:34:14 PM"`); `responseElements` is `null` for a read-only call, for a call
   that answers nothing and for a failed one.
+- `resources` names the table a `DescribeTable` names by its name, as
+  `[{"accountId": ..., "type": "AWS::DynamoDB::Table", "ARN": ...}]`, as 2026 records of that call do. The other
+  records carry none, as a 2026 `ListTables` record does; no record from 2024 on shows one on the others.
 - An error is recorded under its shape's name (`ResourceNotFoundException`); a call IAM enforcement refuses as
   `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
 

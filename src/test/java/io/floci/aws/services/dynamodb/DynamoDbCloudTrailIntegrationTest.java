@@ -100,6 +100,12 @@ class DynamoDbCloudTrailIntegrationTest {
         assertThat(described.path("readOnly").asBoolean(), equalTo(true));
         assertThat(described.path("requestParameters").path("tableName").asString(), equalTo(table));
         assertThat(described.path("responseElements").isNull(), equalTo(true));
+        // As 2026 DescribeTable records name the table, in this key order.
+        assertThat(described.path("resources").toString(), equalTo(
+                "[{\"accountId\":\"" + account + "\",\"type\":\"AWS::DynamoDB::Table\",\"ARN\":\"arn:aws:dynamodb:"
+                        + REGION + ":" + account + ":table/" + table + "\"}]"));
+        assertThat(created.has("resources"), equalTo(false));
+        assertThat(only(records, "DeleteTable", false).has("resources"), equalTo(false));
 
         JsonNode backup = only(records, "CreateBackup", false);
         assertThat(backup.path("requestParameters").path("backupName").asString(), equalTo("nightly"));
@@ -229,6 +235,7 @@ class DynamoDbCloudTrailIntegrationTest {
         // AWS records a refusal as AccessDenied, with the message the refusal answered with.
         List<JsonNode> records = dynamoDbRecords(account, logs);
         JsonNode refused = only(records, "DeleteTable", true);
+        assertThat(refused.has("resources"), equalTo(false));
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
