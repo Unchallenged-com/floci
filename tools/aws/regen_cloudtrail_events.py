@@ -26,13 +26,19 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- Amazon Bedrock (https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html): it
+  "logs Amazon Bedrock Runtime API operations (`InvokeModel`, `InvokeModelWithResponseStream`, `Converse`,
+  and `ConverseStream`) as management events" and "the remainder of Amazon Bedrock API operations as
+  management events"; the file lists the ones Floci serves, which regen_bedrock_cloudtrail_shapes.py
+  vendors the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
 management or Tagging properties is one CloudTrail "considers ... read-only"
 (https://servicereference.us-east-1.amazonaws.com/v1/<service>/<service>.json). That endpoint is
 live, so a fresh generation can differ from a vendored file only when AWS changes an access level.
-A service guide can also show calls read-only whose access level is Write: KMS's cryptographic
+A call the reference authorizes under other actions (`reference_actions`) is read-only when every one
+of them is. A service guide can also show calls read-only whose access level is Write: KMS's cryptographic
 operations, which its log entry examples record with `"readOnly": true`. SERVICES lists those.
 
 
@@ -83,6 +89,29 @@ class Service:
 
 
 SERVICES: dict[str, Service] = {
+    "bedrock": Service(
+        guide="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html",
+        # The calls Floci serves, control plane and runtime. InvokeModelWithResponseStream, which Floci
+        # answers as unsupported, is left out. Records since 2024 name each by its own name (InvokeModel,
+        # ConverseStream, UpdateGuardrail, DeleteGuardrail, ListGuardrails).
+        management_events=(
+            "Converse", "ConverseStream", "CreateGuardrail", "CreateGuardrailVersion", "CreateInferenceProfile",
+            "DeleteEnforcedGuardrailConfiguration", "DeleteGuardrail", "DeleteInferenceProfile",
+            "DeleteResourcePolicy", "GetFoundationModel", "GetGuardrail", "GetInferenceProfile",
+            "GetResourcePolicy", "InvokeModel", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels",
+            "ListGuardrails", "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
+            "PutResourcePolicy", "TagResource", "UntagResource", "UpdateGuardrail",
+        ),
+        # InvokeModel's 2024 record and ListGuardrails' 2025 one carry "readOnly": true, UpdateGuardrail's
+        # and DeleteGuardrail's (2025) "readOnly": false.
+        read_only_anchors={"InvokeModel": True, "Converse": True, "ListGuardrails": True,
+                           "DeleteGuardrail": False},
+        # Converse "requires permission for the bedrock:InvokeModel action"
+        # (https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html), ConverseStream
+        # "for the bedrock:InvokeModelWithResponseStream action"
+        # (https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html).
+        reference_actions={"Converse": ("InvokeModel",), "ConverseStream": ("InvokeModelWithResponseStream",)},
+    ),
     "sqs": Service(
         guide="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html",
         management_events=(
@@ -287,6 +316,7 @@ def fetch_reference(service: str, source: Path | None) -> tuple[dict, str]:
 def build(service: str, reference: dict, provenance: str) -> dict:
     spec = SERVICES[service]
     read_only = set(read_only_actions_from(reference)) | set(spec.read_only_operations)
+    read_only |= {name for name, actions in spec.reference_actions.items() if set(actions) <= read_only}
     return {
         "_source": {
             "generator": "tools/aws/regen_cloudtrail_events.py",

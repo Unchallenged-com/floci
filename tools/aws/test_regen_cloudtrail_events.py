@@ -109,3 +109,19 @@ def test_an_event_name_for_a_call_that_is_not_a_management_event_is_a_problem():
     document = r.build("lambda", LAMBDA_REFERENCE, "test")
     document["eventNames"] = dict(document["eventNames"], Invoke="Invoke20150331")
     assert r.validate("lambda", document) != []
+
+
+def test_a_call_authorized_under_other_actions_is_read_only_when_they_all_are():
+    bedrock = r.SERVICES["bedrock"]
+    reads = {"InvokeModel", "InvokeModelWithResponseStream", "ListGuardrails"}
+    published = reference(*[(action, READ if action in reads else WRITE)
+                            for name in bedrock.management_events
+                            for action in bedrock.reference_actions.get(name, (name,))])
+    document = r.build("bedrock", published, "test")
+    assert {"Converse", "ConverseStream", "InvokeModel"} <= set(document["readOnlyActions"])
+    assert r.validate("bedrock", document) == []
+    assert r.verify_against("bedrock", document, published) == []
+    written = reference(*[(action, WRITE if action == "InvokeModel" else READ)
+                          for name in bedrock.management_events
+                          for action in bedrock.reference_actions.get(name, (name,))])
+    assert "Converse" not in r.build("bedrock", written, "test")["readOnlyActions"]

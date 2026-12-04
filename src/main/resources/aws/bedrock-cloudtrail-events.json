@@ -1,0 +1,48 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_cloudtrail_events.py",
+    "managementEvents": "https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html",
+    "reference": "https://servicereference.us-east-1.amazonaws.com/v1/bedrock/bedrock.json",
+    "retrieved": "2026-12-04"
+  },
+  "managementEvents": [
+    "Converse",
+    "ConverseStream",
+    "CreateGuardrail",
+    "CreateGuardrailVersion",
+    "CreateInferenceProfile",
+    "DeleteEnforcedGuardrailConfiguration",
+    "DeleteGuardrail",
+    "DeleteInferenceProfile",
+    "DeleteResourcePolicy",
+    "GetFoundationModel",
+    "GetGuardrail",
+    "GetInferenceProfile",
+    "GetResourcePolicy",
+    "InvokeModel",
+    "ListEnforcedGuardrailsConfiguration",
+    "ListFoundationModels",
+    "ListGuardrails",
+    "ListInferenceProfiles",
+    "ListTagsForResource",
+    "PutEnforcedGuardrailConfiguration",
+    "PutResourcePolicy",
+    "TagResource",
+    "UntagResource",
+    "UpdateGuardrail"
+  ],
+  "readOnlyActions": [
+    "Converse",
+    "ConverseStream",
+    "GetFoundationModel",
+    "GetGuardrail",
+    "GetInferenceProfile",
+    "GetResourcePolicy",
+    "InvokeModel",
+    "ListEnforcedGuardrailsConfiguration",
+    "ListFoundationModels",
+    "ListGuardrails",
+    "ListInferenceProfiles",
+    "ListTagsForResource"
+  ]
+}
