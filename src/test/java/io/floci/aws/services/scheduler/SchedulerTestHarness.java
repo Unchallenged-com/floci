@@ -112,7 +112,12 @@ final class SchedulerTestHarness {
 
     /** A dispatcher that sees only the named schedule, so other tests' schedules never fire. */
     ScheduleDispatcher dispatcherFor(String scheduleName) {
-        Schedule schedule = schedulerService.getSchedule(scheduleName, null, REGION);
+        return dispatcherFor(scheduleName, null);
+    }
+
+    /** A dispatcher that sees only the named schedule of {@code groupName} (the default group when null). */
+    ScheduleDispatcher dispatcherFor(String scheduleName, String groupName) {
+        Schedule schedule = schedulerService.getSchedule(scheduleName, groupName, REGION);
         SchedulerService scopedSchedulerService = mock(SchedulerService.class);
         when(scopedSchedulerService.listAllSchedules()).thenReturn(List.of(schedule));
         return track(new ScheduleDispatcher(scopedSchedulerService, scheduleInvoker, sqsService, config,

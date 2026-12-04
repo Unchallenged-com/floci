@@ -63,6 +63,10 @@ an asynchronous execution with that payload as its input. Scheduler delivery
 succeeds when `StartExecution` is accepted; a later workflow failure does not
 trigger Scheduler retries.
 
+A task an ECS target starts gets the target's `Group` as its task group (the task
+definition's `family:<name>` when omitted), and is `startedBy` `chronos-schedule/`
+followed by the schedule's name, cut to 36 characters, whatever the schedule's group.
+
 When `Input` is present, Floci replaces the Scheduler context attributes in it
 on every invocation, for templated and universal (`aws-sdk`) targets alike:
 `<aws.scheduler.schedule-arn>` with the schedule ARN,

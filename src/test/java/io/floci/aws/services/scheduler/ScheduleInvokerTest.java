@@ -711,8 +711,8 @@ class ScheduleInvokerTest {
                 eq("arn:aws:ecs:us-east-1:000000000000:task-definition/proof:1"),
                 eq(2),
                 eq(LaunchType.FARGATE),
-                isNull(),
                 eq("batch-group"),
+                eq("chronos-schedule/test-schedule"),
                 eq(List.<ContainerOverride>of()),
                 networkCaptor.capture(),
                 eq("us-east-1"));
@@ -740,7 +740,7 @@ class ScheduleInvokerTest {
                 eq(1),
                 isNull(),
                 isNull(),
-                eq("scheduler"),
+                eq("chronos-schedule/test-schedule"),
                 eq(List.<ContainerOverride>of()),
                 isNull(),
                 eq("us-east-1"));

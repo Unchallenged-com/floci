@@ -53,6 +53,8 @@ import java.util.UUID;
 public class ScheduleInvoker {
 
     private static final Logger LOG = Logger.getLogger(ScheduleInvoker.class);
+    private static final String ECS_STARTED_BY_PREFIX = "chronos-schedule/";
+    private static final int ECS_STARTED_BY_MAX_LENGTH = 36;
 
     static final String CONTEXT_SCHEDULE_ARN = "<aws.scheduler.schedule-arn>";
     static final String CONTEXT_SCHEDULED_TIME = "<aws.scheduler.scheduled-time>";
@@ -144,7 +146,7 @@ public class ScheduleInvoker {
                 LOG.debugv("Scheduler delivered to SNS: {0}", arn);
             }
             case ECS_RUN_TASK -> {
-                deliverToEcsRunTask(target, targetRegion);
+                deliverToEcsRunTask(target, targetRegion, schedule.getName());
                 LOG.debugv("Scheduler delivered to ECS RunTask: {0}", arn);
             }
             case STEP_FUNCTIONS -> {
@@ -365,18 +367,35 @@ public class ScheduleInvoker {
         }
     }
 
-    private void deliverToEcsRunTask(Target target, String region) {
+    private void deliverToEcsRunTask(Target target, String region, String scheduleName) {
         EcsParameters ecs = target.getEcsParameters();
         ecsService.runTask(
                 target.getArn(),
                 ecs.getTaskDefinitionArn(),
                 ecs.getTaskCount() != null ? ecs.getTaskCount() : 1,
                 parseLaunchType(ecs.getLaunchType()),
-                null,
-                ecs.getGroup() != null ? ecs.getGroup() : "scheduler",
+                ecs.getGroup(),
+                ecsStartedBy(scheduleName),
                 List.of(),
                 ecsNetworkConfiguration(ecs.getNetworkConfiguration()),
                 region);
+    }
+
+    /**
+     * The target's {@code Group} "Specifies an ECS task group for the task" (EcsParameters): it is RunTask's
+     * {@code group}, whose "default value is the family name of the task definition" (RunTask), not its
+     * {@code startedBy}. A task a schedule starts is {@code startedBy} {@code chronos-schedule/} and the schedule's
+     * name, cut to 36 characters, as DescribeTasks shows it for tasks EventBridge Scheduler started, such as
+     * {@code "chronos-schedule/tfg-fraud-dev-sched"} for the schedule {@code tfg-fraud-dev-sched-p2p-daily}.
+     * Whether a schedule outside the default group adds its group is not documented: the name alone is used.
+     */
+    private static String ecsStartedBy(String scheduleName) {
+        if (scheduleName == null) {
+            return null;
+        }
+        String startedBy = ECS_STARTED_BY_PREFIX + scheduleName;
+        return startedBy.length() > ECS_STARTED_BY_MAX_LENGTH
+                ? startedBy.substring(0, ECS_STARTED_BY_MAX_LENGTH) : startedBy;
     }
 
     private static LaunchType parseLaunchType(String launchType) {
