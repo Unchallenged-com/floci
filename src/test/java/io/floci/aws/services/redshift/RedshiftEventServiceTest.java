@@ -344,7 +344,7 @@ class RedshiftEventServiceTest {
 
     @Test
     void createSubscriptionRejectsMissingTopicsAndSources() {
-        doThrow(new AwsException("NotFound", "Topic does not exist.", 404)).when(sns).getTopicAttributes(anyString(), anyString());
+        doThrow(new AwsException("NotFound", "Topic does not exist", 404)).when(sns).getTopicAttributes(anyString(), anyString());
         assertEquals("SNSTopicArnNotFound", code(() -> create("no-topic", null, List.of(), List.of(), null)));
 
         setUp();
@@ -630,7 +630,7 @@ class RedshiftEventServiceTest {
     @Test
     void aDeletedTopicMarksTheSubscriptionAndNeverFailsTheOperation() {
         create("watcher", null, List.of(), List.of(), null);
-        doThrow(new AwsException("NotFound", "Topic does not exist.", 404))
+        doThrow(new AwsException("NotFound", "Topic does not exist", 404))
                 .when(sns).publish(anyString(), any(), anyString(), anyString(), anyString());
 
         service.record(RedshiftEventCatalog.CLUSTER_CREATED, "warehouse", "created");

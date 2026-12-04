@@ -711,7 +711,7 @@ public class SnsService implements Resettable, ResourceProvider {
     public void deleteTopic(String topicArn, String region) {
         String key = topicKey(region, topicArn);
         if (topicStore.get(key).isEmpty()) {
-            throw new AwsException("NotFound", "Topic does not exist.", 404);
+            throw topicNotFound();
         }
         Set<String> deleted = new HashSet<>();
         for (Subscription sub : subscriptionsByTopic(topicArn, region)) {
@@ -745,7 +745,7 @@ public class SnsService implements Resettable, ResourceProvider {
     public Map<String, String> getTopicAttributes(String topicArn, String region) {
         String key = topicKey(region, topicArn);
         Topic topic = topicStore.get(key)
-                .orElseThrow(() -> new AwsException("NotFound", "Topic does not exist.", 404));
+                .orElseThrow(SnsService::topicNotFound);
         LinkedHashMap<String, String> attrs = new LinkedHashMap<>(topic.getAttributes());
         List<Subscription> subs = subscriptionsByTopic(topicArn, region);
         long confirmed = subs.stream()
@@ -811,7 +811,7 @@ public class SnsService implements Resettable, ResourceProvider {
                                                 String attributeValue, String region) {
         String key = topicKey(region, topicArn);
         Topic topic = topicStore.get(key)
-                .orElseThrow(() -> new AwsException("NotFound", "Topic does not exist.", 404));
+                .orElseThrow(SnsService::topicNotFound);
         if (MAXIMUM_MESSAGE_SIZE.equals(attributeName)
                 && validateMaximumMessageSize(attributeValue, false) > DEFAULT_MAX_MESSAGE_SIZE) {
             requireLargePayloadSubscriptions(topicArn, region);
@@ -860,7 +860,7 @@ public class SnsService implements Resettable, ResourceProvider {
     public synchronized void removeTopicAttribute(String topicArn, String attributeName, String region) {
         String key = topicKey(region, topicArn);
         Topic topic = topicStore.get(key)
-                .orElseThrow(() -> new AwsException("NotFound", "Topic does not exist.", 404));
+                .orElseThrow(SnsService::topicNotFound);
         topic.getAttributes().remove(attributeName);
         topicStore.put(key, topic);
     }
@@ -886,7 +886,7 @@ public class SnsService implements Resettable, ResourceProvider {
                 && accountIds.stream().allMatch(id -> id != null && ACCOUNT_ID.matcher(id).matches()));
         requirePermissionParameter("ActionName", actionNames != null && !actionNames.isEmpty());
         String key = topicKey(region, topicArn);
-        Topic topic = topicStore.get(key).orElseThrow(SnsService::permissionTopicNotFound);
+        Topic topic = topicStore.get(key).orElseThrow(SnsService::topicNotFound);
         for (String action : actionNames) {
             if (!SNS_POLICY_ACTIONS.contains(action)) {
                 throw actionOutOfServiceScope();
@@ -921,7 +921,7 @@ public class SnsService implements Resettable, ResourceProvider {
         requirePermissionParameter("TopicArn", topicArn != null && !topicArn.isBlank());
         requirePermissionParameter("Label", label != null && !label.isBlank());
         String key = topicKey(region, topicArn);
-        Topic topic = topicStore.get(key).orElseThrow(SnsService::permissionTopicNotFound);
+        Topic topic = topicStore.get(key).orElseThrow(SnsService::topicNotFound);
         ObjectNode policy = topicPolicy(topic, topicArn);
         ArrayNode statements = (ArrayNode) policy.get("Statement");
         boolean removed = false;
@@ -978,8 +978,8 @@ public class SnsService implements Resettable, ResourceProvider {
         }
     }
 
-    /** What AWS answers {@code AddPermission} and {@code RemovePermission} for a missing topic. */
-    private static AwsException permissionTopicNotFound() {
+    /** What AWS answers for a topic that does not exist, with no trailing period. */
+    private static AwsException topicNotFound() {
         return new AwsException("NotFound", "Topic does not exist", 404);
     }
 
@@ -1091,7 +1091,7 @@ public class SnsService implements Resettable, ResourceProvider {
                                                     Map<String, String> attributes) {
         String topicKey = topicKey(region, topicArn);
         if (topicStore.get(topicKey).isEmpty() && !ensureControlTowerManagedTopic(topicArn, region)) {
-            throw new AwsException("NotFound", "Topic does not exist.", 404);
+            throw topicNotFound();
         }
         if (protocol == null || protocol.isBlank()) {
             throw new AwsException("InvalidParameter", "Protocol is required.", 400);
@@ -1163,7 +1163,7 @@ public class SnsService implements Resettable, ResourceProvider {
 
     public String confirmSubscription(String topicArn, String token, String region) {
         if (topicStore.get(topicKey(region, topicArn)).isEmpty()) {
-            throw new AwsException("NotFound", "Topic does not exist.", 404);
+            throw topicNotFound();
         }
         for (Subscription sub : subscriptionsByTopic(topicArn, region)) {
             if (token.equals(sub.getAttributes().get("ConfirmationToken"))) {
@@ -1252,7 +1252,7 @@ public class SnsService implements Resettable, ResourceProvider {
         }
 
         Topic topic = findTopic(effectiveArn, region)
-                .orElseThrow(() -> new AwsException("NotFound", "Topic does not exist.", 404));
+                .orElseThrow(SnsService::topicNotFound);
         return asTopicOwner(effectiveArn, () -> publishToTopic(topic, effectiveArn, payloadSize, message, subject,
                 messageStructure, messageAttributes, messageGroupId, messageDeduplicationId, region));
     }
@@ -1735,7 +1735,7 @@ public class SnsService implements Resettable, ResourceProvider {
 
     public BatchPublishResult publishBatch(String topicArn, List<Map<String, Object>> entries, String region) {
         Topic topic = findTopic(topicArn, region)
-                .orElseThrow(() -> new AwsException("NotFound", "Topic does not exist.", 404));
+                .orElseThrow(SnsService::topicNotFound);
         return asTopicOwner(topicArn, () -> publishBatchToTopic(topic, topicArn, entries, region));
     }
 
