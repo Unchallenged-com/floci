@@ -101,12 +101,17 @@ class SqsCloudTrailIntegrationTest {
                 equalTo("45"));
         assertThat(created.path("requestParameters").path("tags").path("Team").asString(), equalTo("ops"));
         assertThat(created.path("responseElements").path("queueUrl").asString(), equalTo(queueUrl));
+        // As a 2025 CreateQueue record names the queue it created, in this key order.
+        assertThat(created.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"arn:aws:sqs:%s:%s:%s"}]"""
+                .formatted(ACCOUNT, REGION, ACCOUNT, name)));
 
         JsonNode policy = only(records, "SetQueueAttributes", ACCOUNT);
         assertThat(policy.path("requestParameters").path("queueUrl").asString(), equalTo(queueUrl));
         assertThat(policy.path("requestParameters").path("attributes").path("Policy").asString(),
                 matchesPattern("\\{\"Version\":\"2012-10-17\".*"));
         assertThat(policy.path("responseElements").isNull(), equalTo(true));
+        assertThat(policy.has("resources"), equalTo(false));
 
         assertThat(only(records, "TagQueue", ACCOUNT).path("requestParameters").path("tags").path("Env").asString(),
                 equalTo(suffix));
@@ -121,6 +126,7 @@ class SqsCloudTrailIntegrationTest {
         assertThat(deletes, hasSize(2));
         JsonNode missing = deletes.stream().filter(r -> r.has("errorCode")).findFirst().orElseThrow();
         assertThat(missing.path("errorCode").asString(), equalTo("QueueDoesNotExist"));
+        assertThat(missing.has("resources"), equalTo(false));
         assertThat(missing.path("errorMessage").asString(), not(emptyOrNullString()));
         assertThat(missing.path("responseElements").isNull(), equalTo(true));
 
@@ -148,6 +154,7 @@ class SqsCloudTrailIntegrationTest {
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("responseElements").isNull(), equalTo(true));
+        assertThat(refused.has("resources"), equalTo(false));
     }
 
     @Test

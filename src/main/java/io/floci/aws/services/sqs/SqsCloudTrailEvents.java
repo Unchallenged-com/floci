@@ -1,6 +1,8 @@
 package io.floci.aws.services.sqs;
 
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
@@ -19,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.HashSet;
@@ -46,6 +49,10 @@ import java.util.Set;
  * An error is recorded under its shape's name ({@code QueueDoesNotExist}), the {@code __type} the
  * JSON protocol answers with.
  *
+ * <p>A {@code CreateQueue} record names the queue it created in {@code resources}, as
+ * {@code [{"accountId", "type": "AWS::SQS::Queue", "ARN"}]}, as a 2025 record of that call does. No
+ * other record names one: no record of the other calls shows {@code resources}.
+ *
  * <p>Only calls made over SQS's JSON protocol are recorded: botocore's SQS model no longer carries
  * the Query protocol's member names, so a Query request cannot be read as the model's members.
  */
@@ -55,6 +62,7 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
     private static final Logger LOG = Logger.getLogger(SqsCloudTrailEvents.class);
     private static final String EVENT_SOURCE = ServicePrincipals.of("sqs");
     private static final String RESOURCE_NAME = "aws/sqs-cloudtrail-events.json";
+    private static final String QUEUE_TYPE = "AWS::SQS::Queue";
 
     /** The vendored file: the calls CloudTrail records as management events, and the read-only ones. */
     record Catalog(Set<String> managementEvents, Set<String> readOnlyActions) {
@@ -104,7 +112,8 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
                     ? shapes.result(action, mapper.valueToTree(response.getEntity())) : null;
             cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request),
                     requestContext.getAccessKeyId(), region, request(currentRequest.getCurrent()), result,
-                    error == null ? null : error.jsonType(), error == null ? null : error.getMessage()));
+                    error == null ? null : error.jsonType(), error == null ? null : error.getMessage(),
+                    answered ? resources(action, region, response) : null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
@@ -128,17 +137,36 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
             return null;
         }
         return event(operation, null, accessKeyId, region, request(routingContext), null, REFUSED,
-                refusalMessage(refusal));
+                refusalMessage(refusal), null);
+    }
+
+    /** The queue a {@code CreateQueue} that {@code response} answered created; null for any other call. */
+    private ArrayNode resources(String action, String region, Response response) {
+        if (!"CreateQueue".equals(action) || response.getEntity() == null) {
+            return null;
+        }
+        String queueUrl = JsonNodes.asText(mapper.valueToTree(response.getEntity()).path("QueueUrl"), null);
+        if (queueUrl == null) {
+            return null;
+        }
+        String arn = SqsService.queueArn(queueUrl, AwsRegions.partitionFor(region), region,
+                requestContext.getAccountId());
+        ArrayNode resources = mapper.createArrayNode();
+        resources.addObject().put("accountId", AwsArnUtils.accountOrDefault(arn, "")).put("type", QUEUE_TYPE)
+                .put("ARN", arn);
+        return resources;
     }
 
     private static CloudTrailService.ManagementEventInput event(String action, ObjectNode requestParameters,
                                                                 String accessKeyId, String region,
                                                                 HttpServerRequest request, ObjectNode result,
-                                                                String errorCode, String errorMessage) {
+                                                                String errorCode, String errorMessage,
+                                                                ArrayNode resources) {
         String sourceIp = request == null ? null : RequestSourceAddress.of(request);
         String userAgent = request == null ? null : request.getHeader("User-Agent");
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
-                requestParameters, result, isReadOnly(action), sourceIp, userAgent, null, errorCode, errorMessage);
+                requestParameters, result, isReadOnly(action), sourceIp, userAgent, null, errorCode, errorMessage,
+                resources);
     }
 
     private static HttpServerRequest request(RoutingContext routingContext) {
