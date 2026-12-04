@@ -216,6 +216,11 @@ enforcement refused.
   `aRN` before). `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed
   one.
 - `BatchGetSecretValue` is recorded as one `BatchGetSecretValue` event, not one `GetSecretValue` event per secret.
+- `resources` names the secret as `[{"accountId": ..., "type": "AWS::SecretsManager::Secret", "ARN": ...}]` when the
+  request names it by its full ARN, on `DeleteSecret`, `DescribeSecret`, `GetResourcePolicy`, `GetSecretValue` and
+  `PutSecretValue`, and on a `DescribeSecret` that failed with `ResourceNotFoundException`, as records of those calls
+  from July 2026 do. Every one of those records names the secret by its full ARN, so a call that names it by its name
+  carries none, nor does any other call (`CreateSecret`, `ListSecrets` and `BatchGetSecretValue` records carry none).
 - An error is recorded under its code (`ResourceNotFoundException`), with Secrets Manager's message. A call IAM
   enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal
   answers with.
