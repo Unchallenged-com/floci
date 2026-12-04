@@ -429,6 +429,7 @@ recorded here.
   `List*`, `GetTemplate`), a call that answers nothing (`DeleteStack`, `ExecuteChangeSet`) and a failed one.
 - A failed call keeps its members, under the code it answered (`AlreadyExistsException`, `ValidationError`); a call
   IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## EventBridge delivery
 
