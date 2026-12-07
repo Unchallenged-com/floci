@@ -1312,6 +1312,9 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     public List<Subscription> listSubscriptionsByTopic(String topicArn, String region) {
+        if (findTopic(topicArn, region).isEmpty()) {
+            throw new AwsException("NotFound", "Topic does not exist", 404);
+        }
         return subscriptionsByTopic(topicArn, region);
     }
 
