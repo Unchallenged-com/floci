@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_ec2_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.14 (installed package)"
+    "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
     "AttachVolume": "AttachVolumeRequest",
@@ -307,7 +307,9 @@
         "associatedResource": "String",
         "volumeOwnerId": "String",
         "operator": "OperatorResponse",
-        "ebsCardIndex": "Integer"
+        "ebsCardIndex": "Integer",
+        "multiAvailabilityZoneConfiguration": "MultiAvailabilityZoneVolumeConfiguration",
+        "trimState": "TrimState"
       }
     },
     "ElasticGpuAssociation": {
@@ -811,6 +813,16 @@
     "MonitoringState": {
       "type": "string"
     },
+    "MultiAvailabilityZoneVolumeConfiguration": {
+      "type": "structure",
+      "members": {
+        "configurationType": "MultiAzConfigurationType",
+        "standbyAvailabilityZoneSet": "StandbyVolumeAvailabilityZoneList"
+      }
+    },
+    "MultiAzConfigurationType": {
+      "type": "string"
+    },
     "NestedVirtualizationSpecification": {
       "type": "string"
     },
@@ -1091,6 +1103,17 @@
     "SnapshotState": {
       "type": "string"
     },
+    "StandbyVolumeAvailabilityZone": {
+      "type": "structure",
+      "members": {
+        "availabilityZone": "SupplementaryAvailabilityZoneName",
+        "availabilityZoneId": "SupplementaryAvailabilityZoneId"
+      }
+    },
+    "StandbyVolumeAvailabilityZoneList": {
+      "type": "list",
+      "member": "StandbyVolumeAvailabilityZone"
+    },
     "StartInstancesResult": {
       "type": "structure",
       "members": {
@@ -1116,6 +1139,12 @@
     "String": {
       "type": "string"
     },
+    "SupplementaryAvailabilityZoneId": {
+      "type": "string"
+    },
+    "SupplementaryAvailabilityZoneName": {
+      "type": "string"
+    },
     "Tag": {
       "type": "structure",
       "members": {
@@ -1137,6 +1166,12 @@
       }
     },
     "TransferType": {
+      "type": "string"
+    },
+    "TrimOnAttach": {
+      "type": "string"
+    },
+    "TrimState": {
       "type": "string"
     },
     "UnsuccessfulItem": {
@@ -1197,6 +1232,8 @@
         "volumeInitializationRate": "Integer",
         "volumeArn": "String",
         "ownerId": "String",
+        "multiAvailabilityZoneConfiguration": "MultiAvailabilityZoneVolumeConfiguration",
+        "trimOnAttach": "TrimOnAttach",
         "volumeId": "String",
         "size": "Integer",
         "snapshotId": "String",
@@ -1215,6 +1252,9 @@
         "associatedResource": "String",
         "instanceOwningService": "String",
         "ebsCardIndex": "Integer",
+        "availabilityZone": "String",
+        "availabilityZoneId": "String",
+        "trimState": "TrimState",
         "volumeId": "String",
         "instanceId": "String",
         "device": "String",
