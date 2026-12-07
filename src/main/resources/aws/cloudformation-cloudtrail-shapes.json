@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_cloudformation_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.14 (installed package)"
+    "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
     "ActivateOrganizationsAccess": "ActivateOrganizationsAccessInput",
@@ -1691,6 +1691,9 @@
     "HandlerErrorCode": {
       "type": "string"
     },
+    "HookCategory": {
+      "type": "string"
+    },
     "HookFailureMode": {
       "type": "string"
     },
@@ -1725,7 +1728,8 @@
         "TargetType": "ListHookResultsTargetType",
         "TargetId": "HookResultId",
         "TypeArn": "HookTypeArn",
-        "HookExecutionTarget": "HookResultId"
+        "HookExecutionTarget": "HookResultId",
+        "HookCategory": "HookCategory"
       }
     },
     "HookStatus": {
@@ -1894,7 +1898,8 @@
         "TargetId": "HookResultId",
         "TypeArn": "HookTypeArn",
         "Status": "HookStatus",
-        "NextToken": "NextToken"
+        "NextToken": "NextToken",
+        "HookCategory": "HookCategory"
       }
     },
     "ListHookResultsOutput": {
