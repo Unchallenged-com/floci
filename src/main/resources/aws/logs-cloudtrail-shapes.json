@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_logs_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.9 (installed package)"
+    "botocore": "botocore 1.45.5 (installed package)"
   },
   "operations": {
     "AssociateKmsKey": "AssociateKmsKeyRequest",
@@ -595,6 +595,13 @@
     "AnomalyVisibilityTime": {
       "type": "long"
     },
+    "ApiKeyAuthentication": {
+      "type": "structure",
+      "members": {
+        "headerName": "HttpHeaderName",
+        "secretArn": "SecretArn"
+      }
+    },
     "ApplyOnTransformedLogs": {
       "type": "boolean"
     },
@@ -627,6 +634,12 @@
     },
     "BatchId": {
       "type": "string"
+    },
+    "BearerTokenAuthentication": {
+      "type": "structure",
+      "members": {
+        "secretArn": "SecretArn"
+      }
     },
     "BearerTokenAuthenticationEnabled": {
       "type": "boolean"
@@ -2219,6 +2232,40 @@
       "type": "map",
       "value": "Count"
     },
+    "HttpAuthentication": {
+      "type": "structure",
+      "members": {
+        "apiKey": "ApiKeyAuthentication",
+        "bearerToken": "BearerTokenAuthentication",
+        "httpBasic": "HttpBasicAuthentication"
+      }
+    },
+    "HttpBasicAuthentication": {
+      "type": "structure",
+      "members": {
+        "username": "HttpBasicUsername",
+        "secretArn": "SecretArn"
+      }
+    },
+    "HttpBasicUsername": {
+      "type": "string"
+    },
+    "HttpEndpointUrl": {
+      "type": "string"
+    },
+    "HttpHeaderName": {
+      "type": "string"
+    },
+    "HttpHeaderValue": {
+      "type": "string"
+    },
+    "HttpHeaders": {
+      "type": "map",
+      "value": "HttpHeaderValue"
+    },
+    "HttpMaxPayloadSizeInBytes": {
+      "type": "integer"
+    },
     "Import": {
       "type": "structure",
       "members": {
@@ -3055,6 +3102,17 @@
     "OrderBy": {
       "type": "string"
     },
+    "OtlpDestinationConfiguration": {
+      "type": "structure",
+      "members": {
+        "endpoint": "HttpEndpointUrl",
+        "logsEndpoint": "HttpEndpointUrl",
+        "tracesEndpoint": "HttpEndpointUrl",
+        "maxPayloadSizeInBytes": "HttpMaxPayloadSizeInBytes",
+        "headers": "HttpHeaders",
+        "authentication": "HttpAuthentication"
+      }
+    },
     "OutputFormat": {
       "type": "string"
     },
@@ -3456,7 +3514,8 @@
         "distribution": "Distribution",
         "applyOnTransformedLogs": "ApplyOnTransformedLogs",
         "fieldSelectionCriteria": "FieldSelectionCriteria",
-        "emitSystemFields": "EmitSystemFields"
+        "emitSystemFields": "EmitSystemFields",
+        "otlpDestination": "OtlpDestinationConfiguration"
       }
     },
     "PutSyslogConfigurationRequest": {
@@ -3807,6 +3866,9 @@
       "type": "list",
       "member": "SearchedLogStream"
     },
+    "SecretArn": {
+      "type": "string"
+    },
     "SelectionCriteria": {
       "type": "string"
     },
@@ -3952,7 +4014,8 @@
         "applyOnTransformedLogs": "ApplyOnTransformedLogs",
         "creationTime": "Timestamp",
         "fieldSelectionCriteria": "FieldSelectionCriteria",
-        "emitSystemFields": "EmitSystemFields"
+        "emitSystemFields": "EmitSystemFields",
+        "otlpDestination": "OtlpDestinationConfiguration"
       }
     },
     "SubscriptionFilters": {
