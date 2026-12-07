@@ -99,6 +99,24 @@ public class Route53ResolverJsonHandler {
                         request.get("Filters"), request.get("MaxResults"), text(request, "NextToken"),
                         region)).build();
 
+                case "CreateResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.createResolverQueryLogConfig(request, region, accountId));
+                case "GetResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.getResolverQueryLogConfig(text(request, "ResolverQueryLogConfigId"), region));
+                case "DeleteResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.deleteResolverQueryLogConfig(text(request, "ResolverQueryLogConfigId"), region));
+                case "ListResolverQueryLogConfigs" -> Response.ok(
+                        service.listResolverQueryLogConfigs(request, region)).build();
+                case "AssociateResolverQueryLogConfig" -> queryLogConfigAssociationResponse(
+                        service.associateResolverQueryLogConfig(request, region));
+                case "DisassociateResolverQueryLogConfig" -> queryLogConfigAssociationResponse(
+                        service.disassociateResolverQueryLogConfig(request, region));
+                case "GetResolverQueryLogConfigAssociation" -> queryLogConfigAssociationResponse(
+                        service.getResolverQueryLogConfigAssociation(
+                                text(request, "ResolverQueryLogConfigAssociationId"), region));
+                case "ListResolverQueryLogConfigAssociations" -> Response.ok(
+                        service.listResolverQueryLogConfigAssociations(request, region)).build();
+
                 case "TagResource" -> {
                     service.tagResource(text(request, "ResourceArn"), request.get("Tags"), region, accountId);
                     yield Response.ok(objectMapper.createObjectNode()).build();
@@ -205,6 +223,17 @@ public class Route53ResolverJsonHandler {
     private Response resolverRuleAssociationResponse(ObjectNode association) {
         return Response.ok(objectMapper.createObjectNode()
                 .set("ResolverRuleAssociation", association)).build();
+    }
+
+    // ---------- Query logging ----------
+
+    private Response queryLogConfigResponse(ObjectNode config) {
+        return Response.ok(objectMapper.createObjectNode().set("ResolverQueryLogConfig", config)).build();
+    }
+
+    private Response queryLogConfigAssociationResponse(ObjectNode association) {
+        return Response.ok(objectMapper.createObjectNode().set("ResolverQueryLogConfigAssociation", association))
+                .build();
     }
 
     private Response dnssecConfigResponse(ObjectNode config) {

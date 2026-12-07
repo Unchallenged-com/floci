@@ -4485,7 +4485,8 @@ floci populates:
   CloudWatch for its alarms, dashboards and metric streams, Pricing Calculator for its workload estimates, AWS
   Config for its rules, conformance packs, aggregation authorizations and configuration recorder (the kinds it
   holds; tags it keeps on an ARN of another kind, with no resource behind it, satisfy no condition), EFS for its file
-  systems and access points, Route 53 Resolver for its endpoints, rules and firewall domain lists, Transfer Family
+  systems and access points, Route 53 Resolver for its endpoints, rules, firewall domain lists and query logging
+  configurations, Transfer Family
   for its servers and users, SES for its identities, configuration sets, templates, contact lists, custom
   verification email templates, dedicated IP pools and tenants, ElastiCache for its users, user groups, replication
   groups, cache clusters, snapshots, subnet groups, parameter groups and serverless caches, DMS for its endpoints,
