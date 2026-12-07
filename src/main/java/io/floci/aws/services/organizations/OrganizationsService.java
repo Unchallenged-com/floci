@@ -1281,6 +1281,34 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
     }
 
     /**
+     * The ARN of the account, root, OU, policy or resource policy in the caller's organization an id of several kinds
+     * names (a target, a parent, a child or a tagged resource), the kind its prefix gives, as the handlers taking such
+     * an id tell them apart ({@link #resolveTagOwner}); empty for none.
+     */
+    public Optional<String> findResourceArn(String callerAccountId, String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return findOrganizationForAccount(callerAccountId).flatMap(organization -> {
+            if (ACCOUNT_ID_PATTERN.matcher(id).matches()) {
+                return accountIn(organization, id).map(OrganizationAccount::getArn);
+            }
+            if (ROOT_ID_PATTERN.matcher(id).matches()) {
+                return Optional.ofNullable(organization.getRoot()).filter(root -> root.getId().equals(id))
+                        .map(Root::getArn);
+            }
+            if (OU_ID_PATTERN.matcher(id).matches()) {
+                return organizationalUnitIn(organization, id).map(OrganizationalUnit::getArn);
+            }
+            if (POLICY_ID_PATTERN.matcher(id).matches()) {
+                return policyIn(organization, id).map(OrganizationPolicy::getArn);
+            }
+            return id.equals(organization.getResourcePolicyId())
+                    ? Optional.ofNullable(organization.getResourcePolicyArn()) : Optional.empty();
+        });
+    }
+
+    /**
      * The ARN of the handshake when the caller is its organization's management account or one of its recipients
      * ({@link #isRecipient}), the accounts its handlers let act on it; empty otherwise.
      */

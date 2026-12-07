@@ -3221,6 +3221,45 @@ def test_a_resource_id_naming_whatever_the_action_acts_on_reaches_it_through_its
         {"types": ["cluster", "studio"], "through": "ResourceId"}]
 
 
+ORGANIZATIONS = {
+    "account": "arn:${Partition}:organizations::${Account}:account/o-${OrganizationId}/${AccountId}",
+    "awspolicy": "arn:${Partition}:organizations::aws:policy/${PolicyType}/p-${PolicyId}",
+    "organizationalunit": "arn:${Partition}:organizations::${Account}:ou/o-${OrganizationId}/ou-${OrganizationalUnitId}",
+    "policy": "arn:${Partition}:organizations::${Account}:policy/o-${OrganizationId}/${PolicyType}/p-${PolicyId}",
+    "resourcepolicy": "arn:${Partition}:organizations::${Account}:resourcepolicy/o-${OrganizationId}/rp-${ResourcePolicyId}",
+    "root": "arn:${Partition}:organizations::${Account}:root/o-${OrganizationId}/r-${RootId}"}
+TARGET_ID = r"^(r-[0-9a-z]{4,32})|(\d{12})|(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$"
+
+
+def test_a_union_of_ids_names_the_types_its_alternatives_prefixes_give():
+    assert r.id_union_types(TARGET_ID, ["account", "organizationalunit", "policy", "root"], ORGANIZATIONS) == [
+        "account", "organizationalunit", "root"]
+    tagged = (r"^(r-[0-9a-z]{4,32})|(\d{12})|(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})|(^p-[0-9a-zA-Z_]{8,128})"
+              r"|(^rp-[0-9a-zA-Z_]{4,128})$")
+    assert r.id_union_types(tagged, ["account", "organizationalunit", "policy", "resourcepolicy", "root"],
+                            ORGANIZATIONS) == ["account", "organizationalunit", "policy", "resourcepolicy", "root"]
+    # An alternative the action does not act on names nothing (DescribeEffectivePolicy's root and OU).
+    assert r.id_union_types(TARGET_ID, ["account"], ORGANIZATIONS) == ["account"]
+    # One id, an alternative with no id's prefix, or a prefix two of the types share: none.
+    assert r.id_union_types(r"^r-[0-9a-z]{4,32}$", ["root"], ORGANIZATIONS) == []
+    assert r.id_union_types(r"^(arn:aws:.*)|(\d{12})$", ["account"], ORGANIZATIONS) == []
+    assert r.id_union_types(r"^[\w\-]+|(\$\w+)$", ["account"], ORGANIZATIONS) == []
+    assert r.id_union_types(r"^(p-[0-9a-zA-Z_]{8,128})|(\d{12})$", ["account", "awspolicy", "policy"],
+                            ORGANIZATIONS) == []
+
+
+def test_a_member_whose_pattern_is_a_union_of_ids_reaches_the_types_it_names_through_their_service():
+    models = {"svc": documented("AttachPolicy", {"PolicyId": ("PolicyId", "The policy to attach."),
+                                                 "TargetId": ("PolicyTargetId", "The root, OU or account.")})}
+    models["svc"]["shapes"]["PolicyId"] = {"type": "string", "pattern": r"^p-[0-9a-zA-Z_]{8,128}$"}
+    models["svc"]["shapes"]["PolicyTargetId"] = {"type": "string", "pattern": TARGET_ID}
+    # It names the target beside the policy another member fills.
+    assert r.with_documented("svc:AttachPolicy", ["account", "organizationalunit", "policy", "root"], ORGANIZATIONS,
+                             models, [{"type": "policy", "fill": {"PolicyId": "PolicyId"}}]) == [
+        {"type": "policy", "fill": {"PolicyId": "PolicyId"}},
+        {"types": ["account", "organizationalunit", "root"], "through": "TargetId"}]
+
+
 def test_a_resource_id_variable_takes_a_member_named_so_and_a_bare_id_the_member_named_after_the_type():
     # CreateOpsMetadata names `opsmetadata/${ResourceId}` by its `ResourceId`.
     assert r._filling("ResourceId", "opsmetadata", 1, {"ResourceId": "ResourceId", "Tags": "Tags[]"}, set()) == \

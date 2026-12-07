@@ -169,11 +169,15 @@ invitation by email naming none, each member for one enabling all features). An 
 resources belong to its management account, so a member's request on one is judged across accounts,
 the organization's resource policy (`PutResourcePolicy`) deciding beside the member's own policies;
 a handshake's recipient reads, accepts or declines it on its own policies alone, whatever that
-policy grants. `TagResource`, `UntagResource` and `ListTagsForResource`, and the calls naming a
-parent or a target by its id (`ListChildren`, `ListPoliciesForTarget`), are checked on `*`, and
-`AttachPolicy` and `DetachPolicy` on the policy alone, as the generated table reads them. An
-`aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or resource
-policy.
+policy grants. A request naming a parent, a child, a target or a tagged resource by an id that may
+be of several kinds (`ParentId`, `ChildId`, `TargetId`, `ResourceId`) is checked on the ARN of the
+one the id names, told apart by its prefix as the id's pattern gives it (`r-` a root, `ou-` an OU,
+`p-` a policy, `rp-` the resource policy, twelve digits an account), beside the other resources the
+request names: `AttachPolicy` and `DetachPolicy` on the policy and its target, `MoveAccount` on the
+account and both its parents, `CreateOrganizationalUnit` on its parent too. An id naming nothing in
+the caller's organization names no resource, and the request is checked on the others alone, or on
+`*`. An `aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or
+resource policy.
 
 ## Configuration
 

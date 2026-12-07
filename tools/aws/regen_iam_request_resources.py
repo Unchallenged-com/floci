@@ -160,7 +160,9 @@ Beyond the members' names, botocore's shapes and documentation say what a member
 - an ARN member whose pattern takes another service's ARNs names none of the action's resources;
 - the type a non-create is about, which its action does not act on, reaches the acted-on types through their
   service (`through`: a CodeBuild build id, its project), and so does a `ResourceId` naming whatever the action acts
-  on (an EMR cluster or Studio its tag calls name);
+  on (an EMR cluster or Studio its tag calls name), and a member whose botocore pattern is a union of ids, each
+  alternative beginning with the prefix a type's format writes before its own id, names the types of the action
+  those prefixes give (`through`: an Organizations `TargetId`, `r-` a root, `ou-` an OU, twelve digits an account);
 - a member whose enum values the word that sets two types' formats apart abbreviates picks the type, its
   documented default picking one for a request leaving it out (Elastic Load Balancing v2's `Type`);
 - two types whose formats differ by one variable an optional member fills are marked so the one without it
@@ -1822,6 +1824,51 @@ def created_aliases(models: dict[str, dict]) -> dict[str, str]:
     return aliases
 
 
+# What an ARN format writes before the id it ends in, after its last `/` or `:`: `ou-` in
+# `ou/o-${OrganizationId}/ou-${OrganizationalUnitId}`, nothing in `account/o-${OrganizationId}/${AccountId}`.
+ID_PREFIX_RE = re.compile(r"[/:](?P<prefix>(?:[a-z]+-)?)\$\{\w+}$")
+# An alternative of a union pattern, an id beginning with the literal prefix that tells it apart, or none, before its
+# first character class or escape: `ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}`, `\d{12}`.
+ID_ALTERNATIVE_RE = re.compile(r"(?P<prefix>(?:[a-z]+-)?)[\[\\]")
+
+
+def id_union_types(pattern: str, kinds: list[str], formats: dict[str, str]) -> list[str]:
+    """The types among `kinds` a member whose botocore pattern is a union of ids may name, each alternative by the
+    prefix a type's format writes before its own id: Organizations' `PolicyTargetId`,
+    `^(r-[0-9a-z]{4,32})|(\\d{12})|(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$`, a root (`r-${RootId}`), an account
+    (`/${AccountId}`) or an OU (`ou-${OrganizationalUnitId}`). Each alternative begins with a different prefix, one at
+    least, that one of the namespace's formats (`formats`) writes; one giving none of `kinds` is an id the action does
+    not act on (a root or an OU, for DescribeEffectivePolicy, whose reference says neither is supported). None for a
+    pattern of one alternative, an alternative no format's prefix begins, two alternatives of one prefix (a name or a
+    `$`-variable, both bare), or a prefix two of `kinds` share."""
+    depth, parts, current = 0, [], ""
+    for char in pattern.removeprefix("^").removesuffix("$"):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if char == "|" and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += char
+    parts.append(current)
+    written: dict[str, list[str]] = {}
+    for kind, arn in formats.items():
+        match = ID_PREFIX_RE.search(arn)
+        if match:
+            written.setdefault(match.group("prefix"), []).append(kind)
+    alternatives = [ID_ALTERNATIVE_RE.match(part.strip("()").removeprefix("^").removesuffix("$")) for part in parts]
+    prefixes = [alternative.group("prefix") for alternative in alternatives if alternative is not None]
+    if len(parts) < 2 or len(prefixes) < len(parts) or len(set(prefixes)) < len(prefixes) or not any(prefixes) \
+            or not all(prefix in written for prefix in prefixes):
+        return []
+    found: list[str] = []
+    for prefix in prefixes:
+        named = [kind for kind in written[prefix] if kind in kinds]
+        if len(named) > 1:
+            return []
+        found += named
+    return [kind for kind in kinds if kind in found]
+
+
 def with_documented(operation: str, types: list[str], formats: dict[str, str], models: dict[str, dict],
                     resources: list[dict]) -> list[dict]:
     """The resources, completed from what botocore's shapes and documentation say each member names.
@@ -1845,7 +1892,9 @@ def with_documented(operation: str, types: list[str], formats: dict[str, str], m
     - A field of a structure named as a top-level member filling the same variable fills it only when that member
       is absent or null (Cloud Map's `DnsConfig.NamespaceId`).
     - A bare id of the type a non-create operation is about, which its action does not act on, names the types the
-      action acts on through their service (`through`): a CodeBuild build id, its project."""
+      action acts on through their service (`through`): a CodeBuild build id, its project.
+    - A member whose pattern is a union of ids names the types of the action its alternatives' prefixes give, through
+      their service (`through`, `id_union_types`): an Organizations `ParentId`, a root or an OU."""
     name = operation.split(":", 1)[1]
     made = stem(CREATING_RE.sub("", name)) if CREATING_RE.match(name) else None
     # A create makes a type of its namespace: `AddTags` makes no tag, `RegisterUser` a user.
@@ -2075,6 +2124,16 @@ def with_documented(operation: str, types: list[str], formats: dict[str, str], m
     # A `ResourceId` a non-create's request gives names whatever the action acts on, which its service finds it as
     # (an EMR cluster or Studio its tag calls name), and another member then scopes the call rather than names one.
     one = [kind for kind in kinds if len([v for v in VARIABLE_RE.findall(formats[kind]) if v not in KNOWN_VARIABLES]) == 1]
+    # A member whose pattern is a union of ids, each told apart by the prefix a type's format writes before its own id,
+    # names whichever of the action's types its value's prefix gives, which its service finds: Organizations'
+    # `TargetId` (`^(r-[0-9a-z]{4,32})|(\d{12})|(ou-...)$`) a root, an account or an OU, each `.../o-<org>/r-<id>`.
+    # It scopes the call beside the resources other members name (AttachPolicy's policy, MoveAccount's account).
+    for path, fact in facts.items():
+        if fact["nested"] or any(fact["path"] in resource.get("fill", {}).values() for resource in resources):
+            continue
+        union = id_union_types(fact["pattern"], kinds, formats)
+        if union and not any(resource.get("through") == fact["path"] for resource in resources):
+            resources.append({"types": union, "through": fact["path"]})
     if not creating and "ResourceId" in facts and len(one) >= 2 \
             and not any("arn" in resource or "find" in resource for resource in resources):
         resources = [resource for resource in resources if resource.get("type") not in one]

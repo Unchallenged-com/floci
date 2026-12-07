@@ -74,6 +74,8 @@ class IamRequestResourceEnforcementIntegrationTest {
     /** The management account of the organization a test of Organizations makes, and the account it invites. */
     private static final String ORGANIZATION_OWNER = "868686868686";
     private static final String INVITEE = "868686868699";
+    /** The management account of the organization the test of Organizations' parents and targets makes. */
+    private static final String TARGETS_OWNER = "868686868687";
     /** The visibility a web ACL a test of WAF v2 makes is created and updated with: no samples, no metrics. */
     private static final String WAF_VISIBILITY = "\"VisibilityConfig\":{\"SampledRequestsEnabled\":false,"
             + "\"CloudWatchMetricsEnabled\":false,\"MetricName\":\"res\"}";
@@ -4292,6 +4294,115 @@ class IamRequestResourceEnforcementIntegrationTest {
         organizations(invitee, "DescribeHandshake", handshake).statusCode(200);
         invitee.policy(allowOn(read, invitation.getString("Handshake.Arn") + "0"));
         refusedJson(organizations(invitee, "DescribeHandshake", handshake), read);
+    }
+
+    /**
+     * An Organizations request naming a root, an OU, an account, a policy or the resource policy by an id that may be
+     * of several of those kinds (a parent, a child, a target or a tagged resource) is checked on the ARN its
+     * organization holds for the one the id names: a grant on one OU's, account's, root's or resource policy's ARN
+     * reads it and refuses another, an {@code aws:ResourceTag} condition reads the tags of the parent, and a request
+     * naming a policy and its target, or an account and its parents, is checked on each.
+     */
+    @Test
+    void anOrganizationsRequestIsCheckedOnTheParentChildTargetOrTaggedResourceItsIdNames() {
+        OrganizationsFixture organizations = new OrganizationsFixture();
+        organizations.request(TARGETS_OWNER, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}").post("/").then()
+                .statusCode(200);
+        cleanup.register(organizations::cleanup);
+        String dev = organizations.createAccount(TARGETS_OWNER, "tgt-dev-" + suffix() + "@example.com", "Dev");
+        String ops = organizations.createAccount(TARGETS_OWNER, "tgt-ops-" + suffix() + "@example.com", "Ops");
+        JsonPath roots = organizations.request(TARGETS_OWNER, "ListRoots", "{}").post("/").then().statusCode(200)
+                .extract().jsonPath();
+        String root = roots.getString("Roots[0].Id");
+        String rootArn = roots.getString("Roots[0].Arn");
+        JsonPath dataUnit = organizations.request(TARGETS_OWNER, "CreateOrganizationalUnit",
+                organizationalUnit(root, "data")).post("/").then().statusCode(200).extract().jsonPath();
+        String data = dataUnit.getString("OrganizationalUnit.Id");
+        String dataArn = dataUnit.getString("OrganizationalUnit.Arn");
+        String web = organizations.request(TARGETS_OWNER, "CreateOrganizationalUnit", organizationalUnit(root,
+                "web")).post("/").then().statusCode(200).extract().path("OrganizationalUnit.Id");
+        String devArn = organizations.request(TARGETS_OWNER, "DescribeAccount", "{\"AccountId\":\"" + dev + "\"}")
+                .post("/").then().statusCode(200).extract().path("Account.Arn");
+        organizations.request(TARGETS_OWNER, "EnablePolicyType", "{\"RootId\":\"" + root
+                + "\",\"PolicyType\":\"SERVICE_CONTROL_POLICY\"}").post("/").then().statusCode(200);
+        JsonPath policy = organizations.request(TARGETS_OWNER, "CreatePolicy", "{\"Name\":\"tgt-" + suffix()
+                + "\",\"Description\":\"d\",\"Type\":\"SERVICE_CONTROL_POLICY\",\"Content\":\"{\\\"Version\\\":"
+                + "\\\"2012-10-17\\\",\\\"Statement\\\":[{\\\"Effect\\\":\\\"Allow\\\",\\\"Action\\\":\\\"*\\\","
+                + "\\\"Resource\\\":\\\"*\\\"}]}\"}").post("/").then().statusCode(200).extract().jsonPath();
+        String policyId = policy.getString("Policy.PolicySummary.Id");
+        String policyArn = policy.getString("Policy.PolicySummary.Arn");
+        User user = userIn(TARGETS_OWNER, "tgt-org");
+
+        String children = "organizations:ListChildren";
+        user.policy(onTeam(children));
+        organizations(user, "ListChildren", "{\"ParentId\":\"" + data + "\",\"ChildType\":\"ACCOUNT\"}")
+                .statusCode(200);
+        refusedJson(organizations(user, "ListChildren", "{\"ParentId\":\"" + web + "\",\"ChildType\":\"ACCOUNT\"}"),
+                children);
+
+        String parents = "organizations:ListParents";
+        user.policy(allowOn(parents, dataArn));
+        organizations(user, "ListParents", "{\"ChildId\":\"" + data + "\"}").statusCode(200);
+        refusedJson(organizations(user, "ListParents", "{\"ChildId\":\"" + web + "\"}"), parents);
+
+        String listed = "organizations:ListPoliciesForTarget";
+        user.policy(allowOn(listed, devArn));
+        organizations(user, "ListPoliciesForTarget", "{\"TargetId\":\"" + dev
+                + "\",\"Filter\":\"SERVICE_CONTROL_POLICY\"}").statusCode(200);
+        refusedJson(organizations(user, "ListPoliciesForTarget", "{\"TargetId\":\"" + ops
+                + "\",\"Filter\":\"SERVICE_CONTROL_POLICY\"}"), listed);
+
+        String attach = "organizations:AttachPolicy";
+        user.policy(allowOn(attach, policyArn));
+        refusedJson(organizations(user, "AttachPolicy", attachment(policyId, data)), attach);
+        user.policy(allowOn(attach, policyArn) + "," + allowOn(attach, dataArn));
+        organizations(user, "AttachPolicy", attachment(policyId, data)).statusCode(200);
+        refusedJson(organizations(user, "AttachPolicy", attachment(policyId, web)), attach);
+        String detach = "organizations:DetachPolicy";
+        user.policy(allowOn(detach, dataArn));
+        refusedJson(organizations(user, "DetachPolicy", attachment(policyId, data)), detach);
+        user.policy(allowOn(detach, policyArn) + "," + allowOn(detach, dataArn));
+        organizations(user, "DetachPolicy", attachment(policyId, data)).statusCode(200);
+
+        String move = "organizations:MoveAccount";
+        String moving = "{\"AccountId\":\"" + dev + "\",\"SourceParentId\":\"" + root + "\",\"DestinationParentId\":\""
+                + data + "\"}";
+        user.policy(allowOn(move, devArn) + "," + allowOn(move, rootArn));
+        refusedJson(organizations(user, "MoveAccount", moving), move);
+        user.policy(allowOn(move, devArn) + "," + allowOn(move, rootArn) + "," + allowOn(move, dataArn));
+        organizations(user, "MoveAccount", moving).statusCode(200);
+
+        String create = "organizations:CreateOrganizationalUnit";
+        String units = "arn:aws:organizations::" + TARGETS_OWNER + ":ou/*";
+        String untagged = "{\"ParentId\":\"" + root + "\",\"Name\":\"res-app\"}";
+        user.policy(allowOn(create, units));
+        refusedJson(organizations(user, "CreateOrganizationalUnit", untagged), create);
+        user.policy(allowOn(create, units) + "," + allowOn(create, rootArn));
+        organizations(user, "CreateOrganizationalUnit", untagged).statusCode(200);
+
+        JsonPath resourcePolicy = organizations.request(TARGETS_OWNER, "PutResourcePolicy",
+                delegation(dev, "organizations:DescribeOrganization", "*")).post("/").then().statusCode(200)
+                .extract().jsonPath();
+        cleanup.register(() -> organizations.request(TARGETS_OWNER, "DeleteResourcePolicy", "{}").post("/"));
+        String tag = "organizations:TagResource";
+        user.policy(allowOn(tag, resourcePolicy.getString("ResourcePolicy.ResourcePolicySummary.Arn")));
+        organizations(user, "TagResource", tagging(resourcePolicy.getString("ResourcePolicy.ResourcePolicySummary.Id")))
+                .statusCode(200);
+        refusedJson(organizations(user, "TagResource", tagging(root)), tag);
+        String tags = "organizations:ListTagsForResource";
+        user.policy(allowOn(tags, rootArn));
+        organizations(user, "ListTagsForResource", "{\"ResourceId\":\"" + root + "\"}").statusCode(200);
+        refusedJson(organizations(user, "ListTagsForResource", "{\"ResourceId\":\"" + dev + "\"}"), tags);
+    }
+
+    /** AttachPolicy's or DetachPolicy's body: the policy and its target. */
+    private static String attachment(String policyId, String target) {
+        return "{\"PolicyId\":\"" + policyId + "\",\"TargetId\":\"" + target + "\"}";
+    }
+
+    /** TagResource's body: the resource tagged with the team. */
+    private static String tagging(String resourceId) {
+        return "{\"ResourceId\":\"" + resourceId + "\",\"Tags\":" + teamTag("sec") + "}";
     }
 
     /** PutResourcePolicy's body: a delegation policy letting the account run the action on the resource. */

@@ -801,4 +801,41 @@ class OrganizationsServiceTest {
         assertEquals(Map.of(), service.storedTags(accountArn.replace(":account/", ":ou/")));
         assertEquals(Map.of(), service.storedTags("arn:aws:iam::" + MANAGEMENT_ACCOUNT + ":user/dev"));
     }
+
+    /**
+     * IAM finds the account, root, OU, policy or resource policy an id of several kinds names (a target, a parent, a
+     * child or a tagged resource), the kind its prefix gives, in the caller's organization, for a member as for the
+     * management account; an id naming nothing there, or of a kind no such id names, finds none.
+     */
+    @Test
+    void iamFindsTheResourceAnIdOfSeveralKindsNamesInTheCallersOrganization() {
+        Organization organization = service.createOrganization(MANAGEMENT_ACCOUNT, "ALL");
+        String rootId = organization.getRoot().getId();
+        OrganizationalUnit unit = service.createOrganizationalUnit(MANAGEMENT_ACCOUNT, rootId, "Unit", null);
+        service.enablePolicyType(MANAGEMENT_ACCOUNT, rootId, "SERVICE_CONTROL_POLICY");
+        OrganizationPolicy policy = service.createPolicy(MANAGEMENT_ACCOUNT, "{}", null, "Policy",
+                "SERVICE_CONTROL_POLICY", null);
+        String member = service.createAccount(MANAGEMENT_ACCOUNT, "dev@example.com", "Dev", null, false)
+                .getAccountId();
+        String accountArn = service.describeAccount(MANAGEMENT_ACCOUNT, member).getArn();
+        OrganizationsService.ResourcePolicyView resourcePolicy = service.putResourcePolicy(MANAGEMENT_ACCOUNT,
+                "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\""
+                        + member + "\"},\"Action\":\"organizations:DescribeOrganization\",\"Resource\":\"*\"}]}",
+                null);
+        Handshake handshake = service.inviteAccountToOrganization(
+                MANAGEMENT_ACCOUNT, OUTSIDER_ACCOUNT, "ACCOUNT", null, null);
+
+        assertEquals(Optional.of(accountArn), service.findResourceArn(MANAGEMENT_ACCOUNT, member));
+        assertEquals(Optional.of(organization.getRoot().getArn()), service.findResourceArn(member, rootId));
+        assertEquals(Optional.of(unit.getArn()), service.findResourceArn(member, unit.getId()));
+        assertEquals(Optional.of(policy.getArn()), service.findResourceArn(MANAGEMENT_ACCOUNT, policy.getId()));
+        assertEquals(Optional.of(resourcePolicy.arn()),
+                service.findResourceArn(MANAGEMENT_ACCOUNT, resourcePolicy.id()));
+        assertEquals(Optional.empty(), service.findResourceArn(OUTSIDER_ACCOUNT, unit.getId()));
+        assertEquals(Optional.empty(), service.findResourceArn(MANAGEMENT_ACCOUNT, "ou-zzzz-zzzzzzzz"));
+        assertEquals(Optional.empty(), service.findResourceArn(MANAGEMENT_ACCOUNT, "r-zzzz"));
+        assertEquals(Optional.empty(), service.findResourceArn(MANAGEMENT_ACCOUNT, "rp-zzzzzzzz"));
+        assertEquals(Optional.empty(), service.findResourceArn(MANAGEMENT_ACCOUNT, OUTSIDER_ACCOUNT));
+        assertEquals(Optional.empty(), service.findResourceArn(MANAGEMENT_ACCOUNT, handshake.getId()));
+    }
 }
