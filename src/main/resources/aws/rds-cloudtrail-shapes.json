@@ -1,9 +1,10 @@
 {
   "_source": {
     "generator": "tools/aws/regen_rds_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.14 (installed package)"
+    "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
+    "AddDBClusterToDBClusterGroup": "AddDBClusterToDBClusterGroupMessage",
     "AddRoleToDBCluster": "AddRoleToDBClusterMessage",
     "AddRoleToDBInstance": "AddRoleToDBInstanceMessage",
     "AddSourceIdentifierToSubscription": "AddSourceIdentifierToSubscriptionMessage",
@@ -19,10 +20,13 @@
     "CopyDBSnapshot": "CopyDBSnapshotMessage",
     "CopyOptionGroup": "CopyOptionGroupMessage",
     "CreateBlueGreenDeployment": "CreateBlueGreenDeploymentRequest",
+    "CreateBranch": "CreateBranchMessage",
     "CreateCustomDBEngineVersion": "CreateCustomDBEngineVersionMessage",
     "CreateDBCapacityReservation": "CreateDBCapacityReservationRequest",
     "CreateDBCluster": "CreateDBClusterMessage",
     "CreateDBClusterEndpoint": "CreateDBClusterEndpointMessage",
+    "CreateDBClusterGroup": "CreateDBClusterGroupMessage",
+    "CreateDBClusterGroupSnapshot": "CreateDBClusterGroupSnapshotMessage",
     "CreateDBClusterParameterGroup": "CreateDBClusterParameterGroupMessage",
     "CreateDBClusterSnapshot": "CreateDBClusterSnapshotMessage",
     "CreateDBInstance": "CreateDBInstanceMessage",
@@ -34,16 +38,21 @@
     "CreateDBShardGroup": "CreateDBShardGroupMessage",
     "CreateDBSnapshot": "CreateDBSnapshotMessage",
     "CreateDBSubnetGroup": "CreateDBSubnetGroupMessage",
+    "CreateDataGroup": "CreateDataGroupMessage",
     "CreateEventSubscription": "CreateEventSubscriptionMessage",
     "CreateGlobalCluster": "CreateGlobalClusterMessage",
     "CreateIntegration": "CreateIntegrationMessage",
     "CreateOptionGroup": "CreateOptionGroupMessage",
     "CreateTenantDatabase": "CreateTenantDatabaseMessage",
     "DeleteBlueGreenDeployment": "DeleteBlueGreenDeploymentRequest",
+    "DeleteBranch": "DeleteBranchMessage",
     "DeleteCustomDBEngineVersion": "DeleteCustomDBEngineVersionMessage",
     "DeleteDBCluster": "DeleteDBClusterMessage",
     "DeleteDBClusterAutomatedBackup": "DeleteDBClusterAutomatedBackupMessage",
     "DeleteDBClusterEndpoint": "DeleteDBClusterEndpointMessage",
+    "DeleteDBClusterGroup": "DeleteDBClusterGroupMessage",
+    "DeleteDBClusterGroupAutomatedBackup": "DeleteDBClusterGroupAutomatedBackupMessage",
+    "DeleteDBClusterGroupSnapshot": "DeleteDBClusterGroupSnapshotMessage",
     "DeleteDBClusterParameterGroup": "DeleteDBClusterParameterGroupMessage",
     "DeleteDBClusterSnapshot": "DeleteDBClusterSnapshotMessage",
     "DeleteDBInstance": "DeleteDBInstanceMessage",
@@ -55,6 +64,7 @@
     "DeleteDBShardGroup": "DeleteDBShardGroupMessage",
     "DeleteDBSnapshot": "DeleteDBSnapshotMessage",
     "DeleteDBSubnetGroup": "DeleteDBSubnetGroupMessage",
+    "DeleteDataGroup": "DeleteDataGroupMessage",
     "DeleteEventSubscription": "DeleteEventSubscriptionMessage",
     "DeleteGlobalCluster": "DeleteGlobalClusterMessage",
     "DeleteIntegration": "DeleteIntegrationMessage",
@@ -63,14 +73,20 @@
     "DeregisterDBProxyTargets": "DeregisterDBProxyTargetsRequest",
     "DescribeAccountAttributes": "DescribeAccountAttributesMessage",
     "DescribeBlueGreenDeployments": "DescribeBlueGreenDeploymentsRequest",
+    "DescribeBranches": "DescribeBranchesMessage",
     "DescribeCertificates": "DescribeCertificatesMessage",
     "DescribeDBCapacityReservations": "DescribeDBCapacityReservationsRequest",
     "DescribeDBClusterAutomatedBackups": "DescribeDBClusterAutomatedBackupsMessage",
     "DescribeDBClusterBacktracks": "DescribeDBClusterBacktracksMessage",
     "DescribeDBClusterEndpoints": "DescribeDBClusterEndpointsMessage",
+    "DescribeDBClusterGroupAutomatedBackupMembers": "DescribeDBClusterGroupAutomatedBackupMembersMessage",
+    "DescribeDBClusterGroupAutomatedBackups": "DescribeDBClusterGroupAutomatedBackupsMessage",
+    "DescribeDBClusterGroupSnapshots": "DescribeDBClusterGroupSnapshotsMessage",
+    "DescribeDBClusterGroups": "DescribeDBClusterGroupsMessage",
     "DescribeDBClusterParameterGroups": "DescribeDBClusterParameterGroupsMessage",
     "DescribeDBClusterParameters": "DescribeDBClusterParametersMessage",
     "DescribeDBClusterSnapshotAttributes": "DescribeDBClusterSnapshotAttributesMessage",
+    "DescribeDBClusterSnapshotDataGroups": "DescribeDBClusterSnapshotDataGroupsMessage",
     "DescribeDBClusterSnapshots": "DescribeDBClusterSnapshotsMessage",
     "DescribeDBClusters": "DescribeDBClustersMessage",
     "DescribeDBEngineVersions": "DescribeDBEngineVersionsMessage",
@@ -91,6 +107,8 @@
     "DescribeDBSnapshotTenantDatabases": "DescribeDBSnapshotTenantDatabasesMessage",
     "DescribeDBSnapshots": "DescribeDBSnapshotsMessage",
     "DescribeDBSubnetGroups": "DescribeDBSubnetGroupsMessage",
+    "DescribeDataGroupRestoreWindows": "DescribeDataGroupRestoreWindowsMessage",
+    "DescribeDataGroups": "DescribeDataGroupsMessage",
     "DescribeEngineDefaultClusterParameters": "DescribeEngineDefaultClusterParametersMessage",
     "DescribeEngineDefaultParameters": "DescribeEngineDefaultParametersMessage",
     "DescribeEventCategories": "DescribeEventCategoriesMessage",
@@ -122,6 +140,7 @@
     "ModifyDBCapacityReservation": "ModifyDBCapacityReservationRequest",
     "ModifyDBCluster": "ModifyDBClusterMessage",
     "ModifyDBClusterEndpoint": "ModifyDBClusterEndpointMessage",
+    "ModifyDBClusterGroup": "ModifyDBClusterGroupMessage",
     "ModifyDBClusterParameterGroup": "ModifyDBClusterParameterGroupMessage",
     "ModifyDBClusterSnapshotAttribute": "ModifyDBClusterSnapshotAttributeMessage",
     "ModifyDBInstance": "ModifyDBInstanceMessage",
@@ -134,11 +153,13 @@
     "ModifyDBSnapshot": "ModifyDBSnapshotMessage",
     "ModifyDBSnapshotAttribute": "ModifyDBSnapshotAttributeMessage",
     "ModifyDBSubnetGroup": "ModifyDBSubnetGroupMessage",
+    "ModifyDataGroup": "ModifyDataGroupMessage",
     "ModifyEventSubscription": "ModifyEventSubscriptionMessage",
     "ModifyGlobalCluster": "ModifyGlobalClusterMessage",
     "ModifyIntegration": "ModifyIntegrationMessage",
     "ModifyOptionGroup": "ModifyOptionGroupMessage",
     "ModifyTenantDatabase": "ModifyTenantDatabaseMessage",
+    "MoveDataGroup": "MoveDataGroupMessage",
     "PromoteReadReplica": "PromoteReadReplicaMessage",
     "PromoteReadReplicaDBCluster": "PromoteReadReplicaDBClusterMessage",
     "PurchaseReservedDBInstancesOffering": "PurchaseReservedDBInstancesOfferingMessage",
@@ -146,6 +167,7 @@
     "RebootDBInstance": "RebootDBInstanceMessage",
     "RebootDBShardGroup": "RebootDBShardGroupMessage",
     "RegisterDBProxyTargets": "RegisterDBProxyTargetsRequest",
+    "RemoveDBClusterFromDBClusterGroup": "RemoveDBClusterFromDBClusterGroupMessage",
     "RemoveFromGlobalCluster": "RemoveFromGlobalClusterMessage",
     "RemoveRoleFromDBCluster": "RemoveRoleFromDBClusterMessage",
     "RemoveRoleFromDBInstance": "RemoveRoleFromDBInstanceMessage",
@@ -155,10 +177,13 @@
     "ResetDBParameterGroup": "ResetDBParameterGroupMessage",
     "RestoreDBClusterFromS3": "RestoreDBClusterFromS3Message",
     "RestoreDBClusterFromSnapshot": "RestoreDBClusterFromSnapshotMessage",
+    "RestoreDBClusterGroupFromSnapshot": "RestoreDBClusterGroupFromSnapshotMessage",
+    "RestoreDBClusterGroupToPointInTime": "RestoreDBClusterGroupToPointInTimeMessage",
     "RestoreDBClusterToPointInTime": "RestoreDBClusterToPointInTimeMessage",
     "RestoreDBInstanceFromDBSnapshot": "RestoreDBInstanceFromDBSnapshotMessage",
     "RestoreDBInstanceFromS3": "RestoreDBInstanceFromS3Message",
     "RestoreDBInstanceToPointInTime": "RestoreDBInstanceToPointInTimeMessage",
+    "ResyncIntegration": "ResyncIntegrationMessage",
     "RevokeDBSecurityGroupIngress": "RevokeDBSecurityGroupIngressMessage",
     "StartActivityStream": "StartActivityStreamRequest",
     "StartDBCluster": "StartDBClusterMessage",
@@ -222,6 +247,10 @@
       "shape": "CreateBlueGreenDeploymentResponse",
       "resultWrapper": "CreateBlueGreenDeploymentResult"
     },
+    "CreateBranch": {
+      "shape": "CreateBranchResult",
+      "resultWrapper": "CreateBranchResult"
+    },
     "CreateCustomDBEngineVersion": {
       "shape": "DBEngineVersion",
       "resultWrapper": "CreateCustomDBEngineVersionResult"
@@ -237,6 +266,14 @@
     "CreateDBClusterEndpoint": {
       "shape": "DBClusterEndpoint",
       "resultWrapper": "CreateDBClusterEndpointResult"
+    },
+    "CreateDBClusterGroup": {
+      "shape": "CreateDBClusterGroupResult",
+      "resultWrapper": "CreateDBClusterGroupResult"
+    },
+    "CreateDBClusterGroupSnapshot": {
+      "shape": "CreateDBClusterGroupSnapshotResult",
+      "resultWrapper": "CreateDBClusterGroupSnapshotResult"
     },
     "CreateDBClusterParameterGroup": {
       "shape": "CreateDBClusterParameterGroupResult",
@@ -282,6 +319,10 @@
       "shape": "CreateDBSubnetGroupResult",
       "resultWrapper": "CreateDBSubnetGroupResult"
     },
+    "CreateDataGroup": {
+      "shape": "CreateDataGroupResult",
+      "resultWrapper": "CreateDataGroupResult"
+    },
     "CreateEventSubscription": {
       "shape": "CreateEventSubscriptionResult",
       "resultWrapper": "CreateEventSubscriptionResult"
@@ -306,6 +347,10 @@
       "shape": "DeleteBlueGreenDeploymentResponse",
       "resultWrapper": "DeleteBlueGreenDeploymentResult"
     },
+    "DeleteBranch": {
+      "shape": "DeleteBranchResult",
+      "resultWrapper": "DeleteBranchResult"
+    },
     "DeleteCustomDBEngineVersion": {
       "shape": "DBEngineVersion",
       "resultWrapper": "DeleteCustomDBEngineVersionResult"
@@ -321,6 +366,18 @@
     "DeleteDBClusterEndpoint": {
       "shape": "DBClusterEndpoint",
       "resultWrapper": "DeleteDBClusterEndpointResult"
+    },
+    "DeleteDBClusterGroup": {
+      "shape": "DeleteDBClusterGroupResult",
+      "resultWrapper": "DeleteDBClusterGroupResult"
+    },
+    "DeleteDBClusterGroupAutomatedBackup": {
+      "shape": "DeleteDBClusterGroupAutomatedBackupResult",
+      "resultWrapper": "DeleteDBClusterGroupAutomatedBackupResult"
+    },
+    "DeleteDBClusterGroupSnapshot": {
+      "shape": "DeleteDBClusterGroupSnapshotResult",
+      "resultWrapper": "DeleteDBClusterGroupSnapshotResult"
     },
     "DeleteDBClusterSnapshot": {
       "shape": "DeleteDBClusterSnapshotResult",
@@ -350,6 +407,10 @@
       "shape": "DeleteDBSnapshotResult",
       "resultWrapper": "DeleteDBSnapshotResult"
     },
+    "DeleteDataGroup": {
+      "shape": "DeleteDataGroupResult",
+      "resultWrapper": "DeleteDataGroupResult"
+    },
     "DeleteEventSubscription": {
       "shape": "DeleteEventSubscriptionResult",
       "resultWrapper": "DeleteEventSubscriptionResult"
@@ -378,6 +439,10 @@
       "shape": "DescribeBlueGreenDeploymentsResponse",
       "resultWrapper": "DescribeBlueGreenDeploymentsResult"
     },
+    "DescribeBranches": {
+      "shape": "DescribeBranchesResponse",
+      "resultWrapper": "DescribeBranchesResult"
+    },
     "DescribeCertificates": {
       "shape": "CertificateMessage",
       "resultWrapper": "DescribeCertificatesResult"
@@ -398,6 +463,22 @@
       "shape": "DBClusterEndpointMessage",
       "resultWrapper": "DescribeDBClusterEndpointsResult"
     },
+    "DescribeDBClusterGroupAutomatedBackupMembers": {
+      "shape": "DescribeDBClusterGroupAutomatedBackupMembersResponse",
+      "resultWrapper": "DescribeDBClusterGroupAutomatedBackupMembersResult"
+    },
+    "DescribeDBClusterGroupAutomatedBackups": {
+      "shape": "DescribeDBClusterGroupAutomatedBackupsResponse",
+      "resultWrapper": "DescribeDBClusterGroupAutomatedBackupsResult"
+    },
+    "DescribeDBClusterGroupSnapshots": {
+      "shape": "DescribeDBClusterGroupSnapshotsResponse",
+      "resultWrapper": "DescribeDBClusterGroupSnapshotsResult"
+    },
+    "DescribeDBClusterGroups": {
+      "shape": "DescribeDBClusterGroupsResponse",
+      "resultWrapper": "DescribeDBClusterGroupsResult"
+    },
     "DescribeDBClusterParameterGroups": {
       "shape": "DBClusterParameterGroupsMessage",
       "resultWrapper": "DescribeDBClusterParameterGroupsResult"
@@ -409,6 +490,10 @@
     "DescribeDBClusterSnapshotAttributes": {
       "shape": "DescribeDBClusterSnapshotAttributesResult",
       "resultWrapper": "DescribeDBClusterSnapshotAttributesResult"
+    },
+    "DescribeDBClusterSnapshotDataGroups": {
+      "shape": "DescribeDBClusterSnapshotDataGroupsResponse",
+      "resultWrapper": "DescribeDBClusterSnapshotDataGroupsResult"
     },
     "DescribeDBClusterSnapshots": {
       "shape": "DBClusterSnapshotMessage",
@@ -489,6 +574,14 @@
     "DescribeDBSubnetGroups": {
       "shape": "DBSubnetGroupMessage",
       "resultWrapper": "DescribeDBSubnetGroupsResult"
+    },
+    "DescribeDataGroupRestoreWindows": {
+      "shape": "DescribeDataGroupRestoreWindowsResponse",
+      "resultWrapper": "DescribeDataGroupRestoreWindowsResult"
+    },
+    "DescribeDataGroups": {
+      "shape": "DescribeDataGroupsResponse",
+      "resultWrapper": "DescribeDataGroupsResult"
     },
     "DescribeEngineDefaultClusterParameters": {
       "shape": "DescribeEngineDefaultClusterParametersResult",
@@ -614,6 +707,10 @@
       "shape": "DBClusterEndpoint",
       "resultWrapper": "ModifyDBClusterEndpointResult"
     },
+    "ModifyDBClusterGroup": {
+      "shape": "ModifyDBClusterGroupResult",
+      "resultWrapper": "ModifyDBClusterGroupResult"
+    },
     "ModifyDBClusterParameterGroup": {
       "shape": "DBClusterParameterGroupNameMessage",
       "resultWrapper": "ModifyDBClusterParameterGroupResult"
@@ -662,6 +759,10 @@
       "shape": "ModifyDBSubnetGroupResult",
       "resultWrapper": "ModifyDBSubnetGroupResult"
     },
+    "ModifyDataGroup": {
+      "shape": "ModifyDataGroupResult",
+      "resultWrapper": "ModifyDataGroupResult"
+    },
     "ModifyEventSubscription": {
       "shape": "ModifyEventSubscriptionResult",
       "resultWrapper": "ModifyEventSubscriptionResult"
@@ -681,6 +782,10 @@
     "ModifyTenantDatabase": {
       "shape": "ModifyTenantDatabaseResult",
       "resultWrapper": "ModifyTenantDatabaseResult"
+    },
+    "MoveDataGroup": {
+      "shape": "MoveDataGroupResult",
+      "resultWrapper": "MoveDataGroupResult"
     },
     "PromoteReadReplica": {
       "shape": "PromoteReadReplicaResult",
@@ -734,6 +839,14 @@
       "shape": "RestoreDBClusterFromSnapshotResult",
       "resultWrapper": "RestoreDBClusterFromSnapshotResult"
     },
+    "RestoreDBClusterGroupFromSnapshot": {
+      "shape": "RestoreDBClusterGroupFromSnapshotResult",
+      "resultWrapper": "RestoreDBClusterGroupFromSnapshotResult"
+    },
+    "RestoreDBClusterGroupToPointInTime": {
+      "shape": "RestoreDBClusterGroupToPointInTimeResult",
+      "resultWrapper": "RestoreDBClusterGroupToPointInTimeResult"
+    },
     "RestoreDBClusterToPointInTime": {
       "shape": "RestoreDBClusterToPointInTimeResult",
       "resultWrapper": "RestoreDBClusterToPointInTimeResult"
@@ -749,6 +862,10 @@
     "RestoreDBInstanceToPointInTime": {
       "shape": "RestoreDBInstanceToPointInTimeResult",
       "resultWrapper": "RestoreDBInstanceToPointInTimeResult"
+    },
+    "ResyncIntegration": {
+      "shape": "Integration",
+      "resultWrapper": "ResyncIntegrationResult"
     },
     "RevokeDBSecurityGroupIngress": {
       "shape": "RevokeDBSecurityGroupIngressResult",
@@ -835,6 +952,17 @@
     },
     "ActivityStreamStatus": {
       "type": "string"
+    },
+    "AddDBClusterToDBClusterGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterIdentifier": "String",
+        "DBClusterGroupUpgradeWave": "AddDBClusterToDBClusterGroupMessageDBClusterGroupUpgradeWaveInteger"
+      }
+    },
+    "AddDBClusterToDBClusterGroupMessageDBClusterGroupUpgradeWaveInteger": {
+      "type": "integer"
     },
     "AddRoleToDBClusterMessage": {
       "type": "structure",
@@ -1033,6 +1161,9 @@
         "UseEarliestTimeOnPointInTimeUnavailable": "BooleanOptional"
       }
     },
+    "BackupWindow": {
+      "type": "string"
+    },
     "BlueGreenDeployment": {
       "type": "structure",
       "members": {
@@ -1087,6 +1218,53 @@
     },
     "BooleanOptional": {
       "type": "boolean"
+    },
+    "Branch": {
+      "type": "structure",
+      "members": {
+        "BranchArn": "String",
+        "BranchCreateTime": "TStamp",
+        "BranchExpiryTime": "TStamp",
+        "BranchName": "BranchName",
+        "BranchResourceId": "String",
+        "DBClusterParameterGroup": "String",
+        "DBSubnetGroup": "String",
+        "Endpoint": "String",
+        "Engine": "String",
+        "EngineVersion": "String",
+        "HttpEndpointEnabled": "BooleanOptional",
+        "IAMDatabaseAuthenticationEnabled": "BooleanOptional",
+        "InternetAccessGatewayEnabled": "BooleanOptional",
+        "Port": "IntegerOptional",
+        "RootArn": "String",
+        "ScalingConfiguration": "BranchScalingConfiguration",
+        "SourceArn": "String",
+        "Status": "BranchStatus",
+        "TagList": "TagList",
+        "TtlSeconds": "LongOptional",
+        "VpcSecurityGroups": "VpcSecurityGroupMembershipList"
+      }
+    },
+    "BranchList": {
+      "type": "list",
+      "member": "Branch",
+      "memberName": "Branch"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "BranchScalingConfiguration": {
+      "type": "structure",
+      "members": {
+        "MaxCapacity": "DoubleOptional",
+        "SecondsUntilAutoPause": "IntegerOptional"
+      }
+    },
+    "BranchSourceIdentifier": {
+      "type": "string"
+    },
+    "BranchStatus": {
+      "type": "string"
     },
     "BucketName": {
       "type": "string"
@@ -1324,6 +1502,23 @@
         "BlueGreenDeployment": "BlueGreenDeployment"
       }
     },
+    "CreateBranchMessage": {
+      "type": "structure",
+      "members": {
+        "BranchName": "BranchName",
+        "ScalingConfiguration": "BranchScalingConfiguration",
+        "SourceBranchName": "BranchSourceIdentifier",
+        "SourceDBClusterIdentifier": "BranchSourceIdentifier",
+        "Tags": "TagList",
+        "TtlSeconds": "LongOptional"
+      }
+    },
+    "CreateBranchResult": {
+      "type": "structure",
+      "members": {
+        "Branch": "Branch"
+      }
+    },
     "CreateCustomDBEngineVersionMessage": {
       "type": "structure",
       "members": {
@@ -1371,6 +1566,44 @@
         "StaticMembers": "StringList",
         "ExcludedMembers": "StringList",
         "Tags": "TagList"
+      }
+    },
+    "CreateDBClusterGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "Engine": "String",
+        "PreferredMaintenanceWindow": "String",
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "PreferredBackupWindow": "String",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "DeletionProtection": "BooleanOptional",
+        "EnableRouting": "BooleanOptional",
+        "RoutingEndpointConfiguration": "RoutingEndpointConfiguration",
+        "Tags": "TagList",
+        "TagSpecifications": "TagSpecificationList",
+        "AdminUsername": "String",
+        "AdminUserPassword": "SensitiveString"
+      }
+    },
+    "CreateDBClusterGroupResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroup": "DBClusterGroup"
+      }
+    },
+    "CreateDBClusterGroupSnapshotMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupSnapshotIdentifier": "DBClusterGroupSnapshotIdentifier",
+        "Tags": "TagList"
+      }
+    },
+    "CreateDBClusterGroupSnapshotResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupSnapshot": "DBClusterGroupSnapshot"
       }
     },
     "CreateDBClusterMessage": {
@@ -1727,6 +1960,24 @@
         "DBSubnetGroup": "DBSubnetGroup"
       }
     },
+    "CreateDataGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "DataGroupName": "DataGroupName",
+        "KmsKeyId": "KmsKeyIdOrArn",
+        "AdditionalEncryptionContext": "EncryptionContextMap",
+        "EnableEndpoint": "BooleanOptional",
+        "DataGroupEndpointName": "DataGroupEndpointName",
+        "Tags": "TagList"
+      }
+    },
+    "CreateDataGroupResult": {
+      "type": "structure",
+      "members": {
+        "DataGroup": "DataGroup"
+      }
+    },
     "CreateEventSubscriptionMessage": {
       "type": "structure",
       "members": {
@@ -1775,7 +2026,8 @@
         "AdditionalEncryptionContext": "EncryptionContextMap",
         "Tags": "TagList",
         "DataFilter": "DataFilter",
-        "Description": "IntegrationDescription"
+        "Description": "IntegrationDescription",
+        "DataRules": "DataRules"
       }
     },
     "CreateOptionGroupMessage": {
@@ -1965,7 +2217,11 @@
         "CertificateDetails": "CertificateDetails",
         "EngineLifecycleSupport": "String",
         "VPCNetworkingEnabled": "BooleanOptional",
-        "InternetAccessGatewayEnabled": "BooleanOptional"
+        "InternetAccessGatewayEnabled": "BooleanOptional",
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupUpgradeWave": "IntegerOptional",
+        "CustomDataGroupPresent": "BooleanOptional",
+        "DataGroupDomainIdentifier": "DataGroupDomainIdentifier"
       }
     },
     "DBClusterAssociatedRole": {
@@ -2010,7 +2266,8 @@
         "Iops": "IntegerOptional",
         "StorageThroughput": "IntegerOptional",
         "AwsBackupRecoveryPointArn": "String",
-        "TagList": "TagList"
+        "TagList": "TagList",
+        "CustomDataGroupPresent": "BooleanOptional"
       }
     },
     "DBClusterAutomatedBackupList": {
@@ -2024,6 +2281,9 @@
         "Marker": "String",
         "DBClusterAutomatedBackups": "DBClusterAutomatedBackupList"
       }
+    },
+    "DBClusterAutomatedBackupsArn": {
+      "type": "string"
     },
     "DBClusterBacktrack": {
       "type": "structure",
@@ -2084,6 +2344,174 @@
         "Marker": "String",
         "DBClusterEndpoints": "DBClusterEndpointList"
       }
+    },
+    "DBClusterGroup": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupResourceId": "String",
+        "DBClusterGroupArn": "String",
+        "Status": "DBClusterGroupStatus",
+        "Engine": "String",
+        "MinEngineVersion": "String",
+        "MaxEngineVersion": "String",
+        "PendingModifiedValues": "DBClusterGroupPendingModifiedValues",
+        "PreferredMaintenanceWindow": "String",
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "PreferredBackupWindow": "String",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "EarliestRestorableTime": "TStamp",
+        "LatestRestorableTime": "TStamp",
+        "DBClusterGroupCreateTime": "TStamp",
+        "DeletionProtection": "BooleanOptional",
+        "RoutingEnabled": "BooleanOptional",
+        "RoutingEndpointConfigurationInfo": "RoutingEndpointConfigurationInfo",
+        "TagList": "TagList",
+        "DBClusterGroupMembers": "DBClusterGroupMemberList",
+        "AdminUsername": "String"
+      }
+    },
+    "DBClusterGroupArn": {
+      "type": "string"
+    },
+    "DBClusterGroupAutomatedBackup": {
+      "type": "structure",
+      "members": {
+        "Engine": "DBClusterGroupEngine",
+        "DBClusterGroupAutomatedBackupArn": "DBClusterGroupAutomatedBackupArn",
+        "DBClusterGroupArn": "DBClusterGroupArn",
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupResourceId": "DBClusterGroupResourceId",
+        "RestoreWindow": "RestoreWindow",
+        "Region": "DBClusterGroupRegion",
+        "Status": "DBClusterGroupAutomatedBackupStatus",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "PreferredBackupWindow": "BackupWindow",
+        "DBClusterGroupCreateTime": "TStamp",
+        "TagList": "TagList"
+      }
+    },
+    "DBClusterGroupAutomatedBackupArn": {
+      "type": "string"
+    },
+    "DBClusterGroupAutomatedBackupList": {
+      "type": "list",
+      "member": "DBClusterGroupAutomatedBackup",
+      "memberName": "DBClusterGroupAutomatedBackup"
+    },
+    "DBClusterGroupAutomatedBackupMember": {
+      "type": "structure",
+      "members": {
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "DBClusterResourceId": "DBClusterResourceId",
+        "KmsKeyId": "KmsKeyIdOrArn",
+        "StorageEncryptionType": "StorageEncryptionType",
+        "EnableIAMDatabaseAuthentication": "BooleanOptional",
+        "EngineVersion": "EngineVersion",
+        "MembershipInterval": "MembershipInterval"
+      }
+    },
+    "DBClusterGroupAutomatedBackupMemberList": {
+      "type": "list",
+      "member": "DBClusterGroupAutomatedBackupMember",
+      "memberName": "DBClusterGroupAutomatedBackupMember"
+    },
+    "DBClusterGroupAutomatedBackupStatus": {
+      "type": "string"
+    },
+    "DBClusterGroupEngine": {
+      "type": "string"
+    },
+    "DBClusterGroupIdentifier": {
+      "type": "string"
+    },
+    "DBClusterGroupList": {
+      "type": "list",
+      "member": "DBClusterGroup",
+      "memberName": "DBClusterGroup"
+    },
+    "DBClusterGroupMarker": {
+      "type": "string"
+    },
+    "DBClusterGroupMaxRecords": {
+      "type": "integer"
+    },
+    "DBClusterGroupMember": {
+      "type": "structure",
+      "members": {
+        "DBClusterArn": "String"
+      }
+    },
+    "DBClusterGroupMemberList": {
+      "type": "list",
+      "member": "DBClusterGroupMember",
+      "memberName": "DBClusterGroupMember"
+    },
+    "DBClusterGroupMemberSnapshot": {
+      "type": "structure",
+      "members": {
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "DBClusterResourceId": "DBClusterResourceId",
+        "KmsKeyId": "KmsKeyIdOrArn",
+        "EngineVersion": "EngineVersion",
+        "StorageEncryptionType": "StorageEncryptionType"
+      }
+    },
+    "DBClusterGroupMemberSnapshotList": {
+      "type": "list",
+      "member": "DBClusterGroupMemberSnapshot",
+      "memberName": "DBClusterGroupMemberSnapshot"
+    },
+    "DBClusterGroupPendingModifiedValues": {
+      "type": "structure",
+      "members": {
+        "EngineVersion": "String"
+      }
+    },
+    "DBClusterGroupRegion": {
+      "type": "string"
+    },
+    "DBClusterGroupResourceId": {
+      "type": "string"
+    },
+    "DBClusterGroupSnapshot": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupSnapshotIdentifier": "DBClusterGroupSnapshotIdentifier",
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupResourceId": "DBClusterGroupResourceId",
+        "DBClusterGroupSnapshotArn": "DBClusterGroupSnapshotArn",
+        "SnapshotType": "DBClusterGroupSnapshotType",
+        "SnapshotCreateTime": "TStamp",
+        "Engine": "DBClusterGroupEngine",
+        "Status": "DBClusterGroupSnapshotStatus",
+        "SnapshotDatabaseTime": "TStamp",
+        "DBClusterGroupMemberSnapshots": "DBClusterGroupMemberSnapshotList",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "PreferredBackupWindow": "BackupWindow",
+        "AdminUsername": "String",
+        "TagList": "TagList"
+      }
+    },
+    "DBClusterGroupSnapshotArn": {
+      "type": "string"
+    },
+    "DBClusterGroupSnapshotIdentifier": {
+      "type": "string"
+    },
+    "DBClusterGroupSnapshotList": {
+      "type": "list",
+      "member": "DBClusterGroupSnapshot",
+      "memberName": "DBClusterGroupSnapshot"
+    },
+    "DBClusterGroupSnapshotStatus": {
+      "type": "string"
+    },
+    "DBClusterGroupSnapshotType": {
+      "type": "string"
+    },
+    "DBClusterGroupStatus": {
+      "type": "string"
     },
     "DBClusterIdentifier": {
       "type": "string"
@@ -2160,6 +2588,9 @@
         "DBClusterParameterGroups": "DBClusterParameterGroupList"
       }
     },
+    "DBClusterResourceId": {
+      "type": "string"
+    },
     "DBClusterRole": {
       "type": "structure",
       "members": {
@@ -2204,7 +2635,8 @@
         "StorageType": "String",
         "StorageThroughput": "IntegerOptional",
         "DbClusterResourceId": "String",
-        "DBSystemId": "String"
+        "DBSystemId": "String",
+        "CustomDataGroupPresent": "BooleanOptional"
       }
     },
     "DBClusterSnapshotAttribute": {
@@ -2225,6 +2657,24 @@
         "DBClusterSnapshotIdentifier": "String",
         "DBClusterSnapshotAttributes": "DBClusterSnapshotAttributeList"
       }
+    },
+    "DBClusterSnapshotDataGroup": {
+      "type": "structure",
+      "members": {
+        "DBClusterSnapshotIdentifier": "String",
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "DataGroupName": "DataGroupName",
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "DBClusterSnapshotCreateTime": "TStamp",
+        "KmsKeyId": "KmsKeyArn",
+        "AdditionalEncryptionContext": "EncryptionContextMap",
+        "StorageEncryptionType": "StorageEncryptionType"
+      }
+    },
+    "DBClusterSnapshotDataGroupsList": {
+      "type": "list",
+      "member": "DBClusterSnapshotDataGroup",
+      "memberName": "DBClusterSnapshotDataGroup"
     },
     "DBClusterSnapshotList": {
       "type": "list",
@@ -2291,7 +2741,9 @@
         "SupportedCACertificateIdentifiers": "CACertificateIdentifiersList",
         "SupportsLocalWriteForwarding": "BooleanOptional",
         "SupportsIntegrations": "Boolean",
-        "ServerlessV2FeaturesSupport": "ServerlessV2FeaturesSupport"
+        "SupportsDataGroups": "BooleanOptional",
+        "ServerlessV2FeaturesSupport": "ServerlessV2FeaturesSupport",
+        "SupportsDBClusterGroup": "BooleanOptional"
       }
     },
     "DBEngineVersionList": {
@@ -2905,6 +3357,80 @@
     "DataFilter": {
       "type": "string"
     },
+    "DataGroup": {
+      "type": "structure",
+      "members": {
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "TargetDBClusterIdentifier": "DBClusterIdentifier",
+        "DataGroupName": "DataGroupName",
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "DataGroupArn": "DataGroupArn",
+        "KmsKeyId": "KmsKeyIdOrArn",
+        "AdditionalEncryptionContext": "EncryptionContextMap",
+        "Status": "DataGroupStatus",
+        "Endpoint": "String",
+        "ReaderEndpoint": "String",
+        "HostedZoneId": "String",
+        "TagList": "TagList",
+        "DataGroupCreateTime": "TStamp",
+        "StorageEncryptionType": "StorageEncryptionType"
+      }
+    },
+    "DataGroupArn": {
+      "type": "string"
+    },
+    "DataGroupDomainIdentifier": {
+      "type": "string"
+    },
+    "DataGroupEndpointName": {
+      "type": "string"
+    },
+    "DataGroupIdentifier": {
+      "type": "string"
+    },
+    "DataGroupList": {
+      "type": "list",
+      "member": "DataGroup",
+      "memberName": "DataGroup"
+    },
+    "DataGroupName": {
+      "type": "string"
+    },
+    "DataGroupRestoreConfiguration": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "AdditionalEncryptionContext": "EncryptionContextMap",
+        "KmsKeyId": "KmsKeyIdOrArn"
+      }
+    },
+    "DataGroupRestoreConfigurationList": {
+      "type": "list",
+      "member": "DataGroupRestoreConfiguration",
+      "memberName": "DataGroupRestoreConfiguration"
+    },
+    "DataGroupRestoreWindow": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "DBClusterAutomatedBackupsArn": "DBClusterAutomatedBackupsArn",
+        "KmsKeyId": "KmsKeyArn",
+        "StorageEncryptionType": "StorageEncryptionType",
+        "AdditionalEncryptionContext": "EncryptionContextMap",
+        "RestoreWindow": "RestoreWindow"
+      }
+    },
+    "DataGroupRestoreWindowList": {
+      "type": "list",
+      "member": "DataGroupRestoreWindow",
+      "memberName": "DataGroupRestoreWindow"
+    },
+    "DataGroupStatus": {
+      "type": "string"
+    },
+    "DataRules": {
+      "type": "string"
+    },
     "DatabaseArn": {
       "type": "string"
     },
@@ -2925,6 +3451,19 @@
       "type": "structure",
       "members": {
         "BlueGreenDeployment": "BlueGreenDeployment"
+      }
+    },
+    "DeleteBranchMessage": {
+      "type": "structure",
+      "members": {
+        "BranchName": "BranchSourceIdentifier",
+        "DBClusterIdentifier": "BranchSourceIdentifier"
+      }
+    },
+    "DeleteBranchResult": {
+      "type": "structure",
+      "members": {
+        "Branch": "Branch"
       }
     },
     "DeleteCustomDBEngineVersionMessage": {
@@ -2950,6 +3489,43 @@
       "type": "structure",
       "members": {
         "DBClusterEndpointIdentifier": "String"
+      }
+    },
+    "DeleteDBClusterGroupAutomatedBackupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupResourceId": "DBClusterGroupResourceId"
+      }
+    },
+    "DeleteDBClusterGroupAutomatedBackupResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupAutomatedBackup": "DBClusterGroupAutomatedBackup"
+      }
+    },
+    "DeleteDBClusterGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DeleteAutomatedBackups": "BooleanOptional"
+      }
+    },
+    "DeleteDBClusterGroupResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroup": "DBClusterGroup"
+      }
+    },
+    "DeleteDBClusterGroupSnapshotMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupSnapshotIdentifier": "DBClusterGroupSnapshotIdentifier"
+      }
+    },
+    "DeleteDBClusterGroupSnapshotResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupSnapshot": "DBClusterGroupSnapshot"
       }
     },
     "DeleteDBClusterMessage": {
@@ -3074,6 +3650,18 @@
         "DBSubnetGroupName": "String"
       }
     },
+    "DeleteDataGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier"
+      }
+    },
+    "DeleteDataGroupResult": {
+      "type": "structure",
+      "members": {
+        "DataGroup": "DataGroup"
+      }
+    },
     "DeleteEventSubscriptionMessage": {
       "type": "structure",
       "members": {
@@ -3158,6 +3746,23 @@
         "Marker": "String"
       }
     },
+    "DescribeBranchesMessage": {
+      "type": "structure",
+      "members": {
+        "BranchName": "BranchSourceIdentifier",
+        "DBClusterIdentifier": "BranchSourceIdentifier",
+        "Filters": "FilterList",
+        "Marker": "Marker",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeBranchesResponse": {
+      "type": "structure",
+      "members": {
+        "Branches": "BranchList",
+        "Marker": "Marker"
+      }
+    },
     "DescribeCertificatesMessage": {
       "type": "structure",
       "members": {
@@ -3213,6 +3818,75 @@
         "Marker": "String"
       }
     },
+    "DescribeDBClusterGroupAutomatedBackupMembersMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupResourceId": "DBClusterGroupResourceId",
+        "DBClusterResourceId": "DBClusterResourceId",
+        "RestoreToTime": "TStamp",
+        "MaxRecords": "DBClusterGroupMaxRecords",
+        "Marker": "DBClusterGroupMarker"
+      }
+    },
+    "DescribeDBClusterGroupAutomatedBackupMembersResponse": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupAutomatedBackupMembers": "DBClusterGroupAutomatedBackupMemberList",
+        "Marker": "DBClusterGroupMarker"
+      }
+    },
+    "DescribeDBClusterGroupAutomatedBackupsMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupResourceId": "DBClusterGroupResourceId",
+        "Filters": "FilterList",
+        "MaxRecords": "DBClusterGroupMaxRecords",
+        "Marker": "DBClusterGroupMarker"
+      }
+    },
+    "DescribeDBClusterGroupAutomatedBackupsResponse": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupAutomatedBackups": "DBClusterGroupAutomatedBackupList",
+        "Marker": "DBClusterGroupMarker"
+      }
+    },
+    "DescribeDBClusterGroupSnapshotsMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterGroupSnapshotIdentifier": "DBClusterGroupSnapshotIdentifier",
+        "SnapshotType": "DBClusterGroupSnapshotType",
+        "MaxRecords": "IntegerOptional",
+        "Marker": "String",
+        "Filters": "FilterList"
+      }
+    },
+    "DescribeDBClusterGroupSnapshotsResponse": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupSnapshots": "DBClusterGroupSnapshotList",
+        "Marker": "String"
+      }
+    },
+    "DescribeDBClusterGroupsMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "Filters": "FilterList",
+        "MaxRecords": "IntegerOptional",
+        "Marker": "String"
+      }
+    },
+    "DescribeDBClusterGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroups": "DBClusterGroupList",
+        "Marker": "String"
+      }
+    },
     "DescribeDBClusterParameterGroupsMessage": {
       "type": "structure",
       "members": {
@@ -3242,6 +3916,22 @@
       "type": "structure",
       "members": {
         "DBClusterSnapshotAttributesResult": "DBClusterSnapshotAttributesResult"
+      }
+    },
+    "DescribeDBClusterSnapshotDataGroupsMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterSnapshotIdentifier": "String",
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "MaxRecords": "IntegerOptional",
+        "Marker": "Marker"
+      }
+    },
+    "DescribeDBClusterSnapshotDataGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "DBClusterSnapshotDataGroups": "DBClusterSnapshotDataGroupsList",
+        "Marker": "Marker"
       }
     },
     "DescribeDBClusterSnapshotsMessage": {
@@ -3518,6 +4208,40 @@
         "Filters": "FilterList",
         "MaxRecords": "IntegerOptional",
         "Marker": "String"
+      }
+    },
+    "DescribeDataGroupRestoreWindowsMessage": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "DBClusterAutomatedBackupsArn": "DBClusterAutomatedBackupsArn",
+        "RestoreToTime": "TStamp",
+        "MaxRecords": "IntegerOptional",
+        "Marker": "Marker"
+      }
+    },
+    "DescribeDataGroupRestoreWindowsResponse": {
+      "type": "structure",
+      "members": {
+        "DataGroupRestoreWindows": "DataGroupRestoreWindowList",
+        "Marker": "Marker"
+      }
+    },
+    "DescribeDataGroupsMessage": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "Filters": "FilterList",
+        "MaxRecords": "IntegerOptional",
+        "Marker": "Marker"
+      }
+    },
+    "DescribeDataGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "DataGroups": "DataGroupList",
+        "Marker": "Marker"
       }
     },
     "DescribeEngineDefaultClusterParametersMessage": {
@@ -3875,6 +4599,9 @@
       "type": "list",
       "member": "String"
     },
+    "EngineVersion": {
+      "type": "string"
+    },
     "Event": {
       "type": "structure",
       "members": {
@@ -4133,10 +4860,14 @@
         "AdditionalEncryptionContext": "EncryptionContextMap",
         "Status": "IntegrationStatus",
         "Tags": "TagList",
+        "ErrorMessage": "String",
+        "IntegrationCreateTime": "TStamp",
         "DataFilter": "DataFilter",
         "Description": "IntegrationDescription",
+        "DataRules": "DataRules",
         "CreateTime": "TStamp",
-        "Errors": "IntegrationErrorList"
+        "Errors": "IntegrationErrorList",
+        "Statistics": "IntegrationStatistics"
       }
     },
     "IntegrationArn": {
@@ -4168,6 +4899,15 @@
     "IntegrationName": {
       "type": "string"
     },
+    "IntegrationStatistics": {
+      "type": "structure",
+      "members": {
+        "ReplicationLagMilliseconds": "LongOptional",
+        "TablesReplicating": "LongOptional",
+        "TablesErrored": "LongOptional",
+        "TablesDropped": "LongOptional"
+      }
+    },
     "IntegrationStatus": {
       "type": "string"
     },
@@ -4180,6 +4920,9 @@
     "KeyList": {
       "type": "list",
       "member": "String"
+    },
+    "KmsKeyArn": {
+      "type": "string"
     },
     "KmsKeyIdOrArn": {
       "type": "string"
@@ -4217,6 +4960,9 @@
     "LongOptional": {
       "type": "long"
     },
+    "MaintenanceWindow": {
+      "type": "string"
+    },
     "MajorEngineVersion": {
       "type": "string"
     },
@@ -4236,6 +4982,38 @@
     },
     "MaxRecords": {
       "type": "integer"
+    },
+    "MemberClusterOverride": {
+      "type": "structure",
+      "members": {
+        "SourceDBClusterResourceId": "DBClusterResourceId",
+        "DBClusterIdentifier": "DBClusterIdentifier",
+        "ProvisioningConfiguration": "MemberClusterProvisioningConfiguration"
+      }
+    },
+    "MemberClusterOverrideList": {
+      "type": "list",
+      "member": "MemberClusterOverride",
+      "memberName": "MemberClusterOverride"
+    },
+    "MemberClusterProvisioningConfiguration": {
+      "type": "structure",
+      "members": {
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "DBSubnetGroupName": "SubnetGroupName",
+        "DeletionProtection": "BooleanOptional",
+        "EngineLifecycleSupport": "String",
+        "KmsKeyId": "KmsKeyIdOrArn",
+        "Tags": "TagList",
+        "TagSpecifications": "TagSpecificationList"
+      }
+    },
+    "MembershipInterval": {
+      "type": "structure",
+      "members": {
+        "Start": "TStamp",
+        "End": "TStamp"
+      }
     },
     "Metric": {
       "type": "structure",
@@ -4368,6 +5146,29 @@
         "ExcludedMembers": "StringList"
       }
     },
+    "ModifyDBClusterGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "PreferredMaintenanceWindow": "String",
+        "PreferredBackupWindow": "String",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "DeletionProtection": "BooleanOptional",
+        "EnableRouting": "BooleanOptional",
+        "RoutingEndpointConfiguration": "RoutingEndpointConfiguration",
+        "EngineVersion": "String",
+        "ApplyImmediately": "Boolean",
+        "AdminUsername": "String",
+        "AdminUserPassword": "SensitiveString"
+      }
+    },
+    "ModifyDBClusterGroupResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroup": "DBClusterGroup"
+      }
+    },
     "ModifyDBClusterMessage": {
       "type": "structure",
       "members": {
@@ -4421,8 +5222,12 @@
         "EngineLifecycleSupport": "String",
         "EnableInternetAccessGateway": "BooleanOptional",
         "EnableVPCNetworking": "BooleanOptional",
-        "DBSubnetGroupName": "String"
+        "DBSubnetGroupName": "String",
+        "DBClusterGroupUpgradeWave": "ModifyDBClusterMessageDBClusterGroupUpgradeWaveInteger"
       }
+    },
+    "ModifyDBClusterMessageDBClusterGroupUpgradeWaveInteger": {
+      "type": "integer"
     },
     "ModifyDBClusterParameterGroupMessage": {
       "type": "structure",
@@ -4646,6 +5451,20 @@
         "DBSubnetGroup": "DBSubnetGroup"
       }
     },
+    "ModifyDataGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "EnableEndpoint": "BooleanOptional",
+        "DataGroupEndpointName": "DataGroupEndpointName"
+      }
+    },
+    "ModifyDataGroupResult": {
+      "type": "structure",
+      "members": {
+        "DataGroup": "DataGroup"
+      }
+    },
     "ModifyEventSubscriptionMessage": {
       "type": "structure",
       "members": {
@@ -4684,7 +5503,8 @@
         "IntegrationIdentifier": "IntegrationIdentifier",
         "IntegrationName": "IntegrationName",
         "DataFilter": "DataFilter",
-        "Description": "IntegrationDescription"
+        "Description": "IntegrationDescription",
+        "DataRules": "DataRules"
       }
     },
     "ModifyOptionGroupMessage": {
@@ -4718,6 +5538,23 @@
       "type": "structure",
       "members": {
         "TenantDatabase": "TenantDatabase"
+      }
+    },
+    "MoveDataGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DataGroupIdentifier": "DataGroupIdentifier",
+        "MoveOperation": "MoveDataGroupOperation",
+        "TargetDBClusterIdentifier": "DBClusterIdentifier"
+      }
+    },
+    "MoveDataGroupOperation": {
+      "type": "string"
+    },
+    "MoveDataGroupResult": {
+      "type": "structure",
+      "members": {
+        "DataGroup": "DataGroup"
       }
     },
     "OperatorSensitiveString": {
@@ -4944,7 +5781,8 @@
         "SupportsDedicatedLogVolume": "Boolean",
         "SupportsAdditionalStorageVolumes": "BooleanOptional",
         "SupportsHttpEndpoint": "Boolean",
-        "AvailableAdditionalStorageVolumesOptions": "AvailableAdditionalStorageVolumesOptionList"
+        "AvailableAdditionalStorageVolumesOptions": "AvailableAdditionalStorageVolumesOptionList",
+        "SupportsDBClusterGroup": "BooleanOptional"
       }
     },
     "OrderableDBInstanceOptionsList": {
@@ -5286,6 +6124,13 @@
         "DBProxyTargets": "TargetList"
       }
     },
+    "RemoveDBClusterFromDBClusterGroupMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "DBClusterIdentifier": "String"
+      }
+    },
     "RemoveFromGlobalClusterMessage": {
       "type": "structure",
       "members": {
@@ -5514,13 +6359,69 @@
         "TagSpecifications": "TagSpecificationList",
         "EnableVPCNetworking": "BooleanOptional",
         "EnableInternetAccessGateway": "BooleanOptional",
-        "AssociatedRoles": "DBClusterAssociatedRoles"
+        "AssociatedRoles": "DBClusterAssociatedRoles",
+        "DataGroupRestoreConfigurations": "DataGroupRestoreConfigurationList"
       }
     },
     "RestoreDBClusterFromSnapshotResult": {
       "type": "structure",
       "members": {
         "DBCluster": "DBCluster"
+      }
+    },
+    "RestoreDBClusterGroupFromSnapshotMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "MemberClusterProvisioningConfiguration": "MemberClusterProvisioningConfiguration",
+        "MemberClusterOverrides": "MemberClusterOverrideList",
+        "PreferredMaintenanceWindow": "MaintenanceWindow",
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "PreferredBackupWindow": "BackupWindow",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "DeletionProtection": "BooleanOptional",
+        "EnableRouting": "BooleanOptional",
+        "RoutingEndpointConfiguration": "RoutingEndpointConfiguration",
+        "Tags": "TagList",
+        "TagSpecifications": "TagSpecificationList",
+        "AdminUsername": "String",
+        "AdminUserPassword": "SensitiveString",
+        "DBClusterGroupSnapshotIdentifier": "DBClusterGroupSnapshotIdentifier"
+      }
+    },
+    "RestoreDBClusterGroupFromSnapshotResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroup": "DBClusterGroup"
+      }
+    },
+    "RestoreDBClusterGroupToPointInTimeMessage": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "MemberClusterProvisioningConfiguration": "MemberClusterProvisioningConfiguration",
+        "MemberClusterOverrides": "MemberClusterOverrideList",
+        "PreferredMaintenanceWindow": "MaintenanceWindow",
+        "CopyTagsToSnapshot": "BooleanOptional",
+        "PreferredBackupWindow": "BackupWindow",
+        "BackupRetentionPeriod": "IntegerOptional",
+        "DeletionProtection": "BooleanOptional",
+        "EnableRouting": "BooleanOptional",
+        "RoutingEndpointConfiguration": "RoutingEndpointConfiguration",
+        "Tags": "TagList",
+        "TagSpecifications": "TagSpecificationList",
+        "AdminUsername": "String",
+        "AdminUserPassword": "SensitiveString",
+        "SourceDBClusterGroupIdentifier": "DBClusterGroupIdentifier",
+        "SourceDBClusterGroupResourceId": "DBClusterGroupResourceId",
+        "RestoreToTime": "TStamp",
+        "UseLatestRestorableTime": "BooleanOptional"
+      }
+    },
+    "RestoreDBClusterGroupToPointInTimeResult": {
+      "type": "structure",
+      "members": {
+        "DBClusterGroup": "DBClusterGroup"
       }
     },
     "RestoreDBClusterToPointInTimeMessage": {
@@ -5566,7 +6467,8 @@
         "TagSpecifications": "TagSpecificationList",
         "EnableVPCNetworking": "BooleanOptional",
         "EnableInternetAccessGateway": "BooleanOptional",
-        "AssociatedRoles": "DBClusterAssociatedRoles"
+        "AssociatedRoles": "DBClusterAssociatedRoles",
+        "DataGroupRestoreConfigurations": "DataGroupRestoreConfigurationList"
       }
     },
     "RestoreDBClusterToPointInTimeResult": {
@@ -5772,6 +6674,14 @@
         "LatestTime": "TStamp"
       }
     },
+    "ResyncIntegrationMessage": {
+      "type": "structure",
+      "members": {
+        "IntegrationIdentifier": "IntegrationIdentifier",
+        "Tables": "TableIdentifierList",
+        "FullResync": "BooleanOptional"
+      }
+    },
     "RevokeDBSecurityGroupIngressMessage": {
       "type": "structure",
       "members": {
@@ -5787,6 +6697,36 @@
       "members": {
         "DBSecurityGroup": "DBSecurityGroup"
       }
+    },
+    "RoutingEndpointConfiguration": {
+      "type": "structure",
+      "members": {
+        "VpcSubnetIds": "SubnetIdentifierList",
+        "VpcSecurityGroupIds": "VpcSecurityGroupIdList",
+        "NetworkType": "EndpointNetworkType",
+        "Parameters": "RoutingEndpointConfigurationParameterMap"
+      }
+    },
+    "RoutingEndpointConfigurationInfo": {
+      "type": "structure",
+      "members": {
+        "VpcSubnetIds": "SubnetIdentifierList",
+        "VpcSecurityGroupIds": "VpcSecurityGroupIdList",
+        "NetworkType": "EndpointNetworkType",
+        "Status": "RoutingEndpointStatus",
+        "Endpoint": "String",
+        "ReaderEndpoint": "String",
+        "Port": "IntegerOptional",
+        "VpcId": "String",
+        "Parameters": "RoutingEndpointConfigurationParameterMap"
+      }
+    },
+    "RoutingEndpointConfigurationParameterMap": {
+      "type": "map",
+      "value": "String"
+    },
+    "RoutingEndpointStatus": {
+      "type": "string"
     },
     "ScalarReferenceDetails": {
       "type": "structure",
@@ -6046,6 +6986,9 @@
         "SubnetStatus": "String"
       }
     },
+    "SubnetGroupName": {
+      "type": "string"
+    },
     "SubnetIdentifierList": {
       "type": "list",
       "member": "String",
@@ -6137,6 +7080,13 @@
     },
     "TStamp": {
       "type": "timestamp"
+    },
+    "TableIdentifier": {
+      "type": "string"
+    },
+    "TableIdentifierList": {
+      "type": "list",
+      "member": "TableIdentifier"
     },
     "Tag": {
       "type": "structure",
@@ -6287,7 +7237,8 @@
         "SupportsBabelfish": "BooleanOptional",
         "SupportsLimitlessDatabase": "BooleanOptional",
         "SupportsLocalWriteForwarding": "BooleanOptional",
-        "SupportsIntegrations": "BooleanOptional"
+        "SupportsIntegrations": "BooleanOptional",
+        "SupportsDataGroups": "BooleanOptional"
       }
     },
     "UserAuthConfig": {
@@ -6397,6 +7348,9 @@
     "BackupPolicyNotFoundFault": "BackupPolicyNotFoundFault",
     "BlueGreenDeploymentAlreadyExistsFault": "BlueGreenDeploymentAlreadyExistsFault",
     "BlueGreenDeploymentNotFoundFault": "BlueGreenDeploymentNotFoundFault",
+    "BranchAlreadyExists": "BranchAlreadyExistsFault",
+    "BranchNotFound": "BranchNotFoundFault",
+    "BranchQuotaExceeded": "BranchQuotaExceededFault",
     "CertificateNotFound": "CertificateNotFoundFault",
     "CreateCustomDBEngineVersionFault": "CreateCustomDBEngineVersionFault",
     "CustomAvailabilityZoneNotFound": "CustomAvailabilityZoneNotFoundFault",
@@ -6413,6 +7367,14 @@
     "DBClusterEndpointAlreadyExistsFault": "DBClusterEndpointAlreadyExistsFault",
     "DBClusterEndpointNotFoundFault": "DBClusterEndpointNotFoundFault",
     "DBClusterEndpointQuotaExceededFault": "DBClusterEndpointQuotaExceededFault",
+    "DBClusterGroupAlreadyExists": "DBClusterGroupAlreadyExistsFault",
+    "DBClusterGroupAutomatedBackupNotFound": "DBClusterGroupAutomatedBackupNotFoundFault",
+    "DBClusterGroupMemberQuotaExceeded": "DBClusterGroupMemberQuotaExceededFault",
+    "DBClusterGroupNotFound": "DBClusterGroupNotFoundFault",
+    "DBClusterGroupQuotaExceeded": "DBClusterGroupQuotaExceededFault",
+    "DBClusterGroupSnapshotAlreadyExists": "DBClusterGroupSnapshotAlreadyExistsFault",
+    "DBClusterGroupSnapshotNotFound": "DBClusterGroupSnapshotNotFoundFault",
+    "DBClusterGroupSnapshotQuotaExceeded": "DBClusterGroupSnapshotQuotaExceededFault",
     "DBClusterNotFoundFault": "DBClusterNotFoundFault",
     "DBClusterParameterGroupNotFound": "DBClusterParameterGroupNotFoundFault",
     "DBClusterQuotaExceededFault": "DBClusterQuotaExceededFault",
@@ -6420,6 +7382,7 @@
     "DBClusterRoleNotFound": "DBClusterRoleNotFoundFault",
     "DBClusterRoleQuotaExceeded": "DBClusterRoleQuotaExceededFault",
     "DBClusterSnapshotAlreadyExistsFault": "DBClusterSnapshotAlreadyExistsFault",
+    "DBClusterSnapshotDataGroupNotFoundFault": "DBClusterSnapshotDataGroupNotFoundFault",
     "DBClusterSnapshotNotFoundFault": "DBClusterSnapshotNotFoundFault",
     "DBInstanceAlreadyExists": "DBInstanceAlreadyExistsFault",
     "DBInstanceAutomatedBackupNotFound": "DBInstanceAutomatedBackupNotFoundFault",
@@ -6457,6 +7420,13 @@
     "DBSubnetGroupQuotaExceeded": "DBSubnetGroupQuotaExceededFault",
     "DBSubnetQuotaExceededFault": "DBSubnetQuotaExceededFault",
     "DBUpgradeDependencyFailure": "DBUpgradeDependencyFailureFault",
+    "DataGroupEndpointAlreadyExistsFault": "DataGroupEndpointAlreadyExistsFault",
+    "DataGroupEndpointNameRequiredFault": "DataGroupEndpointNameRequiredFault",
+    "DataGroupEndpointQuotaExceededFault": "DataGroupEndpointQuotaExceededFault",
+    "DataGroupNameInUseFault": "DataGroupNameInUseFault",
+    "DataGroupNotFoundFault": "DataGroupNotFoundFault",
+    "DataGroupQuotaExceededFault": "DataGroupQuotaExceededFault",
+    "DataGroupRestoreWindowNotFoundFault": "DataGroupRestoreWindowNotFoundFault",
     "DomainNotFoundFault": "DomainNotFoundFault",
     "Ec2ImagePropertiesNotSupportedFault": "Ec2ImagePropertiesNotSupportedFault",
     "EventSubscriptionQuotaExceeded": "EventSubscriptionQuotaExceededFault",
@@ -6469,6 +7439,7 @@
     "IamRoleNotFound": "IamRoleNotFoundFault",
     "InstanceQuotaExceeded": "InstanceQuotaExceededFault",
     "InsufficientAvailableIPsInSubnetFault": "InsufficientAvailableIPsInSubnetFault",
+    "InsufficientCapacity": "InsufficientCapacityFault",
     "InsufficientDBClusterCapacityFault": "InsufficientDBClusterCapacityFault",
     "InsufficientDBInstanceCapacity": "InsufficientDBInstanceCapacityFault",
     "InsufficientStorageClusterCapacity": "InsufficientStorageClusterCapacityFault",
@@ -6477,11 +7448,16 @@
     "IntegrationNotFoundFault": "IntegrationNotFoundFault",
     "IntegrationQuotaExceededFault": "IntegrationQuotaExceededFault",
     "InvalidBlueGreenDeploymentStateFault": "InvalidBlueGreenDeploymentStateFault",
+    "InvalidBranchSource": "InvalidBranchSourceFault",
+    "InvalidBranchState": "InvalidBranchStateFault",
     "InvalidCustomDBEngineVersionStateFault": "InvalidCustomDBEngineVersionStateFault",
     "InvalidDBCapacityReservationState": "InvalidDBCapacityReservationStateFault",
     "InvalidDBClusterAutomatedBackupStateFault": "InvalidDBClusterAutomatedBackupStateFault",
     "InvalidDBClusterCapacityFault": "InvalidDBClusterCapacityFault",
     "InvalidDBClusterEndpointStateFault": "InvalidDBClusterEndpointStateFault",
+    "InvalidDBClusterGroupAutomatedBackupState": "InvalidDBClusterGroupAutomatedBackupStateFault",
+    "InvalidDBClusterGroupSnapshotState": "InvalidDBClusterGroupSnapshotStateFault",
+    "InvalidDBClusterGroupState": "InvalidDBClusterGroupStateFault",
     "InvalidDBClusterSnapshotStateFault": "InvalidDBClusterSnapshotStateFault",
     "InvalidDBClusterStateFault": "InvalidDBClusterStateFault",
     "InvalidDBInstanceAutomatedBackupState": "InvalidDBInstanceAutomatedBackupStateFault",
@@ -6495,6 +7471,7 @@
     "InvalidDBSubnetGroupFault": "InvalidDBSubnetGroupFault",
     "InvalidDBSubnetGroupStateFault": "InvalidDBSubnetGroupStateFault",
     "InvalidDBSubnetStateFault": "InvalidDBSubnetStateFault",
+    "InvalidDataGroupStateFault": "InvalidDataGroupStateFault",
     "InvalidEventSubscriptionState": "InvalidEventSubscriptionStateFault",
     "InvalidExportOnly": "InvalidExportOnlyFault",
     "InvalidExportSourceState": "InvalidExportSourceStateFault",
