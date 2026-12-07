@@ -10,6 +10,19 @@
 | `CreateFirewallDomainList` | Creates a custom DNS Firewall domain list with a random-suffix `rslvr-fdl-` id. |
 | `DeleteFirewallDomainList` | Deletes a custom DNS Firewall domain list; AWS-managed lists cannot be deleted. |
 | `GetFirewallConfig` | Returns the VPC's DNS Firewall configuration, derived rather than stored: `Id` comes from region plus VPC and `FirewallFailOpen` is AWS's default `DISABLED`. A missing `ResourceId` is `ValidationException` and a VPC EC2 does not know is `ResourceNotFoundException`, not the `AccessDeniedException` the DNSSEC reads answer there. |
+| `CreateFirewallRuleGroup` | Creates an empty DNS Firewall rule group (`rslvr-frg-` id), returned immediately as `COMPLETE`; idempotent on `CreatorRequestId`. |
+| `GetFirewallRuleGroup` | Returns a rule group by id, with its `RuleCount`. |
+| `DeleteFirewallRuleGroup` | Deletes a rule group with its rules and VPC associations and returns it as `DELETING`; refused with `ConflictException` while one of its associations has mutation protection enabled. |
+| `ListFirewallRuleGroups` | Lists the region's rule groups as `FirewallRuleGroupMetadata`, paginated by `MaxResults` (default and maximum 100) and `NextToken`. |
+| `CreateFirewallRule` | Adds a rule matching a custom or AWS-managed domain list to a rule group; DNS Firewall Advanced rules are not served (see [DNS Firewall rule groups](#dns-firewall-rule-groups)). |
+| `UpdateFirewallRule` | Changes a rule, named by its rule group and domain list; its match source cannot change. |
+| `DeleteFirewallRule` | Removes a rule, named by its rule group and domain list (and `Qtype` where several rules use the list). |
+| `ListFirewallRules` | Lists a rule group's rules by priority, filtered by `Priority` and `Action`, paginated as `ListFirewallRuleGroups`. |
+| `AssociateFirewallRuleGroup` | Associates a rule group with a VPC (`rslvr-frgassoc-` id), returned immediately as `COMPLETE`; `Priority` is 100 to 9900 and unique per VPC. |
+| `UpdateFirewallRuleGroupAssociation` | Changes an association's `Priority`, `Name` or `MutationProtection`; while protection is enabled only protection itself can change. |
+| `DisassociateFirewallRuleGroup` | Removes an association and returns it as `DELETING`; refused with `ConflictException` while it has mutation protection enabled. |
+| `GetFirewallRuleGroupAssociation` | Returns a rule group association by id. |
+| `ListFirewallRuleGroupAssociations` | Lists the region's associations, filtered by `FirewallRuleGroupId`, `VpcId`, `Priority` and `Status`, paginated as `ListFirewallRuleGroups`. |
 | `CreateResolverEndpoint` | Creates an inbound (`rslvr-in-`) or outbound (`rslvr-out-`) resolver endpoint, returned immediately as `OPERATIONAL`. `HostVPCId` is the VPC of its subnets. Each address in a subnet EC2 knows gets its own EC2 network interface, with the requested `Ip` or one EC2 picks and the endpoint's security groups, held `in-use` for the endpoint; an `Ip` already in use is refused with `InvalidRequestException`. |
 | `DeleteResolverEndpoint` | Deletes a resolver endpoint and its network interfaces, and returns its final description. |
 | `GetResolverEndpoint` | Returns a resolver endpoint by id. |
@@ -36,8 +49,8 @@
 | `DisassociateResolverQueryLogConfig` | Removes a VPC's association with a query logging configuration and returns it as `DELETING`. |
 | `GetResolverQueryLogConfigAssociation` | Returns a query logging association by id. |
 | `ListResolverQueryLogConfigAssociations` | Lists the region's query logging associations, filtered, sorted and paginated as `ListResolverQueryLogConfigs`. |
-| `TagResource` | Adds or overwrites tags on a resolver endpoint, resolver rule, custom firewall domain list or query logging configuration, by ARN. |
-| `UntagResource` | Removes tag keys from a resolver endpoint, resolver rule, custom firewall domain list or query logging configuration; absent keys are ignored. |
+| `TagResource` | Adds or overwrites tags on a resolver endpoint, resolver rule, custom firewall domain list, query logging configuration, firewall rule group or rule group association, by ARN. |
+| `UntagResource` | Removes tag keys from a resolver endpoint, resolver rule, custom firewall domain list, query logging configuration, firewall rule group or rule group association; absent keys are ignored. |
 | `ListTagsForResource` | Lists a resource's tags, paginated by `MaxResults` (default and maximum 100) and `NextToken`. |
 <!-- floci:actions:end -->
 
@@ -174,20 +187,71 @@ record. The destination is not checked to exist, nor the VPC id against EC2, as
 (`PutResolverQueryLogConfigPolicy`, `GetResolverQueryLogConfigPolicy`) share a configuration with
 other accounts, which Floci does not model, and are not served.
 
+## DNS Firewall rule groups
+
+A rule group holds DNS Firewall rules, each matching a domain list with an action (`ALLOW`,
+`BLOCK`, `ALERT`), and filters the queries of each VPC it is associated with. What Floci keeps of
+AWS's behavior, from the Route 53 Resolver API reference and the DNS Firewall developer guide:
+
+- A rule group is `COMPLETE` and an association `COMPLETE` at once, the status AWS reports "When the
+  association is complete". `CreateFirewallRuleGroup`, `CreateFirewallRule` (within its group) and
+  `AssociateFirewallRuleGroup` are idempotent on `CreatorRequestId`; none models a conflict error,
+  so a replay returns what the first call created.
+- A rule matches a custom domain list of the region or an AWS-managed one (`ResourceNotFoundException`
+  otherwise). Refused with `ValidationException`, as the reference requires: a rule with no match
+  source, a `BLOCK` rule without `BlockResponse` ("This setting is required if the rule action
+  setting is BLOCK"), an `OVERRIDE` without `BlockOverrideDomain`, `BlockOverrideDnsType` and
+  `BlockOverrideTtl`, a `Qtype` that is neither a listed type nor `TYPE1` to `TYPE65534`, and a
+  priority another rule of the group has ("You must specify a unique priority for each rule in a
+  rule group"). `FirewallDomainRedirectionAction` defaults to `INSPECT_REDIRECTION_DOMAIN`.
+- A rule has no id: `UpdateFirewallRule` and `DeleteFirewallRule` name it by its rule group and
+  domain list, with `DeleteFirewallRule`'s `Qtype` ("The DNS query type that the rule you are
+  deleting evaluates"); so a second rule of a group with the same domain list and `Qtype` is
+  refused with `ValidationException`. `ListFirewallRules` returns rules in the order DNS Firewall
+  processes them, "starting from the lowest" priority. `RuleCount` counts a group's rules.
+- An association's `Priority` is "between 100 and 9900" and unique among the rule groups
+  associated with the VPC, else `ValidationException`. `MutationProtection` "disallows modification
+  or removal of the association" and defaults to `DISABLED`: while it is `ENABLED`,
+  `DisassociateFirewallRuleGroup`, an `UpdateFirewallRuleGroupAssociation` changing `Priority` or
+  `Name`, and the deletion of its rule group are refused with `ConflictException` ("The requested
+  state transition isn't valid"); turning protection off is allowed.
+- "If you delete a rule group that's associated with a VPC, DNS Firewall removes the association"
+  (developer guide): `DeleteFirewallRuleGroup` removes the group's associations and rules with it.
+  A disassociation and a deletion answer `DELETING`.
+- Rule groups and associations are tagged, read by `aws:ResourceTag`, and their tags go with them.
+  The VPC id is not checked against EC2, as `AssociateResolverRule` does not check it.
+
+**No query is filtered.** Floci's embedded DNS server resolves the queries of the containers wired
+to it (see [Resolver Rules and DNS Resolution](#resolver-rules-and-dns-resolution)), but a domain
+list holds no domains here (`UpdateFirewallDomains`, `ImportFirewallDomains` and
+`ListFirewallDomains` are not served, and the AWS-managed lists' contents are AWS's), so a rule has
+nothing to match and an association does not change resolution. Not served either: the DNS Firewall
+Advanced rules (`DnsThreatProtection`, `FirewallRuleType`), which are refused with
+`ValidationException`; the batch rule calls; the rule group policy calls
+(`PutFirewallRuleGroupPolicy`, `GetFirewallRuleGroupPolicy`), which share a group with other
+accounts; and changing or listing the per-VPC firewall configuration (`UpdateFirewallConfig`,
+`ListFirewallConfigs`). Every rule group is `NOT_SHARED` and its associations carry no
+`ManagedOwnerName` or `StatusMessage`.
+
 ## IAM enforcement
 
 With IAM enforcement on, each action is checked on the resources the AWS Service Authorization
 Reference lists for it, read from the request: a resolver rule by its `ResolverRuleId`, an endpoint
-by its `ResolverEndpointId`, a firewall domain list by its `FirewallDomainListId` and a query logging
-configuration by its `ResolverQueryLogConfigId`, each as
+by its `ResolverEndpointId`, a firewall domain list by its `FirewallDomainListId`, a query logging
+configuration by its `ResolverQueryLogConfigId`, a firewall rule group by its `FirewallRuleGroupId`
+(the rule calls on it and on their domain list) and a rule group association by its
+`FirewallRuleGroupAssociationId`, each as
 `arn:aws:route53resolver:<region>:<account>:<type>/<id>`, the ARN this service mints, and a tag call
 on its `ResourceArn`. The reference's DNSSEC configuration format takes a `ResourceId`, which the
 request gives as the VPC's id, so `GetResolverDnssecConfig` and `UpdateResolverDnssecConfig` are
-checked on `resolver-dnssec-config/<vpc-id>`. The query logging configuration format takes a
-`ResourceId` too, which `AssociateResolverQueryLogConfig` and `DisassociateResolverQueryLogConfig`
-give as the VPC's id, so they are checked on `resolver-query-log-config/<vpc-id>`. A managed domain list, which AWS owns, is checked on
+checked on `resolver-dnssec-config/<vpc-id>`. `AssociateResolverQueryLogConfig` and
+`DisassociateResolverQueryLogConfig` are checked on the configuration their `ResolverQueryLogConfigId`
+names, not on the VPC their `ResourceId` names. A managed domain list, which AWS owns, is checked on
 the ARN this service gives it, the one `ListFirewallDomainLists` returns, not under the caller's
-account. `CreateOutpostResolver` is checked on `outpost-resolver/*`. The list actions name no
+account. `CreateOutpostResolver` is checked on `outpost-resolver/*`, `CreateFirewallRuleGroup` on
+`firewall-rule-group/*`. `AssociateFirewallRuleGroup` acts on the rule group association it makes,
+whose id this service mints, so it is checked on `firewall-rule-group-association/*`, with its `Tags`
+as `aws:RequestTag`; a grant on the rule group alone does not allow it. The list actions name no
 resource and are checked on `*`.
 
 ## Limitations
@@ -223,15 +287,16 @@ resource and are checked on `*`.
 - **Cross-account rule sharing is not modelled.** AWS lets an account associate a rule shared with
   it through RAM; Floci reports every rule as `NOT_SHARED` and models no rule policy, so a rule and
   its associations always live in one account and resolution only ever consults that account's own.
-- **DNS Firewall rule groups, query logging and DNSSEC validation do not affect resolution.** Query
-  logging configurations are served, but no query is logged (see [Query logging](#query-logging)).
+- **DNS Firewall rule groups, query logging and DNSSEC validation do not affect resolution.** Rule
+  groups and query logging configurations are served, but no query is filtered or logged (see
+  [DNS Firewall rule groups](#dns-firewall-rule-groups) and [Query logging](#query-logging)).
 - **The DNS Firewall failure mode cannot be changed.** `UpdateFirewallConfig` and
   `ListFirewallConfigs` are not modelled, so `GetFirewallConfig` reports the default
   `DISABLED` for every VPC. Nothing sits behind that configuration, which is why its id is
   derived from region plus VPC instead of allocated.
 
-Tags passed to `CreateResolverEndpoint`, `CreateResolverRule`, `CreateFirewallDomainList` and
-`CreateResolverQueryLogConfig`
+Tags passed to `CreateResolverEndpoint`, `CreateResolverRule`, `CreateFirewallDomainList`,
+`CreateResolverQueryLogConfig`, `CreateFirewallRuleGroup` and `AssociateFirewallRuleGroup`
 are stored and read back through `ListTagsForResource`; they never appear on the resource
 shapes, which model no `Tags` member. Tagging is keyed by the full ARN: an ARN naming another
 account, region or partition is `ResourceNotFoundException` even when its id matches a local
