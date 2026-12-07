@@ -57,6 +57,29 @@ public class Route53ResolverJsonHandler {
                 case "GetFirewallConfig" -> firewallConfigResponse(
                         service.getFirewallConfig(text(request, "ResourceId"), region, accountId));
 
+                case "CreateFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.createFirewallRuleGroup(request, region, accountId));
+                case "GetFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.getFirewallRuleGroup(text(request, "FirewallRuleGroupId"), region));
+                case "DeleteFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.deleteFirewallRuleGroup(text(request, "FirewallRuleGroupId"), region));
+                case "ListFirewallRuleGroups" -> Response.ok(service.listFirewallRuleGroups(request, region)).build();
+                case "CreateFirewallRule" -> firewallRuleResponse(service.createFirewallRule(request, region));
+                case "UpdateFirewallRule" -> firewallRuleResponse(service.updateFirewallRule(request, region));
+                case "DeleteFirewallRule" -> firewallRuleResponse(service.deleteFirewallRule(request, region));
+                case "ListFirewallRules" -> Response.ok(service.listFirewallRules(request, region)).build();
+                case "AssociateFirewallRuleGroup" -> firewallRuleGroupAssociationResponse(
+                        service.associateFirewallRuleGroup(request, region, accountId));
+                case "UpdateFirewallRuleGroupAssociation" -> firewallRuleGroupAssociationResponse(
+                        service.updateFirewallRuleGroupAssociation(request, region));
+                case "DisassociateFirewallRuleGroup" -> firewallRuleGroupAssociationResponse(
+                        service.disassociateFirewallRuleGroup(text(request, "FirewallRuleGroupAssociationId"), region));
+                case "GetFirewallRuleGroupAssociation" -> firewallRuleGroupAssociationResponse(
+                        service.getFirewallRuleGroupAssociation(text(request, "FirewallRuleGroupAssociationId"),
+                                region));
+                case "ListFirewallRuleGroupAssociations" -> Response.ok(
+                        service.listFirewallRuleGroupAssociations(request, region)).build();
+
                 case "CreateResolverEndpoint" -> resolverEndpointResponse(
                         service.createResolverEndpoint(request, region, accountId));
                 case "DeleteResolverEndpoint" -> resolverEndpointResponse(
@@ -189,6 +212,20 @@ public class Route53ResolverJsonHandler {
 
     private Response firewallConfigResponse(ObjectNode config) {
         return Response.ok(objectMapper.createObjectNode().set("FirewallConfig", config)).build();
+    }
+
+    // ---------- Firewall rule groups ----------
+
+    private Response firewallRuleGroupResponse(ObjectNode group) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRuleGroup", group)).build();
+    }
+
+    private Response firewallRuleResponse(ObjectNode rule) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRule", rule)).build();
+    }
+
+    private Response firewallRuleGroupAssociationResponse(ObjectNode association) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRuleGroupAssociation", association)).build();
     }
 
     // ---------- Resolver endpoints ----------
