@@ -177,7 +177,9 @@ carrying tags also needs `bedrock:TagResource`, with `aws:RequestTag` and `aws:T
 from those tags. `Converse` and `StartAsyncInvoke` are checked as `bedrock:InvokeModel` and
 `ConverseStream` as `bedrock:InvokeModelWithResponseStream`, the actions their API reference
 pages say they require: none of them is an IAM action of its own, so a policy naming
-`bedrock:Converse` or `bedrock:StartAsyncInvoke` grants nothing. A `Converse`,
+`bedrock:Converse` or `bedrock:StartAsyncInvoke` grants nothing. A `StartAsyncInvoke` carrying
+tags also needs `bedrock:TagResource` on `async-invoke/*`, the async invoke it makes, which
+Floci does not run (below). A `Converse`,
 `ConverseStream`, `InvokeModel` or `InvokeModelWithResponseStream` is also checked on the
 project it names, `Converse`'s in its `projectIdentifier` and `InvokeModel`'s in its
 `X-Amzn-Bedrock-ProjectIdentifier` header, and one leaving it out on the account's default
