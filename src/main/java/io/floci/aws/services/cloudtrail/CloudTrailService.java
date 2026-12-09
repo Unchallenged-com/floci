@@ -587,7 +587,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link CloudTrailEventBridgeDelivery}).
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emitManagementEvent(in, Instant.now(), null);
+        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null);
+    }
+
+    /**
+     * As {@link #emitManagementEvent}, for a call CloudTrail records as an {@code AwsServiceEvent} with the
+     * call's members in {@code serviceEventDetails} rather than in {@code requestParameters}, as 2026 records
+     * of the AWS access portal's ListAccounts, ListAccountRoles and GetRoleCredentials show.
+     */
+    public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
+        return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails);
     }
 
     /**
@@ -603,9 +612,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         Instant eventTime = Instant.now();
         String sharedEventId = UUID.randomUUID().toString();
         String requestId = in.requestId() != null ? in.requestId() : AwsRequestIds.current();
-        emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId);
+        emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId, "AwsApiCall",
+                null);
         RequestScopes.runAs(otherAccount, () ->
-                emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId));
+                emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId,
+                        "AwsApiCall", null));
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -617,7 +628,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
-                                                     String sharedEventId) {
+                                                     String sharedEventId, String eventType,
+                                                     ObjectNode serviceEventDetails) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -628,7 +640,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("eventName", in.eventName());
             record.put("awsRegion", region);
             record.put("recipientAccountId", regionResolver.getAccountId());
-            record.put("eventType", "AwsApiCall");
+            record.put("eventType", eventType);
             if (in.apiVersion() != null) {
                 record.put("apiVersion", in.apiVersion());
             }
@@ -663,6 +675,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             }
             if (in.resources() != null) {
                 record.set("resources", in.resources().deepCopy());
+            }
+            if (serviceEventDetails != null) {
+                record.set("serviceEventDetails", serviceEventDetails.deepCopy());
             }
             eventHistory.record(regionResolver.getAccountId(), region, eventTime, record);
             List<MatchedTrail> matched = trailsMatching(region, entry ->
