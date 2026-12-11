@@ -7,8 +7,11 @@ CloudTrail records EC2's API calls, and `Ec2CloudTrailEvents` writes each record
 its result shape, every shape they reach with its type and the `sensitive` flag, and every error
 EC2 models, from the code it answers with to its shape's name.
 
-EC2's model is too large to vendor whole, and Floci records only the EC2 calls a record shows,
-so only those operations' shapes are vendored (`OPERATIONS`).
+EC2's model is too large to vendor whole, and a record writes an answer in its XML names only for a
+call the EC2 WSDL defines that is not read-only (a read-only call's record has no `responseElements`,
+and a newer call's is its answer XML), so only those operations' shapes are vendored: the calls
+`ec2-cloudtrail-requests.json` (regen_ec2_cloudtrail_requests.py) lists that `ec2-cloudtrail-events.json`
+(regen_cloudtrail_events.py) does not list read-only, and the calls of `OPERATIONS`.
 
 An EC2 record names a result's members as its XML does (`instancesSet`, `item`), which the model
 gives as each member's `locationName`, so the file keys members by that name and keeps only results:
@@ -27,6 +30,7 @@ Run from anywhere in the repo:
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -34,9 +38,12 @@ import request_shapes
 from request_shapes import REPO_ROOT
 
 OUTPUT = REPO_ROOT / "src/main/resources/aws/ec2-cloudtrail-shapes.json"
+REQUESTS = REPO_ROOT / "src/main/resources/aws/ec2-cloudtrail-requests.json"
+EVENTS = REPO_ROOT / "src/main/resources/aws/ec2-cloudtrail-events.json"
 MODEL = Path("ec2/2016-11-15")
 
-# The EC2 calls Ec2CloudTrailEvents records, whose shapes are vendored.
+# The EC2 calls whose records Ec2CloudTrailEvents maps by hand, whose shapes are vendored whatever the
+# WSDL and the access level say.
 OPERATIONS = (
     "AttachVolume", "AuthorizeSecurityGroupEgress", "AuthorizeSecurityGroupIngress", "CopyImage",
     "CopySnapshot", "CreateFlowLogs", "CreateImage", "CreateKeyPair", "CreateNetworkAcl",
@@ -52,10 +59,17 @@ MEMBER_TRAITS = {"shape", "documentation", "locationName", "queryName", "depreca
 readable = request_shapes.record_check(MEMBER_TRAITS)
 
 
+def operations() -> tuple[str, ...]:
+    """The calls whose answers a record writes in their XML names, and those of OPERATIONS."""
+    defined = json.loads(REQUESTS.read_text(encoding="utf-8"))["operations"]
+    read_only = set(json.loads(EVENTS.read_text(encoding="utf-8"))["readOnlyActions"])
+    return tuple(sorted(set(OPERATIONS) | {name for name in defined if name not in read_only}))
+
+
 def main(argv: list[str] | None = None) -> int:
     return request_shapes.main(argv, script=__file__, model=MODEL, output=OUTPUT, description=__doc__,
                                results=True, sensitive=True, errors=True, check=readable,
-                               subset=OPERATIONS, xml_names=True)
+                               subset=operations(), xml_names=True)
 
 
 if __name__ == "__main__":

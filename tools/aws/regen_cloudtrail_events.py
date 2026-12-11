@@ -18,9 +18,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - CloudWatch Logs (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/logging_cw_api_calls_cwl.html):
   "CloudWatch Logs supports logging the following actions as events in CloudTrail log files", followed
   by the list. `PutLogEvents` is not in it.
-- EC2 (https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html): every EC2 API call
-  is a management event, but an EC2 record's members follow EC2's own schema rather than botocore's,
-  so Floci records only the calls whose record a recent capture shows (Ec2CloudTrailEvents).
+- EC2 (https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html): "All Amazon EC2
+  API actions are logged as management events", so every operation of botocore's EC2 model that the
+  service reference publishes (an operation it does not publish has no access level to read).
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -54,6 +54,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from regen_iam_action_resources import read_only_actions_from
+from regen_partitions import resolve_botocore_data
+from request_shapes import load_model
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESOURCES = REPO_ROOT / "src/main/resources/aws"
@@ -73,6 +75,9 @@ class Service:
     read_only_operations: tuple[str, ...] = ()
     # Calls the reference authorizes under other action names, rather than their own.
     reference_actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # A botocore model whose every operation the reference publishes is a management event, in place of
+    # management_events.
+    model: str | None = None
 
 
 SERVICES: dict[str, Service] = {
@@ -95,18 +100,10 @@ SERVICES: dict[str, Service] = {
     ),
     "ec2": Service(
         guide="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html",
-        management_events=(
-            "AttachVolume", "AuthorizeSecurityGroupEgress", "AuthorizeSecurityGroupIngress", "CopyImage",
-            "CopySnapshot", "CreateFlowLogs", "CreateImage", "CreateKeyPair", "CreateNetworkAcl",
-            "CreateNetworkAclEntry", "CreateSecurityGroup", "CreateSnapshot", "CreateVolume", "DeleteFlowLogs",
-            "DeleteNetworkAcl", "DeleteNetworkAclEntry", "DeleteSecurityGroup", "DeleteSnapshot",
-            "DeleteVolume", "DeregisterImage", "DetachVolume", "GetPasswordData", "ImportKeyPair",
-            "ModifyImageAttribute", "ModifyInstanceAttribute", "ModifySecurityGroupRules",
-            "ModifySnapshotAttribute", "ReplaceNetworkAclEntry", "RevokeSecurityGroupEgress",
-            "RevokeSecurityGroupIngress", "RunInstances", "StartInstances", "StopInstances",
-            "TerminateInstances",
-        ),
-        read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+        management_events=(),
+        read_only_anchors={"GetPasswordData": True, "DescribeInstances": True, "TerminateInstances": False,
+                           "CreateVpc": False},
+        model="ec2/2016-11-15",
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
@@ -211,9 +208,29 @@ def fetch_reference(service: str, source: Path | None) -> tuple[dict, str]:
     return json.loads(payload), url
 
 
+def model_operations(model: str) -> set[str]:
+    """Every operation of the botocore model `model` (`ec2/2016-11-15`), as request_shapes locates it."""
+    data, _ = resolve_botocore_data(None)
+    return set(load_model(data, Path(model))["operations"])
+
+
+def management_events(service: str, reference: dict | None = None, listed: list | None = None) -> list[str]:
+    """The service's management events, sorted: the guide's list, or the model's operations the reference
+    publishes (with no reference, those of `listed` the model defines)."""
+    spec = SERVICES[service]
+    if spec.model is None:
+        return sorted(spec.management_events)
+    operations = model_operations(spec.model)
+    if reference is None:
+        return sorted({name for name in listed or () if name in operations})
+    published = {action.get("Name") for action in reference.get("Actions", [])}
+    return sorted(operations & published)
+
+
 def build(service: str, reference: dict, provenance: str) -> dict:
     spec = SERVICES[service]
     read_only = set(read_only_actions_from(reference)) | set(spec.read_only_operations)
+    events = management_events(service, reference)
     return {
         "_source": {
             "generator": "tools/aws/regen_cloudtrail_events.py",
@@ -221,8 +238,8 @@ def build(service: str, reference: dict, provenance: str) -> dict:
             "reference": provenance,
             "retrieved": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         },
-        "managementEvents": sorted(spec.management_events),
-        "readOnlyActions": sorted(name for name in spec.management_events if name in read_only),
+        "managementEvents": events,
+        "readOnlyActions": sorted(name for name in events if name in read_only),
     }
 
 
@@ -235,9 +252,11 @@ def validate(service: str, document: dict) -> list[str]:
     spec = SERVICES[service]
     problems: list[str] = []
     events = document.get("managementEvents")
-    if events != sorted(spec.management_events):
-        problems.append("managementEvents is not the guide's list, sorted")
-        events = sorted(spec.management_events)
+    expected = management_events(service, listed=events if isinstance(events, list) else [])
+    if events != expected or not events:
+        problems.append("managementEvents is not the guide's list, sorted" if spec.model is None
+                        else f"managementEvents is not sorted or names a call {spec.model} does not define")
+        events = expected
     read_only = document.get("readOnlyActions")
     if not isinstance(read_only, list):
         return problems + ["readOnlyActions is missing"]
@@ -256,8 +275,11 @@ def verify_against(service: str, document: dict, reference: dict) -> list[str]:
     """What the vendored file claims and the reference does not say."""
     published = {action.get("Name") for action in reference.get("Actions", [])}
     spec = SERVICES[service]
-    problems = [f"{name!r} is not a {service} action AWS publishes" for name in spec.management_events
+    problems = [f"{name!r} is not a {service} action AWS publishes"
+                for name in management_events(service, listed=document.get("managementEvents"))
                 if not any(action in published for action in spec.reference_actions.get(name, (name,)))]
+    if spec.model is not None and document.get("managementEvents") != management_events(service, reference):
+        problems.append(f"managementEvents is not every operation of {spec.model} the reference publishes")
     expected = build(service, reference, "")["readOnlyActions"]
     if document.get("readOnlyActions") != expected:
         problems.append(f"readOnlyActions is {document.get('readOnlyActions')}, the reference gives {expected}")

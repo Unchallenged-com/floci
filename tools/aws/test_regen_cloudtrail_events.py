@@ -89,3 +89,18 @@ def test_a_call_authorized_under_other_actions_is_verified_against_them():
     published = reference(*[(name, WRITE) for name in kms.management_events])
     document = r.build("kms", published, "test")
     assert any("'ReEncrypt'" in problem for problem in r.verify_against("kms", document, published))
+
+
+def test_a_model_service_records_every_operation_of_its_model_the_reference_publishes(monkeypatch):
+    monkeypatch.setattr(r, "model_operations", lambda model: {
+        "DescribeInstances", "TerminateInstances", "GetPasswordData", "CreateVpc", "DescribeUnpublished"})
+    published = reference(("DescribeInstances", READ), ("TerminateInstances", WRITE), ("GetPasswordData", READ),
+                          ("CreateVpc", WRITE), ("CreateNotInTheModel", WRITE))
+    document = r.build("ec2", published, "test")
+    assert document["managementEvents"] == ["CreateVpc", "DescribeInstances", "GetPasswordData", "TerminateInstances"]
+    assert document["readOnlyActions"] == ["DescribeInstances", "GetPasswordData"]
+    assert r.validate("ec2", document) == []
+    assert r.verify_against("ec2", document, published) == []
+    dropped = dict(document, managementEvents=["CreateVpc", "DescribeInstances", "GetPasswordData"],
+                   readOnlyActions=["DescribeInstances", "GetPasswordData"])
+    assert any("every operation" in problem for problem in r.verify_against("ec2", dropped, published))

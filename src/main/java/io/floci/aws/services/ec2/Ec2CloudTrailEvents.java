@@ -24,25 +24,28 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
  * Records EC2 calls as CloudTrail management events. "All Amazon EC2 API actions are logged as
  * management events" (https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html),
- * but an EC2 record writes a call's members in EC2's own schema, not botocore's: a list of instances
- * is {@code "instancesSet": {"items": [{"instanceId": ...}]}}, an empty list {@code {}}. No published
- * source carries that schema any more, so Floci records only the calls whose record shows it, each
- * mapped from its Query form in {@link #requestParameters} after the record it cites: a capture from
- * 2024 or later, else an AWS guide's example, else an older capture. They are listed in the vendored
- * {@code aws/ec2-cloudtrail-events.json} ({@link CloudTrailEventCatalog}), which also says which are
- * read-only (the Service Reference's access level).
+ * so every call of EC2's model is listed in the vendored {@code aws/ec2-cloudtrail-events.json}
+ * ({@link CloudTrailEventCatalog}), which also says which are read-only (the Service Reference's
+ * access level). A call Floci does not serve is not recorded: AWS records the calls it answers.
+ *
+ * <p>A record writes a call's members in one of two forms, as every EC2 record from 2024 on does. A
+ * call the EC2 WSDL defines is written in EC2's own schema, not botocore's: a list of instances is
+ * {@code "instancesSet": {"items": [{"instanceId": ...}]}}, an empty list {@code {}}. The calls whose
+ * records show more than the WSDL says are mapped from their Query form in {@link #requestParameters}
+ * after the record each cites: a capture from 2024 or later, else an AWS guide's example, else an
+ * older capture; any other is written as {@link Ec2RecordedRequests} reads the WSDL's names for it.
+ * A call the WSDL does not define, a newer one, is written as its own request and answer XML
+ * ({@link #xmlStyleRequest}).
  *
  * <p>{@code responseElements} is the call's XML answer as {@link CloudTrailShapes#ec2Result} writes
  * it, with the changes {@link #responseElements} makes where a record names or types a member
- * otherwise, null for a read-only call and a failed one. The newer calls in {@link #XML_STYLE} are
- * written instead as their own request and answer XML ({@link #xmlStyleRequest}). A failed call is
+ * otherwise, null for a read-only call and a failed one. A failed call is
  * recorded under its EC2 code
  * prefixed {@code Client.}, and a call IAM enforcement refuses as
  * {@code Client.UnauthorizedOperation} with the message EC2 answers ("You are not authorized to
@@ -59,13 +62,6 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
     /** What an EC2 record writes in place of a sensitive member ({@code userData}). */
     static final String SENSITIVE = "<sensitiveDataRemoved>";
     private static final String EC2_NAMESPACE = "http://ec2.amazonaws.com/doc/2016-11-15/";
-    /**
-     * The calls a record writes as their request and answer XML rather than in EC2's schema:
-     * DeleteFlowLogs (2024-10-08 and 2024-07-31), CreateFlowLogs (2023-07-10) and
-     * ModifySecurityGroupRules (2023-06-24).
-     */
-    private static final Set<String> XML_STYLE = Set.of("CreateFlowLogs", "DeleteFlowLogs",
-            "ModifySecurityGroupRules");
     private static final Pattern INTEGER = Pattern.compile("-?\\d+");
 
     private final CloudTrailService cloudTrail;
@@ -87,7 +83,7 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                              String authorization, Supplier<Response> call) {
         Response response = call.get();
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
-        if (!catalog.isManagementEvent(action)) {
+        if (!catalog.isManagementEvent(action) || Ec2QueryHandler.isUnsupported(action, response)) {
             return response;
         }
         try {
@@ -101,8 +97,9 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                 errorCode = code == null || response.getStatus() >= 500 ? code : "Client." + code;
                 errorMessage = error == null || error.child("Message") == null ? null : error.child("Message").text();
             } else if (!catalog.isReadOnly(action)) {
-                result = XML_STYLE.contains(action) ? xmlStyleResult(action, xml)
-                        : responseElements(action, CloudTrailShapes.of(SERVICE).ec2Result(action, xml));
+                result = Ec2RecordedRequests.get().defines(action)
+                        ? responseElements(action, CloudTrailShapes.of(SERVICE).ec2Result(action, xml))
+                        : xmlStyleResult(action, xml);
             }
             cloudTrail.emitManagementEvent(event(action, requestParameters(action, first(params)),
                     accounts.extractAccessKeyId(authorization), region, currentRequest.getCurrent(), result,
@@ -145,10 +142,12 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
 
     /**
      * The members of {@code action}'s request as its record writes them, from the Query form
-     * {@code p}: each mapping follows the record of that call it cites.
+     * {@code p}: each mapping below follows the record of that call it cites, any other call the WSDL
+     * defines is written in the WSDL's names ({@link Ec2RecordedRequests}), and a newer call as its
+     * request XML.
      */
     ObjectNode requestParameters(String action, Map<String, String> p) {
-        if (XML_STYLE.contains(action)) {
+        if (!Ec2RecordedRequests.get().defines(action)) {
             return xmlStyleRequest(action, p);
         }
         ObjectNode read = mapper.createObjectNode();
@@ -348,7 +347,7 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                 text(read, "cidrBlock", p.get("CidrBlock"));
             }
             default -> {
-                return null;
+                return Ec2RecordedRequests.get().requestParameters(action, p);
             }
         }
         return read.isEmpty() ? null : read;
@@ -520,13 +519,17 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
     }
 
     /**
-     * The Query form {@code p} of {@code action}, one of {@link #XML_STYLE}, as its record writes it:
-     * {@code {"<action>Request": ...}} with each member under its Query name, an indexed one
+     * The Query form {@code p} of {@code action}, a call the WSDL does not define, as its record writes
+     * it: {@code {"<action>Request": ...}} with each member under its Query name, an indexed one
      * ({@code FlowLogId.1}) as {@code {"tag": 1, ...}} and its value as {@code "content"}, two or
      * more of them as a list, and a value that reads as a number or a boolean as one, as DeleteFlowLogs
      * ({@code "FlowLogId": {"content": ..., "tag": 1}}), CreateFlowLogs ({@code "TagSpecification":
-     * {"tag": 1, "Tag": {"tag": 1, "Value": true, ...}}}) and ModifySecurityGroupRules
-     * ({@code "SecurityGroupRule": {"tag": 1, "SecurityGroupRule": {"IpProtocol": -1, ...}}}) write it.
+     * {"tag": 1, "Tag": {"tag": 1, "Value": true, ...}}}), ModifySecurityGroupRules
+     * ({@code "SecurityGroupRule": {"tag": 1, "SecurityGroupRule": {"IpProtocol": -1, ...}}}) and
+     * DescribeNatGateways ({@code "Filter": {"Name": "state", "Value": [{"content": "pending", "tag": 1},
+     * ...], "tag": 1}}, 2026-07-10) write it. A request without members is {@code ""}, as the records
+     * of DescribeLaunchTemplates (2025-10-12), EnableSerialConsoleAccess (2024-11-26) and
+     * CreateDefaultVpc (2024-08-18, refused) write it.
      */
     private ObjectNode xmlStyleRequest(String action, Map<String, String> p) {
         ObjectNode request = mapper.createObjectNode();
@@ -535,11 +538,12 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                 xmlStyleMember(request, key.split("\\."), 0, value);
             }
         });
-        if (request.isEmpty()) {
-            return null;
-        }
         ObjectNode read = mapper.createObjectNode();
-        read.set(action + "Request", request);
+        if (request.isEmpty()) {
+            read.put(action + "Request", "");
+        } else {
+            read.set(action + "Request", request);
+        }
         return read;
     }
 
@@ -583,7 +587,7 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
     }
 
     /**
-     * The answer {@code xml} of {@code action}, one of {@link #XML_STYLE}, as its record writes it:
+     * The answer {@code xml} of {@code action}, a call the WSDL does not define, as its record writes it:
      * {@code {"<action>Response": {..., "xmlns": ...}}} with each element under its name, an empty
      * one as {@code ""}, a repeated one as a list, and a value that reads as a number or a boolean as
      * one, as DeleteFlowLogs ({@code "unsuccessful": ""}), CreateFlowLogs
