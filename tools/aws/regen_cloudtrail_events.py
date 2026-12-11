@@ -26,6 +26,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- ECS (https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html): "Amazon
+  Elastic Container Service logs all Amazon ECS control plane operations as management events", so every
+  call but the data events the guide lists (Poll, StartTelemetrySession, PutSystemLogEvents), none of
+  which botocore models; the file lists the ones Floci serves, which regen_ecs_cloudtrail_shapes.py vendors
+  the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -114,6 +119,29 @@ SERVICES: dict[str, Service] = {
             "TerminateInstances",
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+    ),
+    "ecs": Service(
+        guide="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html",
+        # Every ECS control plane call is a management event; these are the ones Floci serves.
+        management_events=(
+            "CreateCapacityProvider", "CreateCluster", "CreateService", "CreateTaskSet", "DeleteAccountSetting",
+            "DeleteAttributes", "DeleteCapacityProvider", "DeleteCluster", "DeleteService",
+            "DeleteTaskDefinitions", "DeleteTaskSet", "DeregisterContainerInstance", "DeregisterTaskDefinition",
+            "DescribeCapacityProviders", "DescribeClusters", "DescribeContainerInstances",
+            "DescribeServiceDeployments", "DescribeServiceRevisions", "DescribeServices", "DescribeTaskDefinition",
+            "DescribeTaskSets", "DescribeTasks", "DiscoverPollEndpoint", "ExecuteCommand", "GetTaskProtection",
+            "ListAccountSettings", "ListAttributes", "ListClusters", "ListContainerInstances",
+            "ListServiceDeployments", "ListServices", "ListServicesByNamespace", "ListTagsForResource",
+            "ListTaskDefinitionFamilies", "ListTaskDefinitions", "ListTasks", "PutAccountSetting",
+            "PutAccountSettingDefault", "PutAttributes", "PutClusterCapacityProviders",
+            "RegisterContainerInstance", "RegisterTaskDefinition", "RunTask", "StartTask", "StopTask",
+            "SubmitAttachmentStateChanges", "SubmitContainerStateChange", "SubmitTaskStateChange", "TagResource",
+            "UntagResource", "UpdateCapacityProvider", "UpdateCluster", "UpdateClusterSettings",
+            "UpdateContainerAgent", "UpdateContainerInstancesState", "UpdateService", "UpdateServicePrimaryTaskSet",
+            "UpdateTaskProtection", "UpdateTaskSet",
+        ),
+        read_only_anchors={"DescribeClusters": True, "ListClusters": True, "DeleteCluster": False,
+                           "ExecuteCommand": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
