@@ -33,6 +33,11 @@ still return `AccessDeniedException`. This metadata follows the configured EKS s
 it is cleared on resource recreation or cluster deletion and is not returned by describe
 or list operations. Resource tags are not retained for post-deletion policy conditions.
 
+## CloudTrail
+
+Every EKS call Floci serves is recorded in a trail as a management event from `eks.amazonaws.com`, with its members as
+it sent them ([CloudTrail](cloudtrail.md#eks-coverage)). Requests to a cluster's Kubernetes API are not recorded.
+
 ## Supported Operations
 
 | Operation | Description |
