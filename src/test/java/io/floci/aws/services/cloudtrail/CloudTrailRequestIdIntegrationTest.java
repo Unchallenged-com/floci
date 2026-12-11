@@ -45,7 +45,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 class CloudTrailRequestIdIntegrationTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final String S3_REQUEST_ID = "[0-9A-F]{16}";
+    private static final String S3_REQUEST_ID = "[0-9ABCDEFGHJKMNPQRSTVWXYZ]{16}";
     private static final String UUID_REQUEST_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
     @TestHTTPResource("/")
