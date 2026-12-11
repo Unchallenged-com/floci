@@ -11,6 +11,7 @@ import io.floci.aws.services.ec2.Ec2QueryHandler;
 import io.floci.aws.services.elasticache.ElastiCacheQueryHandler;
 import io.floci.aws.services.elasticbeanstalk.ElasticBeanstalkQueryHandler;
 import io.floci.aws.services.elb.ElbClassicQueryHandler;
+import io.floci.aws.services.elbv2.ElbV2CloudTrailEvents;
 import io.floci.aws.services.elbv2.ElbV2QueryHandler;
 import io.floci.aws.services.iam.IamQueryHandler;
 import io.floci.aws.services.iam.StsQueryHandler;
@@ -86,6 +87,7 @@ public class AwsQueryController {
     private final Ec2QueryHandler ec2QueryHandler;
     private final Ec2CloudTrailEvents ec2CloudTrailEvents;
     private final ElbV2QueryHandler elbV2QueryHandler;
+    private final ElbV2CloudTrailEvents elbV2CloudTrailEvents;
     private final ElbClassicQueryHandler elbClassicQueryHandler;
     private final AutoScalingQueryHandler autoScalingQueryHandler;
     private final ElasticBeanstalkQueryHandler elasticBeanstalkQueryHandler;
@@ -111,6 +113,7 @@ public class AwsQueryController {
                               Ec2QueryHandler ec2QueryHandler,
                               Ec2CloudTrailEvents ec2CloudTrailEvents,
                               ElbV2QueryHandler elbV2QueryHandler,
+                              ElbV2CloudTrailEvents elbV2CloudTrailEvents,
                               ElbClassicQueryHandler elbClassicQueryHandler,
                               AutoScalingQueryHandler autoScalingQueryHandler,
                               ElasticBeanstalkQueryHandler elasticBeanstalkQueryHandler,
@@ -136,6 +139,7 @@ public class AwsQueryController {
         this.ec2QueryHandler = ec2QueryHandler;
         this.ec2CloudTrailEvents = ec2CloudTrailEvents;
         this.elbV2QueryHandler = elbV2QueryHandler;
+        this.elbV2CloudTrailEvents = elbV2CloudTrailEvents;
         this.elbClassicQueryHandler = elbClassicQueryHandler;
         this.autoScalingQueryHandler = autoScalingQueryHandler;
         this.elasticBeanstalkQueryHandler = elasticBeanstalkQueryHandler;
@@ -259,7 +263,8 @@ public class AwsQueryController {
                     () -> ec2QueryHandler.handle(action, formParams, region));
             case "elasticloadbalancing" -> isElbClassicRequest(action, formParams)
                     ? elbClassicQueryHandler.handle(action, formParams, region)
-                    : elbV2QueryHandler.handle(action, formParams, region);
+                    : elbV2CloudTrailEvents.recorded(action, formParams, region, authorization,
+                            () -> elbV2QueryHandler.handle(action, formParams, region));
             case "autoscaling" -> autoScalingQueryHandler.handle(action, formParams, region);
             case "elasticbeanstalk" -> elasticBeanstalkQueryHandler.handle(action, formParams, region);
             case "redshift" -> redshiftQueryHandler.handle(action, formParams, authorization);

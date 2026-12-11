@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs, Lambda, CloudWatch and RDS API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda, CloudWatch, RDS and Elastic Load Balancing API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -407,6 +407,28 @@ The RDS Data API is a service of its own, not recorded here.
 - A failed call keeps its members, under the name of the error shape botocore's RDS model gives the code it answered
   (`DBInstanceNotFound` is recorded as `DBInstanceNotFoundFault`); a code the model does not declare is kept as
   answered. A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
+
+## Elastic Load Balancing Coverage
+
+"Elastic Load Balancing logs control plane operations as management events", the operations of the API reference
+version 2015-12-01 for Application, Network and Gateway Load Balancers
+([Elastic Load Balancing User Guide](https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/cloudtrail-logs.html)).
+Floci records every call of that API it serves (`elasticloadbalancing-cloudtrail-events.json`) under its own name. A
+call Floci does not serve is not recorded, since its `UnsupportedOperation` answer is Floci's own. Calls of the
+Classic Load Balancer API (version 2012-06-01) are not recorded.
+
+- `eventSource` is `elasticloadbalancing.amazonaws.com` and `apiVersion` is `2015-12-01`. `requestParameters` are the
+  request's members with a lower first letter, typed as botocore's `elbv2` model types them, a list as a JSON array
+  (`"subnets": ["subnet-..."]`, `"port": 8080`, `"tags": [{"key": "Owner", "value": "..."}]`).
+- `responseElements` is the answer in the same form (`"loadBalancers": [{"dNSName": "...", ...}]`), a timestamp to
+  the second (`"createdTime": "2026-09-27T03:08:49Z"`) and an empty string as `""`; `null` for a read-only call
+  (`Describe*`, `GetResourcePolicy`, `GetTrustStore*`), a call that answers nothing (`RegisterTargets`, `AddTags`,
+  `Delete*`) and a failed one.
+- A failed call keeps its members, under the name of the error shape botocore's model gives the code it answered
+  (`LoadBalancerNotFound` is recorded as `LoadBalancerNotFoundException`), and `ValidationError`, which the model does
+  not declare, as `ValidationException`. A call IAM enforcement refuses is recorded as `AccessDenied` with
+  `"requestParameters": null`.
 - No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
 ## EventBridge delivery
