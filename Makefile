@@ -69,17 +69,17 @@
 # src/main/resources/aws/<service>-cloudtrail-shapes.json, how a CloudTrail record names and types an
 # IAM, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2 Instance Connect,
 # SNS, RDS, AWS Backup, DynamoDB, DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account, IAM Identity
-# Center (sso-admin), Identity Store, Route 53, Route 53 Resolver, STS, AWS Config or Amazon Bedrock call's members and
-# errors, is generated from botocore's model of the service by tools/aws/regen_<service>_cloudtrail_shapes.py.
+# Center (sso-admin), Identity Store, Route 53, Route 53 Resolver, STS, AWS Config, Amazon Bedrock or ECS call's members
+# and errors, is generated from botocore's model of the service by tools/aws/regen_<service>_cloudtrail_shapes.py.
 # src/main/resources/aws/ec2-cloudtrail-requests.json, the names and types a CloudTrail record writes the
 # members of an EC2 call the EC2 WSDL defines under, is generated from botocore's EC2 model and the WSDL's
 # request types, which tools/aws/fetch_ec2_wsdl_requests.py vendors, by
 # tools/aws/regen_ec2_cloudtrail_requests.py.
 # src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch Logs, EC2,
 # Lambda, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, AWS Backup, DynamoDB, EventBridge, GuardDuty,
-# Organizations, Account, IAM Identity Center (sso), Identity Store, Route 53, Route 53 Resolver, AWS Config and Amazon
-# Bedrock calls CloudTrail records as management events, which of them are read-only and the event names their records
-# give them, is generated from each service guide's list and AWS's service reference by
+# Organizations, Account, IAM Identity Center (sso), Identity Store, Route 53, Route 53 Resolver, AWS Config, Amazon
+# Bedrock and ECS calls CloudTrail records as management events, which of them are read-only and the event names their
+# records give them, is generated from each service guide's list and AWS's service reference by
 # tools/aws/regen_cloudtrail_events.py.
 # and AWS's service reference by tools/aws/regen_cloudtrail_events.py.
 
@@ -372,6 +372,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_sts_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_config_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_bedrock_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_ecs_cloudtrail_shapes.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -739,6 +740,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
+	@$(PYTHON) tools/aws/regen_ecs_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/ecs-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(MAKE) --no-print-directory iam-passed-roles-check
 	@$(MAKE) --no-print-directory iam-passed-network-connectors-check
 	@$(MAKE) --no-print-directory iam-tag-on-create-check
@@ -856,6 +863,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/route53resolver-cloudtrail-events.json \
 	src/main/resources/aws/config-cloudtrail-events.json \
 	src/main/resources/aws/bedrock-cloudtrail-events.json \
+	src/main/resources/aws/ecs-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py
 IAM_AUTHORIZED_ACTIONS_PATHS := src/main/resources/aws/iam-authorized-actions.json \

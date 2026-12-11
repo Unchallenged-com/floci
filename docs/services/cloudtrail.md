@@ -7,8 +7,8 @@ Floci emulates a CloudTrail trail's full life cycle. It records S3 data and mana
 STS, CloudTrail itself, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2
 Instance Connect, SNS, RDS, AWS Backup, DynamoDB and DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account
 Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, IAM Identity Center SCIM,
-Route 53, Route 53 Resolver, AWS Config and Amazon Bedrock, each as its section below describes, and writes them to the
-trail's destination bucket as gzipped JSON log files at the AWS-shaped key path:
+Route 53, Route 53 Resolver, AWS Config, Amazon Bedrock and ECS, each as its section below describes, and writes them to
+the trail's destination bucket as gzipped JSON log files at the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
@@ -954,6 +954,30 @@ is not recorded.
 - The stream-completion event `ConverseStream` adds once its answer is consumed (`"eventType": "AwsServiceEvent"`),
   and the calls the guide lists as data events (`ApplyGuardrail`, the asynchronous invocations, the agents' calls),
   are not recorded.
+
+## ECS Coverage
+
+"Amazon Elastic Container Service logs all Amazon ECS control plane operations as management events"
+([Amazon ECS Developer Guide](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records every ECS call it serves (`ecs-cloudtrail-events.json`) under the call's own name: clusters, task
+definitions, tasks, `ExecuteCommand`, services, task sets, container instances, capacity providers, service
+deployments, tags, account settings and attributes, and the agent's state change calls. The data events the guide
+lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floci serves.
+
+- `eventSource` is `ecs.amazonaws.com`, with no `apiVersion`, as in the guide's `CreateCluster` example. `readOnly` is
+  `true` for the calls AWS's service reference ([`ecs.json`](https://servicereference.us-east-1.amazonaws.com/v1/ecs/ecs.json))
+  gives no mutating access level (`Describe*`, `List*`, `GetTaskProtection`); `ExecuteCommand` is a write.
+- `requestParameters` and `responseElements` hold the members as botocore's ECS model names and types them
+  (`"clusterName"`, `"cluster": {"clusterArn", "status", ...}`, `ecs-cloudtrail-shapes.json`). A member the model marks
+  sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`: a container's or a container override's `environment`, a
+  container's `repositoryCredentials`, and the `tokenValue` of the session `ExecuteCommand` opens, whose `sessionId` and
+  `streamUrl` are kept. A timestamp in the answer is written with a comma after the year (`"Jun 20, 2023, 4:34:38 AM"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
+- A failed call keeps its members, under its error's name (`ClusterNotFoundException`, `InvalidParameterException`);
+  a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
+  refusal answers with.
+- No record carries `resources`. The calls Floci makes for the caller (a Step Functions or EventBridge `RunTask`) are
+  not recorded.
 
 ## EventBridge delivery
 
