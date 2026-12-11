@@ -151,12 +151,20 @@ public final class CloudTrailShapes {
     /**
      * How a service's CloudTrail records write the members of a Query call, where they differ from the
      * call as sent: {@code sensitiveValue}, when set, writes a member the model marks sensitive as that
-     * text rather than leaving it out, and {@code loneStructureUnwrapped} writes a result whose one member
-     * is a structure as that structure's own members.
+     * text rather than leaving it out, {@code loneStructureUnwrapped} writes a result whose one member
+     * is a structure as that structure's own members, {@code timestamps}, when set, writes a timestamp of the
+     * result in that format rather than as the service's records otherwise do, and {@code emptyStringsKept}
+     * writes a string the result answers empty as {@code ""} rather than leaving it out.
      */
-    public record QueryStyle(String sensitiveValue, boolean loneStructureUnwrapped) {
+    public record QueryStyle(String sensitiveValue, boolean loneStructureUnwrapped, DateTimeFormatter timestamps,
+                             boolean emptyStringsKept) {
         /** The members as the call carried them, without the sensitive ones. */
         public static final QueryStyle AS_SENT = new QueryStyle(null, false);
+
+        /** A style whose result writes a timestamp as the service's records do, and leaves an empty string out. */
+        public QueryStyle(String sensitiveValue, boolean loneStructureUnwrapped) {
+            this(sensitiveValue, loneStructureUnwrapped, null, false);
+        }
     }
 
     /**
@@ -236,7 +244,7 @@ public final class CloudTrailShapes {
                     yield MAPPER.getNodeFactory().textNode(element.text());
                 }
             }
-            default -> element.text().isEmpty() ? null : scalar(shape.path("type").asText(), element.rawText(), false);
+            default -> element.text().isEmpty() ? null : scalar(shape.path("type").asText(), element.rawText(), null);
         };
     }
 
@@ -330,7 +338,8 @@ public final class CloudTrailShapes {
             String value = "header".equals(located.getValue().path("location").asText())
                     ? headers.apply(located.getValue().path("name").asText()) : null;
             if (value != null && !memberShape.path("sensitive").asBoolean()) {
-                read.set(lowerFirst(located.getKey()), scalar(memberShape.path("type").asText(), value, true));
+                read.set(lowerFirst(located.getKey()),
+                        scalar(memberShape.path("type").asText(), value, recordTimestamp));
             }
         }
         return read.isEmpty() ? null : read;
@@ -349,7 +358,7 @@ public final class CloudTrailShapes {
             String memberShape = shape.path("members").path(located.getKey()).asText();
             JsonNode value = switch (located.getValue().path("location").asText()) {
                 case "uri" -> labels == null || labels.get(name) == null ? null
-                        : scalar(shapes.path(memberShape).path("type").asText(), labels.get(name), false);
+                        : scalar(shapes.path(memberShape).path("type").asText(), labels.get(name), null);
                 case "querystring" -> queryValue(memberShape, query == null ? null : query.get(name));
                 default -> null;
             };
@@ -367,12 +376,12 @@ public final class CloudTrailShapes {
         }
         JsonNode shape = shapes.path(shapeName);
         if (!"list".equals(shape.path("type").asText())) {
-            return scalar(shape.path("type").asText(), values.getFirst(), false);
+            return scalar(shape.path("type").asText(), values.getFirst(), null);
         }
         ArrayNode list = MAPPER.createArrayNode();
         String elementType = shapes.path(shape.path("member").asText()).path("type").asText();
         for (String value : values) {
-            list.add(scalar(elementType, value, false));
+            list.add(scalar(elementType, value, null));
         }
         return list;
     }
@@ -535,7 +544,7 @@ public final class CloudTrailShapes {
                 }
                 yield read;
             }
-            default -> scalar(shape.path("type").asText(), params.getFirst(param), false);
+            default -> scalar(shape.path("type").asText(), params.getFirst(param), null);
         };
     }
 
@@ -580,15 +589,23 @@ public final class CloudTrailShapes {
                 }
                 yield read;
             }
-            default -> element.text().isEmpty() ? null : scalar(shape.path("type").asText(), element.rawText(), true);
+            default -> {
+                String type = shape.path("type").asText();
+                if (element.text().isEmpty()) {
+                    yield style.emptyStringsKept() && "string".equals(type)
+                            ? MAPPER.getNodeFactory().textNode("") : null;
+                }
+                yield scalar(type, element.rawText(),
+                        style.timestamps() != null ? style.timestamps() : recordTimestamp);
+            }
         };
     }
 
     /**
      * A scalar as its shape types it; a value that does not read as its type is kept as the text
-     * sent. A timestamp is rewritten only in a result, as CloudTrail writes one there.
+     * sent. A timestamp is rewritten in {@code timestamps}, given only for a result, as CloudTrail writes one there.
      */
-    private JsonNode scalar(String type, String value, boolean inResult) {
+    private JsonNode scalar(String type, String value, DateTimeFormatter timestamps) {
         if (value == null) {
             return null;
         }
@@ -612,9 +629,9 @@ public final class CloudTrailShapes {
                 }
             }
             case "timestamp" -> {
-                if (inResult) {
+                if (timestamps != null) {
                     try {
-                        return MAPPER.getNodeFactory().textNode(recordTimestamp.format(Instant.parse(trimmed)));
+                        return MAPPER.getNodeFactory().textNode(timestamps.format(Instant.parse(trimmed)));
                     } catch (DateTimeParseException expected) {
                         // Not an ISO 8601 instant: kept as the text sent.
                     }
