@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and ECS API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -366,6 +366,30 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## ECS Coverage
+
+"Amazon Elastic Container Service logs all Amazon ECS control plane operations as management events"
+([Amazon ECS Developer Guide](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records every ECS call it serves (`ecs-cloudtrail-events.json`) under the call's own name: clusters, task
+definitions, tasks, `ExecuteCommand`, services, task sets, container instances, capacity providers, service
+deployments, tags, account settings and attributes, and the agent's state change calls. The data events the guide
+lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floci serves.
+
+- `eventSource` is `ecs.amazonaws.com`, with no `apiVersion`, as in the guide's `CreateCluster` example. `readOnly` is
+  `true` for the calls AWS's service reference ([`ecs.json`](https://servicereference.us-east-1.amazonaws.com/v1/ecs/ecs.json))
+  gives no mutating access level (`Describe*`, `List*`, `GetTaskProtection`); `ExecuteCommand` is a write.
+- `requestParameters` and `responseElements` hold the members as botocore's ECS model names and types them
+  (`"clusterName"`, `"cluster": {"clusterArn", "status", ...}`, `ecs-cloudtrail-shapes.json`). A member the model marks
+  sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`: a container's or a container override's `environment`, a
+  container's `repositoryCredentials`, and the `tokenValue` of the session `ExecuteCommand` opens, whose `sessionId` and
+  `streamUrl` are kept. A timestamp in the answer is written with a comma after the year (`"Jun 20, 2023, 4:34:38 AM"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
+- A failed call keeps its members, under its error's name (`ClusterNotFoundException`, `InvalidParameterException`);
+  a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
+  refusal answers with.
+- No record carries `resources`. The calls Floci makes for the caller (a Step Functions or EventBridge `RunTask`) are
+  not recorded.
 
 ## EventBridge delivery
 
