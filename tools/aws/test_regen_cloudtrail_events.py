@@ -125,3 +125,18 @@ def test_a_call_authorized_under_other_actions_is_read_only_when_they_all_are():
                           for name in bedrock.management_events
                           for action in bedrock.reference_actions.get(name, (name,))])
     assert "Converse" not in r.build("bedrock", written, "test")["readOnlyActions"]
+
+
+def test_a_model_service_records_every_operation_of_its_model_the_reference_publishes(monkeypatch):
+    monkeypatch.setattr(r, "model_operations", lambda model: {
+        "DescribeInstances", "TerminateInstances", "GetPasswordData", "CreateVpc", "DescribeUnpublished"})
+    published = reference(("DescribeInstances", READ), ("TerminateInstances", WRITE), ("GetPasswordData", READ),
+                          ("CreateVpc", WRITE), ("CreateNotInTheModel", WRITE))
+    document = r.build("ec2", published, "test")
+    assert document["managementEvents"] == ["CreateVpc", "DescribeInstances", "GetPasswordData", "TerminateInstances"]
+    assert document["readOnlyActions"] == ["DescribeInstances", "GetPasswordData"]
+    assert r.validate("ec2", document) == []
+    assert r.verify_against("ec2", document, published) == []
+    dropped = dict(document, managementEvents=["CreateVpc", "DescribeInstances", "GetPasswordData"],
+                   readOnlyActions=["DescribeInstances", "GetPasswordData"])
+    assert any("every operation" in problem for problem in r.verify_against("ec2", dropped, published))
