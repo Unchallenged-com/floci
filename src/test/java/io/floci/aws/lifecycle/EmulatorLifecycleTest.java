@@ -103,6 +103,7 @@ class EmulatorLifecycleTest {
     @Mock private EmulatorConfig.EcsTaskRoleCredentialsConfig ecsTaskRoleCredentialsConfig;
     @Mock private EmulatorConfig.EksServiceConfig eksServiceConfig;
     @Mock private EmulatorConfig.CodeArtifactServiceConfig codeArtifactServiceConfig;
+    @Mock private EmulatorConfig.RdsServiceConfig rdsServiceConfig;
     @Mock private EmulatorConfig.ElbV2ServiceConfig elbv2ServiceConfig;
     @Mock private EmulatorConfig.ElbServiceConfig elbServiceConfig;
     @Mock private IamService iamService;
@@ -192,6 +193,8 @@ class EmulatorLifecycleTest {
         Mockito.lenient().when(eksServiceConfig.enabled()).thenReturn(false);
         Mockito.lenient().when(servicesConfig.codeartifact()).thenReturn(codeArtifactServiceConfig);
         Mockito.lenient().when(codeArtifactServiceConfig.enabled()).thenReturn(true);
+        Mockito.lenient().when(servicesConfig.rds()).thenReturn(rdsServiceConfig);
+        Mockito.lenient().when(rdsServiceConfig.enabled()).thenReturn(true);
         Mockito.lenient().when(servicesConfig.kinesisAnalytics()).thenReturn(kinesisAnalyticsServiceConfig);
         Mockito.lenient().when(kinesisAnalyticsServiceConfig.enabled()).thenReturn(false);
         Mockito.lenient().when(servicesConfig.opensearch()).thenReturn(openSearchServiceConfig);
@@ -519,6 +522,18 @@ class EmulatorLifecycleTest {
         emulatorLifecycle.onStart(Mockito.mock(StartupEvent.class));
 
         verify(ecsService, never()).restorePersistedRuntime();
+    }
+
+    @Test
+    void leavesRdsUntouchedAtBootWhenRdsIsDisabled() {
+        stubStorageConfig();
+        when(rdsServiceConfig.enabled()).thenReturn(false);
+        when(initializationHooksRunner.hasHooks(InitializationHook.START)).thenReturn(false);
+        when(initializationHooksRunner.hasHooks(InitializationHook.READY)).thenReturn(false);
+
+        emulatorLifecycle.onStart(Mockito.mock(StartupEvent.class));
+
+        verify(rdsService, never()).restorePersistedRuntime();
     }
 
     @Test

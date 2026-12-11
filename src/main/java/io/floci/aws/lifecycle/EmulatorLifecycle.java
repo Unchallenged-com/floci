@@ -322,7 +322,11 @@ public class EmulatorLifecycle {
         dynamodbStreamsPoller.startPersistedPollers();
         pipesService.startPersistedPollers();
         redshiftZeroEtlConsumer.startPersistedIntegrations();
-        rdsService.restorePersistedRuntime();
+        // A disabled RDS restores nothing: its restore takes up the endpoint relays an earlier Floci left, which lists
+        // and removes containers.
+        if (config.services().rds().enabled()) {
+            rdsService.restorePersistedRuntime();
+        }
         rdsIntegrationLoader.resumeInterruptedLoads();
         if (config.services().memorydb().enabled()) {
             memoryDbService.restorePersistedRuntime().exceptionally(ex -> {
