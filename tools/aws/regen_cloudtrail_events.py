@@ -26,6 +26,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- OpenSearch Service (https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-cloudtrailauditing.html):
+  "All OpenSearch Service configuration API actions are logged by CloudTrail", the OpenSearch API
+  (2021-01-01) and the Elasticsearch API (2015-01-01) alike, both signed for `es`; calls to a domain's own
+  endpoint (`_search`, `_bulk`) are not. The file lists the configuration calls Floci serves, which
+  regen_opensearch_cloudtrail_shapes.py and regen_es_cloudtrail_shapes.py vendor the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -114,6 +119,26 @@ SERVICES: dict[str, Service] = {
             "TerminateInstances",
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+    ),
+    "es": Service(
+        guide="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-cloudtrailauditing.html",
+        # Every configuration API call is a management event; these are the ones Floci serves, of the OpenSearch
+        # API and of the Elasticsearch API, which share AddTags, ListTags, RemoveTags and ListDomainNames. A
+        # record's eventName is "one of the actions in the API for that service", as the guide's CreateDomain
+        # example names it.
+        management_events=(
+            "AddTags", "CancelDomainConfigChange", "CancelServiceSoftwareUpdate", "CreateDomain",
+            "CreateElasticsearchDomain", "CreateVpcEndpoint", "DeleteDomain", "DeleteElasticsearchDomain",
+            "DeleteVpcEndpoint", "DescribeDomain", "DescribeDomainAutoTunes", "DescribeDomainChangeProgress",
+            "DescribeDomainConfig", "DescribeDomainHealth", "DescribeDomains", "DescribeDryRunProgress",
+            "DescribeElasticsearchDomain", "DescribeElasticsearchDomainConfig", "DescribeElasticsearchDomains",
+            "DescribeInstanceTypeLimits", "DescribeVpcEndpoints", "GetCompatibleVersions", "GetUpgradeHistory",
+            "GetUpgradeStatus", "ListDomainNames", "ListInstanceTypeDetails", "ListTags", "ListVersions",
+            "ListVpcEndpoints", "ListVpcEndpointsForDomain", "RemoveTags", "StartServiceSoftwareUpdate",
+            "UpdateDomainConfig", "UpdateElasticsearchDomainConfig", "UpdateVpcEndpoint", "UpgradeDomain",
+        ),
+        read_only_anchors={"DescribeDomain": True, "ListDomainNames": True, "CreateDomain": False,
+                           "UpdateElasticsearchDomainConfig": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
