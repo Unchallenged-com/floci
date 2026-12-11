@@ -7,8 +7,8 @@ Floci emulates a CloudTrail trail's full life cycle. It records S3 data and mana
 STS, CloudTrail itself, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, CloudWatch, Systems Manager, EC2
 Instance Connect, SNS, RDS, AWS Backup, DynamoDB and DynamoDB Streams, EventBridge, GuardDuty, Organizations, Account
 Management, AWS Sign-In and the AWS access portal, IAM Identity Center, Identity Store, IAM Identity Center SCIM,
-Route 53, Route 53 Resolver, AWS Config, Amazon Bedrock and ECS, each as its section below describes, and writes them to
-the trail's destination bucket as gzipped JSON log files at the AWS-shaped key path:
+Route 53, Route 53 Resolver, AWS Config, Amazon Bedrock, ECS and EKS, each as its section below describes, and writes
+them to the trail's destination bucket as gzipped JSON log files at the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
@@ -978,6 +978,28 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
   refusal answers with.
 - No record carries `resources`. The calls Floci makes for the caller (a Step Functions or EventBridge `RunTask`) are
   not recorded.
+
+## EKS Coverage
+
+"CloudTrail captures all API calls for Amazon EKS as events"
+([Amazon EKS User Guide](https://docs.aws.amazon.com/eks/latest/userguide/logging-using-cloudtrail.html)). Floci
+records every EKS call it serves (`eks-cloudtrail-events.json`) under the call's own name, from `eks.amazonaws.com`:
+clusters, node groups, Fargate profiles, add-ons, updates, access entries and policies, Pod Identity associations,
+identity provider configs and tags. Read-only is the access level AWS's Service Reference gives each action.
+
+- `requestParameters` are the call's members as it sent them, as the 2026 records of `CreateCluster`,
+  `AssociateAccessPolicy`, `ListAccessPolicies` and the Pod Identity association calls write them: its path labels
+  under the names its route gives them and as they were encoded (`"name"` for the cluster,
+  `"principalArn": "arn%3Aaws%3Aiam%3A%3A..."`), its query parameters as text (`"maxResults": "2"`), and its body.
+- `responseElements` is the answer as sent (`CreateCluster`'s `"cluster"`, with `"createdAt"` in epoch seconds);
+  `null` for a read-only call.
+- A call that fails is recorded under its error's type (`ResourceNotFoundException`), with no `errorMessage`: a write
+  carries the error's members as `"responseElements": {"message": "..."}`, a read-only call `"responseElements": null`.
+  A call IAM enforcement refuses is recorded the same way, as `AccessDenied`, with its members.
+- No record carries `resources`, as none of the 2026 records of these calls shows any.
+- Requests to a cluster's Kubernetes API are not EKS API calls: AWS logs them in the cluster's control plane audit
+  log, not in CloudTrail, and Floci does not record them. Neither are the endpoints Floci serves a cluster (OIDC
+  discovery, the token and Pod Identity webhooks, the Pod Identity credentials endpoint) recorded.
 
 ## EventBridge delivery
 

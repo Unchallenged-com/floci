@@ -78,8 +78,8 @@
 # src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch Logs, EC2,
 # Lambda, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, AWS Backup, DynamoDB, EventBridge, GuardDuty,
 # Organizations, Account, IAM Identity Center (sso), Identity Store, Route 53, Route 53 Resolver, AWS Config, Amazon
-# Bedrock and ECS calls CloudTrail records as management events, which of them are read-only and the event names their
-# records give them, is generated from each service guide's list and AWS's service reference by
+# Bedrock, ECS and EKS calls CloudTrail records as management events, which of them are read-only and the event names
+# their records give them, is generated from each service guide's list and AWS's service reference by
 # tools/aws/regen_cloudtrail_events.py.
 # and AWS's service reference by tools/aws/regen_cloudtrail_events.py.
 
@@ -864,6 +864,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/config-cloudtrail-events.json \
 	src/main/resources/aws/bedrock-cloudtrail-events.json \
 	src/main/resources/aws/ecs-cloudtrail-events.json \
+	src/main/resources/aws/eks-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py
 IAM_AUTHORIZED_ACTIONS_PATHS := src/main/resources/aws/iam-authorized-actions.json \
