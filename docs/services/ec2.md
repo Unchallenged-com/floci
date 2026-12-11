@@ -1615,10 +1615,13 @@ Validation matches AWS behavior:
 
 | Action | Description |
 |--------|-------------|
-| DescribeSnapshots | Lists or returns stored snapshots, filterable by id and owner. `DryRun=true` is answered with `DryRunOperation` before any ID or filter is checked, as AWS answers it. |
+| DescribeSnapshots | Lists or returns the snapshots available to the caller: its own, those another account shares with it, and public ones, filterable by id, owner (`Owner`) and the accounts that may restore them (`RestorableBy`: an account id for the caller's own snapshots, `self`, or `all`). A shared snapshot shows its owner's account as `ownerId`. `DryRun=true` is answered with `DryRunOperation` before any ID or filter is checked, as AWS answers it. |
 | CreateSnapshot | Snapshots a volume. The snapshot takes the volume's size and encryption, is owned by the caller and accepts `snapshot` tags from `TagSpecification`. |
 | DeleteSnapshot | Deletes a snapshot and its tags. A snapshot a registered AMI still uses fails with `InvalidSnapshot.InUse`. |
 | CopySnapshot | Copies a snapshot from `SourceRegion` into the request's region as a new snapshot the caller owns. |
+| ModifySnapshotAttribute | Adds or removes accounts (`UserId`) and the group `all` in the snapshot's `createVolumePermission`, from `CreateVolumePermission.Add.N` and `CreateVolumePermission.Remove.N`, or from `OperationType` with `UserId.N` and `UserGroup.N`. Only the owner may change it. Encrypted snapshots can still be made public, where AWS refuses it, and block public access for snapshots is not applied. |
+| DescribeSnapshotAttribute | Answers the snapshot's `createVolumePermission` or its `productCodes`, which are always empty. |
+| ResetSnapshotAttribute | Clears the snapshot's `createVolumePermission`, making it private again. |
 
 `CreateSnapshot` answers `pending`, as AWS does, and the copy completes within the call, so `DescribeSnapshots` reports the snapshot `completed` on the first poll. Snapshots hold no volume data: a volume created from one gets its size and encryption, not its contents. A copy reports `vol-ffffffff` as its volume, stays encrypted when its source is, and is encrypted when `Encrypted=true` or the destination region's encryption by default says so. The source's tags are not copied. All three actions honor `DryRun`: a request the real call would refuse keeps that error, and one that would succeed returns `DryRunOperation` and changes nothing.
 

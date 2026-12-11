@@ -11942,25 +11942,168 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     public List<Snapshot> describeSnapshots(String region, List<String> snapshotIds,
                                             List<String> ownerIds, Map<String, List<String>> filters) {
-        return describeSnapshots(region, snapshotIds, ownerIds, filterList(filters));
+        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), filterList(filters));
     }
 
     List<Snapshot> describeSnapshots(String region, List<String> snapshotIds, List<String> ownerIds,
                                      List<Map.Entry<String, List<String>>> filters) {
+        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), filters);
+    }
+
+    /**
+     * DescribeSnapshots. "The snapshots available to you include public snapshots, private snapshots that you
+     * own, and private snapshots owned by other AWS accounts for which you have explicit create volume
+     * permissions", and with no option "Amazon EC2 returns all snapshots for which you have create volume
+     * permissions". A snapshot ID that exists in no account is refused; "If you specify a snapshot ID for which
+     * you do not have access, it is not included in the returned results." With restorable users, "only
+     * snapshots with create snapshot permissions for those users are returned. You can specify AWS account IDs
+     * (if you own the snapshots), {@code self} for snapshots for which you own or have explicit permissions, or
+     * {@code all} for public snapshots."
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshots.html">DescribeSnapshots</a>
+     */
+    public List<Snapshot> describeSnapshots(String region, List<String> snapshotIds, List<String> ownerIds,
+                                            List<String> restorableBy,
+                                            List<Map.Entry<String, List<String>>> filters) {
+        String caller = callerAccountId();
+        List<Snapshot> everywhere = AccountAwareStorageBackend.valuesInEveryAccount(snapshots, k -> true).stream()
+                .filter(snapshot -> region.equals(snapshot.getRegion()))
+                .toList();
         if (snapshotIds != null && !snapshotIds.isEmpty()) {
             for (String id : snapshotIds) {
-                if (snapshots.get(key(region, id)).isEmpty()) {
+                if (snapshots.get(key(region, id)).isEmpty()
+                        && everywhere.stream().noneMatch(snapshot -> id.equals(snapshot.getSnapshotId()))) {
                     throw new AwsException("InvalidSnapshot.NotFound",
                             "The snapshot '" + id + "' does not exist.", 400);
                 }
             }
         }
-        return snapshots.scan(k -> true).stream()
+        List<Snapshot> available = new ArrayList<>(snapshots.scan(k -> true).stream()
                 .filter(snapshot -> region.equals(snapshot.getRegion()))
+                .toList());
+        everywhere.stream()
+                .filter(snapshot -> !caller.equals(snapshot.getOwnerId()))
+                .filter(snapshot -> snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP)
+                        || snapshot.getCreateVolumeUserIds().contains(caller))
+                .forEach(available::add);
+        return available.stream()
                 .filter(snapshot -> snapshotIds == null || snapshotIds.isEmpty() || snapshotIds.contains(snapshot.getSnapshotId()))
                 .filter(snapshot -> matchesSnapshotOwners(snapshot, ownerIds))
+                .filter(snapshot -> restorableBy == null || restorableBy.isEmpty()
+                        || restorableBy.stream().anyMatch(user -> restorableBy(snapshot, user, caller)))
                 .filter(snapshot -> matchesSnapshotFilters(snapshot, filters))
                 .collect(Collectors.toList());
+    }
+
+    private static boolean restorableBy(Snapshot snapshot, String user, String caller) {
+        boolean owned = caller.equals(snapshot.getOwnerId());
+        return switch (user) {
+            case "self" -> owned || snapshot.getCreateVolumeUserIds().contains(caller);
+            case PUBLIC_GROUP -> snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP);
+            default -> owned && snapshot.getCreateVolumeUserIds().contains(user);
+        };
+    }
+
+    /** A change to a snapshot's {@code createVolumePermission}: the accounts and groups it adds and removes. */
+    public record CreateVolumePermissionChange(List<String> addUserIds, List<String> addGroups,
+                                               List<String> removeUserIds, List<String> removeGroups) {}
+
+    /**
+     * ModifySnapshotAttribute: "Adds or removes permission settings for the specified snapshot. You may add or
+     * remove specified AWS account IDs from a snapshot's list of create volume permissions". "To make a snapshot
+     * public, set the group to {@code all}. To share a snapshot with a specific AWS account, set the user to the
+     * ID of the AWS account" (Amazon EBS User Guide, Share a snapshot).
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifySnapshotAttribute.html">ModifySnapshotAttribute</a>
+     */
+    public void modifySnapshotAttribute(String region, String snapshotId, String attribute,
+                                        CreateVolumePermissionChange change, boolean dryRun) {
+        requireSnapshotId(snapshotId);
+        if (attribute != null && !CREATE_VOLUME_PERMISSION.equals(attribute)) {
+            throw invalidSnapshotAttribute(attribute);
+        }
+        synchronized (lockFor(key(region, snapshotId))) {
+            Snapshot snapshot = ownedSnapshot(region, snapshotId);
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            Set<String> users = new LinkedHashSet<>(snapshot.getCreateVolumeUserIds());
+            Set<String> groups = new LinkedHashSet<>(snapshot.getCreateVolumeGroups());
+            users.removeAll(change.removeUserIds());
+            groups.removeAll(change.removeGroups());
+            users.addAll(change.addUserIds());
+            groups.addAll(change.addGroups());
+            snapshot.setCreateVolumeUserIds(new ArrayList<>(users));
+            snapshot.setCreateVolumeGroups(new ArrayList<>(groups));
+            snapshots.put(key(region, snapshotId), snapshot);
+        }
+    }
+
+    /**
+     * DescribeSnapshotAttribute: "Describes the specified attribute of the specified snapshot. You can specify
+     * only one attribute at a time": {@code createVolumePermission} or {@code productCodes}, which a snapshot
+     * Floci creates carries none of.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshotAttribute.html">DescribeSnapshotAttribute</a>
+     */
+    public Snapshot describeSnapshotAttribute(String region, String snapshotId, String attribute, boolean dryRun) {
+        requireSnapshotId(snapshotId);
+        requireSnapshotAttribute(attribute);
+        Snapshot snapshot = ownedSnapshot(region, snapshotId);
+        if (dryRun) {
+            throw dryRunOperation();
+        }
+        return snapshot;
+    }
+
+    /**
+     * ResetSnapshotAttribute: "Resets permission settings for the specified snapshot", "making it a private
+     * snapshot that can only be used by the account that created it". "Currently, only the attribute for
+     * permission to create volumes can be reset."
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ResetSnapshotAttribute.html">ResetSnapshotAttribute</a>
+     */
+    public void resetSnapshotAttribute(String region, String snapshotId, String attribute, boolean dryRun) {
+        requireSnapshotId(snapshotId);
+        requireSnapshotAttribute(attribute);
+        if (!CREATE_VOLUME_PERMISSION.equals(attribute)) {
+            throw invalidSnapshotAttribute(attribute);
+        }
+        synchronized (lockFor(key(region, snapshotId))) {
+            Snapshot snapshot = ownedSnapshot(region, snapshotId);
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            snapshot.setCreateVolumeUserIds(new ArrayList<>());
+            snapshot.setCreateVolumeGroups(new ArrayList<>());
+            snapshots.put(key(region, snapshotId), snapshot);
+        }
+    }
+
+    private static void requireSnapshotId(String snapshotId) {
+        if (snapshotId == null || snapshotId.isBlank()) {
+            throw new AwsException("MissingParameter", "The request must contain the parameter SnapshotId", 400);
+        }
+    }
+
+    private static void requireSnapshotAttribute(String attribute) {
+        if (attribute == null || attribute.isBlank()) {
+            throw new AwsException("MissingParameter", "The request must contain the parameter Attribute", 400);
+        }
+        if (!CREATE_VOLUME_PERMISSION.equals(attribute) && !PRODUCT_CODES.equals(attribute)) {
+            throw invalidSnapshotAttribute(attribute);
+        }
+    }
+
+    private static AwsException invalidSnapshotAttribute(String attribute) {
+        return new AwsException("InvalidParameterValue",
+                "Value (" + XmlBuilder.cleaned(attribute) + ") for parameter attribute is invalid.", 400);
+    }
+
+    /** The caller's own snapshot {@code snapshotId}: only its owner reads or changes its attributes. */
+    private Snapshot ownedSnapshot(String region, String snapshotId) {
+        return snapshots.get(key(region, snapshotId)).orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound",
+                "The snapshot '" + snapshotId + "' does not exist.", 400));
     }
 
     /**
@@ -12932,7 +13075,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private boolean matchesSnapshotOwners(Snapshot snapshot, List<String> ownerIds) {
         String caller = callerAccountId();
         if (ownerIds == null || ownerIds.isEmpty()) {
-            return caller.equals(snapshot.getOwnerId());
+            return caller.equals(snapshot.getOwnerId()) || snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP)
+                    || snapshot.getCreateVolumeUserIds().contains(caller);
         }
         return ownerIds.contains(snapshot.getOwnerId())
                 || ownerIds.contains("self") && caller.equals(snapshot.getOwnerId());
@@ -12978,6 +13122,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * What EC2 answers a dry run with once the request has passed every check the real call makes:
      * DryRunOperation, HTTP 412, nothing changed.
      */
+    /** The snapshot attribute that says who may create volumes from it, and the group that makes it public. */
+    static final String CREATE_VOLUME_PERMISSION = "createVolumePermission";
+    static final String PRODUCT_CODES = "productCodes";
+    static final String PUBLIC_GROUP = "all";
+
     static AwsException dryRunOperation() {
         return new AwsException("DryRunOperation", "Request would have succeeded, but DryRun flag is set.", 412);
     }
@@ -13148,7 +13297,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             || registeredImages.get(key(region, resourceId))
                                     .filter(image -> !DEREGISTERED_STATE.equals(image.getState())).isPresent(),
                     "InvalidAMIID.NotFound", "The image id '[" + resourceId + "]' does not exist");
-            case "snap" -> requireFound(!describeSnapshots(region, List.of(resourceId), List.of(), Map.of()).isEmpty(),
+            case "snap" -> requireFound(!describeSnapshots(region, List.of(resourceId), List.of("self"), Map.of()).isEmpty(),
                     "InvalidSnapshot.NotFound", "The snapshot '" + resourceId + "' does not exist.");
             case "key" -> requireFound(!describeKeyPairs(region, List.of(), List.of(resourceId)).isEmpty(),
                     "InvalidKeyPair.NotFound", "The key pair '" + resourceId + "' does not exist");

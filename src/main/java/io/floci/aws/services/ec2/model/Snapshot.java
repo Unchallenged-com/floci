@@ -22,6 +22,8 @@ public class Snapshot {
     private boolean encrypted;
     private String region;
     private List<Tag> tags = new ArrayList<>();
+    private List<String> createVolumeUserIds = new ArrayList<>();
+    private List<String> createVolumeGroups = new ArrayList<>();
 
     public Snapshot() {}
 
@@ -57,4 +59,16 @@ public class Snapshot {
 
     public List<Tag> getTags() { return tags; }
     public void setTags(List<Tag> tags) { this.tags = tags; }
+
+    /** The accounts the snapshot's {@code createVolumePermission} names. */
+    public List<String> getCreateVolumeUserIds() { return createVolumeUserIds; }
+    public void setCreateVolumeUserIds(List<String> createVolumeUserIds) {
+        this.createVolumeUserIds = createVolumeUserIds == null ? new ArrayList<>() : createVolumeUserIds;
+    }
+
+    /** The groups the snapshot's {@code createVolumePermission} names: {@code all} once it is public. */
+    public List<String> getCreateVolumeGroups() { return createVolumeGroups; }
+    public void setCreateVolumeGroups(List<String> createVolumeGroups) {
+        this.createVolumeGroups = createVolumeGroups == null ? new ArrayList<>() : createVolumeGroups;
+    }
 }

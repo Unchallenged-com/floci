@@ -289,6 +289,9 @@ public class Ec2QueryHandler {
                 case "CreateSnapshot" -> handleCreateSnapshot(params, region);
                 case "DeleteSnapshot" -> handleDeleteSnapshot(params, region);
                 case "CopySnapshot" -> handleCopySnapshot(params, region);
+                case "ModifySnapshotAttribute" -> handleModifySnapshotAttribute(params, region);
+                case "DescribeSnapshotAttribute" -> handleDescribeSnapshotAttribute(params, region);
+                case "ResetSnapshotAttribute" -> handleResetSnapshotAttribute(params, region);
                 // Tags
                 case "CreateTags" -> handleCreateTags(params, region);
                 case "DeleteTags" -> handleDeleteTags(params, region);
@@ -4692,7 +4695,7 @@ public class Ec2QueryHandler {
         List<String> ids = getList(p, "SnapshotId");
         List<String> owners = getList(p, "Owner", "OwnerId", "OwnerIds");
         List<Map.Entry<String, List<String>>> filters = getFiltersList(p);
-        List<Snapshot> snapshots = service.describeSnapshots(region, ids, owners, filters);
+        List<Snapshot> snapshots = service.describeSnapshots(region, ids, owners, getList(p, "RestorableBy"), filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSnapshotsResponse", AwsNamespaces.EC2)
                 .elem("requestId", UUID.randomUUID().toString())
@@ -4718,6 +4721,102 @@ public class Ec2QueryHandler {
                 .raw(snapshotXml(snapshot, "pending", ""))
                 .end("CreateSnapshotResponse");
         return xmlResponse(xml.build());
+    }
+
+    /**
+     * ModifySnapshotAttribute, in either of its forms: {@code CreateVolumePermission.Add.N} and
+     * {@code CreateVolumePermission.Remove.N}, each with a {@code UserId} or a {@code Group}; or
+     * {@code OperationType} ({@code add | remove}) applied to {@code UserId.N} and {@code UserGroup.N}.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifySnapshotAttribute.html">ModifySnapshotAttribute</a>
+     */
+    private Response handleModifySnapshotAttribute(MultivaluedMap<String, String> p, String region) {
+        List<String> addUserIds = new ArrayList<>(permissionMembers(p, "CreateVolumePermission.Add", "UserId"));
+        List<String> addGroups = new ArrayList<>(permissionMembers(p, "CreateVolumePermission.Add", "Group"));
+        List<String> removeUserIds = new ArrayList<>(permissionMembers(p, "CreateVolumePermission.Remove", "UserId"));
+        List<String> removeGroups = new ArrayList<>(permissionMembers(p, "CreateVolumePermission.Remove", "Group"));
+        List<String> userIds = getList(p, "UserId");
+        List<String> groups = getList(p, "UserGroup");
+        if (!userIds.isEmpty() || !groups.isEmpty()) {
+            String operationType = p.getFirst("OperationType");
+            if ("add".equals(operationType)) {
+                addUserIds.addAll(userIds);
+                addGroups.addAll(groups);
+            } else if ("remove".equals(operationType)) {
+                removeUserIds.addAll(userIds);
+                removeGroups.addAll(groups);
+            } else if (operationType == null) {
+                throw new AwsException("MissingParameter", "The request must contain the parameter OperationType", 400);
+            } else {
+                throw new AwsException("InvalidParameterValue",
+                        "Value (" + XmlBuilder.cleaned(operationType) + ") for parameter operationType is invalid.", 400);
+            }
+        }
+        for (String group : concat(addGroups, removeGroups)) {
+            if (!"all".equals(group)) {
+                throw new AwsException("InvalidParameterValue",
+                        "Value (" + XmlBuilder.cleaned(group) + ") for parameter group is invalid.", 400);
+            }
+        }
+        service.modifySnapshotAttribute(region, p.getFirst("SnapshotId"), p.getFirst("Attribute"),
+                new Ec2Service.CreateVolumePermissionChange(addUserIds, addGroups, removeUserIds, removeGroups),
+                dryRun(p));
+        return booleanResponse("ModifySnapshotAttribute");
+    }
+
+    /** The {@code member} of each numbered permission under {@code prefix}, in order, skipping those without it. */
+    private static List<String> permissionMembers(MultivaluedMap<String, String> p, String prefix, String member) {
+        List<String> values = new ArrayList<>();
+        for (int i = 1; ; i++) {
+            String entry = prefix + "." + i + ".";
+            if (p.keySet().stream().noneMatch(key -> key.startsWith(entry))) {
+                return values;
+            }
+            String value = p.getFirst(entry + member);
+            if (value != null) {
+                values.add(value);
+            }
+        }
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        List<String> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
+    }
+
+    /**
+     * DescribeSnapshotAttribute: {@code createVolumePermission} lists an {@code item} per account
+     * ({@code userId}) and per group ({@code group}); {@code productCodes} lists the snapshot's product codes.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshotAttribute.html">DescribeSnapshotAttribute</a>
+     */
+    private Response handleDescribeSnapshotAttribute(MultivaluedMap<String, String> p, String region) {
+        String attribute = p.getFirst("Attribute");
+        Snapshot snapshot = service.describeSnapshotAttribute(region, p.getFirst("SnapshotId"), attribute, dryRun(p));
+        XmlBuilder xml = new XmlBuilder()
+                .start("DescribeSnapshotAttributeResponse", AwsNamespaces.EC2)
+                .elem("requestId", UUID.randomUUID().toString())
+                .elem("snapshotId", snapshot.getSnapshotId());
+        if (Ec2Service.CREATE_VOLUME_PERMISSION.equals(attribute)) {
+            xml.start("createVolumePermission");
+            for (String group : snapshot.getCreateVolumeGroups()) {
+                xml.start("item").elem("group", group).end("item");
+            }
+            for (String userId : snapshot.getCreateVolumeUserIds()) {
+                xml.start("item").elem("userId", userId).end("item");
+            }
+            xml.end("createVolumePermission");
+        } else {
+            xml.start("productCodes").end("productCodes");
+        }
+        xml.end("DescribeSnapshotAttributeResponse");
+        return xmlResponse(xml.build());
+    }
+
+    private Response handleResetSnapshotAttribute(MultivaluedMap<String, String> p, String region) {
+        service.resetSnapshotAttribute(region, p.getFirst("SnapshotId"), p.getFirst("Attribute"), dryRun(p));
+        return booleanResponse("ResetSnapshotAttribute");
     }
 
     private Response handleDeleteSnapshot(MultivaluedMap<String, String> p, String region) {
