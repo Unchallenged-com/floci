@@ -4,8 +4,6 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import java.util.UUID;
-
 /**
  * Error responses a filter answers with before any controller runs, built in the envelope the caller's wire protocol
  * reads, since the controller that would otherwise render the error never sees the request.
@@ -45,7 +43,7 @@ public final class ProtocolErrorResponses {
                     .elem("Code", code)
                     .elem("Message", message)
                   .end("Error")
-                  .elem("RequestId", UUID.randomUUID().toString())
+                  .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(status).type(MediaType.APPLICATION_XML).entity(xml).build();
@@ -61,7 +59,7 @@ public final class ProtocolErrorResponses {
         if (resourcePath != null && !resourcePath.isBlank()) {
             xml.elem("Resource", resourcePath);
         }
-        xml.elem("RequestId", UUID.randomUUID().toString())
+        xml.elem("RequestId", AwsRequestIds.s3())
            .end("Error");
         return Response.status(status).type(MediaType.APPLICATION_XML).entity(xml.build()).build();
     }
