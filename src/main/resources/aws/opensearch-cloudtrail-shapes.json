@@ -1,0 +1,2267 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_opensearch_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AddTags": "AddTagsRequest",
+    "CancelDomainConfigChange": "CancelDomainConfigChangeRequest",
+    "CancelServiceSoftwareUpdate": "CancelServiceSoftwareUpdateRequest",
+    "CreateDomain": "CreateDomainRequest",
+    "CreateVpcEndpoint": "CreateVpcEndpointRequest",
+    "DeleteDomain": "DeleteDomainRequest",
+    "DeleteVpcEndpoint": "DeleteVpcEndpointRequest",
+    "DescribeDomain": "DescribeDomainRequest",
+    "DescribeDomainAutoTunes": "DescribeDomainAutoTunesRequest",
+    "DescribeDomainChangeProgress": "DescribeDomainChangeProgressRequest",
+    "DescribeDomainConfig": "DescribeDomainConfigRequest",
+    "DescribeDomainHealth": "DescribeDomainHealthRequest",
+    "DescribeDomains": "DescribeDomainsRequest",
+    "DescribeDryRunProgress": "DescribeDryRunProgressRequest",
+    "DescribeInstanceTypeLimits": "DescribeInstanceTypeLimitsRequest",
+    "DescribeVpcEndpoints": "DescribeVpcEndpointsRequest",
+    "GetCompatibleVersions": "GetCompatibleVersionsRequest",
+    "GetUpgradeHistory": "GetUpgradeHistoryRequest",
+    "GetUpgradeStatus": "GetUpgradeStatusRequest",
+    "ListDomainNames": "ListDomainNamesRequest",
+    "ListInstanceTypeDetails": "ListInstanceTypeDetailsRequest",
+    "ListTags": "ListTagsRequest",
+    "ListVersions": "ListVersionsRequest",
+    "ListVpcEndpoints": "ListVpcEndpointsRequest",
+    "ListVpcEndpointsForDomain": "ListVpcEndpointsForDomainRequest",
+    "RemoveTags": "RemoveTagsRequest",
+    "StartServiceSoftwareUpdate": "StartServiceSoftwareUpdateRequest",
+    "UpdateDomainConfig": "UpdateDomainConfigRequest",
+    "UpdateVpcEndpoint": "UpdateVpcEndpointRequest",
+    "UpgradeDomain": "UpgradeDomainRequest"
+  },
+  "results": {
+    "CancelDomainConfigChange": {
+      "shape": "CancelDomainConfigChangeResponse",
+      "resultWrapper": null
+    },
+    "CancelServiceSoftwareUpdate": {
+      "shape": "CancelServiceSoftwareUpdateResponse",
+      "resultWrapper": null
+    },
+    "CreateDomain": {
+      "shape": "CreateDomainResponse",
+      "resultWrapper": null
+    },
+    "CreateVpcEndpoint": {
+      "shape": "CreateVpcEndpointResponse",
+      "resultWrapper": null
+    },
+    "DeleteDomain": {
+      "shape": "DeleteDomainResponse",
+      "resultWrapper": null
+    },
+    "DeleteVpcEndpoint": {
+      "shape": "DeleteVpcEndpointResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomain": {
+      "shape": "DescribeDomainResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomainAutoTunes": {
+      "shape": "DescribeDomainAutoTunesResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomainChangeProgress": {
+      "shape": "DescribeDomainChangeProgressResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomainConfig": {
+      "shape": "DescribeDomainConfigResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomainHealth": {
+      "shape": "DescribeDomainHealthResponse",
+      "resultWrapper": null
+    },
+    "DescribeDomains": {
+      "shape": "DescribeDomainsResponse",
+      "resultWrapper": null
+    },
+    "DescribeDryRunProgress": {
+      "shape": "DescribeDryRunProgressResponse",
+      "resultWrapper": null
+    },
+    "DescribeInstanceTypeLimits": {
+      "shape": "DescribeInstanceTypeLimitsResponse",
+      "resultWrapper": null
+    },
+    "DescribeVpcEndpoints": {
+      "shape": "DescribeVpcEndpointsResponse",
+      "resultWrapper": null
+    },
+    "GetCompatibleVersions": {
+      "shape": "GetCompatibleVersionsResponse",
+      "resultWrapper": null
+    },
+    "GetUpgradeHistory": {
+      "shape": "GetUpgradeHistoryResponse",
+      "resultWrapper": null
+    },
+    "GetUpgradeStatus": {
+      "shape": "GetUpgradeStatusResponse",
+      "resultWrapper": null
+    },
+    "ListDomainNames": {
+      "shape": "ListDomainNamesResponse",
+      "resultWrapper": null
+    },
+    "ListInstanceTypeDetails": {
+      "shape": "ListInstanceTypeDetailsResponse",
+      "resultWrapper": null
+    },
+    "ListTags": {
+      "shape": "ListTagsResponse",
+      "resultWrapper": null
+    },
+    "ListVersions": {
+      "shape": "ListVersionsResponse",
+      "resultWrapper": null
+    },
+    "ListVpcEndpoints": {
+      "shape": "ListVpcEndpointsResponse",
+      "resultWrapper": null
+    },
+    "ListVpcEndpointsForDomain": {
+      "shape": "ListVpcEndpointsForDomainResponse",
+      "resultWrapper": null
+    },
+    "StartServiceSoftwareUpdate": {
+      "shape": "StartServiceSoftwareUpdateResponse",
+      "resultWrapper": null
+    },
+    "UpdateDomainConfig": {
+      "shape": "UpdateDomainConfigResponse",
+      "resultWrapper": null
+    },
+    "UpdateVpcEndpoint": {
+      "shape": "UpdateVpcEndpointResponse",
+      "resultWrapper": null
+    },
+    "UpgradeDomain": {
+      "shape": "UpgradeDomainResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AIMLOptionsInput": {
+      "type": "structure",
+      "members": {
+        "NaturalLanguageQueryGenerationOptions": "NaturalLanguageQueryGenerationOptionsInput",
+        "S3VectorsEngine": "S3VectorsEngine",
+        "ServerlessVectorAcceleration": "ServerlessVectorAcceleration"
+      }
+    },
+    "AIMLOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "NaturalLanguageQueryGenerationOptions": "NaturalLanguageQueryGenerationOptionsOutput",
+        "S3VectorsEngine": "S3VectorsEngine",
+        "ServerlessVectorAcceleration": "ServerlessVectorAcceleration"
+      }
+    },
+    "AIMLOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "AIMLOptionsOutput",
+        "Status": "OptionStatus"
+      }
+    },
+    "ARN": {
+      "type": "string"
+    },
+    "AWSAccount": {
+      "type": "string"
+    },
+    "AcceptedWarningsList": {
+      "type": "list",
+      "member": "String"
+    },
+    "AccessPoliciesStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "PolicyDocument",
+        "Status": "OptionStatus"
+      }
+    },
+    "AddTagsRequest": {
+      "type": "structure",
+      "members": {
+        "ARN": "ARN",
+        "TagList": "TagList"
+      }
+    },
+    "AdditionalLimit": {
+      "type": "structure",
+      "members": {
+        "LimitName": "LimitName",
+        "LimitValues": "LimitValueList"
+      }
+    },
+    "AdditionalLimitList": {
+      "type": "list",
+      "member": "AdditionalLimit"
+    },
+    "AdvancedOptions": {
+      "type": "map",
+      "value": "String"
+    },
+    "AdvancedOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "AdvancedOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "AdvancedSecurityOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "InternalUserDatabaseEnabled": "Boolean",
+        "SAMLOptions": "SAMLOptionsOutput",
+        "JWTOptions": "JWTOptionsOutput",
+        "IAMFederationOptions": "IAMFederationOptionsOutput",
+        "AnonymousAuthDisableDate": "DisableTimestamp",
+        "AnonymousAuthEnabled": "Boolean"
+      }
+    },
+    "AdvancedSecurityOptionsInput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "InternalUserDatabaseEnabled": "Boolean",
+        "MasterUserOptions": "MasterUserOptions",
+        "SAMLOptions": "SAMLOptionsInput",
+        "JWTOptions": "JWTOptionsInput",
+        "IAMFederationOptions": "IAMFederationOptionsInput",
+        "AnonymousAuthEnabled": "Boolean"
+      }
+    },
+    "AdvancedSecurityOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "AdvancedSecurityOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "AutoTune": {
+      "type": "structure",
+      "members": {
+        "AutoTuneType": "AutoTuneType",
+        "AutoTuneDetails": "AutoTuneDetails"
+      }
+    },
+    "AutoTuneDate": {
+      "type": "timestamp"
+    },
+    "AutoTuneDesiredState": {
+      "type": "string"
+    },
+    "AutoTuneDetails": {
+      "type": "structure",
+      "members": {
+        "ScheduledAutoTuneDetails": "ScheduledAutoTuneDetails"
+      }
+    },
+    "AutoTuneList": {
+      "type": "list",
+      "member": "AutoTune"
+    },
+    "AutoTuneMaintenanceSchedule": {
+      "type": "structure",
+      "members": {
+        "StartAt": "StartAt",
+        "Duration": "Duration",
+        "CronExpressionForRecurrence": "String"
+      }
+    },
+    "AutoTuneMaintenanceScheduleList": {
+      "type": "list",
+      "member": "AutoTuneMaintenanceSchedule"
+    },
+    "AutoTuneOptions": {
+      "type": "structure",
+      "members": {
+        "DesiredState": "AutoTuneDesiredState",
+        "RollbackOnDisable": "RollbackOnDisable",
+        "MaintenanceSchedules": "AutoTuneMaintenanceScheduleList",
+        "UseOffPeakWindow": "Boolean"
+      }
+    },
+    "AutoTuneOptionsInput": {
+      "type": "structure",
+      "members": {
+        "DesiredState": "AutoTuneDesiredState",
+        "MaintenanceSchedules": "AutoTuneMaintenanceScheduleList",
+        "UseOffPeakWindow": "Boolean"
+      }
+    },
+    "AutoTuneOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "State": "AutoTuneState",
+        "ErrorMessage": "String",
+        "UseOffPeakWindow": "Boolean"
+      }
+    },
+    "AutoTuneOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "AutoTuneOptions",
+        "Status": "AutoTuneStatus"
+      }
+    },
+    "AutoTuneState": {
+      "type": "string"
+    },
+    "AutoTuneStatus": {
+      "type": "structure",
+      "members": {
+        "CreationDate": "UpdateTimestamp",
+        "UpdateDate": "UpdateTimestamp",
+        "UpdateVersion": "UIntValue",
+        "State": "AutoTuneState",
+        "ErrorMessage": "String",
+        "PendingDeletion": "Boolean"
+      }
+    },
+    "AutoTuneType": {
+      "type": "string"
+    },
+    "AutomatedSnapshotPauseOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "StartTime": "Timestamp",
+        "EndTime": "Timestamp",
+        "State": "PauseState"
+      }
+    },
+    "AutomatedSnapshotPauseOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "AutomatedSnapshotPauseOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "AutomatedSnapshotPauseRequestOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "StartTime": "Timestamp",
+        "EndTime": "Timestamp"
+      }
+    },
+    "AvailabilityZone": {
+      "type": "string"
+    },
+    "AvailabilityZoneInfo": {
+      "type": "structure",
+      "members": {
+        "AvailabilityZoneName": "AvailabilityZone",
+        "ZoneStatus": "ZoneStatus",
+        "ConfiguredDataNodeCount": "NumberOfNodes",
+        "AvailableDataNodeCount": "NumberOfNodes",
+        "TotalShards": "NumberOfShards",
+        "TotalUnAssignedShards": "NumberOfShards"
+      }
+    },
+    "AvailabilityZoneInfoList": {
+      "type": "list",
+      "member": "AvailabilityZoneInfo"
+    },
+    "AvailabilityZoneList": {
+      "type": "list",
+      "member": "AvailabilityZone"
+    },
+    "BackendRole": {
+      "type": "string"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "CancelDomainConfigChangeRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "DryRun": "DryRun"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "CancelDomainConfigChangeResponse": {
+      "type": "structure",
+      "members": {
+        "CancelledChangeIds": "GUIDList",
+        "CancelledChangeProperties": "CancelledChangePropertyList",
+        "DryRun": "DryRun"
+      }
+    },
+    "CancelServiceSoftwareUpdateRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      }
+    },
+    "CancelServiceSoftwareUpdateResponse": {
+      "type": "structure",
+      "members": {
+        "ServiceSoftwareOptions": "ServiceSoftwareOptions"
+      }
+    },
+    "CancelledChangeProperty": {
+      "type": "structure",
+      "members": {
+        "PropertyName": "String",
+        "CancelledValue": "String",
+        "ActiveValue": "String"
+      }
+    },
+    "CancelledChangePropertyList": {
+      "type": "list",
+      "member": "CancelledChangeProperty"
+    },
+    "CatalogConfiguration": {
+      "type": "structure",
+      "members": {
+        "ServiceManagedS3Tables": "ServiceManagedS3TablesCatalog"
+      }
+    },
+    "CatalogOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "Catalog": "CatalogConfiguration"
+      }
+    },
+    "CatalogOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "CatalogOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "ChangeProgressDetails": {
+      "type": "structure",
+      "members": {
+        "ChangeId": "GUID",
+        "Message": "Message",
+        "ConfigChangeStatus": "ConfigChangeStatus",
+        "InitiatedBy": "InitiatedBy",
+        "StartTime": "UpdateTimestamp",
+        "LastUpdatedTime": "UpdateTimestamp"
+      }
+    },
+    "ChangeProgressStage": {
+      "type": "structure",
+      "members": {
+        "Name": "ChangeProgressStageName",
+        "Status": "ChangeProgressStageStatus",
+        "Description": "Description",
+        "LastUpdated": "LastUpdated"
+      }
+    },
+    "ChangeProgressStageList": {
+      "type": "list",
+      "member": "ChangeProgressStage"
+    },
+    "ChangeProgressStageName": {
+      "type": "string"
+    },
+    "ChangeProgressStageStatus": {
+      "type": "string"
+    },
+    "ChangeProgressStatusDetails": {
+      "type": "structure",
+      "members": {
+        "ChangeId": "GUID",
+        "StartTime": "UpdateTimestamp",
+        "Status": "OverallChangeStatus",
+        "PendingProperties": "StringList",
+        "CompletedProperties": "StringList",
+        "TotalNumberOfStages": "TotalNumberOfStages",
+        "ChangeProgressStages": "ChangeProgressStageList",
+        "LastUpdatedTime": "UpdateTimestamp",
+        "ConfigChangeStatus": "ConfigChangeStatus",
+        "InitiatedBy": "InitiatedBy",
+        "ClonedBlueGreenUpgradeDetails": "ClonedBlueGreenUpgradeDetails",
+        "ValidationFailures": "ValidationFailures",
+        "AcceptedWarnings": "AcceptedWarningsList"
+      }
+    },
+    "ClientToken": {
+      "type": "string"
+    },
+    "ClonedBlueGreenOptions": {
+      "type": "structure",
+      "members": {
+        "RetentionOptions": "RetentionOptions"
+      }
+    },
+    "ClonedBlueGreenScheduledAction": {
+      "type": "structure",
+      "members": {
+        "Action": "ClonedBlueGreenScheduledActionType",
+        "ScheduledTime": "UpdateTimestamp"
+      }
+    },
+    "ClonedBlueGreenScheduledActionType": {
+      "type": "string"
+    },
+    "ClonedBlueGreenUpgradeDetails": {
+      "type": "structure",
+      "members": {
+        "TrafficSplit": "TrafficPercents",
+        "ScheduledAction": "ClonedBlueGreenScheduledAction",
+        "RetentionInHours": "IntegerClass"
+      }
+    },
+    "CloudWatchLogsLogGroupArn": {
+      "type": "string"
+    },
+    "ClusterConfig": {
+      "type": "structure",
+      "members": {
+        "InstanceType": "OpenSearchPartitionInstanceType",
+        "InstanceCount": "IntegerClass",
+        "DedicatedMasterEnabled": "Boolean",
+        "ZoneAwarenessEnabled": "Boolean",
+        "ZoneAwarenessConfig": "ZoneAwarenessConfig",
+        "DedicatedMasterType": "OpenSearchPartitionInstanceType",
+        "DedicatedMasterCount": "IntegerClass",
+        "WarmEnabled": "Boolean",
+        "WarmType": "OpenSearchWarmPartitionInstanceType",
+        "WarmCount": "IntegerClass",
+        "ColdStorageOptions": "ColdStorageOptions",
+        "MultiAZWithStandbyEnabled": "Boolean",
+        "NodeOptions": "NodeOptionsList"
+      }
+    },
+    "ClusterConfigStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "ClusterConfig",
+        "Status": "OptionStatus"
+      }
+    },
+    "CognitoOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "UserPoolId": "UserPoolId",
+        "IdentityPoolId": "IdentityPoolId",
+        "RoleArn": "RoleArn"
+      }
+    },
+    "CognitoOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "CognitoOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "ColdStorageOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean"
+      }
+    },
+    "CompatibleVersionsList": {
+      "type": "list",
+      "member": "CompatibleVersionsMap"
+    },
+    "CompatibleVersionsMap": {
+      "type": "structure",
+      "members": {
+        "SourceVersion": "VersionString",
+        "TargetVersions": "VersionList"
+      }
+    },
+    "ConfigChangeStatus": {
+      "type": "string"
+    },
+    "CreateDomainRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "EngineVersion": "VersionString",
+        "ClusterConfig": "ClusterConfig",
+        "EBSOptions": "EBSOptions",
+        "AccessPolicies": "PolicyDocument",
+        "IPAddressType": "IPAddressType",
+        "SnapshotOptions": "SnapshotOptions",
+        "VPCOptions": "VPCOptions",
+        "CognitoOptions": "CognitoOptions",
+        "EncryptionAtRestOptions": "EncryptionAtRestOptions",
+        "NodeToNodeEncryptionOptions": "NodeToNodeEncryptionOptions",
+        "AdvancedOptions": "AdvancedOptions",
+        "LogPublishingOptions": "LogPublishingOptions",
+        "CatalogOptions": "CatalogOptions",
+        "DomainEndpointOptions": "DomainEndpointOptions",
+        "AdvancedSecurityOptions": "AdvancedSecurityOptionsInput",
+        "IdentityCenterOptions": "IdentityCenterOptionsInput",
+        "TagList": "TagList",
+        "AutoTuneOptions": "AutoTuneOptionsInput",
+        "OffPeakWindowOptions": "OffPeakWindowOptions",
+        "SoftwareUpdateOptions": "SoftwareUpdateOptions",
+        "AIMLOptions": "AIMLOptionsInput",
+        "DeploymentStrategyOptions": "DeploymentStrategyOptions",
+        "AutomatedSnapshotPauseOptions": "AutomatedSnapshotPauseRequestOptions",
+        "UseCase": "DomainUseCase",
+        "EngineMode": "EngineMode"
+      }
+    },
+    "CreateDomainResponse": {
+      "type": "structure",
+      "members": {
+        "DomainStatus": "DomainStatus"
+      }
+    },
+    "CreateVpcEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "DomainArn": "DomainArn",
+        "VpcOptions": "VPCOptions",
+        "ClientToken": "ClientToken"
+      }
+    },
+    "CreateVpcEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpoint": "VpcEndpoint"
+      }
+    },
+    "DeleteDomainRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "DeleteDomainResponse": {
+      "type": "structure",
+      "members": {
+        "DomainStatus": "DomainStatus"
+      }
+    },
+    "DeleteVpcEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointId": "VpcEndpointId"
+      },
+      "locations": {
+        "VpcEndpointId": {
+          "location": "uri",
+          "name": "VpcEndpointId"
+        }
+      }
+    },
+    "DeleteVpcEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointSummary": "VpcEndpointSummary"
+      }
+    },
+    "DeploymentCloseDateTimeStamp": {
+      "type": "timestamp"
+    },
+    "DeploymentStatus": {
+      "type": "string"
+    },
+    "DeploymentStrategy": {
+      "type": "string"
+    },
+    "DeploymentStrategyOptions": {
+      "type": "structure",
+      "members": {
+        "DeploymentStrategy": "DeploymentStrategy"
+      }
+    },
+    "DeploymentStrategyOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "DeploymentStrategyOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "DeploymentStrategyOverride": {
+      "type": "string"
+    },
+    "DeploymentStrategyOverrideOptions": {
+      "type": "structure",
+      "members": {
+        "DeploymentStrategy": "DeploymentStrategyOverride",
+        "ClonedBlueGreenOptions": "ClonedBlueGreenOptions"
+      }
+    },
+    "DeploymentType": {
+      "type": "string"
+    },
+    "DescribeDomainAutoTunesRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        },
+        "MaxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "DescribeDomainAutoTunesResponse": {
+      "type": "structure",
+      "members": {
+        "AutoTunes": "AutoTuneList",
+        "NextToken": "NextToken"
+      }
+    },
+    "DescribeDomainChangeProgressRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "ChangeId": "GUID"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        },
+        "ChangeId": {
+          "location": "querystring",
+          "name": "changeid"
+        }
+      }
+    },
+    "DescribeDomainChangeProgressResponse": {
+      "type": "structure",
+      "members": {
+        "ChangeProgressStatus": "ChangeProgressStatusDetails"
+      }
+    },
+    "DescribeDomainConfigRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "DescribeDomainConfigResponse": {
+      "type": "structure",
+      "members": {
+        "DomainConfig": "DomainConfig"
+      }
+    },
+    "DescribeDomainHealthRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "DescribeDomainHealthResponse": {
+      "type": "structure",
+      "members": {
+        "DomainState": "DomainState",
+        "AvailabilityZoneCount": "NumberOfAZs",
+        "ActiveAvailabilityZoneCount": "NumberOfAZs",
+        "StandByAvailabilityZoneCount": "NumberOfAZs",
+        "DataNodeCount": "NumberOfNodes",
+        "DedicatedMaster": "Boolean",
+        "MasterEligibleNodeCount": "NumberOfNodes",
+        "WarmNodeCount": "NumberOfNodes",
+        "MasterNode": "MasterNodeStatus",
+        "ClusterHealth": "DomainHealth",
+        "TotalShards": "NumberOfShards",
+        "TotalUnAssignedShards": "NumberOfShards",
+        "EnvironmentInformation": "EnvironmentInfoList"
+      }
+    },
+    "DescribeDomainRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "DescribeDomainResponse": {
+      "type": "structure",
+      "members": {
+        "DomainStatus": "DomainStatus"
+      }
+    },
+    "DescribeDomainsRequest": {
+      "type": "structure",
+      "members": {
+        "DomainNames": "DomainNameList"
+      }
+    },
+    "DescribeDomainsResponse": {
+      "type": "structure",
+      "members": {
+        "DomainStatusList": "DomainStatusList"
+      }
+    },
+    "DescribeDryRunProgressRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "DryRunId": "GUID",
+        "LoadDryRunConfig": "Boolean"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        },
+        "DryRunId": {
+          "location": "querystring",
+          "name": "dryRunId"
+        },
+        "LoadDryRunConfig": {
+          "location": "querystring",
+          "name": "loadDryRunConfig"
+        }
+      }
+    },
+    "DescribeDryRunProgressResponse": {
+      "type": "structure",
+      "members": {
+        "DryRunProgressStatus": "DryRunProgressStatus",
+        "DryRunConfig": "DomainStatus",
+        "DryRunResults": "DryRunResults"
+      }
+    },
+    "DescribeInstanceTypeLimitsRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "InstanceType": "OpenSearchPartitionInstanceType",
+        "EngineVersion": "VersionString"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "querystring",
+          "name": "domainName"
+        },
+        "InstanceType": {
+          "location": "uri",
+          "name": "InstanceType"
+        },
+        "EngineVersion": {
+          "location": "uri",
+          "name": "EngineVersion"
+        }
+      }
+    },
+    "DescribeInstanceTypeLimitsResponse": {
+      "type": "structure",
+      "members": {
+        "LimitsByRole": "LimitsByRole"
+      }
+    },
+    "DescribeVpcEndpointsRequest": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointIds": "VpcEndpointIdList"
+      }
+    },
+    "DescribeVpcEndpointsResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpoints": "VpcEndpoints",
+        "VpcEndpointErrors": "VpcEndpointErrorList"
+      }
+    },
+    "Description": {
+      "type": "string"
+    },
+    "DisableTimestamp": {
+      "type": "timestamp"
+    },
+    "DomainArn": {
+      "type": "string"
+    },
+    "DomainConfig": {
+      "type": "structure",
+      "members": {
+        "EngineVersion": "VersionStatus",
+        "ClusterConfig": "ClusterConfigStatus",
+        "EBSOptions": "EBSOptionsStatus",
+        "AccessPolicies": "AccessPoliciesStatus",
+        "IPAddressType": "IPAddressTypeStatus",
+        "SnapshotOptions": "SnapshotOptionsStatus",
+        "VPCOptions": "VPCDerivedInfoStatus",
+        "CognitoOptions": "CognitoOptionsStatus",
+        "EncryptionAtRestOptions": "EncryptionAtRestOptionsStatus",
+        "NodeToNodeEncryptionOptions": "NodeToNodeEncryptionOptionsStatus",
+        "AdvancedOptions": "AdvancedOptionsStatus",
+        "LogPublishingOptions": "LogPublishingOptionsStatus",
+        "CatalogOptions": "CatalogOptionsStatus",
+        "DomainEndpointOptions": "DomainEndpointOptionsStatus",
+        "AdvancedSecurityOptions": "AdvancedSecurityOptionsStatus",
+        "IdentityCenterOptions": "IdentityCenterOptionsStatus",
+        "AutoTuneOptions": "AutoTuneOptionsStatus",
+        "ChangeProgressDetails": "ChangeProgressDetails",
+        "OffPeakWindowOptions": "OffPeakWindowOptionsStatus",
+        "SoftwareUpdateOptions": "SoftwareUpdateOptionsStatus",
+        "ModifyingProperties": "ModifyingPropertiesList",
+        "AIMLOptions": "AIMLOptionsStatus",
+        "DeploymentStrategyOptions": "DeploymentStrategyOptionsStatus",
+        "AutomatedSnapshotPauseOptions": "AutomatedSnapshotPauseOptionsStatus",
+        "UseCase": "UseCaseStatus",
+        "EngineMode": "EngineModeStatus"
+      }
+    },
+    "DomainEndpointOptions": {
+      "type": "structure",
+      "members": {
+        "EnforceHTTPS": "Boolean",
+        "TLSSecurityPolicy": "TLSSecurityPolicy",
+        "CustomEndpointEnabled": "Boolean",
+        "CustomEndpoint": "DomainNameFqdn",
+        "CustomEndpointCertificateArn": "ARN"
+      }
+    },
+    "DomainEndpointOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "DomainEndpointOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "DomainHealth": {
+      "type": "string"
+    },
+    "DomainId": {
+      "type": "string"
+    },
+    "DomainInfo": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "EngineType": "EngineType"
+      }
+    },
+    "DomainInfoList": {
+      "type": "list",
+      "member": "DomainInfo"
+    },
+    "DomainName": {
+      "type": "string"
+    },
+    "DomainNameFqdn": {
+      "type": "string"
+    },
+    "DomainNameList": {
+      "type": "list",
+      "member": "DomainName"
+    },
+    "DomainProcessingStatusType": {
+      "type": "string"
+    },
+    "DomainState": {
+      "type": "string"
+    },
+    "DomainStatus": {
+      "type": "structure",
+      "members": {
+        "DomainId": "DomainId",
+        "DomainName": "DomainName",
+        "ARN": "ARN",
+        "Created": "Boolean",
+        "Deleted": "Boolean",
+        "Endpoint": "ServiceUrl",
+        "EndpointV2": "ServiceUrl",
+        "Endpoints": "EndpointsMap",
+        "DomainEndpointV2HostedZoneId": "HostedZoneId",
+        "Processing": "Boolean",
+        "UpgradeProcessing": "Boolean",
+        "EngineVersion": "VersionString",
+        "ClusterConfig": "ClusterConfig",
+        "EBSOptions": "EBSOptions",
+        "AccessPolicies": "PolicyDocument",
+        "IPAddressType": "IPAddressType",
+        "SnapshotOptions": "SnapshotOptions",
+        "VPCOptions": "VPCDerivedInfo",
+        "CognitoOptions": "CognitoOptions",
+        "EncryptionAtRestOptions": "EncryptionAtRestOptions",
+        "NodeToNodeEncryptionOptions": "NodeToNodeEncryptionOptions",
+        "AdvancedOptions": "AdvancedOptions",
+        "LogPublishingOptions": "LogPublishingOptions",
+        "CatalogOptions": "CatalogOptions",
+        "ServiceSoftwareOptions": "ServiceSoftwareOptions",
+        "DomainEndpointOptions": "DomainEndpointOptions",
+        "AdvancedSecurityOptions": "AdvancedSecurityOptions",
+        "IdentityCenterOptions": "IdentityCenterOptions",
+        "AutoTuneOptions": "AutoTuneOptionsOutput",
+        "ChangeProgressDetails": "ChangeProgressDetails",
+        "OffPeakWindowOptions": "OffPeakWindowOptions",
+        "SoftwareUpdateOptions": "SoftwareUpdateOptions",
+        "DomainProcessingStatus": "DomainProcessingStatusType",
+        "ModifyingProperties": "ModifyingPropertiesList",
+        "AIMLOptions": "AIMLOptionsOutput",
+        "DeploymentStrategyOptions": "DeploymentStrategyOptions",
+        "AutomatedSnapshotPauseOptions": "AutomatedSnapshotPauseOptions",
+        "UseCase": "DomainUseCase",
+        "EngineMode": "EngineMode"
+      }
+    },
+    "DomainStatusList": {
+      "type": "list",
+      "member": "DomainStatus"
+    },
+    "DomainUseCase": {
+      "type": "string"
+    },
+    "Double": {
+      "type": "double"
+    },
+    "DryRun": {
+      "type": "boolean"
+    },
+    "DryRunMode": {
+      "type": "string"
+    },
+    "DryRunProgressStatus": {
+      "type": "structure",
+      "members": {
+        "DryRunId": "GUID",
+        "DryRunStatus": "String",
+        "CreationDate": "String",
+        "UpdateDate": "String",
+        "ValidationFailures": "ValidationFailures",
+        "AcceptedWarnings": "AcceptedWarningsList"
+      }
+    },
+    "DryRunResults": {
+      "type": "structure",
+      "members": {
+        "DeploymentType": "DeploymentType",
+        "Message": "Message"
+      }
+    },
+    "Duration": {
+      "type": "structure",
+      "members": {
+        "Value": "DurationValue",
+        "Unit": "TimeUnit"
+      }
+    },
+    "DurationValue": {
+      "type": "long"
+    },
+    "EBSOptions": {
+      "type": "structure",
+      "members": {
+        "EBSEnabled": "Boolean",
+        "VolumeType": "VolumeType",
+        "VolumeSize": "IntegerClass",
+        "Iops": "IntegerClass",
+        "Throughput": "IntegerClass"
+      }
+    },
+    "EBSOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "EBSOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "EncryptionAtRestOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "KmsKeyId": "KmsKeyId",
+        "EncryptionMode": "EncryptionMode"
+      }
+    },
+    "EncryptionAtRestOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "EncryptionAtRestOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "EncryptionMode": {
+      "type": "string"
+    },
+    "Endpoint": {
+      "type": "string"
+    },
+    "EndpointsMap": {
+      "type": "map",
+      "value": "ServiceUrl"
+    },
+    "EngineMode": {
+      "type": "string"
+    },
+    "EngineModeStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "EngineMode",
+        "Status": "OptionStatus"
+      }
+    },
+    "EngineType": {
+      "type": "string"
+    },
+    "EnvironmentInfo": {
+      "type": "structure",
+      "members": {
+        "AvailabilityZoneInformation": "AvailabilityZoneInfoList"
+      }
+    },
+    "EnvironmentInfoList": {
+      "type": "list",
+      "member": "EnvironmentInfo"
+    },
+    "GUID": {
+      "type": "string"
+    },
+    "GUIDList": {
+      "type": "list",
+      "member": "GUID"
+    },
+    "GetCompatibleVersionsRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "querystring",
+          "name": "domainName"
+        }
+      }
+    },
+    "GetCompatibleVersionsResponse": {
+      "type": "structure",
+      "members": {
+        "CompatibleVersions": "CompatibleVersionsList"
+      }
+    },
+    "GetUpgradeHistoryRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        },
+        "MaxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "GetUpgradeHistoryResponse": {
+      "type": "structure",
+      "members": {
+        "UpgradeHistories": "UpgradeHistoryList",
+        "NextToken": "String"
+      }
+    },
+    "GetUpgradeStatusRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "GetUpgradeStatusResponse": {
+      "type": "structure",
+      "members": {
+        "UpgradeStep": "UpgradeStep",
+        "StepStatus": "UpgradeStatus",
+        "UpgradeName": "UpgradeName"
+      }
+    },
+    "HostedZoneId": {
+      "type": "string"
+    },
+    "IAMFederationOptionsInput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "SubjectKey": "IAMFederationSubjectKey",
+        "RolesKey": "IAMFederationRolesKey"
+      }
+    },
+    "IAMFederationOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "SubjectKey": "IAMFederationSubjectKey",
+        "RolesKey": "IAMFederationRolesKey"
+      }
+    },
+    "IAMFederationRolesKey": {
+      "type": "string"
+    },
+    "IAMFederationSubjectKey": {
+      "type": "string"
+    },
+    "IPAddressType": {
+      "type": "string"
+    },
+    "IPAddressTypeStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "IPAddressType",
+        "Status": "OptionStatus"
+      }
+    },
+    "IdentityCenterApplicationARN": {
+      "type": "string"
+    },
+    "IdentityCenterInstanceARN": {
+      "type": "string"
+    },
+    "IdentityCenterOptions": {
+      "type": "structure",
+      "members": {
+        "EnabledAPIAccess": "Boolean",
+        "IdentityCenterInstanceARN": "IdentityCenterInstanceARN",
+        "IdentityCenterInstanceRegion": "Region",
+        "SubjectKey": "SubjectKeyIdCOption",
+        "RolesKey": "RolesKeyIdCOption",
+        "IdentityCenterApplicationARN": "IdentityCenterApplicationARN",
+        "IdentityStoreId": "IdentityStoreId"
+      }
+    },
+    "IdentityCenterOptionsInput": {
+      "type": "structure",
+      "members": {
+        "EnabledAPIAccess": "Boolean",
+        "IdentityCenterInstanceARN": "IdentityCenterInstanceARN",
+        "IdentityCenterInstanceRegion": "Region",
+        "SubjectKey": "SubjectKeyIdCOption",
+        "RolesKey": "RolesKeyIdCOption"
+      }
+    },
+    "IdentityCenterOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "IdentityCenterOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "IdentityPoolId": {
+      "type": "string"
+    },
+    "IdentityStoreId": {
+      "type": "string"
+    },
+    "InitiatedBy": {
+      "type": "string"
+    },
+    "InstanceCountLimits": {
+      "type": "structure",
+      "members": {
+        "MinimumInstanceCount": "MinimumInstanceCount",
+        "MaximumInstanceCount": "MaximumInstanceCount"
+      }
+    },
+    "InstanceLimits": {
+      "type": "structure",
+      "members": {
+        "InstanceCountLimits": "InstanceCountLimits"
+      }
+    },
+    "InstanceRole": {
+      "type": "string"
+    },
+    "InstanceRoleList": {
+      "type": "list",
+      "member": "InstanceRole"
+    },
+    "InstanceTypeDetails": {
+      "type": "structure",
+      "members": {
+        "InstanceType": "OpenSearchPartitionInstanceType",
+        "EncryptionEnabled": "Boolean",
+        "CognitoEnabled": "Boolean",
+        "AppLogsEnabled": "Boolean",
+        "AdvancedSecurityEnabled": "Boolean",
+        "WarmEnabled": "Boolean",
+        "InstanceRole": "InstanceRoleList",
+        "AvailabilityZones": "AvailabilityZoneList"
+      }
+    },
+    "InstanceTypeDetailsList": {
+      "type": "list",
+      "member": "InstanceTypeDetails"
+    },
+    "InstanceTypeString": {
+      "type": "string"
+    },
+    "IntegerClass": {
+      "type": "integer"
+    },
+    "Issue": {
+      "type": "string"
+    },
+    "Issues": {
+      "type": "list",
+      "member": "Issue"
+    },
+    "JWTOptionsInput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "SubjectKey": "SubjectKey",
+        "RolesKey": "RolesKey",
+        "JwksUrl": "JwksUrl",
+        "PublicKey": "String"
+      }
+    },
+    "JWTOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "SubjectKey": "String",
+        "RolesKey": "String",
+        "JwksUrl": "JwksUrl",
+        "PublicKey": "String"
+      }
+    },
+    "JwksUrl": {
+      "type": "string"
+    },
+    "KmsKeyArn": {
+      "type": "string"
+    },
+    "KmsKeyId": {
+      "type": "string"
+    },
+    "LastUpdated": {
+      "type": "timestamp"
+    },
+    "LimitName": {
+      "type": "string"
+    },
+    "LimitValue": {
+      "type": "string"
+    },
+    "LimitValueList": {
+      "type": "list",
+      "member": "LimitValue"
+    },
+    "Limits": {
+      "type": "structure",
+      "members": {
+        "StorageTypes": "StorageTypeList",
+        "InstanceLimits": "InstanceLimits",
+        "AdditionalLimits": "AdditionalLimitList"
+      }
+    },
+    "LimitsByRole": {
+      "type": "map",
+      "value": "Limits"
+    },
+    "ListDomainNamesRequest": {
+      "type": "structure",
+      "members": {
+        "EngineType": "EngineType"
+      },
+      "locations": {
+        "EngineType": {
+          "location": "querystring",
+          "name": "engineType"
+        }
+      }
+    },
+    "ListDomainNamesResponse": {
+      "type": "structure",
+      "members": {
+        "DomainNames": "DomainInfoList"
+      }
+    },
+    "ListInstanceTypeDetailsRequest": {
+      "type": "structure",
+      "members": {
+        "EngineVersion": "VersionString",
+        "DomainName": "DomainName",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "RetrieveAZs": "Boolean",
+        "InstanceType": "InstanceTypeString"
+      },
+      "locations": {
+        "EngineVersion": {
+          "location": "uri",
+          "name": "EngineVersion"
+        },
+        "DomainName": {
+          "location": "querystring",
+          "name": "domainName"
+        },
+        "MaxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        },
+        "RetrieveAZs": {
+          "location": "querystring",
+          "name": "retrieveAZs"
+        },
+        "InstanceType": {
+          "location": "querystring",
+          "name": "instanceType"
+        }
+      }
+    },
+    "ListInstanceTypeDetailsResponse": {
+      "type": "structure",
+      "members": {
+        "InstanceTypeDetails": "InstanceTypeDetailsList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTagsRequest": {
+      "type": "structure",
+      "members": {
+        "ARN": "ARN"
+      },
+      "locations": {
+        "ARN": {
+          "location": "querystring",
+          "name": "arn"
+        }
+      }
+    },
+    "ListTagsResponse": {
+      "type": "structure",
+      "members": {
+        "TagList": "TagList"
+      }
+    },
+    "ListVersionsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      },
+      "locations": {
+        "MaxResults": {
+          "location": "querystring",
+          "name": "maxResults"
+        },
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "ListVersionsResponse": {
+      "type": "structure",
+      "members": {
+        "Versions": "VersionList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListVpcEndpointsForDomainRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "NextToken": "NextToken"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        },
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "ListVpcEndpointsForDomainResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointSummaryList": "VpcEndpointSummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListVpcEndpointsRequest": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken"
+      },
+      "locations": {
+        "NextToken": {
+          "location": "querystring",
+          "name": "nextToken"
+        }
+      }
+    },
+    "ListVpcEndpointsResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointSummaryList": "VpcEndpointSummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "LogPublishingOption": {
+      "type": "structure",
+      "members": {
+        "CloudWatchLogsLogGroupArn": "CloudWatchLogsLogGroupArn",
+        "Enabled": "Boolean"
+      }
+    },
+    "LogPublishingOptions": {
+      "type": "map",
+      "value": "LogPublishingOption"
+    },
+    "LogPublishingOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "LogPublishingOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "Long": {
+      "type": "long"
+    },
+    "MasterNodeStatus": {
+      "type": "string"
+    },
+    "MasterUserOptions": {
+      "type": "structure",
+      "members": {
+        "MasterUserARN": "ARN",
+        "MasterUserName": "Username",
+        "MasterUserPassword": "Password"
+      }
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "MaximumInstanceCount": {
+      "type": "integer"
+    },
+    "Message": {
+      "type": "string"
+    },
+    "MinimumInstanceCount": {
+      "type": "integer"
+    },
+    "ModifyingProperties": {
+      "type": "structure",
+      "members": {
+        "Name": "String",
+        "ActiveValue": "String",
+        "PendingValue": "String",
+        "ValueType": "PropertyValueType"
+      }
+    },
+    "ModifyingPropertiesList": {
+      "type": "list",
+      "member": "ModifyingProperties"
+    },
+    "NaturalLanguageQueryGenerationCurrentState": {
+      "type": "string"
+    },
+    "NaturalLanguageQueryGenerationDesiredState": {
+      "type": "string"
+    },
+    "NaturalLanguageQueryGenerationOptionsInput": {
+      "type": "structure",
+      "members": {
+        "DesiredState": "NaturalLanguageQueryGenerationDesiredState"
+      }
+    },
+    "NaturalLanguageQueryGenerationOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "DesiredState": "NaturalLanguageQueryGenerationDesiredState",
+        "CurrentState": "NaturalLanguageQueryGenerationCurrentState"
+      }
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "NodeConfig": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "Type": "OpenSearchPartitionInstanceType",
+        "Count": "IntegerClass"
+      }
+    },
+    "NodeOption": {
+      "type": "structure",
+      "members": {
+        "NodeType": "NodeOptionsNodeType",
+        "NodeConfig": "NodeConfig"
+      }
+    },
+    "NodeOptionsList": {
+      "type": "list",
+      "member": "NodeOption"
+    },
+    "NodeOptionsNodeType": {
+      "type": "string"
+    },
+    "NodeToNodeEncryptionOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean"
+      }
+    },
+    "NodeToNodeEncryptionOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "NodeToNodeEncryptionOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "NumberOfAZs": {
+      "type": "string"
+    },
+    "NumberOfNodes": {
+      "type": "string"
+    },
+    "NumberOfShards": {
+      "type": "string"
+    },
+    "OffPeakWindow": {
+      "type": "structure",
+      "members": {
+        "WindowStartTime": "WindowStartTime"
+      }
+    },
+    "OffPeakWindowOptions": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "OffPeakWindow": "OffPeakWindow"
+      }
+    },
+    "OffPeakWindowOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "OffPeakWindowOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "OpenSearchPartitionInstanceType": {
+      "type": "string"
+    },
+    "OpenSearchWarmPartitionInstanceType": {
+      "type": "string"
+    },
+    "OptionState": {
+      "type": "string"
+    },
+    "OptionStatus": {
+      "type": "structure",
+      "members": {
+        "CreationDate": "UpdateTimestamp",
+        "UpdateDate": "UpdateTimestamp",
+        "UpdateVersion": "UIntValue",
+        "State": "OptionState",
+        "PendingDeletion": "Boolean"
+      }
+    },
+    "OverallChangeStatus": {
+      "type": "string"
+    },
+    "Password": {
+      "type": "string",
+      "sensitive": true
+    },
+    "PauseState": {
+      "type": "string"
+    },
+    "PolicyDocument": {
+      "type": "string"
+    },
+    "PropertyValueType": {
+      "type": "string"
+    },
+    "Region": {
+      "type": "string"
+    },
+    "RemoveTagsRequest": {
+      "type": "structure",
+      "members": {
+        "ARN": "ARN",
+        "TagKeys": "StringList"
+      }
+    },
+    "RetentionAction": {
+      "type": "string"
+    },
+    "RetentionOptions": {
+      "type": "structure",
+      "members": {
+        "RetentionInHours": "IntegerClass",
+        "RetentionAction": "RetentionAction"
+      }
+    },
+    "RoleArn": {
+      "type": "string"
+    },
+    "RolesKey": {
+      "type": "string"
+    },
+    "RolesKeyIdCOption": {
+      "type": "string"
+    },
+    "RollbackOnDisable": {
+      "type": "string"
+    },
+    "S3TablesEncryptionConfiguration": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "KmsKeyArn": "KmsKeyArn"
+      }
+    },
+    "S3VectorsEngine": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean"
+      }
+    },
+    "SAMLEntityId": {
+      "type": "string"
+    },
+    "SAMLIdp": {
+      "type": "structure",
+      "members": {
+        "MetadataContent": "SAMLMetadata",
+        "EntityId": "SAMLEntityId"
+      }
+    },
+    "SAMLMetadata": {
+      "type": "string"
+    },
+    "SAMLOptionsInput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "Idp": "SAMLIdp",
+        "MasterUserName": "Username",
+        "MasterBackendRole": "BackendRole",
+        "SubjectKey": "String",
+        "RolesKey": "String",
+        "SessionTimeoutMinutes": "IntegerClass"
+      }
+    },
+    "SAMLOptionsOutput": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean",
+        "Idp": "SAMLIdp",
+        "SubjectKey": "String",
+        "RolesKey": "String",
+        "SessionTimeoutMinutes": "IntegerClass"
+      }
+    },
+    "ScheduleAt": {
+      "type": "string"
+    },
+    "ScheduledAutoTuneActionType": {
+      "type": "string"
+    },
+    "ScheduledAutoTuneDescription": {
+      "type": "string"
+    },
+    "ScheduledAutoTuneDetails": {
+      "type": "structure",
+      "members": {
+        "Date": "AutoTuneDate",
+        "ActionType": "ScheduledAutoTuneActionType",
+        "Action": "ScheduledAutoTuneDescription",
+        "Severity": "ScheduledAutoTuneSeverityType"
+      }
+    },
+    "ScheduledAutoTuneSeverityType": {
+      "type": "string"
+    },
+    "ServerlessVectorAcceleration": {
+      "type": "structure",
+      "members": {
+        "Enabled": "Boolean"
+      }
+    },
+    "ServiceManagedS3TablesCatalog": {
+      "type": "structure",
+      "members": {
+        "EncryptionConfiguration": "S3TablesEncryptionConfiguration"
+      }
+    },
+    "ServiceSoftwareOptions": {
+      "type": "structure",
+      "members": {
+        "CurrentVersion": "String",
+        "NewVersion": "String",
+        "UpdateAvailable": "Boolean",
+        "Cancellable": "Boolean",
+        "UpdateStatus": "DeploymentStatus",
+        "Description": "String",
+        "AutomatedUpdateDate": "DeploymentCloseDateTimeStamp",
+        "OptionalDeployment": "Boolean"
+      }
+    },
+    "ServiceUrl": {
+      "type": "string"
+    },
+    "SnapshotOptions": {
+      "type": "structure",
+      "members": {
+        "AutomatedSnapshotStartHour": "IntegerClass"
+      }
+    },
+    "SnapshotOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "SnapshotOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "SoftwareUpdateOptions": {
+      "type": "structure",
+      "members": {
+        "AutoSoftwareUpdateEnabled": "Boolean",
+        "UseLatestServiceSoftwareForBlueGreen": "Boolean"
+      }
+    },
+    "SoftwareUpdateOptionsStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "SoftwareUpdateOptions",
+        "Status": "OptionStatus"
+      }
+    },
+    "StartAt": {
+      "type": "timestamp"
+    },
+    "StartServiceSoftwareUpdateRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "ScheduleAt": "ScheduleAt",
+        "DesiredStartTime": "Long"
+      }
+    },
+    "StartServiceSoftwareUpdateResponse": {
+      "type": "structure",
+      "members": {
+        "ServiceSoftwareOptions": "ServiceSoftwareOptions"
+      }
+    },
+    "StartTimeHours": {
+      "type": "long"
+    },
+    "StartTimeMinutes": {
+      "type": "long"
+    },
+    "StartTimestamp": {
+      "type": "timestamp"
+    },
+    "StorageSubTypeName": {
+      "type": "string"
+    },
+    "StorageType": {
+      "type": "structure",
+      "members": {
+        "StorageTypeName": "StorageTypeName",
+        "StorageSubTypeName": "StorageSubTypeName",
+        "StorageTypeLimits": "StorageTypeLimitList"
+      }
+    },
+    "StorageTypeLimit": {
+      "type": "structure",
+      "members": {
+        "LimitName": "LimitName",
+        "LimitValues": "LimitValueList"
+      }
+    },
+    "StorageTypeLimitList": {
+      "type": "list",
+      "member": "StorageTypeLimit"
+    },
+    "StorageTypeList": {
+      "type": "list",
+      "member": "StorageType"
+    },
+    "StorageTypeName": {
+      "type": "string"
+    },
+    "String": {
+      "type": "string"
+    },
+    "StringList": {
+      "type": "list",
+      "member": "String"
+    },
+    "SubjectKey": {
+      "type": "string"
+    },
+    "SubjectKeyIdCOption": {
+      "type": "string"
+    },
+    "TLSSecurityPolicy": {
+      "type": "string"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TimeUnit": {
+      "type": "string"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "TotalNumberOfStages": {
+      "type": "integer"
+    },
+    "TrafficPercent": {
+      "type": "integer"
+    },
+    "TrafficPercents": {
+      "type": "structure",
+      "members": {
+        "PrimaryReadTrafficPercent": "TrafficPercent",
+        "CloneReadTrafficPercent": "TrafficPercent"
+      }
+    },
+    "UIntValue": {
+      "type": "integer"
+    },
+    "UpdateDomainConfigRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "ClusterConfig": "ClusterConfig",
+        "EBSOptions": "EBSOptions",
+        "SnapshotOptions": "SnapshotOptions",
+        "VPCOptions": "VPCOptions",
+        "CognitoOptions": "CognitoOptions",
+        "AdvancedOptions": "AdvancedOptions",
+        "AccessPolicies": "PolicyDocument",
+        "IPAddressType": "IPAddressType",
+        "LogPublishingOptions": "LogPublishingOptions",
+        "CatalogOptions": "CatalogOptions",
+        "EncryptionAtRestOptions": "EncryptionAtRestOptions",
+        "DomainEndpointOptions": "DomainEndpointOptions",
+        "NodeToNodeEncryptionOptions": "NodeToNodeEncryptionOptions",
+        "AdvancedSecurityOptions": "AdvancedSecurityOptionsInput",
+        "IdentityCenterOptions": "IdentityCenterOptionsInput",
+        "AutoTuneOptions": "AutoTuneOptions",
+        "DryRun": "DryRun",
+        "DryRunMode": "DryRunMode",
+        "OffPeakWindowOptions": "OffPeakWindowOptions",
+        "SoftwareUpdateOptions": "SoftwareUpdateOptions",
+        "AIMLOptions": "AIMLOptionsInput",
+        "DeploymentStrategyOptions": "DeploymentStrategyOptions",
+        "AutomatedSnapshotPauseOptions": "AutomatedSnapshotPauseRequestOptions",
+        "UseCase": "DomainUseCase",
+        "EngineMode": "EngineMode",
+        "AcceptedWarnings": "AcceptedWarningsList"
+      },
+      "locations": {
+        "DomainName": {
+          "location": "uri",
+          "name": "DomainName"
+        }
+      }
+    },
+    "UpdateDomainConfigResponse": {
+      "type": "structure",
+      "members": {
+        "DomainConfig": "DomainConfig",
+        "DryRunResults": "DryRunResults",
+        "DryRunProgressStatus": "DryRunProgressStatus"
+      }
+    },
+    "UpdateTimestamp": {
+      "type": "timestamp"
+    },
+    "UpdateVpcEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointId": "VpcEndpointId",
+        "VpcOptions": "VPCOptions"
+      }
+    },
+    "UpdateVpcEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "VpcEndpoint": "VpcEndpoint"
+      }
+    },
+    "UpgradeDomainRequest": {
+      "type": "structure",
+      "members": {
+        "DomainName": "DomainName",
+        "TargetVersion": "VersionString",
+        "PerformCheckOnly": "Boolean",
+        "AdvancedOptions": "AdvancedOptions",
+        "DeploymentStrategyOptions": "DeploymentStrategyOverrideOptions"
+      }
+    },
+    "UpgradeDomainResponse": {
+      "type": "structure",
+      "members": {
+        "UpgradeId": "String",
+        "DomainName": "DomainName",
+        "TargetVersion": "VersionString",
+        "PerformCheckOnly": "Boolean",
+        "AdvancedOptions": "AdvancedOptions",
+        "DeploymentStrategyOptions": "DeploymentStrategyOverrideOptions",
+        "ChangeProgressDetails": "ChangeProgressDetails"
+      }
+    },
+    "UpgradeHistory": {
+      "type": "structure",
+      "members": {
+        "UpgradeName": "UpgradeName",
+        "StartTimestamp": "StartTimestamp",
+        "UpgradeStatus": "UpgradeStatus",
+        "StepsList": "UpgradeStepsList"
+      }
+    },
+    "UpgradeHistoryList": {
+      "type": "list",
+      "member": "UpgradeHistory"
+    },
+    "UpgradeName": {
+      "type": "string"
+    },
+    "UpgradeStatus": {
+      "type": "string"
+    },
+    "UpgradeStep": {
+      "type": "string"
+    },
+    "UpgradeStepItem": {
+      "type": "structure",
+      "members": {
+        "UpgradeStep": "UpgradeStep",
+        "UpgradeStepStatus": "UpgradeStatus",
+        "Issues": "Issues",
+        "ProgressPercent": "Double"
+      }
+    },
+    "UpgradeStepsList": {
+      "type": "list",
+      "member": "UpgradeStepItem"
+    },
+    "UseCaseStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "DomainUseCase",
+        "Status": "OptionStatus"
+      }
+    },
+    "UserPoolId": {
+      "type": "string"
+    },
+    "Username": {
+      "type": "string",
+      "sensitive": true
+    },
+    "VPCDerivedInfo": {
+      "type": "structure",
+      "members": {
+        "VPCId": "String",
+        "SubnetIds": "StringList",
+        "AvailabilityZones": "StringList",
+        "SecurityGroupIds": "StringList",
+        "EgressEnabled": "Boolean"
+      }
+    },
+    "VPCDerivedInfoStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "VPCDerivedInfo",
+        "Status": "OptionStatus"
+      }
+    },
+    "VPCOptions": {
+      "type": "structure",
+      "members": {
+        "SubnetIds": "StringList",
+        "SecurityGroupIds": "StringList",
+        "EgressEnabled": "Boolean"
+      }
+    },
+    "ValidationFailure": {
+      "type": "structure",
+      "members": {
+        "Code": "String",
+        "Message": "String",
+        "Severity": "ValidationFailureSeverity"
+      }
+    },
+    "ValidationFailureSeverity": {
+      "type": "string"
+    },
+    "ValidationFailures": {
+      "type": "list",
+      "member": "ValidationFailure"
+    },
+    "VersionList": {
+      "type": "list",
+      "member": "VersionString"
+    },
+    "VersionStatus": {
+      "type": "structure",
+      "members": {
+        "Options": "VersionString",
+        "Status": "OptionStatus"
+      }
+    },
+    "VersionString": {
+      "type": "string"
+    },
+    "VolumeType": {
+      "type": "string"
+    },
+    "VpcEndpoint": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointId": "VpcEndpointId",
+        "VpcEndpointOwner": "AWSAccount",
+        "DomainArn": "DomainArn",
+        "VpcOptions": "VPCDerivedInfo",
+        "Status": "VpcEndpointStatus",
+        "Endpoint": "Endpoint"
+      }
+    },
+    "VpcEndpointError": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointId": "VpcEndpointId",
+        "ErrorCode": "VpcEndpointErrorCode",
+        "ErrorMessage": "String"
+      }
+    },
+    "VpcEndpointErrorCode": {
+      "type": "string"
+    },
+    "VpcEndpointErrorList": {
+      "type": "list",
+      "member": "VpcEndpointError"
+    },
+    "VpcEndpointId": {
+      "type": "string"
+    },
+    "VpcEndpointIdList": {
+      "type": "list",
+      "member": "VpcEndpointId"
+    },
+    "VpcEndpointStatus": {
+      "type": "string"
+    },
+    "VpcEndpointSummary": {
+      "type": "structure",
+      "members": {
+        "VpcEndpointId": "VpcEndpointId",
+        "VpcEndpointOwner": "String",
+        "DomainArn": "DomainArn",
+        "Status": "VpcEndpointStatus"
+      }
+    },
+    "VpcEndpointSummaryList": {
+      "type": "list",
+      "member": "VpcEndpointSummary"
+    },
+    "VpcEndpoints": {
+      "type": "list",
+      "member": "VpcEndpoint"
+    },
+    "WindowStartTime": {
+      "type": "structure",
+      "members": {
+        "Hours": "StartTimeHours",
+        "Minutes": "StartTimeMinutes"
+      }
+    },
+    "ZoneAwarenessConfig": {
+      "type": "structure",
+      "members": {
+        "AvailabilityZoneCount": "IntegerClass"
+      }
+    },
+    "ZoneStatus": {
+      "type": "string"
+    }
+  }
+}

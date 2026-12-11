@@ -172,6 +172,7 @@ services:
     - A list returns every endpoint in one page, without `NextToken`. A domain name that names no domain lists nothing.
     - An unknown domain ARN on `CreateVpcEndpoint`, or the ARN of a domain in another Region, is a `ValidationException`, and an unknown id on `UpdateVpcEndpoint` or `DeleteVpcEndpoint` a `ResourceNotFoundException`, as the API reference lists for each operation. Deleting a domain does not delete its VPC endpoints.
 - **Domain ID format:** `{accountId}/{domainName}`
+- **CloudTrail:** every configuration API call Floci serves, of the OpenSearch API and of the Elasticsearch API, reaches the logging trails and the event history as a management event from `es.amazonaws.com`, with the master user's name and password hidden; calls to a domain's endpoint are not recorded (see [CloudTrail](cloudtrail.md#opensearch-service-coverage)).
 - **`Created` flag:** `true` immediately in mock mode; set to `true` by the readiness poller in real mode once `/_cluster/health` reports `green` or `yellow`, or, for a domain running the Security plugin, once the plugin's `/_plugins/_security/health` reports `UP`.
 - **`Processing` flag:** `false` immediately in mock mode; `true` until the container is ready in real mode.
 - **`DomainProcessingStatus`:** `Creating` while `Processing` is `true`, `Active` once it is `false`, and `Deleting` for a deleted domain.
