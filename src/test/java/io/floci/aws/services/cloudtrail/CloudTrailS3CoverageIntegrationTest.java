@@ -351,6 +351,102 @@ class CloudTrailS3CoverageIntegrationTest {
         assertThat(records.get(6).path("requestParameters").has("If-Match"), equalTo(false));
     }
 
+    @Test
+    void listingsRecordTheQueryParametersTheyWereSent() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-lists-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        given().body("a").when().put("/" + bucket + "/exports/a.csv").then().statusCode(200);
+        given().body("b").when().put("/" + bucket + "/exports/b.csv").then().statusCode(200);
+        String uploadId = given().when().post("/" + bucket + "/big.bin?uploads")
+                .then().statusCode(200).extract().xmlPath().getString("InitiateMultipartUploadResult.UploadId");
+        String logs = startTrail(suffix, bucket);
+        String token = given().header("Host", bucket + ".localhost")
+                .queryParam("list-type", "2").queryParam("prefix", "exports/").queryParam("delimiter", "/")
+                .queryParam("max-keys", "1").queryParam("start-after", "exports/").queryParam("encoding-type", "url")
+                .queryParam("fetch-owner", "true")
+                .when().get("/").then().statusCode(200)
+                .extract().xmlPath().getString("ListBucketResult.NextContinuationToken");
+        given().queryParam("list-type", "2").queryParam("continuation-token", token)
+                .when().get("/" + bucket).then().statusCode(200);
+        given().queryParam("prefix", "exports/").queryParam("marker", "exports/a.csv").queryParam("max-keys", "10")
+                .when().get("/" + bucket).then().statusCode(200);
+        given().queryParam("prefix", "exports/").queryParam("key-marker", "exports/a.csv")
+                .queryParam("max-keys", "10").queryParam("encoding-type", "url")
+                .when().get("/" + bucket + "?versions").then().statusCode(200);
+        given().queryParam("uploadId", uploadId).queryParam("max-parts", "1")
+                .when().get("/" + bucket + "/big.bin").then().statusCode(200);
+        String listingPrefix = "ct-s3-lists-" + suffix;
+        given().header("Authorization", auth("test", "s3")).queryParam("max-buckets", "1000")
+                .queryParam("bucket-region", "us-east-1").queryParam("prefix", listingPrefix)
+                .when().get("/").then().statusCode(200);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("ListObjects", "ListObjects", "ListObjects", "ListObjectVersions",
+                "ListParts"));
+        JsonNode v2 = records.get(0).path("requestParameters");
+        assertThat(v2.path("Host").asText(), equalTo(bucket + ".s3.amazonaws.com"));
+        assertThat(v2.path("list-type").asText(), equalTo("2"));
+        assertThat(v2.path("prefix").asText(), equalTo("exports/"));
+        assertThat(v2.path("delimiter").asText(), equalTo("/"));
+        assertThat(v2.path("max-keys").asText(), equalTo("1"));
+        assertThat(v2.path("start-after").asText(), equalTo("exports/"));
+        assertThat(v2.path("encoding-type").asText(), equalTo("url"));
+        assertThat(v2.path("fetch-owner").asText(), equalTo("true"));
+        assertThat(records.get(1).path("requestParameters").path("continuation-token").asText(), equalTo(token));
+        JsonNode v1 = records.get(2).path("requestParameters");
+        assertThat(v1.has("list-type"), equalTo(false));
+        assertThat(v1.path("marker").asText(), equalTo("exports/a.csv"));
+        assertThat(v1.path("max-keys").asText(), equalTo("10"));
+        JsonNode versions = records.get(3).path("requestParameters");
+        assertThat(versions.path("versions").asText(), equalTo(""));
+        assertThat(versions.path("prefix").asText(), equalTo("exports/"));
+        assertThat(versions.path("key-marker").asText(), equalTo("exports/a.csv"));
+        assertThat(versions.path("encoding-type").asText(), equalTo("url"));
+        JsonNode parts = records.get(4).path("requestParameters");
+        assertThat(parts.path("uploadId").asText(), equalTo(uploadId));
+        assertThat(parts.path("max-parts").asText(), equalTo("1"));
+        JsonNode buckets = CloudTrailLogFiles.records(logs).stream()
+                .filter(record -> "ListBuckets".equals(record.path("eventName").asText())
+                        && listingPrefix.equals(record.path("requestParameters").path("prefix").asText()))
+                .findFirst().orElseThrow().path("requestParameters");
+        assertThat(buckets.path("max-buckets").asText(), equalTo("1000"));
+        assertThat(buckets.path("bucket-region").asText(), equalTo("us-east-1"));
+        assertThat(buckets.has("bucketName"), equalTo(false));
+    }
+
+    @Test
+    void listMultipartUploadsIsAManagementEventWithItsQueryParameters() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-uploads-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        given().when().post("/" + bucket + "/big.bin?uploads").then().statusCode(200);
+        String logs = startTrail(suffix, bucket);
+        given().header("x-amz-request-payer", "requester").queryParam("max-uploads", "2").queryParam("prefix", "big")
+                .when().get("/" + bucket + "?uploads").then().statusCode(200);
+        given().when().get("/ct-s3-missing-" + suffix + "?uploads").then().statusCode(404);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("ListMultipartUploads"));
+        JsonNode record = records.get(0);
+        assertThat(record.path("eventCategory").asText(), equalTo("Management"));
+        assertThat(record.path("managementEvent").asBoolean(), equalTo(true));
+        assertThat(record.path("readOnly").asBoolean(), equalTo(true));
+        JsonNode parameters = record.path("requestParameters");
+        assertThat(parameters.path("Host").asText(), equalTo(bucket + ".s3.amazonaws.com"));
+        assertThat(parameters.path("uploads").asText(), equalTo(""));
+        assertThat(parameters.path("max-uploads").asText(), equalTo("2"));
+        assertThat(parameters.path("prefix").asText(), equalTo("big"));
+        assertThat(parameters.path("x-amz-request-payer").asText(), equalTo("requester"));
+        assertThat(record.path("responseElements").isNull(), equalTo(true));
+        assertThat(record.path("resources").get(0).path("ARN").asText(), equalTo("arn:aws:s3:::" + bucket));
+        List<JsonNode> missing = records(logs, "ct-s3-missing-" + suffix);
+        assertThat(names(missing), contains("ListMultipartUploads"));
+        assertThat(missing.get(0).path("errorCode").asText(), equalTo("NoSuchBucket"));
+    }
+
     private String startTrail(String suffix, String bucket) {
         String logs = "ct-s3-logs-" + suffix;
         String trail = "ct-s3-" + suffix;
