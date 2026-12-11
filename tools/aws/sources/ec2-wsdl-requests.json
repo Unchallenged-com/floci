@@ -1,0 +1,1697 @@
+{
+  "_source": {
+    "wsdl": "https://s3.amazonaws.com/ec2-downloads/ec2.wsdl",
+    "namespace": "http://ec2.amazonaws.com/doc/2014-02-01/",
+    "fetcher": "tools/aws/fetch_ec2_wsdl_requests.py",
+    "retrieved": "2026-12-11",
+    "note": "Each operation's request type as the WSDL defines it: an element by its name, a scalar as its XML Schema type, a list's repeated element under item."
+  },
+  "operations": {
+    "AcceptVpcPeeringConnection": {
+      "vpcPeeringConnectionId": "string"
+    },
+    "ActivateLicense": {
+      "licenseId": "string",
+      "capacity": "int"
+    },
+    "AllocateAddress": {
+      "domain": "string"
+    },
+    "AssignPrivateIpAddresses": {
+      "networkInterfaceId": "string",
+      "privateIpAddressesSet": {
+        "item": {
+          "privateIpAddress": "string"
+        }
+      },
+      "secondaryPrivateIpAddressCount": "int",
+      "allowReassignment": "boolean"
+    },
+    "AssociateAddress": {
+      "publicIp": "string",
+      "allocationId": "string",
+      "networkInterfaceId": "string",
+      "instanceId": "string",
+      "privateIpAddress": "string",
+      "allowReassociation": "boolean"
+    },
+    "AssociateDhcpOptions": {
+      "dhcpOptionsId": "string",
+      "vpcId": "string"
+    },
+    "AssociateRouteTable": {
+      "routeTableId": "string",
+      "subnetId": "string"
+    },
+    "AttachInternetGateway": {
+      "internetGatewayId": "string",
+      "vpcId": "string"
+    },
+    "AttachNetworkInterface": {
+      "networkInterfaceId": "string",
+      "instanceId": "string",
+      "deviceIndex": "int"
+    },
+    "AttachVolume": {
+      "volumeId": "string",
+      "instanceId": "string",
+      "device": "string"
+    },
+    "AttachVpnGateway": {
+      "vpnGatewayId": "string",
+      "vpcId": "string"
+    },
+    "AuthorizeSecurityGroupEgress": {
+      "groupId": "string",
+      "ipPermissions": {
+        "item": {
+          "ipProtocol": "string",
+          "fromPort": "int",
+          "toPort": "int",
+          "groups": {
+            "item": {
+              "userId": "string",
+              "groupId": "string",
+              "groupName": "string"
+            }
+          },
+          "ipRanges": {
+            "item": {
+              "cidrIp": "string"
+            }
+          }
+        }
+      }
+    },
+    "AuthorizeSecurityGroupIngress": {
+      "userId": "string",
+      "groupId": "string",
+      "groupName": "string",
+      "ipPermissions": {
+        "item": {
+          "ipProtocol": "string",
+          "fromPort": "int",
+          "toPort": "int",
+          "groups": {
+            "item": {
+              "userId": "string",
+              "groupId": "string",
+              "groupName": "string"
+            }
+          },
+          "ipRanges": {
+            "item": {
+              "cidrIp": "string"
+            }
+          }
+        }
+      }
+    },
+    "BundleInstance": {
+      "instanceId": "string",
+      "storage": {
+        "S3": {
+          "bucket": "string",
+          "prefix": "string",
+          "awsAccessKeyId": "string",
+          "uploadPolicy": "string",
+          "uploadPolicySignature": "string"
+        }
+      }
+    },
+    "CancelBundleTask": {
+      "bundleId": "string"
+    },
+    "CancelConversionTask": {
+      "conversionTaskId": "string"
+    },
+    "CancelExportTask": {
+      "exportTaskId": "string"
+    },
+    "CancelReservedInstancesListing": {
+      "reservedInstancesListingId": "string"
+    },
+    "CancelSpotInstanceRequests": {
+      "spotInstanceRequestIdSet": {
+        "item": {
+          "spotInstanceRequestId": "string"
+        }
+      }
+    },
+    "ConfirmProductInstance": {
+      "productCode": "string",
+      "instanceId": "string"
+    },
+    "CopyImage": {
+      "sourceRegion": "string",
+      "sourceImageId": "string",
+      "name": "string",
+      "description": "string",
+      "clientToken": "string"
+    },
+    "CopySnapshot": {
+      "sourceRegion": "string",
+      "sourceSnapshotId": "string",
+      "description": "string"
+    },
+    "CreateCustomerGateway": {
+      "type": "string",
+      "ipAddress": "string",
+      "bgpAsn": "int"
+    },
+    "CreateDhcpOptions": {
+      "dhcpConfigurationSet": {
+        "item": {
+          "key": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "CreateImage": {
+      "instanceId": "string",
+      "name": "string",
+      "description": "string",
+      "noReboot": "boolean",
+      "blockDeviceMapping": {
+        "item": {
+          "deviceName": "string",
+          "virtualName": "string",
+          "ebs": {
+            "snapshotId": "string",
+            "volumeSize": "int",
+            "deleteOnTermination": "boolean",
+            "volumeType": "string",
+            "iops": "int"
+          },
+          "noDevice": {}
+        }
+      }
+    },
+    "CreateInstanceExportTask": {
+      "description": "string",
+      "instanceId": "string",
+      "targetEnvironment": "string",
+      "exportToS3": {
+        "diskImageFormat": "string",
+        "containerFormat": "string",
+        "s3Bucket": "string",
+        "s3Prefix": "string"
+      }
+    },
+    "CreateInternetGateway": {},
+    "CreateKeyPair": {
+      "keyName": "string"
+    },
+    "CreateNetworkAcl": {
+      "vpcId": "string"
+    },
+    "CreateNetworkAclEntry": {
+      "networkAclId": "string",
+      "ruleNumber": "int",
+      "protocol": "string",
+      "ruleAction": "string",
+      "egress": "boolean",
+      "cidrBlock": "string",
+      "icmpTypeCode": {
+        "code": "int",
+        "type": "int"
+      },
+      "portRange": {
+        "from": "int",
+        "to": "int"
+      }
+    },
+    "CreateNetworkInterface": {
+      "subnetId": "string",
+      "description": "string",
+      "privateIpAddress": "string",
+      "groupSet": {
+        "item": {
+          "groupId": "string"
+        }
+      },
+      "privateIpAddressesSet": {
+        "item": {
+          "privateIpAddress": "string",
+          "primary": "boolean"
+        }
+      },
+      "secondaryPrivateIpAddressCount": "int"
+    },
+    "CreatePlacementGroup": {
+      "groupName": "string",
+      "strategy": "string"
+    },
+    "CreateReservedInstancesListing": {
+      "reservedInstancesId": "string",
+      "instanceCount": "int",
+      "priceSchedules": {
+        "item": {
+          "term": "long",
+          "price": "double",
+          "currencyCode": "string"
+        }
+      },
+      "clientToken": "string"
+    },
+    "CreateRoute": {
+      "routeTableId": "string",
+      "destinationCidrBlock": "string",
+      "gatewayId": "string",
+      "instanceId": "string",
+      "networkInterfaceId": "string",
+      "vpcPeeringConnectionId": "string"
+    },
+    "CreateRouteTable": {
+      "vpcId": "string"
+    },
+    "CreateSecurityGroup": {
+      "groupName": "string",
+      "groupDescription": "string",
+      "vpcId": "string"
+    },
+    "CreateSnapshot": {
+      "volumeId": "string",
+      "description": "string"
+    },
+    "CreateSpotDatafeedSubscription": {
+      "bucket": "string",
+      "prefix": "string"
+    },
+    "CreateSubnet": {
+      "vpcId": "string",
+      "cidrBlock": "string",
+      "availabilityZone": "string"
+    },
+    "CreateTags": {
+      "resourcesSet": {
+        "item": {
+          "resourceId": "string"
+        }
+      },
+      "tagSet": {
+        "item": {
+          "key": "string",
+          "value": "string"
+        }
+      }
+    },
+    "CreateVolume": {
+      "size": "string",
+      "snapshotId": "string",
+      "availabilityZone": "string",
+      "volumeType": "string",
+      "iops": "int"
+    },
+    "CreateVpc": {
+      "cidrBlock": "string",
+      "instanceTenancy": "string"
+    },
+    "CreateVpcPeeringConnection": {
+      "vpcId": "string",
+      "peerVpcId": "string",
+      "peerOwnerId": "string"
+    },
+    "CreateVpnConnection": {
+      "type": "string",
+      "customerGatewayId": "string",
+      "vpnGatewayId": "string",
+      "options": {
+        "staticRoutesOnly": "boolean"
+      }
+    },
+    "CreateVpnConnectionRoute": {
+      "vpnConnectionId": "string",
+      "destinationCidrBlock": "string"
+    },
+    "CreateVpnGateway": {
+      "type": "string",
+      "availabilityZone": "string"
+    },
+    "DeactivateLicense": {
+      "licenseId": "string",
+      "capacity": "int"
+    },
+    "DeleteCustomerGateway": {
+      "customerGatewayId": "string"
+    },
+    "DeleteDhcpOptions": {
+      "dhcpOptionsId": "string"
+    },
+    "DeleteInternetGateway": {
+      "internetGatewayId": "string"
+    },
+    "DeleteKeyPair": {
+      "keyName": "string"
+    },
+    "DeleteNetworkAcl": {
+      "networkAclId": "string"
+    },
+    "DeleteNetworkAclEntry": {
+      "networkAclId": "string",
+      "ruleNumber": "int",
+      "egress": "boolean"
+    },
+    "DeleteNetworkInterface": {
+      "networkInterfaceId": "string"
+    },
+    "DeletePlacementGroup": {
+      "groupName": "string"
+    },
+    "DeleteRoute": {
+      "routeTableId": "string",
+      "destinationCidrBlock": "string"
+    },
+    "DeleteRouteTable": {
+      "routeTableId": "string"
+    },
+    "DeleteSecurityGroup": {
+      "groupId": "string",
+      "groupName": "string"
+    },
+    "DeleteSnapshot": {
+      "snapshotId": "string"
+    },
+    "DeleteSpotDatafeedSubscription": {},
+    "DeleteSubnet": {
+      "subnetId": "string"
+    },
+    "DeleteTags": {
+      "resourcesSet": {
+        "item": {
+          "resourceId": "string"
+        }
+      },
+      "tagSet": {
+        "item": {
+          "key": "string",
+          "value": "string"
+        }
+      }
+    },
+    "DeleteVolume": {
+      "volumeId": "string"
+    },
+    "DeleteVpc": {
+      "vpcId": "string"
+    },
+    "DeleteVpcPeeringConnection": {
+      "vpcPeeringConnectionId": "string"
+    },
+    "DeleteVpnConnection": {
+      "vpnConnectionId": "string"
+    },
+    "DeleteVpnConnectionRoute": {
+      "vpnConnectionId": "string",
+      "destinationCidrBlock": "string"
+    },
+    "DeleteVpnGateway": {
+      "vpnGatewayId": "string"
+    },
+    "DeregisterImage": {
+      "imageId": "string"
+    },
+    "DescribeAccountAttributes": {
+      "accountAttributeNameSet": {
+        "item": {
+          "attributeName": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeAddresses": {
+      "publicIpsSet": {
+        "item": {
+          "publicIp": "string"
+        }
+      },
+      "allocationIdsSet": {
+        "item": {
+          "allocationId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeAvailabilityZones": {
+      "availabilityZoneSet": {
+        "item": {
+          "zoneName": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeBundleTasks": {
+      "bundlesSet": {
+        "item": {
+          "bundleId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeConversionTasks": {
+      "conversionTaskIdSet": {
+        "item": {
+          "conversionTaskId": "string"
+        }
+      }
+    },
+    "DescribeCustomerGateways": {
+      "customerGatewaySet": {
+        "item": {
+          "customerGatewayId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeDhcpOptions": {
+      "dhcpOptionsSet": {
+        "item": {
+          "dhcpOptionsId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeExportTasks": {
+      "exportTaskIdSet": {
+        "item": {
+          "exportTaskId": "string"
+        }
+      }
+    },
+    "DescribeImageAttribute": {
+      "imageId": "string",
+      "launchPermission": {},
+      "productCodes": {},
+      "kernel": {},
+      "ramdisk": {},
+      "sriovNetSupport": {},
+      "blockDeviceMapping": {},
+      "description": {},
+      "instanceTypeCategory": {}
+    },
+    "DescribeImages": {
+      "executableBySet": {
+        "item": {
+          "user": "string"
+        }
+      },
+      "imagesSet": {
+        "item": {
+          "imageId": "string"
+        }
+      },
+      "ownersSet": {
+        "item": {
+          "owner": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeInstanceAttribute": {
+      "instanceId": "string",
+      "instanceType": {},
+      "kernel": {},
+      "ramdisk": {},
+      "userData": {},
+      "disableApiTermination": {},
+      "instanceInitiatedShutdownBehavior": {},
+      "rootDeviceName": {},
+      "blockDeviceMapping": {},
+      "sourceDestCheck": {},
+      "groupSet": {},
+      "productCodes": {},
+      "ebsOptimized": {},
+      "sriovNetSupport": {}
+    },
+    "DescribeInstanceStatus": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "nextToken": "string",
+      "maxResults": "int",
+      "includeAllInstances": "boolean"
+    },
+    "DescribeInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "nextToken": "string",
+      "maxResults": "int"
+    },
+    "DescribeInternetGateways": {
+      "internetGatewayIdSet": {
+        "item": {
+          "internetGatewayId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeKeyPairs": {
+      "keySet": {
+        "item": {
+          "keyName": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeLicenses": {
+      "licenseIdSet": {
+        "item": {
+          "licenseId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeNetworkAcls": {
+      "networkAclIdSet": {
+        "item": {
+          "networkAclId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeNetworkInterfaceAttribute": {
+      "networkInterfaceId": "string",
+      "description": {},
+      "sourceDestCheck": {},
+      "groupSet": {},
+      "attachment": {}
+    },
+    "DescribeNetworkInterfaces": {
+      "networkInterfaceIdSet": {
+        "item": {
+          "networkInterfaceId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribePlacementGroups": {
+      "placementGroupSet": {
+        "item": {
+          "groupName": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeRegions": {
+      "regionSet": {
+        "item": {
+          "regionName": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeReservedInstances": {
+      "reservedInstancesSet": {
+        "item": {
+          "reservedInstancesId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "offeringType": "string"
+    },
+    "DescribeReservedInstancesListings": {
+      "reservedInstancesListingSet": {
+        "item": {
+          "reservedInstancesListingId": "string"
+        }
+      },
+      "reservedInstancesSet": {
+        "item": {
+          "reservedInstancesId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeReservedInstancesModifications": {
+      "reservedInstancesModificationSet": {
+        "item": {
+          "reservedInstancesModificationId": "string"
+        }
+      },
+      "nextToken": "string",
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeReservedInstancesOfferings": {
+      "reservedInstancesOfferingsSet": {
+        "item": {
+          "reservedInstancesOfferingId": "string"
+        }
+      },
+      "instanceType": "string",
+      "availabilityZone": "string",
+      "productDescription": "string",
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "instanceTenancy": "string",
+      "offeringType": "string",
+      "includeMarketplace": "boolean",
+      "minDuration": "long",
+      "maxDuration": "long",
+      "maxInstanceCount": "int",
+      "nextToken": "string",
+      "maxResults": "int"
+    },
+    "DescribeRouteTables": {
+      "routeTableIdSet": {
+        "item": {
+          "routeTableId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeSecurityGroups": {
+      "securityGroupSet": {
+        "item": {
+          "groupName": "string"
+        }
+      },
+      "securityGroupIdSet": {
+        "item": {
+          "groupId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeSnapshotAttribute": {
+      "snapshotId": "string",
+      "createVolumePermission": {},
+      "productCodes": {}
+    },
+    "DescribeSnapshots": {
+      "snapshotSet": {
+        "item": {
+          "snapshotId": "string"
+        }
+      },
+      "ownersSet": {
+        "item": {
+          "owner": "string"
+        }
+      },
+      "restorableBySet": {
+        "item": {
+          "user": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeSpotDatafeedSubscription": {},
+    "DescribeSpotInstanceRequests": {
+      "spotInstanceRequestIdSet": {
+        "item": {
+          "spotInstanceRequestId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeSpotPriceHistory": {
+      "startTime": "dateTime",
+      "endTime": "dateTime",
+      "instanceTypeSet": {
+        "item": {
+          "instanceType": "string"
+        }
+      },
+      "productDescriptionSet": {
+        "item": {
+          "productDescription": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "availabilityZone": "string",
+      "maxResults": "integer",
+      "nextToken": "string"
+    },
+    "DescribeSubnets": {
+      "subnetSet": {
+        "item": {
+          "subnetId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeTags": {
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "maxResults": "int",
+      "nextToken": "string"
+    },
+    "DescribeVolumeAttribute": {
+      "volumeId": "string",
+      "autoEnableIO": {},
+      "productCodes": {}
+    },
+    "DescribeVolumeStatus": {
+      "volumeSet": {
+        "item": {
+          "volumeId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      },
+      "maxResults": "integer",
+      "nextToken": "string"
+    },
+    "DescribeVolumes": {
+      "volumeSet": {
+        "item": {
+          "volumeId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeVpcAttribute": {
+      "vpcId": "string",
+      "enableDnsSupport": {},
+      "enableDnsHostnames": {}
+    },
+    "DescribeVpcPeeringConnections": {
+      "vpcPeeringConnectionIdSet": {
+        "item": {
+          "vpcPeeringConnectionId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeVpcs": {
+      "vpcSet": {
+        "item": {
+          "vpcId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeVpnConnections": {
+      "vpnConnectionSet": {
+        "item": {
+          "vpnConnectionId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DescribeVpnGateways": {
+      "vpnGatewaySet": {
+        "item": {
+          "vpnGatewayId": "string"
+        }
+      },
+      "filterSet": {
+        "item": {
+          "name": "string",
+          "valueSet": {
+            "item": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "DetachInternetGateway": {
+      "internetGatewayId": "string",
+      "vpcId": "string"
+    },
+    "DetachNetworkInterface": {
+      "attachmentId": "string",
+      "force": "boolean"
+    },
+    "DetachVolume": {
+      "volumeId": "string",
+      "instanceId": "string",
+      "device": "string",
+      "force": "boolean"
+    },
+    "DetachVpnGateway": {
+      "vpnGatewayId": "string",
+      "vpcId": "string"
+    },
+    "DisableVgwRoutePropagation": {
+      "routeTableId": "string",
+      "gatewayId": "string"
+    },
+    "DisassociateAddress": {
+      "publicIp": "string",
+      "associationId": "string"
+    },
+    "DisassociateRouteTable": {
+      "associationId": "string"
+    },
+    "EnableVgwRoutePropagation": {
+      "routeTableId": "string",
+      "gatewayId": "string"
+    },
+    "EnableVolumeIO": {
+      "volumeId": "string"
+    },
+    "GetConsoleOutput": {
+      "instanceId": "string"
+    },
+    "GetPasswordData": {
+      "instanceId": "string"
+    },
+    "ImportInstance": {
+      "description": "string",
+      "launchSpecification": {
+        "architecture": "string",
+        "groupSet": {
+          "item": {
+            "groupId": "string",
+            "groupName": "string"
+          }
+        },
+        "userData": {
+          "data": "string"
+        },
+        "instanceType": "string",
+        "placement": {
+          "availabilityZone": "string",
+          "groupName": "string"
+        },
+        "monitoring": {
+          "enabled": "boolean"
+        },
+        "subnetId": "string",
+        "instanceInitiatedShutdownBehavior": "string",
+        "privateIpAddress": "string"
+      },
+      "diskImageSet": {
+        "item": {
+          "image": {
+            "format": "string",
+            "bytes": "long",
+            "importManifestUrl": "string"
+          },
+          "description": "string",
+          "volume": {
+            "size": "integer"
+          }
+        }
+      },
+      "keepPartialImports": "boolean",
+      "platform": "string"
+    },
+    "ImportKeyPair": {
+      "keyName": "string",
+      "publicKeyMaterial": "string"
+    },
+    "ImportVolume": {
+      "availabilityZone": "string",
+      "image": {
+        "format": "string",
+        "bytes": "long",
+        "importManifestUrl": "string"
+      },
+      "description": "string",
+      "volume": {
+        "size": "integer"
+      }
+    },
+    "ModifyImageAttribute": {
+      "imageId": "string",
+      "launchPermission": {
+        "add": {
+          "item": {
+            "userId": "string",
+            "group": "string"
+          }
+        },
+        "remove": {
+          "item": {
+            "userId": "string",
+            "group": "string"
+          }
+        }
+      },
+      "productCodes": {
+        "item": {
+          "productCode": "string"
+        }
+      },
+      "description": {
+        "value": "string"
+      }
+    },
+    "ModifyInstanceAttribute": {
+      "instanceId": "string",
+      "instanceType": {
+        "value": "string"
+      },
+      "kernel": {
+        "value": "string"
+      },
+      "ramdisk": {
+        "value": "string"
+      },
+      "userData": {
+        "value": "string"
+      },
+      "disableApiTermination": {
+        "value": "boolean"
+      },
+      "instanceInitiatedShutdownBehavior": {
+        "value": "string"
+      },
+      "blockDeviceMapping": {
+        "item": {
+          "deviceName": "string",
+          "virtualName": "string",
+          "ebs": {
+            "volumeId": "string",
+            "deleteOnTermination": "boolean"
+          },
+          "noDevice": {}
+        }
+      },
+      "sourceDestCheck": {
+        "value": "boolean"
+      },
+      "groupSet": {
+        "item": {
+          "groupId": "string"
+        }
+      },
+      "ebsOptimized": {
+        "value": "boolean"
+      },
+      "sriovNetSupport": {
+        "value": "string"
+      }
+    },
+    "ModifyNetworkInterfaceAttribute": {
+      "networkInterfaceId": "string",
+      "description": {
+        "value": "string"
+      },
+      "sourceDestCheck": {
+        "value": "boolean"
+      },
+      "groupSet": {
+        "item": {
+          "groupId": "string"
+        }
+      },
+      "attachment": {
+        "attachmentId": "string",
+        "deleteOnTermination": "boolean"
+      }
+    },
+    "ModifyReservedInstances": {
+      "reservedInstancesSet": {
+        "item": {
+          "reservedInstancesId": "string"
+        }
+      },
+      "targetConfigurationSet": {
+        "item": {
+          "availabilityZone": "string",
+          "platform": "string",
+          "instanceCount": "int",
+          "instanceType": "string"
+        }
+      },
+      "clientToken": "string"
+    },
+    "ModifySnapshotAttribute": {
+      "snapshotId": "string",
+      "createVolumePermission": {
+        "add": {
+          "item": {
+            "userId": "string",
+            "group": "string"
+          }
+        },
+        "remove": {
+          "item": {
+            "userId": "string",
+            "group": "string"
+          }
+        }
+      }
+    },
+    "ModifyVolumeAttribute": {
+      "volumeId": "string",
+      "autoEnableIO": {
+        "value": "boolean"
+      }
+    },
+    "ModifyVpcAttribute": {
+      "vpcId": "string",
+      "enableDnsSupport": {
+        "value": "boolean"
+      },
+      "enableDnsHostnames": {
+        "value": "boolean"
+      }
+    },
+    "MonitorInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      }
+    },
+    "PurchaseReservedInstancesOffering": {
+      "reservedInstancesOfferingId": "string",
+      "instanceCount": "int",
+      "limitPrice": {
+        "amount": "double",
+        "currencyCode": "string"
+      }
+    },
+    "RebootInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      }
+    },
+    "RegisterImage": {
+      "imageLocation": "string",
+      "name": "string",
+      "description": "string",
+      "architecture": "string",
+      "kernelId": "string",
+      "ramdiskId": "string",
+      "rootDeviceName": "string",
+      "blockDeviceMapping": {
+        "item": {
+          "deviceName": "string",
+          "virtualName": "string",
+          "ebs": {
+            "snapshotId": "string",
+            "volumeSize": "int",
+            "deleteOnTermination": "boolean",
+            "volumeType": "string",
+            "iops": "int"
+          },
+          "noDevice": {}
+        }
+      },
+      "virtualizationType": "string",
+      "sriovNetSupport": "string"
+    },
+    "RejectVpcPeeringConnection": {
+      "vpcPeeringConnectionId": "string"
+    },
+    "ReleaseAddress": {
+      "publicIp": "string",
+      "allocationId": "string"
+    },
+    "ReplaceNetworkAclAssociation": {
+      "associationId": "string",
+      "networkAclId": "string"
+    },
+    "ReplaceNetworkAclEntry": {
+      "networkAclId": "string",
+      "ruleNumber": "int",
+      "protocol": "string",
+      "ruleAction": "string",
+      "egress": "boolean",
+      "cidrBlock": "string",
+      "icmpTypeCode": {
+        "code": "int",
+        "type": "int"
+      },
+      "portRange": {
+        "from": "int",
+        "to": "int"
+      }
+    },
+    "ReplaceRoute": {
+      "routeTableId": "string",
+      "destinationCidrBlock": "string",
+      "gatewayId": "string",
+      "instanceId": "string",
+      "networkInterfaceId": "string",
+      "vpcPeeringConnectionId": "string"
+    },
+    "ReplaceRouteTableAssociation": {
+      "associationId": "string",
+      "routeTableId": "string"
+    },
+    "ReportInstanceStatus": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      },
+      "status": "string",
+      "startTime": "dateTime",
+      "endTime": "dateTime",
+      "reasonCodesSet": {
+        "item": {
+          "reasonCode": "string"
+        }
+      },
+      "description": "string"
+    },
+    "RequestSpotInstances": {
+      "spotPrice": "string",
+      "instanceCount": "integer",
+      "type": "string",
+      "validFrom": "dateTime",
+      "validUntil": "dateTime",
+      "launchGroup": "string",
+      "availabilityZoneGroup": "string",
+      "launchSpecification": {
+        "imageId": "string",
+        "keyName": "string",
+        "groupSet": {
+          "item": {
+            "groupId": "string",
+            "groupName": "string"
+          }
+        },
+        "userData": {
+          "data": "string"
+        },
+        "addressingType": "string",
+        "instanceType": "string",
+        "placement": {
+          "availabilityZone": "string",
+          "groupName": "string"
+        },
+        "kernelId": "string",
+        "ramdiskId": "string",
+        "blockDeviceMapping": {
+          "item": {
+            "deviceName": "string",
+            "virtualName": "string",
+            "ebs": {
+              "snapshotId": "string",
+              "volumeSize": "int",
+              "deleteOnTermination": "boolean",
+              "volumeType": "string",
+              "iops": "int"
+            },
+            "noDevice": {}
+          }
+        },
+        "monitoring": {
+          "enabled": "boolean"
+        },
+        "subnetId": "string",
+        "networkInterfaceSet": {
+          "item": {
+            "networkInterfaceId": "string",
+            "deviceIndex": "int",
+            "subnetId": "string",
+            "description": "string",
+            "privateIpAddress": "string",
+            "groupSet": {
+              "item": {
+                "groupId": "string"
+              }
+            },
+            "deleteOnTermination": "boolean",
+            "privateIpAddressesSet": {
+              "item": {
+                "privateIpAddress": "string",
+                "primary": "boolean"
+              }
+            },
+            "secondaryPrivateIpAddressCount": "int",
+            "associatePublicIpAddress": "boolean"
+          }
+        },
+        "iamInstanceProfile": {
+          "arn": "string",
+          "name": "string"
+        },
+        "ebsOptimized": "boolean"
+      }
+    },
+    "ResetImageAttribute": {
+      "imageId": "string",
+      "launchPermission": {}
+    },
+    "ResetInstanceAttribute": {
+      "instanceId": "string",
+      "kernel": {},
+      "ramdisk": {},
+      "sourceDestCheck": {}
+    },
+    "ResetNetworkInterfaceAttribute": {
+      "networkInterfaceId": "string",
+      "sourceDestCheck": {}
+    },
+    "ResetSnapshotAttribute": {
+      "snapshotId": "string",
+      "createVolumePermission": {}
+    },
+    "RevokeSecurityGroupEgress": {
+      "groupId": "string",
+      "ipPermissions": {
+        "item": {
+          "ipProtocol": "string",
+          "fromPort": "int",
+          "toPort": "int",
+          "groups": {
+            "item": {
+              "userId": "string",
+              "groupId": "string",
+              "groupName": "string"
+            }
+          },
+          "ipRanges": {
+            "item": {
+              "cidrIp": "string"
+            }
+          }
+        }
+      }
+    },
+    "RevokeSecurityGroupIngress": {
+      "userId": "string",
+      "groupId": "string",
+      "groupName": "string",
+      "ipPermissions": {
+        "item": {
+          "ipProtocol": "string",
+          "fromPort": "int",
+          "toPort": "int",
+          "groups": {
+            "item": {
+              "userId": "string",
+              "groupId": "string",
+              "groupName": "string"
+            }
+          },
+          "ipRanges": {
+            "item": {
+              "cidrIp": "string"
+            }
+          }
+        }
+      }
+    },
+    "RunInstances": {
+      "imageId": "string",
+      "minCount": "int",
+      "maxCount": "int",
+      "keyName": "string",
+      "groupSet": {
+        "item": {
+          "groupId": "string",
+          "groupName": "string"
+        }
+      },
+      "userData": {
+        "data": "string"
+      },
+      "instanceType": "string",
+      "placement": {
+        "availabilityZone": "string",
+        "groupName": "string",
+        "tenancy": "string"
+      },
+      "kernelId": "string",
+      "ramdiskId": "string",
+      "blockDeviceMapping": {
+        "item": {
+          "deviceName": "string",
+          "virtualName": "string",
+          "ebs": {
+            "snapshotId": "string",
+            "volumeSize": "int",
+            "deleteOnTermination": "boolean",
+            "volumeType": "string",
+            "iops": "int"
+          },
+          "noDevice": {}
+        }
+      },
+      "monitoring": {
+        "enabled": "boolean"
+      },
+      "subnetId": "string",
+      "disableApiTermination": "boolean",
+      "instanceInitiatedShutdownBehavior": "string",
+      "license": {
+        "pool": "string"
+      },
+      "privateIpAddress": "string",
+      "clientToken": "string",
+      "networkInterfaceSet": {
+        "item": {
+          "networkInterfaceId": "string",
+          "deviceIndex": "int",
+          "subnetId": "string",
+          "description": "string",
+          "privateIpAddress": "string",
+          "groupSet": {
+            "item": {
+              "groupId": "string"
+            }
+          },
+          "deleteOnTermination": "boolean",
+          "privateIpAddressesSet": {
+            "item": {
+              "privateIpAddress": "string",
+              "primary": "boolean"
+            }
+          },
+          "secondaryPrivateIpAddressCount": "int",
+          "associatePublicIpAddress": "boolean"
+        }
+      },
+      "iamInstanceProfile": {
+        "arn": "string",
+        "name": "string"
+      },
+      "ebsOptimized": "boolean"
+    },
+    "StartInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      }
+    },
+    "StopInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      },
+      "force": "boolean"
+    },
+    "TerminateInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      }
+    },
+    "UnassignPrivateIpAddresses": {
+      "networkInterfaceId": "string",
+      "privateIpAddressesSet": {
+        "item": {
+          "privateIpAddress": "string"
+        }
+      }
+    },
+    "UnmonitorInstances": {
+      "instancesSet": {
+        "item": {
+          "instanceId": "string"
+        }
+      }
+    }
+  }
+}
