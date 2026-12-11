@@ -28,6 +28,10 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - RDS (https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/logging-using-cloudtrail.html): "All Amazon
   RDS actions are logged by CloudTrail", so every operation of botocore's RDS model. Neptune and DocumentDB
   calls are "logged as calls made to the Amazon RDS API" (their guides' CloudTrail pages), under these names.
+- Elastic Load Balancing (https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/cloudtrail-logs.html):
+  "Elastic Load Balancing logs control plane operations as management events", listed by the API reference,
+  so every operation of botocore's `elbv2` model (API version 2015-12-01). The file is named after the IAM
+  service prefix, which the 2012-06-01 API of Classic Load Balancers shares.
 - Lambda (https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html): "Lambda supports
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
@@ -139,6 +143,27 @@ SERVICES: dict[str, Service] = {
             "TerminateInstances",
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+    ),
+    "elasticloadbalancing": Service(
+        guide="https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/cloudtrail-logs.html",
+        # Every operation of botocore's elbv2 model, the API version 2015-12-01.
+        management_events=(
+            "AddListenerCertificates", "AddTags", "AddTrustStoreRevocations", "CreateListener",
+            "CreateLoadBalancer", "CreateRule", "CreateTargetGroup", "CreateTrustStore", "DeleteListener",
+            "DeleteLoadBalancer", "DeleteRule", "DeleteSharedTrustStoreAssociation", "DeleteTargetGroup",
+            "DeleteTrustStore", "DeregisterTargets", "DescribeAccountLimits", "DescribeCapacityReservation",
+            "DescribeListenerAttributes", "DescribeListenerCertificates", "DescribeListeners",
+            "DescribeLoadBalancerAttributes", "DescribeLoadBalancers", "DescribeRules", "DescribeSSLPolicies",
+            "DescribeTags", "DescribeTargetGroupAttributes", "DescribeTargetGroups", "DescribeTargetHealth",
+            "DescribeTrustStoreAssociations", "DescribeTrustStoreRevocations", "DescribeTrustStores",
+            "GetResourcePolicy", "GetTrustStoreCaCertificatesBundle", "GetTrustStoreRevocationContent",
+            "ModifyCapacityReservation", "ModifyIpPools", "ModifyListener", "ModifyListenerAttributes",
+            "ModifyLoadBalancerAttributes", "ModifyRule", "ModifyTargetGroup", "ModifyTargetGroupAttributes",
+            "ModifyTrustStore", "RegisterTargets", "RemoveListenerCertificates", "RemoveTags",
+            "RemoveTrustStoreRevocations", "SetIpAddressType", "SetRulePriorities", "SetSecurityGroups",
+            "SetSubnets",
+        ),
+        read_only_anchors={"DescribeLoadBalancers": True, "DeleteLoadBalancer": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
