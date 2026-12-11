@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS and CloudWatch Logs API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs and EC2 API calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -299,10 +299,27 @@ leaves out, such as `PutLogEvents`, is not recorded.
 ## EC2 Coverage
 
 "All Amazon EC2 API actions are logged as management events"
-([Amazon EC2 API Reference](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html)), but an EC2
-record writes a call's members in EC2's own schema rather than botocore's, which no published source carries. Floci
-records the EC2 calls a record shows, as it shows them, a record from 2024 or later first, then an AWS guide's example,
-then an older record (`ec2-cloudtrail-events.json`):
+([Amazon EC2 API Reference](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html)), so Floci
+records every EC2 call it serves, reads (`Describe*`, `Get*`) as read-only (`ec2-cloudtrail-events.json`: every
+operation of botocore's EC2 model that AWS's Service Reference publishes, read-only by its access level). A call Floci
+answers `UnsupportedOperation` because it does not serve it is not recorded.
+
+A record writes a call's members in one of two forms, as every EC2 record from 2024 on does:
+
+- A call the [EC2 WSDL](https://s3.amazonaws.com/ec2-downloads/ec2.wsdl) defines (`CreateVpc`, `CreateSubnet`,
+  `DescribeInstances`, `DescribeInstanceAttribute`...) in EC2's own schema, its request type's names: `InstanceId.1`
+  as `"instancesSet": {"items": [{"instanceId": ...}]}`, `Filter.1.Name` and `Filter.1.Value.1` as
+  `"filterSet": {"items": [{"name": ..., "valueSet": {"items": [{"value": ...}]}}]}`, each member typed as the WSDL
+  types it, and a member the API gained since under its Query name in lower camel case (`maxResults`, `attribute`)
+  (`ec2-cloudtrail-requests.json`). The lists a record shows `{}` when the request leaves them out are written so
+  (`DescribeInstances`'s `instancesSet` and `filterSet`). A list or structure the WSDL does not name, and `DryRun`,
+  are left out unless a record shows them.
+- Any other call as its request and answer XML (`{"DescribeVpcEndpointsRequest": {"MaxResults": 1000}}`,
+  `{"DeleteFlowLogsRequest": {"FlowLogId": {"content": ..., "tag": 1}}}`, `{"DescribeLaunchTemplatesRequest": ""}`
+  without members).
+
+These calls are written as their records from 2024 on show them, where they show more than the WSDL says, then as
+an AWS guide's example, then as an older record:
 
 - instances: `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `ModifyInstanceAttribute`,
   `GetPasswordData`;
@@ -316,9 +333,7 @@ then an older record (`ec2-cloudtrail-events.json`):
 - network ACLs and flow logs: `CreateNetworkAcl`, `DeleteNetworkAcl`, `CreateNetworkAclEntry`,
   `ReplaceNetworkAclEntry`, `DeleteNetworkAclEntry`, `CreateFlowLogs`, `DeleteFlowLogs`.
 
-Other EC2 calls are not recorded yet.
-
-- `requestParameters` follow those records: a list is `{"items": [...]}` and an empty one `{}`
+- For those calls, `requestParameters` follow their records: a list is `{"items": [...]}` and an empty one `{}`
   (`"instancesSet": {"items": [{"instanceId": ...}]}`, `"ipPermissions": {"items": [{"ipRanges": {"items": [{"cidrIp": ...}]}, "groups": {}}]}`),
   tags are `"tagSpecificationSet": {"items": [{"resourceType": ..., "tags": [{"key": ..., "value": ...}]}]}`, and a
   member is named and typed as its record shows it rather than as the request sends it (`CreateVolume`'s `zone` and its
@@ -337,10 +352,11 @@ Other EC2 calls are not recorded yet.
   `"<sensitiveDataRemoved>"` (`ec2-cloudtrail-shapes.json`), and where a record shows otherwise, as it shows it:
   `CreateVolume`'s `zone` and `size` and `CreateSnapshot`'s `volumeSize` as text, a network ACL's `isDefault` and its
   entries' `aclProtocol`, and only the members their records show for `CreateVolume`, `CreateSnapshot`, `AttachVolume`
-  and `DetachVolume`; `null` for a read-only call (`GetPasswordData`) and a failed one.
+  and `DetachVolume`; the answer XML for a call the WSDL does not define
+  (`{"CreateLaunchTemplateResponse": {..., "xmlns": ...}}`); `null` for a read-only call and a failed one.
 - An error is recorded as `Client.<code>` (`Client.InvalidNetworkAclID.NotFound`); a call IAM enforcement refuses as
   `Client.UnauthorizedOperation` with EC2's message and its members, as AWS keeps them for a refused EC2 call.
-- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
+- No record carries `resources`, as none of the EC2 records from 2024 on shows any.
 
 ## Management events and selectors
 

@@ -12,6 +12,7 @@ import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.SshPublicKeys;
 import io.floci.aws.core.common.XmlBuilder;
+import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.ec2.Ec2InstanceTypeCatalog.CatalogDisk;
 import io.floci.aws.services.ec2.model.*;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -57,6 +58,7 @@ public class Ec2QueryHandler {
 
     /** The gateway id a route table's built-in route carries (see Ec2Service#createRouteTable). */
     private static final String LOCAL_GATEWAY_ID = "local";
+    private static final String UNSUPPORTED = "UnsupportedOperation";
 
     /**
      * The resource types CreateImage and CopyImage can tag: the AMI either action creates and
@@ -104,6 +106,22 @@ public class Ec2QueryHandler {
                            Ec2IpamService ipamService, RegionResolver regionResolver) {
         this(service, config, flowLogService, ebsEncryptionService, blockPublicAccessService, ipamService,
                 regionResolver, null, null, null);
+    }
+
+    /**
+     * Whether {@code response} is the answer to an {@code action} Floci does not serve, rather than one
+     * EC2 itself gives.
+     */
+    static boolean isUnsupported(String action, Response response) {
+        if (response.getStatus() != 400 || !(response.getEntity() instanceof String xml)) {
+            return false;
+        }
+        return UNSUPPORTED.equals(XmlParser.extractFirst(xml, "Code", null))
+                && unsupportedMessage(action).equals(XmlParser.extractFirst(xml, "Message", null));
+    }
+
+    private static String unsupportedMessage(String action) {
+        return "Operation " + action + " is not supported.";
     }
 
     public Response handle(String action, MultivaluedMap<String, String> params, String region) {
@@ -415,8 +433,7 @@ public class Ec2QueryHandler {
                 case "AllocateIpamPoolCidr" -> handleAllocateIpamPoolCidr(params, region);
                 case "ReleaseIpamPoolAllocation" -> handleReleaseIpamPoolAllocation(params, region);
                 case "GetIpamPoolAllocations" -> handleGetIpamPoolAllocations(params, region);
-                default -> Ec2ErrorResponses.of("UnsupportedOperation",
-                        "Operation " + action + " is not supported.", 400);
+                default -> Ec2ErrorResponses.of(UNSUPPORTED, unsupportedMessage(action), 400);
             };
         } catch (AwsException e) {
             return Ec2ErrorResponses.of(e.getErrorCode(), e.getMessage(), e.getHttpStatus());

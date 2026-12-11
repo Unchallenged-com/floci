@@ -343,7 +343,118 @@ class Ec2CloudTrailIntegrationTest {
         assertThat(imported.path("requestParameters").path("publicKeyMaterial").asString(), equalTo(PUBLIC_KEY));
         assertThat(imported.path("responseElements").path("keyFingerprint").asString(null), notNullValue());
 
-        assertThat(records.stream().filter(r -> "DeleteKeyPair".equals(r.path("eventName").asString())).toList(),
+        assertThat(only(records, "DeleteKeyPair").path("requestParameters").path("keyName").asString(),
+                equalTo("ct-" + suffix));
+    }
+
+    @Test
+    void vpcCallsAreRecordedInTheirSchema() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ec2-logs-" + suffix;
+        startTrail(account, "ct-ec2-" + suffix, logs);
+
+        String vpcId = ec2(account, form("Action", "CreateVpc", "CidrBlock", "10.41.0.0/16",
+                "InstanceTenancy", "default", "TagSpecification.1.ResourceType", "vpc",
+                "TagSpecification.1.Tag.1.Key", "Name", "TagSpecification.1.Tag.1.Value", suffix))
+                .statusCode(200).extract().xmlPath().getString("CreateVpcResponse.vpc.vpcId");
+        ec2(account, form("Action", "ModifyVpcAttribute", "VpcId", vpcId, "EnableDnsHostnames.Value", "true"))
+                .statusCode(200);
+        String subnetId = ec2(account, form("Action", "CreateSubnet", "VpcId", vpcId, "CidrBlock", "10.41.1.0/24"))
+                .statusCode(200).extract().xmlPath().getString("CreateSubnetResponse.subnet.subnetId");
+        String gatewayId = ec2(account, form("Action", "CreateInternetGateway")).statusCode(200).extract().xmlPath()
+                .getString("CreateInternetGatewayResponse.internetGateway.internetGatewayId");
+        ec2(account, form("Action", "AttachInternetGateway", "InternetGatewayId", gatewayId, "VpcId", vpcId))
+                .statusCode(200);
+        String routeTableId = ec2(account, form("Action", "CreateRouteTable", "VpcId", vpcId)).statusCode(200)
+                .extract().xmlPath().getString("CreateRouteTableResponse.routeTable.routeTableId");
+        ec2(account, form("Action", "CreateRoute", "RouteTableId", routeTableId, "DestinationCidrBlock", "0.0.0.0/0",
+                "GatewayId", gatewayId)).statusCode(200);
+
+        List<JsonNode> records = ec2Records(account, logs);
+
+        JsonNode vpc = only(records, "CreateVpc");
+        assertThat(vpc.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(vpc.path("requestParameters").path("cidrBlock").asString(), equalTo("10.41.0.0/16"));
+        assertThat(vpc.path("requestParameters").path("instanceTenancy").asString(), equalTo("default"));
+        assertThat(vpc.path("requestParameters").path("tagSpecificationSet").path("items").get(0).path("tags").get(0)
+                .path("value").asString(), equalTo(suffix));
+        assertThat(vpc.path("responseElements").path("requestId").asString(null), notNullValue());
+        assertThat(vpc.path("responseElements").path("vpc").path("vpcId").asString(), equalTo(vpcId));
+        assertThat(vpc.path("responseElements").path("vpc").path("cidrBlockAssociationSet").path("items").get(0)
+                .path("cidrBlock").asString(), equalTo("10.41.0.0/16"));
+
+        JsonNode dns = only(records, "ModifyVpcAttribute").path("requestParameters");
+        assertThat(dns.path("vpcId").asString(), equalTo(vpcId));
+        assertThat(dns.path("enableDnsHostnames").path("value").isBoolean(), equalTo(true));
+        assertThat(dns.path("enableDnsHostnames").path("value").asBoolean(), equalTo(true));
+
+        JsonNode subnet = only(records, "CreateSubnet");
+        assertThat(subnet.path("requestParameters").path("vpcId").asString(), equalTo(vpcId));
+        assertThat(subnet.path("requestParameters").path("cidrBlock").asString(), equalTo("10.41.1.0/24"));
+        assertThat(subnet.path("responseElements").path("subnet").path("subnetId").asString(), equalTo(subnetId));
+
+        JsonNode gateway = only(records, "CreateInternetGateway");
+        assertThat(gateway.path("responseElements").path("internetGateway").path("internetGatewayId").asString(),
+                equalTo(gatewayId));
+        JsonNode attach = only(records, "AttachInternetGateway");
+        assertThat(attach.path("requestParameters").path("internetGatewayId").asString(), equalTo(gatewayId));
+        assertThat(attach.path("requestParameters").path("vpcId").asString(), equalTo(vpcId));
+        assertThat(attach.path("responseElements").path("_return").asBoolean(), equalTo(true));
+        assertThat(only(records, "CreateRouteTable").path("responseElements").path("routeTable")
+                .path("routeTableId").asString(), equalTo(routeTableId));
+        JsonNode route = only(records, "CreateRoute").path("requestParameters");
+        assertThat(route.path("routeTableId").asString(), equalTo(routeTableId));
+        assertThat(route.path("destinationCidrBlock").asString(), equalTo("0.0.0.0/0"));
+        assertThat(route.path("gatewayId").asString(), equalTo(gatewayId));
+    }
+
+    @Test
+    void readsAreRecordedReadOnlyWithoutAnAnswer() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ec2-logs-" + suffix;
+        startTrail(account, "ct-ec2-" + suffix, logs);
+
+        String instanceId = ec2(account, form("Action", "RunInstances", "ImageId", IMAGE, "InstanceType", "t3.micro",
+                "MinCount", "1", "MaxCount", "1", "UserData", "c2VjcmV0"))
+                .statusCode(200).extract().xmlPath().getString("RunInstancesResponse.instancesSet.item[0].instanceId");
+        cleanup.register(() -> ec2(account, form("Action", "TerminateInstances", "InstanceId.1", instanceId)));
+        ec2(account, form("Action", "DescribeInstances")).statusCode(200);
+        ec2(account, form("Action", "DescribeVpcs", "Filter.1.Name", "is-default", "Filter.1.Value.1", "true",
+                "Filter.1.Value.2", "false")).statusCode(200);
+        ec2(account, form("Action", "DescribeInstanceAttribute", "InstanceId", instanceId, "Attribute", "userData"))
+                .statusCode(200);
+        ec2(account, form("Action", "DescribeLaunchTemplates")).statusCode(200);
+        ec2(account, form("Action", "DescribeVpcEndpoints", "MaxResults", "1000")).statusCode(200);
+        ec2(account, form("Action", "DescribeBundleTasks")).statusCode(400);
+
+        List<JsonNode> records = ec2Records(account, logs);
+
+        JsonNode instances = only(records, "DescribeInstances");
+        assertThat(instances.path("readOnly").asBoolean(false), equalTo(true));
+        assertThat(instances.path("requestParameters").path("instancesSet").isObject(), equalTo(true));
+        assertThat(instances.path("requestParameters").path("instancesSet").isEmpty(), equalTo(true));
+        assertThat(instances.path("requestParameters").path("filterSet").isEmpty(), equalTo(true));
+        assertThat(instances.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode vpcs = only(records, "DescribeVpcs").path("requestParameters");
+        JsonNode filter = vpcs.path("filterSet").path("items").get(0);
+        assertThat(filter.path("name").asString(), equalTo("is-default"));
+        assertThat(filter.path("valueSet").path("items").get(1).path("value").asString(), equalTo("false"));
+        assertThat(vpcs.path("vpcSet").isObject() && vpcs.path("vpcSet").isEmpty(), equalTo(true));
+
+        JsonNode attribute = only(records, "DescribeInstanceAttribute");
+        assertThat(attribute.path("readOnly").asBoolean(false), equalTo(true));
+        assertThat(attribute.path("requestParameters").path("attribute").asString(), equalTo("userData"));
+        assertThat(attribute.path("requestParameters").path("instanceId").asString(), equalTo(instanceId));
+        assertThat(attribute.path("responseElements").isNull(), equalTo(true));
+
+        assertThat(only(records, "DescribeLaunchTemplates").path("requestParameters")
+                .path("DescribeLaunchTemplatesRequest").asString(null), equalTo(""));
+        assertThat(only(records, "DescribeVpcEndpoints").path("requestParameters").path("DescribeVpcEndpointsRequest")
+                .path("MaxResults").asInt(), equalTo(1000));
+        assertThat(records.stream().filter(r -> "DescribeBundleTasks".equals(r.path("eventName").asString())).toList(),
                 hasSize(0));
     }
 
