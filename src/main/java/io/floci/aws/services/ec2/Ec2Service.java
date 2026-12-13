@@ -113,6 +113,7 @@ import io.floci.aws.services.ec2.net.VpcRoutes;
 import io.floci.aws.services.ec2.portforward.Ec2PortForwardManager;
 import io.floci.aws.services.iam.IamPolicyEvaluator;
 import io.floci.aws.services.iam.IamService;
+import io.floci.aws.services.iam.PrincipalOrganization;
 import io.floci.aws.services.iam.model.InstanceProfile;
 import io.floci.aws.services.ram.RamService;
 import io.floci.aws.services.resourcegroups.ResourceGroupsService;
@@ -2948,6 +2949,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     /** The AMI state a deregistered image is tombstoned with; one of EC2's documented ImageState values. */
     private static final String DEREGISTERED_STATE = "deregistered";
+
+    /** The image attributes ModifyImageAttribute changes and DescribeImageAttribute reads. */
+    static final String LAUNCH_PERMISSION_ATTRIBUTE = "launchPermission";
+    static final String DESCRIPTION_ATTRIBUTE = "description";
+    static final String IMDS_SUPPORT_ATTRIBUTE = "imdsSupport";
+    /** The group that makes an AMI public. */
+    static final String PUBLIC_GROUP = "all";
+    /** DescribeImageAttribute's valid values for {@code Attribute}. */
+    static final Set<String> DESCRIBABLE_IMAGE_ATTRIBUTES = Set.of("description", "kernel", "ramdisk",
+            "launchPermission", "productCodes", "blockDeviceMapping", "sriovNetSupport", "bootMode", "tpmSupport",
+            "uefiData", "lastLaunchedTime", "imdsSupport", "deregistrationProtection");
 
     /**
      * Guards the registered-image set. The invariants here span the whole set rather than one
@@ -11393,11 +11405,38 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     public List<Image> describeImages(String region, List<String> imageIds, List<String> owners, Map<String, List<String>> filters) {
-        return describeImages(region, imageIds, owners, filterList(filters));
+        return describeImages(region, imageIds, owners, List.of(), filterList(filters));
     }
 
     List<Image> describeImages(String region, List<String> imageIds, List<String> owners,
                                List<Map.Entry<String, List<String>>> filters) {
+        return describeImages(region, imageIds, owners, List.of(), filters);
+    }
+
+    /**
+     * DescribeImages. "The images available to you include public images, private images that you own, and
+     * private images owned by other AWS accounts for which you have explicit launch permissions." With
+     * {@code executableBy}, only the images launchable by those users: an account id, {@code self} or
+     * {@code all} (see {@link #executableBy}).
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImages.html">DescribeImages</a>
+     */
+    public List<Image> describeImages(String region, List<String> imageIds, List<String> owners,
+                                      List<String> executableBy,
+                                      List<Map.Entry<String, List<String>>> filters) {
+        List<Image> images = availableImages(region, imageIds, owners, filters);
+        if (executableBy == null || executableBy.isEmpty()) {
+            return images;
+        }
+        String caller = callerAccountId();
+        Optional<PrincipalOrganization.OrganizationContext> organization = organizationOf(caller);
+        return images.stream()
+                .filter(image -> executableBy.stream().anyMatch(user -> executableBy(image, user, caller, organization)))
+                .collect(Collectors.toList());
+    }
+
+    private List<Image> availableImages(String region, List<String> imageIds, List<String> owners,
+                                        List<Map.Entry<String, List<String>>> filters) {
         List<Image> catalogImages = imageCatalog.images().stream()
                 .filter(Ec2ImageCatalog.CatalogImage::advertised)
                 .filter(img -> img.matchesIdOrAlias(imageIds))
@@ -11421,8 +11460,235 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 .collect(Collectors.toList());
         List<Image> images = new ArrayList<>(catalogImages);
         images.addAll(createdImages);
+        images.addAll(imagesSharedWithCaller(region).stream()
+                .filter(img -> matchesImageIds(img, imageIds))
+                .filter(img -> matchesImageOwners(img, owners))
+                .filter(img -> matchesRegisteredImageFilters(img, filters))
+                .toList());
         addFallbackLaunchableImages(region, images, imageIds, owners, filters);
         return images;
+    }
+
+    /**
+     * The images of other accounts in the region the caller may launch: public ones, and those whose launch
+     * permissions name the caller's account, its organization or an organizational unit above it. "When you
+     * share an AMI, other accounts cannot see the tags that you attached to it", so each is answered without
+     * its tags.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/share-amis-with-organizations-and-OUs.html">Share an AMI with organizations and OUs</a>
+     */
+    private List<Image> imagesSharedWithCaller(String region) {
+        String caller = callerAccountId();
+        Optional<PrincipalOrganization.OrganizationContext> organization = organizationOf(caller);
+        return imagesInEveryAccount(region).stream()
+                .filter(img -> !caller.equals(img.getOwnerId()))
+                .filter(img -> img.isPublic() || launchableBy(img, caller, organization))
+                .map(Image::withoutTags)
+                .toList();
+    }
+
+    private List<Image> imagesInEveryAccount(String region) {
+        return AccountAwareStorageBackend.valuesInEveryAccount(registeredImages, k -> true).stream()
+                .filter(img -> region.equals(img.getRegion()))
+                .filter(img -> !DEREGISTERED_STATE.equals(img.getState()))
+                .toList();
+    }
+
+    /** Whether the image's launch permissions name the account, its organization or an OU above it. */
+    private static boolean launchableBy(Image image, String accountId,
+                                        Optional<PrincipalOrganization.OrganizationContext> organization) {
+        if (image.getLaunchPermissionUserIds().contains(accountId)) {
+            return true;
+        }
+        if (organization.isEmpty() || organization.get().organizationId() == null) {
+            return false;
+        }
+        String organizationId = organization.get().organizationId();
+        String path = "/" + Objects.requireNonNullElse(organization.get().path(), "");
+        return image.getLaunchPermissionOrganizationArns().stream()
+                        .anyMatch(arn -> organizationId.equals(arnResourcePart(arn, 0)))
+                || image.getLaunchPermissionOrganizationalUnitArns().stream()
+                        .anyMatch(arn -> organizationId.equals(arnResourcePart(arn, 0))
+                                && arnResourcePart(arn, 1) != null
+                                && path.contains("/" + arnResourcePart(arn, 1) + "/"));
+    }
+
+    /**
+     * Part {@code index} of an Organizations ARN's resource after its type, split on {@code /}: the organization
+     * id of {@code organization/<organization-id>}, then the OU id of {@code ou/<organization-id>/<ou-id>}. Null
+     * for a value that is not an ARN.
+     */
+    private static String arnResourcePart(String arn, int index) {
+        if (!AwsArnUtils.isArn(arn)) {
+            return null;
+        }
+        String[] parts = AwsArnUtils.parse(arn).resourceAfterType().split("/");
+        return index < parts.length ? parts[index] : null;
+    }
+
+    /**
+     * {@code ExecutableBy.N}: "If you specify an AWS account ID that is not your own, only AMIs shared with that
+     * specific AWS account ID are returned. However, AMIs that are shared with the account's organization or
+     * organizational unit (OU) are not returned. If you specify {@code self} or your own AWS account ID, AMIs
+     * shared with your account are returned. In addition, AMIs that are shared with the organization or OU of
+     * which you are member are also returned. If you specify {@code all}, all public AMIs are returned."
+     */
+    private static boolean executableBy(Image image, String user, String caller,
+                                        Optional<PrincipalOrganization.OrganizationContext> organization) {
+        if (PUBLIC_GROUP.equals(user)) {
+            return image.isPublic();
+        }
+        if ("self".equals(user) || caller.equals(user)) {
+            return launchableBy(image, caller, organization);
+        }
+        return image.getLaunchPermissionUserIds().contains(user);
+    }
+
+    private Optional<PrincipalOrganization.OrganizationContext> organizationOf(String accountId) {
+        return iamService == null ? Optional.empty() : iamService.organizationContextOf(accountId);
+    }
+
+    /** The launch permissions a ModifyImageAttribute adds or removes. */
+    public record LaunchPermissions(List<String> userIds, List<String> groups, List<String> organizationArns,
+                                    List<String> organizationalUnitArns) {
+
+        boolean isEmpty() {
+            return userIds.isEmpty() && groups.isEmpty() && organizationArns.isEmpty()
+                    && organizationalUnitArns.isEmpty();
+        }
+    }
+
+    /**
+     * ModifyImageAttribute. "You can specify only one attribute at a time": {@code launchPermission}, whose
+     * accounts, {@code all} group, organizations and OUs {@code add} and {@code remove} change, or
+     * {@code description}. Only the owner may change an AMI: those it is shared with "can't delete, share, or
+     * modify it". {@code imdsSupport} is refused as unsupported, since Floci's AMIs do not carry it to the
+     * instances launched from them.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifyImageAttribute.html">ModifyImageAttribute</a>
+     */
+    public void modifyImageAttribute(String region, String imageId, String attribute, String description,
+                                     LaunchPermissions add, LaunchPermissions remove, boolean dryRun) {
+        requireImageId(imageId);
+        synchronized (imageRegistryLock) {
+            Image image = ownedImage(region, imageId);
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            if (DESCRIPTION_ATTRIBUTE.equals(attribute)) {
+                image.setDescription(description);
+            } else {
+                Set<String> users = new LinkedHashSet<>(image.getLaunchPermissionUserIds());
+                Set<String> groups = new LinkedHashSet<>(image.getLaunchPermissionGroups());
+                Set<String> organizationArns = new LinkedHashSet<>(image.getLaunchPermissionOrganizationArns());
+                Set<String> unitArns = new LinkedHashSet<>(image.getLaunchPermissionOrganizationalUnitArns());
+                users.removeAll(remove.userIds());
+                groups.removeAll(remove.groups());
+                organizationArns.removeAll(remove.organizationArns());
+                unitArns.removeAll(remove.organizationalUnitArns());
+                users.addAll(add.userIds());
+                groups.addAll(add.groups());
+                organizationArns.addAll(add.organizationArns());
+                unitArns.addAll(add.organizationalUnitArns());
+                setLaunchPermissions(image, new ArrayList<>(users), new ArrayList<>(groups),
+                        new ArrayList<>(organizationArns), new ArrayList<>(unitArns));
+            }
+            registeredImages.put(key(region, imageId), image);
+        }
+    }
+
+    private static void setLaunchPermissions(Image image, List<String> users, List<String> groups,
+                                             List<String> organizationArns, List<String> unitArns) {
+        image.setLaunchPermissionUserIds(users);
+        image.setLaunchPermissionGroups(groups);
+        image.setLaunchPermissionOrganizationArns(organizationArns);
+        image.setLaunchPermissionOrganizationalUnitArns(unitArns);
+        // "true if this image has public launch permissions" (Image).
+        image.setPublic(groups.contains(PUBLIC_GROUP));
+    }
+
+    /**
+     * DescribeImageAttribute: "Describes the specified attribute of the specified AMI. You can specify only one
+     * attribute at a time." "The {@code blockDeviceMapping} attribute is deprecated. Using this attribute returns
+     * the {@code Client.AuthFailure} error." Only the owner reads an AMI's attributes.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImageAttribute.html">DescribeImageAttribute</a>
+     */
+    public Image describeImageAttribute(String region, String imageId, String attribute, boolean dryRun) {
+        requireImageId(imageId);
+        if (attribute == null || attribute.isBlank()) {
+            throw new AwsException("MissingParameter", "The request must contain the parameter Attribute", 400);
+        }
+        if (!DESCRIBABLE_IMAGE_ATTRIBUTES.contains(attribute)) {
+            throw invalidImageAttribute(attribute);
+        }
+        Image image = ownedImage(region, imageId);
+        if ("blockDeviceMapping".equals(attribute)) {
+            throw notAuthorizedForImage(imageId);
+        }
+        if (dryRun) {
+            throw dryRunOperation();
+        }
+        return image;
+    }
+
+    /**
+     * ResetImageAttribute: "Resets an attribute of an AMI to its default value", "currently you can only reset
+     * the launch permission attribute", which leaves the AMI to its owner alone.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ResetImageAttribute.html">ResetImageAttribute</a>
+     */
+    public void resetImageAttribute(String region, String imageId, String attribute, boolean dryRun) {
+        requireImageId(imageId);
+        if (attribute == null || attribute.isBlank()) {
+            throw new AwsException("MissingParameter", "The request must contain the parameter Attribute", 400);
+        }
+        if (!LAUNCH_PERMISSION_ATTRIBUTE.equals(attribute)) {
+            throw invalidImageAttribute(attribute);
+        }
+        synchronized (imageRegistryLock) {
+            Image image = ownedImage(region, imageId);
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            setLaunchPermissions(image, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+            registeredImages.put(key(region, imageId), image);
+        }
+    }
+
+    private static void requireImageId(String imageId) {
+        if (imageId == null || imageId.isBlank()) {
+            throw new AwsException("MissingParameter", "The request must contain the parameter ImageId", 400);
+        }
+    }
+
+    static AwsException invalidImageAttribute(String attribute) {
+        return new AwsException("InvalidParameterValue",
+                "Value (" + XmlBuilder.cleaned(attribute) + ") for parameter attribute is invalid.", 400);
+    }
+
+    private static AwsException notAuthorizedForImage(String imageId) {
+        return new AwsException("AuthFailure", "Not authorized for images: [" + imageId + "]", 400);
+    }
+
+    /**
+     * The caller's own AMI {@code imageId}. A catalog AMI or another account's is AuthFailure, as DeregisterImage
+     * answers it: "trying to use an AMI for which you do not have permissions" (Common client error codes).
+     */
+    private Image ownedImage(String region, String imageId) {
+        Image image = registeredImages.get(key(region, imageId)).orElse(null);
+        if (image == null) {
+            if (imageCatalog.findByIdOrAlias(imageId).isPresent()
+                    || imagesInEveryAccount(region).stream().anyMatch(img -> imageId.equals(img.getImageId()))) {
+                throw notAuthorizedForImage(imageId);
+            }
+            throw new AwsException("InvalidAMIID.NotFound", "The image id '[" + imageId + "]' does not exist", 400);
+        }
+        if (DEREGISTERED_STATE.equals(image.getState())) {
+            throw new AwsException("InvalidAMIID.Unavailable",
+                    "The image id '[" + imageId + "]' has been deregistered and is no longer available", 400);
+        }
+        return image;
     }
 
     // A caller that names an image looks for that id in the answer (the aws provider reports
@@ -11456,9 +11722,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         Set<String> present = images.stream().map(Image::getImageId).collect(Collectors.toSet());
         for (String imageId : imageIds) {
+            // An AMI another account owns is not launchable unless it is shared, and then it is already listed.
             if (imageId == null || !imageId.startsWith("ami-") || present.contains(imageId)
                     || imageCatalog.findByIdOrAlias(imageId).isPresent()
-                    || registeredImages.get(key(region, imageId)).isPresent()) {
+                    || registeredImages.get(key(region, imageId)).isPresent()
+                    || imagesInEveryAccount(region).stream().anyMatch(img -> imageId.equals(img.getImageId()))) {
                 continue;
             }
             Image fallback = fallbackLaunchableImage(imageId);

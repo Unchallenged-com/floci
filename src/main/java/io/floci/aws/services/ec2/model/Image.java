@@ -54,8 +54,46 @@ public class Image {
     private String dockerImage;
     private List<BlockDeviceMapping> blockDeviceMappings = new ArrayList<>();
     private List<Tag> tags = new ArrayList<>();
+    private List<String> launchPermissionUserIds = new ArrayList<>();
+    private List<String> launchPermissionGroups = new ArrayList<>();
+    private List<String> launchPermissionOrganizationArns = new ArrayList<>();
+    private List<String> launchPermissionOrganizationalUnitArns = new ArrayList<>();
 
     public Image() {}
+
+    /**
+     * A copy of this image without its tags, as an account it is shared with sees it: "other accounts cannot see
+     * the tags that you attached to it".
+     */
+    public Image withoutTags() {
+        Image copy = new Image();
+        copy.imageId = imageId;
+        copy.name = name;
+        copy.description = description;
+        copy.state = state;
+        copy.ownerId = ownerId;
+        copy.isPublic = isPublic;
+        copy.architecture = architecture;
+        copy.rootDeviceType = rootDeviceType;
+        copy.rootDeviceName = rootDeviceName;
+        copy.virtualizationType = virtualizationType;
+        copy.hypervisor = hypervisor;
+        copy.platform = platform;
+        copy.imageOwnerAlias = imageOwnerAlias;
+        copy.creationDate = creationDate;
+        copy.region = region;
+        copy.sourceImageId = sourceImageId;
+        copy.creationSourceImageId = creationSourceImageId;
+        copy.creationSourceImageRegion = creationSourceImageRegion;
+        copy.creationSourceInstanceId = creationSourceInstanceId;
+        copy.dockerImage = dockerImage;
+        copy.blockDeviceMappings = new ArrayList<>(blockDeviceMappings);
+        copy.launchPermissionUserIds = new ArrayList<>(launchPermissionUserIds);
+        copy.launchPermissionGroups = new ArrayList<>(launchPermissionGroups);
+        copy.launchPermissionOrganizationArns = new ArrayList<>(launchPermissionOrganizationArns);
+        copy.launchPermissionOrganizationalUnitArns = new ArrayList<>(launchPermissionOrganizationalUnitArns);
+        return copy;
+    }
 
     public String getImageId() { return imageId; }
     public void setImageId(String imageId) { this.imageId = imageId; }
@@ -122,4 +160,30 @@ public class Image {
 
     public List<Tag> getTags() { return tags; }
     public void setTags(List<Tag> tags) { this.tags = tags; }
+
+    /** The accounts the image's {@code launchPermission} names. */
+    public List<String> getLaunchPermissionUserIds() { return launchPermissionUserIds; }
+    public void setLaunchPermissionUserIds(List<String> launchPermissionUserIds) {
+        this.launchPermissionUserIds = launchPermissionUserIds == null ? new ArrayList<>() : launchPermissionUserIds;
+    }
+
+    /** The groups the image's {@code launchPermission} names: {@code all} once it is public. */
+    public List<String> getLaunchPermissionGroups() { return launchPermissionGroups; }
+    public void setLaunchPermissionGroups(List<String> launchPermissionGroups) {
+        this.launchPermissionGroups = launchPermissionGroups == null ? new ArrayList<>() : launchPermissionGroups;
+    }
+
+    /** The organizations, by ARN, the image's {@code launchPermission} names. */
+    public List<String> getLaunchPermissionOrganizationArns() { return launchPermissionOrganizationArns; }
+    public void setLaunchPermissionOrganizationArns(List<String> launchPermissionOrganizationArns) {
+        this.launchPermissionOrganizationArns = launchPermissionOrganizationArns == null
+                ? new ArrayList<>() : launchPermissionOrganizationArns;
+    }
+
+    /** The organizational units, by ARN, the image's {@code launchPermission} names. */
+    public List<String> getLaunchPermissionOrganizationalUnitArns() { return launchPermissionOrganizationalUnitArns; }
+    public void setLaunchPermissionOrganizationalUnitArns(List<String> launchPermissionOrganizationalUnitArns) {
+        this.launchPermissionOrganizationalUnitArns = launchPermissionOrganizationalUnitArns == null
+                ? new ArrayList<>() : launchPermissionOrganizationalUnitArns;
+    }
 }
