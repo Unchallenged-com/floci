@@ -291,14 +291,14 @@ public final class CloudTrailShapes {
      * How a service's CloudTrail records write the members of a JSON call, where they differ from
      * the call as sent: {@code omitBlobs} leaves out every binary member (KMS records no ciphertext,
      * import token or signature), {@code timestamps}, when set, writes a timestamp member in that
-     * format rather than as the epoch seconds sent, and {@code sensitive}, when set, writes a member
-     * the model marks sensitive as that text rather than leaving it out (Organizations' {@code "****"}).
+     * format rather than as the epoch seconds sent, and {@code hiddenSensitive}, when set, writes a
+     * sensitive member as that text rather than leaving it out.
      */
-    public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps, String sensitive) {
+    public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps, String hiddenSensitive) {
         /** The members as the call carried them. */
         public static final JsonStyle AS_SENT = new JsonStyle(false, null);
 
-        /** A style that leaves the sensitive members out. */
+        /** A style that leaves a sensitive member out. */
         public JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps) {
             this(omitBlobs, timestamps, null);
         }
@@ -318,7 +318,7 @@ public final class CloudTrailShapes {
             return null;
         }
         if (JsonNodes.asBoolean(shape.path("sensitive"), false)) {
-            return style.sensitive() == null ? null : MAPPER.getNodeFactory().textNode(style.sensitive());
+            return style.hiddenSensitive() == null ? null : MAPPER.getNodeFactory().textNode(style.hiddenSensitive());
         }
         return switch (JsonNodes.asText(shape.path("type"))) {
             case "blob" -> style.omitBlobs() ? null : value;
