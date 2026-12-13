@@ -218,9 +218,7 @@ class ElbV2IntegrationTest {
                 .post("/")
             .then()
                 .statusCode(200)
-                .body("ModifyLoadBalancerAttributesResponse.ModifyLoadBalancerAttributesResult.Attributes.member.Key",
-                        equalTo("deletion_protection.enabled"))
-                .body("ModifyLoadBalancerAttributesResponse.ModifyLoadBalancerAttributesResult.Attributes.member.Value",
+                .body("ModifyLoadBalancerAttributesResponse.ModifyLoadBalancerAttributesResult.Attributes.member.find { it.Key == 'deletion_protection.enabled' }.Value",
                         equalTo("true"));
     }
 
@@ -885,8 +883,8 @@ class ElbV2IntegrationTest {
                 .post("/")
             .then()
                 .statusCode(200)
-                .body("ModifyTargetGroupAttributesResponse.ModifyTargetGroupAttributesResult.Attributes.member.Key",
-                        equalTo("deregistration_delay.timeout_seconds"));
+                .body("ModifyTargetGroupAttributesResponse.ModifyTargetGroupAttributesResult.Attributes.member.find { it.Key == 'deregistration_delay.timeout_seconds' }.Value",
+                        equalTo("60"));
     }
 
     @Test
