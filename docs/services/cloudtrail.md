@@ -329,7 +329,7 @@ an AWS guide's example, then as an older record:
 - volumes and snapshots: `CreateVolume`, `DeleteVolume`, `AttachVolume`, `DetachVolume`, `CreateSnapshot`,
   `CopySnapshot`, `DeleteSnapshot`, `ModifySnapshotAttribute`, `DescribeSnapshotAttribute`, `ResetSnapshotAttribute`;
 - images and key pairs: `CreateImage`, `CopyImage`, `DeregisterImage`, `ModifyImageAttribute`,
-  `DescribeImageAttribute`, `CreateKeyPair`, `ImportKeyPair`;
+  `DescribeImageAttribute`, `ResetImageAttribute`, `CreateKeyPair`, `ImportKeyPair`;
 - network ACLs and flow logs: `CreateNetworkAcl`, `DeleteNetworkAcl`, `CreateNetworkAclEntry`,
   `ReplaceNetworkAclEntry`, `DeleteNetworkAclEntry`, `CreateFlowLogs`, `DeleteFlowLogs`.
 
@@ -344,7 +344,8 @@ an AWS guide's example, then as an older record:
   (`pem`), and a network ACL entry's empty `icmpTypeCode` and `portRange`. `ModifyInstanceAttribute` writes user data as
   `"<sensitiveDataRemoved>"`, the snapshot attribute calls write their attribute as `attributeType` in upper snake
   case (`CREATE_VOLUME_PERMISSION`, `PRODUCT_CODES`), and `ModifyImageAttribute` and `DescribeImageAttribute` as
-  `attributeType` as sent (`launchPermission`).
+  `attributeType` as sent (`launchPermission`); `ResetImageAttribute`, which no record shows, is written as
+  `DescribeImageAttribute`, as `ResetSnapshotAttribute` is written as `DescribeSnapshotAttribute`.
   `CreateFlowLogs`, `DeleteFlowLogs` and `ModifySecurityGroupRules` write their request and answer as their XML
   (`{"DeleteFlowLogsRequest": {"FlowLogId": {"content": ..., "tag": 1}}}`). A member no record shows (a key pair,
   security groups or an instance profile on `RunInstances`, another attribute on `ModifyInstanceAttribute`, a

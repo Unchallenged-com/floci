@@ -364,6 +364,8 @@ class Ec2CloudTrailIntegrationTest {
                 "Attribute", "createVolumePermission")).statusCode(403);
         ec2(credentials.accessKeyId(), form("Action", "DescribeImageAttribute", "ImageId", IMAGE,
                 "Attribute", "launchPermission")).statusCode(403);
+        ec2(credentials.accessKeyId(), form("Action", "ResetImageAttribute", "ImageId", IMAGE,
+                "Attribute", "launchPermission")).statusCode(403);
 
         List<JsonNode> records = ec2Records(account, logs);
 
@@ -376,10 +378,12 @@ class Ec2CloudTrailIntegrationTest {
             assertThat(eventName, request.path("snapshotId").asString(), equalTo(snapshotId));
             assertThat(eventName, request.has("attribute"), equalTo(false));
         }
-        JsonNode image = only(records, "DescribeImageAttribute").path("requestParameters");
-        assertThat(image.path("attributeType").asString(), equalTo("launchPermission"));
-        assertThat(image.path("imageId").asString(), equalTo(IMAGE));
-        assertThat(image.has("attribute"), equalTo(false));
+        for (String eventName : List.of("DescribeImageAttribute", "ResetImageAttribute")) {
+            JsonNode image = only(records, eventName).path("requestParameters");
+            assertThat(eventName, image.path("attributeType").asString(), equalTo("launchPermission"));
+            assertThat(eventName, image.path("imageId").asString(), equalTo(IMAGE));
+            assertThat(eventName, image.has("attribute"), equalTo(false));
+        }
     }
 
     @Test
