@@ -23,6 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+
 /**
  * Records Systems Manager's calls as CloudTrail management events: "Systems Manager logs all control
  * plane operations to CloudTrail as management events"
@@ -46,8 +49,10 @@ import tools.jackson.databind.node.ObjectNode;
  *   channel, is written {@code "Value hidden due to security reasons."}, as 2024 {@code StartSession}
  *   records write it, although the model does not mark it sensitive; the session's {@code sessionId}
  *   and {@code streamUrl} are recorded as answered.</li>
- *   <li>A timestamp in the result is written as that record writes one
- *   ({@code "expiresAfter": "Aug 2, 2024, 11:08:56 AM"}).</li>
+ *   <li>A timestamp is written in ISO 8601 to the second, as eventVersion 1.11 records of 2026 write a
+ *   {@code SendCommand}'s {@code "expiresAfter"} and a {@code CreateDocument}'s {@code "createdDate"}
+ *   ({@code "2026-09-27T00:48:44Z"}); the comma form ({@code "Aug 2, 2024, 11:08:56 AM"}) is eventVersion
+ *   1.08's.</li>
  *   <li>{@code responseElements} is null for a read-only call, so no parameter value a
  *   {@code GetParameter} decrypts reaches a record, for a call that answers nothing and for a failed
  *   one.</li>
@@ -70,7 +75,7 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
     private static final String TOKEN_HIDDEN = "Value hidden due to security reasons.";
     private static final String TOKEN_VALUE = "tokenValue";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
-            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA, CloudTrailShapes.HIDDEN);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC), CloudTrailShapes.HIDDEN);
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;

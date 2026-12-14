@@ -56,8 +56,8 @@ class SsmCloudTrailIntegrationTest {
     private static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
     /** What a 2024 StartSession record carries in place of the session's token. */
     private static final String TOKEN_HIDDEN = "Value hidden due to security reasons.";
-    /** The record's timestamp format: "Aug 2, 2024, 11:08:56 AM". */
-    private static final String RECORD_TIME = "[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} (AM|PM)";
+    /** The record's timestamp format, as 2026 SendCommand records write one: "2026-09-27T00:48:44Z". */
+    private static final String RECORD_TIME = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z";
 
     @TestHTTPResource("/")
     static URI baseUri;
