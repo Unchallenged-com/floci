@@ -21,6 +21,8 @@ import io.floci.aws.services.cloudtrail.model.DataResource;
 import io.floci.aws.services.cloudtrail.model.EventSelector;
 import io.floci.aws.services.cloudtrail.model.Trail;
 import io.floci.aws.services.iam.IamService;
+import io.floci.aws.services.s3.S3CloudTrailEvents;
+import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3ResourceArns;
 import io.floci.core.storage.StorageBackend;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -1249,11 +1251,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     private boolean matchesAnyAdvancedSelector(List<AdvancedEventSelector> selectors, S3EventInput in) {
-        String arn = regionResolver.buildGlobalArn("s3", "", in.bucketName() + (in.key() != null ? "/" + in.key() : ""));
-        // Bucket-level operations (e.g. ListObjects) have no object key and are reported
-        // by CloudTrail as AWS::S3::Bucket resources, not AWS::S3::Object: matching real
-        // AWS behavior, an AWS::S3::Object DataResource selector must never match them.
-        String resourceType = in.key() != null ? "AWS::S3::Object" : "AWS::S3::Bucket";
+        String bucketArn = regionResolver.buildGlobalArn("s3", "", in.bucketName());
+        // Every S3 data event is an AWS::S3::Object event, ListObjects, ListObjectVersions, HeadBucket and
+        // DeleteObjects included (https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html);
+        // one that names no object is matched on the object prefix its record names.
+        String objectPrefix = in.key() != null ? null
+                : S3CloudTrailEvents.objectPrefixArn(in.eventName(), bucketArn, in.queryParameters().get("prefix"));
+        String arn = in.key() != null ? bucketArn + "/" + in.key() : objectPrefix != null ? objectPrefix : bucketArn;
+        String resourceType = "AWS::S3::Object";
         for (AdvancedEventSelector sel : selectors) {
             if (matchesAdvancedSelector(sel, arn, resourceType)) {
                 return true;
@@ -1407,7 +1412,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.set("responseElements", in.responseElements() == null
                 ? mapper.nullNode() : in.responseElements().deepCopy());
 
-        ObjectNode addl = s3AdditionalEventData(in.bytesIn(), in.bytesOut());
+        ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, in.bytesIn(), in.bytesOut(),
+                in.exchange());
         if (in.objectRetentionInfo() != null) {
             addl.set("objectRetentionInfo", in.objectRetentionInfo().deepCopy());
         }
@@ -1424,6 +1430,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             bucketRes.put("type", "AWS::S3::Bucket");
             bucketRes.put("ARN", S3ResourceArns.bucket(partition, in.bucketName()));
             resources.add(bucketRes);
+            String objectPrefix = in.key() != null ? null : S3CloudTrailEvents.objectPrefixArn(in.eventName(),
+                    S3ResourceArns.bucket(partition, in.bucketName()), in.queryParameters().get("prefix"));
+            if (objectPrefix != null) {
+                resources.addObject().put("type", "AWS::S3::Object").put("ARNPrefix", objectPrefix);
+            }
             if (in.key() != null) {
                 ObjectNode objRes = mapper.createObjectNode();
                 objRes.put("type", "AWS::S3::Object");
@@ -1451,13 +1462,32 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         return buildUserIdentity(accessKeyId);
     }
 
-    /** The {@code additionalEventData} S3 records carry for a request signed in its header. */
-    public ObjectNode s3AdditionalEventData(long bytesIn, long bytesOut) {
+    /**
+     * The {@code additionalEventData} S3 records carry for a request signed in its header, in the order they write
+     * it: with the request's exchange, when it started and ended in epoch milliseconds, the {@code x-amz-id-2} and
+     * HTTP status it was answered with, and for the events whose records carry it, the {@code turnAroundTime}
+     * between the two times. Without an exchange, as for a write Floci makes itself, those are left out.
+     *
+     * @param failed whether the call failed, which decides whether the event's record carries {@code turnAroundTime}
+     */
+    public ObjectNode s3AdditionalEventData(String eventName, boolean failed, long bytesIn, long bytesOut,
+                                            S3RequestTrace.Exchange exchange) {
         ObjectNode addl = mapper.createObjectNode();
         addl.put("SignatureVersion", "SigV4");
         addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
         addl.put("bytesTransferredIn", bytesIn);
+        if (exchange != null) {
+            addl.put("startTime", exchange.startTime());
+        }
         addl.put("AuthenticationMethod", "AuthHeader");
+        if (exchange != null) {
+            addl.put("endTime", exchange.endTime());
+            addl.put("x-amz-id-2", exchange.extendedRequestId());
+            if (S3CloudTrailEvents.recordsTurnAroundTime(eventName, failed)) {
+                addl.put("turnAroundTime", exchange.endTime() - exchange.startTime());
+            }
+            addl.put("httpStatusCode", exchange.httpStatusCode());
+        }
         addl.put("bytesTransferredOut", bytesOut);
         return addl;
     }
@@ -1744,7 +1774,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             Map<String, String> queryParameters,
             ObjectNode requestHeaders,
             ObjectNode objectRetentionInfo,
-            ObjectNode responseElements) {
+            ObjectNode responseElements,
+            S3RequestTrace.Exchange exchange) {
 
         public S3EventInput {
             queryParameters = queryParameters == null ? Map.of() : Map.copyOf(queryParameters);
@@ -1769,6 +1800,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             private ObjectNode requestHeaders;
             private ObjectNode objectRetentionInfo;
             private ObjectNode responseElements;
+            private S3RequestTrace.Exchange exchange;
 
             public Builder region(String v) { this.region = v; return this; }
             public Builder eventName(String v) { this.eventName = v; return this; }
@@ -1790,12 +1822,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             public Builder objectRetentionInfo(ObjectNode v) { this.objectRetentionInfo = v; return this; }
             /** What S3 answered that the record carries in {@code responseElements}; null for none. */
             public Builder responseElements(ObjectNode v) { this.responseElements = v; return this; }
+            /** The request's exchange, carried in {@code additionalEventData}; null for none. */
+            public Builder exchange(S3RequestTrace.Exchange v) { this.exchange = v; return this; }
 
             public S3EventInput build() {
                 return new S3EventInput(region, eventName, bucketName, key, accessKeyId,
                         sourceIp, userAgent, bytesIn, bytesOut,
                         errorCode, errorMessage, eventTimeMillis, queryParameters, requestHeaders,
-                        objectRetentionInfo, responseElements);
+                        objectRetentionInfo, responseElements, exchange);
             }
         }
     }

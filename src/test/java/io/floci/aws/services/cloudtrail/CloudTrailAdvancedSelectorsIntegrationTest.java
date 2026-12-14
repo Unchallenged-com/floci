@@ -1,19 +1,25 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.testing.PartitionCleanup;
+import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import tools.jackson.databind.JsonNode;
 
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,6 +100,56 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
 
         assertTrue(json.contains(otherBucket), "Expected other-bucket event to be captured:\n" + json);
         assertFalse(json.contains(logBucket), "Expected log-bucket event to be excluded:\n" + json);
+    }
+
+    @Test
+    void objectSelectorOnABucketCapturesItsListingsAndBucketWideCalls() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "listed-" + suffix;
+        String otherBucket = "unlisted-" + suffix;
+        String destBucket = "listing-dest-" + suffix;
+        String trailName = "listing-" + suffix;
+        createBucket(bucket);
+        createBucket(otherBucket);
+        createBucket(destBucket);
+        invokeCloudTrail("CreateTrail", String.format("""
+                {"Name":"%s","S3BucketName":"%s"}
+                """, trailName, destBucket))
+                .then().statusCode(200);
+        // The CloudTrail User Guide's selector for "all data events for all Amazon S3 objects in a specific
+        // S3 bucket", whose AWS::S3::Object events include ListObjects, ListObjectVersions, HeadBucket and
+        // DeleteObjects.
+        invokeCloudTrail("PutEventSelectors", String.format("""
+                {"TrailName":"%s","AdvancedEventSelectors":[
+                  {"Name":"S3EventSelector","FieldSelectors":[
+                    {"Field":"eventCategory","Equals":["Data"]},
+                    {"Field":"resources.type","Equals":["AWS::S3::Object"]},
+                    {"Field":"resources.ARN","StartsWith":["arn:aws:s3:::%s/"]}
+                  ]}
+                ]}
+                """, trailName, bucket))
+                .then().statusCode(200);
+        invokeCloudTrail("StartLogging", String.format("{\"Name\":\"%s\"}", trailName))
+                .then().statusCode(200);
+
+        putObject(bucket, "data/a.txt", "a");
+        given().when().get("/" + bucket + "?list-type=2&prefix=data/").then().statusCode(200);
+        given().when().get("/" + bucket + "?versions").then().statusCode(200);
+        given().when().head("/" + bucket).then().statusCode(200);
+        given().body("<Delete><Quiet>true</Quiet><Object><Key>data/a.txt</Key></Object></Delete>")
+                .when().post("/" + bucket + "?delete").then().statusCode(200);
+        given().when().get("/" + otherBucket + "?list-type=2").then().statusCode(200);
+
+        writer.flushNow();
+        List<String> names = new ArrayList<>();
+        for (JsonNode record : CloudTrailLogFiles.records(destBucket)) {
+            String recordBucket = record.path("requestParameters").path("bucketName").asString();
+            if (bucket.equals(recordBucket) || otherBucket.equals(recordBucket)) {
+                names.add(recordBucket.equals(bucket) ? record.path("eventName").asString() : "other");
+            }
+        }
+        assertThat(names, contains("PutObject", "ListObjects", "ListObjectVersions", "HeadBucket", "DeleteObjects",
+                "DeleteObject"));
     }
 
     @Test

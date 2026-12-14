@@ -168,7 +168,58 @@ public final class S3CloudTrailEvents {
             "CreateBucket", List.of("x-amz-grant-full-control", "x-amz-grant-read", "x-amz-grant-write"),
             "PutObject", List.of("x-amz-grant-full-control"));
 
+    /**
+     * The events that cover a bucket's objects without naming one, whose records name the objects they cover as an
+     * {@code AWS::S3::Object} resource with an {@code ARNPrefix}: the bucket's ARN, a slash, and the prefix a listing
+     * asked for, as S3's records from 2026 carry it.
+     */
+    private static final Set<String> OBJECT_PREFIX_EVENTS = Set.of("ListObjects", "ListObjectVersions", "HeadBucket",
+            "DeleteObjects");
+
+    /**
+     * The events whose records carry {@code additionalEventData.turnAroundTime} when the call succeeded, as every
+     * record of theirs S3 delivered in 2026 carries it; the records of any other event carry none.
+     */
+    private static final Set<String> TURN_AROUND_EVENTS = Set.of("AbortMultipartUpload", "CompleteMultipartUpload",
+            "CopyObject", "CreateMultipartUpload", "DeleteBucketCors", "DeleteBucketOwnershipControls",
+            "DeleteBucketWebsite", "GetBucketLifecycle", "GetBucketOwnershipControls", "GetBucketTagging", "GetObject",
+            "GetObjectAttributes", "GetObjectTagging", "HeadBucket", "ListBuckets", "ListMultipartUploads",
+            "ListObjectVersions", "ListObjects", "ListParts", "PutBucketCors", "PutBucketOwnershipControls",
+            "PutBucketReplication", "PutBucketTagging", "PutBucketWebsite", "PutObject", "RestoreObject", "UploadPart",
+            "UploadPartCopy");
+    /** Of those, the events whose failed calls' records carry it too, as every one S3 delivered in 2026 does. */
+    private static final Set<String> TURN_AROUND_FAILURE_EVENTS = Set.of("CompleteMultipartUpload",
+            "GetBucketLifecycle", "GetBucketOwnershipControls", "GetObjectAttributes");
+
     private S3CloudTrailEvents() {
+    }
+
+    /**
+     * A caller's {@code User-Agent} as S3 records it, in brackets ({@code [aws-cli/2.43.7 ...]}), as every record of
+     * S3's from 2024 on writes a caller's; null for a request that sent none.
+     */
+    public static String recordedUserAgent(String userAgent) {
+        return userAgent == null ? null : "[" + userAgent + "]";
+    }
+
+    /**
+     * The {@code ARNPrefix} of the objects an event covers without naming one, as S3 records it
+     * ({@code arn:aws:s3:::<bucket>/<prefix>}); null for an event that names its object or covers none.
+     *
+     * @param bucketArn the bucket's ARN
+     * @param prefix    the prefix the request asked for, null for none
+     */
+    public static String objectPrefixArn(String eventName, String bucketArn, String prefix) {
+        if (!OBJECT_PREFIX_EVENTS.contains(eventName)) {
+            return null;
+        }
+        boolean listing = "ListObjects".equals(eventName) || "ListObjectVersions".equals(eventName);
+        return bucketArn + "/" + (listing && prefix != null ? prefix : "");
+    }
+
+    /** Whether the record of an event, a call that failed or not, carries {@code turnAroundTime}. */
+    public static boolean recordsTurnAroundTime(String eventName, boolean failed) {
+        return failed ? TURN_AROUND_FAILURE_EVENTS.contains(eventName) : TURN_AROUND_EVENTS.contains(eventName);
     }
 
     /**

@@ -38,9 +38,11 @@ import io.floci.aws.services.iam.model.CallerContext;
 import io.floci.aws.services.s3.S3CloudTrailEvents;
 import io.floci.aws.services.s3.S3CloudTrailFilter;
 import io.floci.aws.services.s3.S3ObjectActions;
+import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3ScratchSpace;
 import io.floci.aws.services.s3.S3Service;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -2492,12 +2494,13 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
 
             String userAgent = null;
             String sourceIp = null;
+            RoutingContext current = null;
             try {
-                var rc = currentVertxRequest.getCurrent();
-                if (rc != null) {
-                    var req = rc.request();
+                current = currentVertxRequest.getCurrent();
+                if (current != null) {
+                    var req = current.request();
                     if (req != null) {
-                        userAgent = req.getHeader("User-Agent");
+                        userAgent = S3CloudTrailEvents.recordedUserAgent(req.getHeader("User-Agent"));
                         sourceIp = RequestSourceAddress.of(req);
                     }
                 }
@@ -2519,6 +2522,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     .queryParameters(queryParameters)
                     .requestHeaders(requestHeaders)
                     .eventTimeMillis(System.currentTimeMillis())
+                    .exchange(S3RequestTrace.of(current).end(Response.Status.FORBIDDEN.getStatusCode()))
                     .build());
         } catch (RuntimeException e) {
             LOG.warnv(e, "CloudTrail denial emission failed for {0} on {1}", eventName, loggable(resource));

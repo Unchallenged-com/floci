@@ -7,6 +7,7 @@ import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.model.Trail;
+import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3Service;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.Startup;
@@ -238,6 +239,7 @@ public class CloudTrailLogWriter {
                     .errorCode(null)
                     .errorMessage(null)
                     .eventTimeMillis(System.currentTimeMillis())
+                    .exchange(S3RequestTrace.start().end(200))
                     .build());
         } catch (RuntimeException e) {
             LOG.warnv(e, "CloudTrail self-delivery event emission failed for trail {0} "
