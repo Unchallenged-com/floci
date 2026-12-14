@@ -536,7 +536,7 @@ public class EventBridgeInvoker {
         LaunchType launchType = parseLaunchType(ecs.getLaunchType());
         String startedBy = ecs.getGroup() != null ? ecs.getGroup() : "eventbridge";
         List<ContainerOverride> overrides = containerOverrides;
-        Optional<ServiceRoleSessions.Session> session = targetRoleSession(target);
+        Optional<ServiceRoleSessions.Session> session = targetRoleSession(target, region);
         if (session.isEmpty()) {
             ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null, startedBy,
                     overrides, ecsNetworkConfiguration(ecs.getNetworkConfiguration()), region);
@@ -563,18 +563,19 @@ public class EventBridgeInvoker {
 
     /**
      * The session of {@code target}'s role EventBridge runs an ECS task with, opened for each delivery with new
-     * credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries, as 2026
-     * records of a rule's deliveries name theirs; empty without a role IAM holds, or without what records the call.
+     * credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries, by an
+     * {@code AssumeRole} recorded in {@code region}, as 2026 records of a rule's deliveries show them; empty without
+     * a role IAM holds, or without what records the call.
      */
-    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target) {
+    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target, String region) {
         if (serviceRoleSessions == null || ecsCloudTrailEvents == null || target.getRoleArn() == null) {
             return Optional.empty();
         }
         // A target stored before targets kept a session name has none.
         String sessionName = target.getRoleSessionName() != null
                 ? target.getRoleSessionName() : ServiceRoleSessions.hexName(32);
-        return serviceRoleSessions.open(EVENTS_PRINCIPAL, target.getRoleArn(),
-                AwsArnUtils.accountOrDefault(target.getRoleArn(), null), sessionName);
+        return serviceRoleSessions.assume(EVENTS_PRINCIPAL, target.getRoleArn(),
+                AwsArnUtils.accountOrDefault(target.getRoleArn(), null), sessionName, region);
     }
 
     /** The RunTask request {@link #deliverToEcsRunTask} makes, with its members as the ECS API names them. */
