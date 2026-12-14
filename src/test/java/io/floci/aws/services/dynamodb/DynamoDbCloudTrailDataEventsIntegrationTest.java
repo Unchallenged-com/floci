@@ -4,6 +4,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
@@ -230,6 +231,47 @@ class DynamoDbCloudTrailDataEventsIntegrationTest {
         assertThat(only(records, "ExecuteTransaction", false).path("requestParameters").toString(), equalTo("""
                 {"requestItems":[{"statement":"SELECT * FROM \\"%s\\" WHERE pk='public' AND sk=2.500"}]}"""
                 .formatted(table)));
+    }
+
+    @Test
+    void aCallIamEnforcementRefusesIsRecordedWithItsParameters() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String table = "ct-ddbr-" + suffix;
+        String logs = "ct-ddbr-logs-" + suffix;
+        String secret = "zz" + suffix + "zz";
+        String tableArn = createTable(account, table, false);
+        startTrail(account, "ct-ddbr-" + suffix, logs, tableSelector(tableArn), null);
+        String user = "ct-ddbr-user-" + suffix;
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), user);
+
+        String select = "SELECT * FROM \"" + table + "\" WHERE pk='public' AND sk=1.250 AND secret='" + secret + "'";
+        String answer = dynamoDb(credentials.accessKeyId(), "ExecuteStatement",
+                "{\"Statement\": \"" + select.replace("\"", "\\\"") + "\"}")
+                .statusCode(400).extract().jsonPath().getString("message");
+        dynamoDb(credentials.accessKeyId(), "GetItem", """
+                {"TableName": "%s", "Key": {"pk": {"S": "public"}, "sk": {"N": "1.250"}}}""".formatted(table))
+                .statusCode(400);
+
+        // Records of 2026 of a PartiQL call IAM refused carry AccessDenied, the refusal's message and the
+        // statement as an answered call's record does, its other attributes' values redacted.
+        List<JsonNode> records = dynamoDbRecords(account, logs);
+        JsonNode refused = only(records, "ExecuteStatement", true);
+        assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("errorMessage").asString(), equalTo(answer));
+        assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(refused.path("requestParameters").path("statement").asString(), equalTo(
+                "SELECT * FROM \"" + table + "\" WHERE pk='public' AND sk=1.250 AND secret=" + REDACTED));
+        assertThat(refused.path("responseElements").isNull(), equalTo(true));
+        assertThat(refused.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::DynamoDB::Table","ARN":"%s"}]""".formatted(account, tableArn)));
+        assertThat(refused.toString().contains(secret), equalTo(false));
+        JsonNode get = only(records, "GetItem", true);
+        assertThat(get.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(get.path("requestParameters").path("key").path("pk").asString(), equalTo("public"));
+        assertThat(get.path("resources").get(0).path("ARN").asString(), equalTo(tableArn));
     }
 
     @Test
