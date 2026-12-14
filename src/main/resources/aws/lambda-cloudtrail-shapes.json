@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_lambda_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.18 (installed package)"
+    "botocore": "botocore 1.44.22 (installed package)"
   },
   "operations": {
     "AddLayerVersionPermission": "AddLayerVersionPermissionRequest",
@@ -1356,6 +1356,16 @@
     "LayerPermissionAllowedPrincipal": {
       "type": "string"
     },
+    "LayerState": {
+      "type": "string"
+    },
+    "LayerStateFilter": {
+      "type": "string"
+    },
+    "LayerStateFilters": {
+      "type": "list",
+      "member": "LayerStateFilter"
+    },
     "LayerVersionArn": {
       "type": "string"
     },
@@ -1404,6 +1414,8 @@
       "members": {
         "LayerName": "LayerName",
         "LayerArn": "LayerArn",
+        "Description": "Description",
+        "State": "LayerState",
         "LatestMatchingVersion": "LayerVersionsListItem"
       }
     },
@@ -1551,7 +1563,8 @@
         "CompatibleArchitecture": "Architecture",
         "CompatibleRuntime": "Runtime",
         "Marker": "String",
-        "MaxItems": "MaxLayerListItems"
+        "MaxItems": "MaxLayerListItems",
+        "States": "LayerStateFilters"
       },
       "locations": {
         "CompatibleArchitecture": {
@@ -1569,6 +1582,10 @@
         "MaxItems": {
           "location": "querystring",
           "name": "MaxItems"
+        },
+        "States": {
+          "location": "querystring",
+          "name": "States"
         }
       }
     },

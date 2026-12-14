@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_organizations_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.18 (installed package)"
+    "botocore": "botocore 1.44.22 (installed package)"
   },
   "operations": {
     "AcceptHandshake": "AcceptHandshakeRequest",
@@ -222,7 +222,8 @@
     "AcceptHandshakeRequest": {
       "type": "structure",
       "members": {
-        "HandshakeId": "HandshakeId"
+        "HandshakeId": "HandshakeId",
+        "OneTimePasscode": "OneTimePasscode"
       }
     },
     "AcceptHandshakeResponse": {
@@ -1013,6 +1014,10 @@
     "NextToken": {
       "type": "string"
     },
+    "OneTimePasscode": {
+      "type": "string",
+      "sensitive": true
+    },
     "Organization": {
       "type": "structure",
       "members": {
@@ -1334,6 +1339,7 @@
     "InvalidResponsibilityTransferTransitionException": "InvalidResponsibilityTransferTransitionException",
     "MalformedPolicyDocumentException": "MalformedPolicyDocumentException",
     "MasterCannotLeaveOrganizationException": "MasterCannotLeaveOrganizationException",
+    "OneTimePasscodeResendCooldownException": "OneTimePasscodeResendCooldownException",
     "OrganizationNotEmptyException": "OrganizationNotEmptyException",
     "OrganizationalUnitNotEmptyException": "OrganizationalUnitNotEmptyException",
     "OrganizationalUnitNotFoundException": "OrganizationalUnitNotFoundException",
