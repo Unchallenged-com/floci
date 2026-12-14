@@ -401,8 +401,8 @@ it answered with an error, and, with `floci.services.iam.enforcement-enabled`, o
   typed as botocore's SSM model types them (`"instanceIds": [...]`, `"withDecryption": true`,
   `ssm-cloudtrail-shapes.json`). A member the model marks sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`, as
   `SendCommand` records write its `parameters`: neither the commands a `SendCommand` runs nor the value a
-  `PutParameter` stores reaches a record. A timestamp is written as those records write one
-  (`"expiresAfter": "Aug 2, 2024, 11:08:56 AM"`).
+  `PutParameter` stores reaches a record. A timestamp is written in ISO 8601 to the second, as
+  2026 records write one (`"expiresAfter": "2026-09-27T00:48:44Z"`).
 - Session Manager's calls are recorded as the others: `StartSession`, `ResumeSession` and `TerminateSession` as writes,
   `DescribeSessions` and `GetConnectionStatus` as reads. The token a `StartSession` or `ResumeSession` answers, which
   opens the session's data channel, is written `"Value hidden due to security reasons."`, as `StartSession` records
