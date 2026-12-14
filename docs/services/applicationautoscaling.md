@@ -231,6 +231,11 @@ service-linked roles (such as Amazon EMR)". Registering a new EMR target without
 `ValidationException`, "Role ARN must be specified". AWS documents no wording for that refusal,
 so the message is Floci's own reading.
 
+## CloudTrail
+
+The Application Auto Scaling calls Floci serves, the ones IAM enforcement refuses included, are recorded in
+CloudTrail ([CloudTrail, Application Auto Scaling Coverage](cloudtrail.md#application-auto-scaling-coverage)).
+
 ## Limitations
 
 - **Only `ecs:service:DesiredCount` is driven by the control loop above.** Every other
