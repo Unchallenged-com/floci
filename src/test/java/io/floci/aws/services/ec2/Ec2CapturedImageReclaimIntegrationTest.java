@@ -212,6 +212,57 @@ class Ec2CapturedImageReclaimIntegrationTest {
         verify(containerManager, never()).removeCommittedImage(tag);
     }
 
+    // ─── A capture shared with another account ────────────────────────────────
+
+    private static final String SHARED_WITH = "343434343434";
+
+    private void shareWith(Image image, String accountId) {
+        service.modifyImageAttribute(REGION, image.getImageId(), "launchPermission", null,
+                new Ec2Service.LaunchPermissions(List.of(accountId), List.of(), List.of(), List.of()),
+                new Ec2Service.LaunchPermissions(List.of(), List.of(), List.of(), List.of()), false);
+    }
+
+    @Test
+    void anAccountACaptureIsSharedWithLaunchesTheCapturedFileSystem() {
+        String tag = "floci-ami/ami-shared-launch:latest";
+        Image image = captureAmi("shared-capture-launch", tag);
+        shareWith(image, SHARED_WITH);
+
+        Instance launched = RequestScopes.callAs(SHARED_WITH, () -> launch(image.getImageId()));
+
+        assertEquals(tag, launchedImageOf(launched).dockerImage());
+    }
+
+    @Test
+    void deregisteringASharedAmiKeepsTheCaptureAnotherAccountsInstanceBootsFrom() {
+        String tag = "floci-ami/ami-shared-instance:latest";
+        Image image = captureAmi("shared-capture-instance", tag);
+        shareWith(image, SHARED_WITH);
+        Instance launched = RequestScopes.callAs(SHARED_WITH, () -> launch(image.getImageId()));
+
+        service.deregisterImage(REGION, image.getImageId(), false);
+        verify(containerManager, never()).removeCommittedImage(tag);
+
+        RequestScopes.runAs(SHARED_WITH,
+                () -> service.terminateInstances(REGION, List.of(launched.getInstanceId())));
+        verify(containerManager).removeCommittedImage(tag);
+    }
+
+    @Test
+    void deregisteringASharedAmiKeepsTheCaptureAnotherAccountsCopyCarries() {
+        String tag = "floci-ami/ami-shared-copy:latest";
+        Image image = captureAmi("shared-capture-copy", tag);
+        shareWith(image, SHARED_WITH);
+        Image copy = RequestScopes.callAs(SHARED_WITH, () -> service.copyImage(WEST, REGION, image.getImageId(),
+                uniqueName("shared-capture-copy-west"), "copied", false, List.of()));
+
+        service.deregisterImage(REGION, image.getImageId(), false);
+
+        verify(containerManager, never()).removeCommittedImage(tag);
+        Instance fromCopy = RequestScopes.callAs(SHARED_WITH, () -> launch(WEST, copy.getImageId()));
+        assertEquals(tag, launchedImageOf(fromCopy).dockerImage());
+    }
+
     // ─── A capture that fails is not an available AMI ─────────────────────────
 
     @Test

@@ -290,6 +290,9 @@ public class Ec2QueryHandler {
                 case "RegisterImage" -> handleRegisterImage(params, region);
                 case "DeregisterImage" -> handleDeregisterImage(params, region);
                 case "CopyImage" -> handleCopyImage(params, region);
+                case "ModifyImageAttribute" -> handleModifyImageAttribute(params, region);
+                case "DescribeImageAttribute" -> handleDescribeImageAttribute(params, region);
+                case "ResetImageAttribute" -> handleResetImageAttribute(params, region);
                 case "DescribeSnapshots" -> handleDescribeSnapshots(params, region);
                 case "CreateSnapshot" -> handleCreateSnapshot(params, region);
                 case "DeleteSnapshot" -> handleDeleteSnapshot(params, region);
@@ -4435,7 +4438,7 @@ public class Ec2QueryHandler {
         List<String> imageIds = getList(p, "ImageId");
         List<String> owners = getList(p, "Owner");
         List<Map.Entry<String, List<String>>> filters = getFiltersList(p);
-        List<Image> images = service.describeImages(region, imageIds, owners, filters);
+        List<Image> images = service.describeImages(region, imageIds, owners, getList(p, "ExecutableBy"), filters);
         // CDK's MachineImage.lookup is a synth-time context provider that queries
         // by a `name` wildcard and aborts `cdk deploy` if the response is empty.
         // When a wildcard name filter matches no seeded AMI, synthesize one that
@@ -4490,12 +4493,161 @@ public class Ec2QueryHandler {
                     .elem("sourceImageId", img.getCreationSourceImageId())
                     .elem("sourceImageRegion", img.getCreationSourceImageRegion())
                     .elem("sourceInstanceId", img.getCreationSourceInstanceId())
+                    .elem("imdsSupport", img.getImdsSupport())
                     .raw(blockDeviceMappingXml(img.getBlockDeviceMappings()))
                     .raw(tagSetXml(img.getTags()))
                     .end("item");
         }
         xml.end("imagesSet").end("DescribeImagesResponse");
         return xmlResponse(xml.build());
+    }
+
+    /**
+     * ModifyImageAttribute. "To specify the attribute, you can use the {@code Attribute} parameter, or one of the
+     * following parameters: {@code Description}, {@code ImdsSupport}, or {@code LaunchPermission}." Launch
+     * permissions come as {@code LaunchPermission.Add.N} and {@code LaunchPermission.Remove.N}, each with a
+     * {@code UserId}, {@code Group}, {@code OrganizationArn} or {@code OrganizationalUnitArn}; or as
+     * {@code OperationType} ({@code add | remove}) applied to {@code UserId.N}, {@code UserGroup.N},
+     * {@code OrganizationArn.N} and {@code OrganizationalUnitArn.N}. A description comes as
+     * {@code Description.Value}, or as {@code Value} beside {@code Attribute=description}; {@code imdsSupport} as
+     * {@code ImdsSupport.Value}, or as {@code Value} beside {@code Attribute=imdsSupport}.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifyImageAttribute.html">ModifyImageAttribute</a>
+     */
+    private Response handleModifyImageAttribute(MultivaluedMap<String, String> p, String region) {
+        String attribute = p.getFirst("Attribute");
+        String description = p.getFirst("Description.Value");
+        String imdsSupport = p.getFirst("ImdsSupport.Value");
+        if (imdsSupport != null || Ec2Service.IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
+            String value = imdsSupport != null ? imdsSupport : p.getFirst("Value");
+            if (value == null) {
+                throw new AwsException("MissingParameter", "The request must contain the parameter Value", 400);
+            }
+            service.modifyImageAttribute(region, p.getFirst("ImageId"), Ec2Service.IMDS_SUPPORT_ATTRIBUTE, value,
+                    null, null, dryRun(p));
+            return booleanResponse("ModifyImageAttribute");
+        }
+        if (description != null || Ec2Service.DESCRIPTION_ATTRIBUTE.equals(attribute)) {
+            String value = description != null ? description : p.getFirst("Value");
+            if (value == null) {
+                throw new AwsException("MissingParameter", "The request must contain the parameter Value", 400);
+            }
+            service.modifyImageAttribute(region, p.getFirst("ImageId"), Ec2Service.DESCRIPTION_ATTRIBUTE, value,
+                    null, null, dryRun(p));
+            return booleanResponse("ModifyImageAttribute");
+        }
+        if (attribute != null && !Ec2Service.LAUNCH_PERMISSION_ATTRIBUTE.equals(attribute)) {
+            throw Ec2Service.invalidImageAttribute(attribute);
+        }
+        Ec2Service.LaunchPermissions add = launchPermissions(p, "LaunchPermission.Add");
+        Ec2Service.LaunchPermissions remove = launchPermissions(p, "LaunchPermission.Remove");
+        Ec2Service.LaunchPermissions listed = new Ec2Service.LaunchPermissions(getList(p, "UserId"),
+                getList(p, "UserGroup"), getList(p, "OrganizationArn"), getList(p, "OrganizationalUnitArn"));
+        if (!listed.isEmpty()) {
+            String operationType = p.getFirst("OperationType");
+            if ("add".equals(operationType)) {
+                add = union(add, listed);
+            } else if ("remove".equals(operationType)) {
+                remove = union(remove, listed);
+            } else if (operationType == null) {
+                throw new AwsException("MissingParameter", "The request must contain the parameter OperationType", 400);
+            } else {
+                throw new AwsException("InvalidParameterValue",
+                        "Value (" + XmlBuilder.cleaned(operationType) + ") for parameter operationType is invalid.", 400);
+            }
+        }
+        for (String group : concat(add.groups(), remove.groups())) {
+            if (!Ec2Service.PUBLIC_GROUP.equals(group)) {
+                throw new AwsException("InvalidParameterValue",
+                        "Value (" + XmlBuilder.cleaned(group) + ") for parameter group is invalid.", 400);
+            }
+        }
+        boolean publicSharingBlocked = !Ec2BlockPublicAccessService.UNBLOCKED.equals(
+                blockPublicAccessService.getState(Ec2BlockPublicAccessService.Setting.IMAGE, region));
+        service.modifyImageAttribute(region, p.getFirst("ImageId"), Ec2Service.LAUNCH_PERMISSION_ATTRIBUTE, null,
+                add, remove, dryRun(p), publicSharingBlocked);
+        return booleanResponse("ModifyImageAttribute");
+    }
+
+    /** The numbered launch permissions under {@code prefix}, by the member each carries. */
+    private static Ec2Service.LaunchPermissions launchPermissions(MultivaluedMap<String, String> p, String prefix) {
+        return new Ec2Service.LaunchPermissions(permissionMembers(p, prefix, "UserId"),
+                permissionMembers(p, prefix, "Group"), permissionMembers(p, prefix, "OrganizationArn"),
+                permissionMembers(p, prefix, "OrganizationalUnitArn"));
+    }
+
+    private static Ec2Service.LaunchPermissions union(Ec2Service.LaunchPermissions first,
+                                                      Ec2Service.LaunchPermissions second) {
+        return new Ec2Service.LaunchPermissions(concat(first.userIds(), second.userIds()),
+                concat(first.groups(), second.groups()),
+                concat(first.organizationArns(), second.organizationArns()),
+                concat(first.organizationalUnitArns(), second.organizationalUnitArns()));
+    }
+
+    /** The {@code member} of each numbered permission under {@code prefix}, in order, skipping those without it. */
+    private static List<String> permissionMembers(MultivaluedMap<String, String> p, String prefix, String member) {
+        List<String> values = new ArrayList<>();
+        for (int i = 1; ; i++) {
+            String entry = prefix + "." + i + ".";
+            if (p.keySet().stream().noneMatch(key -> key.startsWith(entry))) {
+                return values;
+            }
+            String value = p.getFirst(entry + member);
+            if (value != null) {
+                values.add(value);
+            }
+        }
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        List<String> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
+    }
+
+    /**
+     * DescribeImageAttribute: {@code launchPermission} lists an {@code item} per group, account, organization and
+     * OU; {@code description} and {@code imdsSupport} carry the AMI's; {@code productCodes} is empty, and the
+     * attributes Floci's AMIs do not carry (kernel, RAM disk, boot mode...) are answered without a value.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImageAttribute.html">DescribeImageAttribute</a>
+     */
+    private Response handleDescribeImageAttribute(MultivaluedMap<String, String> p, String region) {
+        String attribute = p.getFirst("Attribute");
+        Image image = service.describeImageAttribute(region, p.getFirst("ImageId"), attribute, dryRun(p));
+        XmlBuilder xml = new XmlBuilder()
+                .start("DescribeImageAttributeResponse", AwsNamespaces.EC2)
+                .elem("requestId", UUID.randomUUID().toString())
+                .elem("imageId", image.getImageId());
+        switch (attribute) {
+            case Ec2Service.LAUNCH_PERMISSION_ATTRIBUTE -> {
+                xml.start("launchPermission");
+                launchPermissionItems(xml, "group", image.getLaunchPermissionGroups());
+                launchPermissionItems(xml, "userId", image.getLaunchPermissionUserIds());
+                launchPermissionItems(xml, "organizationArn", image.getLaunchPermissionOrganizationArns());
+                launchPermissionItems(xml, "organizationalUnitArn", image.getLaunchPermissionOrganizationalUnitArns());
+                xml.end("launchPermission");
+            }
+            case Ec2Service.DESCRIPTION_ATTRIBUTE ->
+                    xml.start("description").elem("value", image.getDescription()).end("description");
+            case Ec2Service.IMDS_SUPPORT_ATTRIBUTE ->
+                    xml.start("imdsSupport").elem("value", image.getImdsSupport()).end("imdsSupport");
+            case "productCodes" -> xml.start("productCodes").end("productCodes");
+            default -> xml.start(attribute).end(attribute);
+        }
+        xml.end("DescribeImageAttributeResponse");
+        return xmlResponse(xml.build());
+    }
+
+    private static void launchPermissionItems(XmlBuilder xml, String member, List<String> values) {
+        for (String value : values) {
+            xml.start("item").elem(member, value).end("item");
+        }
+    }
+
+    private Response handleResetImageAttribute(MultivaluedMap<String, String> p, String region) {
+        service.resetImageAttribute(region, p.getFirst("ImageId"), p.getFirst("Attribute"), dryRun(p));
+        return booleanResponse("ResetImageAttribute");
     }
 
     /** Stands in for a {@code *} when turning a lookup pattern into a concrete name. */
@@ -4639,7 +4791,8 @@ public class Ec2QueryHandler {
                 p.getFirst("Description"),
                 p.getFirst("Architecture"),
                 p.getFirst("RootDeviceName"),
-                mappings);
+                mappings,
+                p.getFirst("ImdsSupport"));
         applyResourceTags(imageTags, region, image.getImageId());
         XmlBuilder xml = new XmlBuilder()
                 .start("RegisterImageResponse", AwsNamespaces.EC2)
