@@ -102,4 +102,39 @@ class CloudTrailS3DenialIntegrationTest {
         assertThat(records.get(1).path("additionalEventData").path("x-amz-id-2").asString(), equalTo(headHostId));
         assertThat(records.get(2).path("additionalEventData").path("x-amz-id-2").asString(), equalTo(putHostId));
     }
+
+    @Test
+    void aRefusedRequestIsRecordedWithTheWayItAuthenticated() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-deny-auth-" + suffix;
+        String logs = "ct-deny-auth-logs-" + suffix;
+        for (String name : List.of(bucket, logs)) {
+            given().port(baseUri.getPort()).header("Authorization", auth(ACCOUNT, "s3"))
+                    .when().put("/" + name).then().statusCode(200);
+            cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(ACCOUNT, "s3"), name));
+        }
+        CloudTrailRequests.startS3Trail(cleanup, auth(ACCOUNT, "cloudtrail"), "ct-deny-auth-" + suffix, logs, bucket);
+        String key = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), auth(ACCOUNT, "iam"),
+                "ct-deny-auth-user-" + suffix).accessKeyId();
+
+        given().port(baseUri.getPort()).urlEncodingEnabled(false)
+                .when().get("/" + bucket + "/presigned.txt?" + EnforcementFixtures.presignedQuery(key, "s3"))
+                .then().statusCode(403);
+        given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
+                .when().get("/" + bucket + "/signed.txt").then().statusCode(403);
+
+        writer.flushNow();
+        List<JsonNode> records = CloudTrailLogFiles.records(logs, auth(ACCOUNT, "s3")).stream()
+                .filter(record -> key.equals(record.path("userIdentity").path("accessKeyId").asString()))
+                .toList();
+        assertThat(records.stream().map(record -> record.path("requestParameters").path("key").asString()).toList(),
+                contains("presigned.txt", "signed.txt"));
+        JsonNode presigned = records.get(0).path("additionalEventData");
+        assertThat(records.get(0).path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(presigned.path("AuthenticationMethod").asString(), equalTo("QueryString"));
+        assertThat(presigned.path("SignatureVersion").asString(), equalTo("SigV4"));
+        JsonNode signed = records.get(1).path("additionalEventData");
+        assertThat(signed.path("AuthenticationMethod").asString(), equalTo("AuthHeader"));
+        assertThat(signed.path("SignatureVersion").asString(), equalTo("SigV4"));
+    }
 }
