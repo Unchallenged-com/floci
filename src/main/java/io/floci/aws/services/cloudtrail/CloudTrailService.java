@@ -687,6 +687,107 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
     }
 
+    /**
+     * One resource a data event acts on, as its record's {@code resources} element names it:
+     * {@code {"accountId", "type", "ARN"}}.
+     */
+    public record DataEventResource(String accountId, String type, String arn) {
+    }
+
+    /**
+     * One data plane call of a service other than S3, recorded as CloudTrail records a data event: "Data
+     * events provide information about the resource operations performed on or in a resource", which
+     * "CloudTrail doesn't log ... by default", and which "The CloudTrail Event history doesn't record"
+     * (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html).
+     * {@code requestParameters} and {@code responseElements} are written as the service records them, a JSON
+     * null when null; {@code sourceIp}, {@code userAgent}, {@code errorCode}, {@code errorMessage} and
+     * {@code apiVersion} are left out of the record when null. {@code resources} are the resources the call
+     * acts on, which a trail's selectors are matched against.
+     */
+    public record DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
+                                 ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
+                                 String sourceIp, String userAgent, String errorCode, String errorMessage,
+                                 List<DataEventResource> resources, String apiVersion) {
+    }
+
+    /**
+     * Records one data event in the log files of every logging trail whose selectors select it, and puts it on
+     * EventBridge's default bus when one does ({@link CloudTrailEventBridgeDelivery}). Event history keeps no
+     * data event.
+     */
+    public void emitDataEvent(DataEventInput in) {
+        if (store.isEmpty()) {
+            return;
+        }
+        try {
+            String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
+            Supplier<String> callerArn = memoized(() -> buildUserIdentity(in.accessKeyId()).path("arn").asText());
+            List<DataEventFields> fields = in.resources().stream()
+                    .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
+                            resource.type(), resource.arn(), callerArn))
+                    .toList();
+            List<MatchedTrail> matched = trailsMatching(region, entry -> matchesDataEvent(entry, fields,
+                    in.readOnly(), in.resources()));
+            if (matched.isEmpty()) {
+                return;
+            }
+            ObjectNode record = buildDataRecord(in, region);
+            for (MatchedTrail trail : matched) {
+                append(new TrailKey(trail.region(), trail.trail().name(), region), record.deepCopy());
+            }
+            eventBridge.deliver(record.deepCopy());
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail data event {0}", in.eventName());
+        }
+    }
+
+    /**
+     * A data event's record, its members in the order of the SQS guide's {@code SendMessage} example and of
+     * the DynamoDB guide's {@code PutItem} one, which carry no {@code tlsDetails} Floci could know.
+     */
+    private ObjectNode buildDataRecord(DataEventInput in, String region) {
+        ObjectNode record = mapper.createObjectNode();
+        record.put("eventVersion", EVENT_VERSION);
+        record.set("userIdentity", buildUserIdentity(in.accessKeyId()));
+        record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
+        record.put("eventSource", in.eventSource());
+        record.put("eventName", in.eventName());
+        record.put("awsRegion", region);
+        if (in.sourceIp() != null) {
+            record.put("sourceIPAddress", in.sourceIp());
+        }
+        if (in.userAgent() != null) {
+            record.put("userAgent", in.userAgent());
+        }
+        if (in.errorCode() != null) {
+            record.put("errorCode", in.errorCode());
+            if (in.errorMessage() != null) {
+                record.put("errorMessage", in.errorMessage());
+            }
+        }
+        record.set("requestParameters", in.requestParameters() == null
+                ? mapper.nullNode() : in.requestParameters().deepCopy());
+        record.set("responseElements", in.responseElements() == null
+                ? mapper.nullNode() : in.responseElements().deepCopy());
+        record.put("requestID", UUID.randomUUID().toString());
+        record.put("eventID", UUID.randomUUID().toString());
+        record.put("readOnly", in.readOnly());
+        ArrayNode resources = record.putArray("resources");
+        for (DataEventResource resource : in.resources()) {
+            resources.addObject().put("accountId", resource.accountId()).put("type", resource.type())
+                    .put("ARN", resource.arn());
+        }
+        record.put("eventType", "AwsApiCall");
+        if (in.apiVersion() != null) {
+            record.put("apiVersion", in.apiVersion());
+        }
+        record.put("managementEvent", false);
+        record.put("recipientAccountId", regionResolver.getAccountId());
+        record.put("eventCategory", "Data");
+        return record;
+    }
+
     public void requeueRecords(TrailKey key, List<ObjectNode> records) {
         if (!records.isEmpty()) {
             List<PendingRecord> pending = records.stream()
@@ -934,12 +1035,43 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     // --- Helpers ---
 
     private List<MatchedTrail> trailsMatching(String region, S3EventInput in) {
-        return trailsMatching(region, entry -> {
-            List<AdvancedEventSelector> advanced = entry.advancedSelectors();
-            return advanced != null && !advanced.isEmpty()
-                    ? matchesAnyAdvancedSelector(advanced, in)
-                    : matchesAnySelector(entry.selectors() != null ? entry.selectors() : List.of(), in);
-        });
+        String partition = AwsRegions.partitionFor(region);
+        // Bucket-level operations (e.g. ListObjects) have no object key and are reported
+        // by CloudTrail as AWS::S3::Bucket resources, not AWS::S3::Object: matching real
+        // AWS behavior, an AWS::S3::Object DataResource selector must never match them.
+        DataEventResource resource = in.key() != null
+                ? new DataEventResource(null, "AWS::S3::Object", S3ResourceArns.object(partition, in.bucketName(), in.key()))
+                : new DataEventResource(null, "AWS::S3::Bucket", S3ResourceArns.bucket(partition, in.bucketName()));
+        boolean readOnly = isReadOnlyEvent(in.eventName());
+        List<DataEventFields> fields = List.of(new DataEventFields(S3_EVENT_SOURCE, in.eventName(), readOnly,
+                resource.type(), resource.arn(), memoized(() -> buildUserIdentity(in.accessKeyId()).path("arn").asText())));
+        return trailsMatching(region, entry -> matchesDataEvent(entry, fields, readOnly, List.of(resource)));
+    }
+
+    /**
+     * Whether a trail's selectors select a data event: its advanced event selectors when it has them, else its
+     * basic ones. {@code fields} are the event's fields, one view for each resource it acts on.
+     */
+    private static boolean matchesDataEvent(CloudTrailEntry entry, List<DataEventFields> fields, boolean readOnly,
+                                            List<DataEventResource> resources) {
+        List<AdvancedEventSelector> advanced = entry.advancedSelectors();
+        return advanced != null && !advanced.isEmpty()
+                ? matchesAdvancedSelectors(advanced, fields)
+                : matchesBasicSelectors(entry.selectors() != null ? entry.selectors() : List.of(), readOnly, resources);
+    }
+
+    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
+        return new Supplier<>() {
+            private T value;
+
+            @Override
+            public T get() {
+                if (value == null) {
+                    value = supplier.get();
+                }
+                return value;
+            }
+        };
     }
 
     private List<MatchedTrail> trailsMatching(String region, Predicate<CloudTrailEntry> matches) {
@@ -997,26 +1129,31 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         return matchesFieldValue(field, value);
     }
 
-    private boolean matchesAnySelector(List<EventSelector> selectors, S3EventInput in) {
-        if (selectors.isEmpty()) {
-            return false;
-        }
-        boolean isRead = isReadOnlyEvent(in.eventName());
+    /**
+     * Whether a trail's basic event selectors select a data event acting on {@code resources}. A basic
+     * selector's data resources can name only "{@code AWS::DynamoDB::Table}", "{@code AWS::Lambda::Function}" and
+     * "{@code AWS::S3::Object}"; "To log data events for all other resource types ... you must use
+     * AdvancedEventSelectors" (https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_DataResource.html).
+     * Package-private for unit testing.
+     */
+    static boolean matchesBasicSelectors(List<EventSelector> selectors, boolean readOnly,
+                                         List<DataEventResource> resources) {
         for (EventSelector sel : selectors) {
             String rwt = sel.readWriteType() == null ? "All" : sel.readWriteType();
-            if ("ReadOnly".equalsIgnoreCase(rwt) && !isRead) continue;
-            if ("WriteOnly".equalsIgnoreCase(rwt) && isRead) continue;
+            if ("ReadOnly".equalsIgnoreCase(rwt) && !readOnly) continue;
+            if ("WriteOnly".equalsIgnoreCase(rwt) && readOnly) continue;
 
             List<DataResource> dataResources = sel.dataResources();
             if (dataResources == null || dataResources.isEmpty()) {
                 continue;
             }
             for (DataResource dr : dataResources) {
-                if (!"AWS::S3::Object".equals(dr.type())) continue;
                 if (dr.values() == null) continue;
-                for (String v : dr.values()) {
-                    if (matchesS3DataResourceArn(v, in.bucketName(), in.key())) {
-                        return true;
+                for (DataEventResource resource : resources) {
+                    for (String v : dr.values()) {
+                        if (matchesDataResource(dr.type(), v, resource)) {
+                            return true;
+                        }
                     }
                 }
             }
@@ -1024,23 +1161,54 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         return false;
     }
 
-    private boolean matchesAnyAdvancedSelector(List<AdvancedEventSelector> selectors, S3EventInput in) {
-        String arn = regionResolver.buildGlobalArn("s3", "", in.bucketName() + (in.key() != null ? "/" + in.key() : ""));
-        // Bucket-level operations (e.g. ListObjects) have no object key and are reported
-        // by CloudTrail as AWS::S3::Bucket resources, not AWS::S3::Object: matching real
-        // AWS behavior, an AWS::S3::Object DataResource selector must never match them.
-        String resourceType = in.key() != null ? "AWS::S3::Object" : "AWS::S3::Bucket";
-        DataEventFields event = new DataEventFields(in.eventName(), resourceType, arn,
-                () -> buildUserIdentity(in.accessKeyId()).path("arn").asText());
+    private static final Pattern BARE_DYNAMODB_ARN = Pattern.compile("arn:" + AwsArnUtils.PARTITION_REGEX + ":dynamodb");
+
+    /**
+     * Whether a basic selector's data resource of {@code type} and value {@code configured} selects
+     * {@code resource}. An {@code AWS::S3::Object} resource selects the objects, and the buckets, its ARN or prefix
+     * names. An {@code AWS::DynamoDB::Table} one selects every table by the prefix {@code arn:aws:dynamodb} ("To log
+     * data events for all DynamoDB tables in your AWS account, specify the prefix as arn:aws:dynamodb", DataResource)
+     * and one table by its ARN, and a table's stream with it: "If you specify AWS::DynamoDB::Table as a resource
+     * type, it will log both DynamoDB table and DynamoDB streams events by default"
+     * (https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html), whose
+     * records name the table too.
+     */
+    private static boolean matchesDataResource(String type, String configured, DataEventResource resource) {
+        if ("AWS::S3::Object".equals(type)
+                && ("AWS::S3::Object".equals(resource.type()) || "AWS::S3::Bucket".equals(resource.type()))) {
+            String path = AwsArnUtils.resourceIfArnFor(resource.arn(), "s3").orElse("");
+            int slash = path.indexOf('/');
+            return slash < 0
+                    ? matchesS3DataResourceArn(configured, path, null)
+                    : matchesS3DataResourceArn(configured, path.substring(0, slash), path.substring(slash + 1));
+        }
+        if ("AWS::DynamoDB::Table".equals(type) && type.equals(resource.type())) {
+            return configured != null
+                    && (BARE_DYNAMODB_ARN.matcher(configured).matches() || configured.equals(resource.arn()));
+        }
+        return false;
+    }
+
+    /**
+     * Whether any of a trail's advanced event selectors selects a data event, {@code fields} being the event's
+     * fields seen from each resource it acts on: a selector names one resource type ("You can have only one
+     * resources.type field per selector"), and its {@code resources.ARN} is that resource's ("the value must
+     * exactly match the ARN of a valid resource of the type you've specified ... as the value of resources.type",
+     * https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html). Package-private
+     * for unit testing.
+     */
+    static boolean matchesAdvancedSelectors(List<AdvancedEventSelector> selectors, List<DataEventFields> fields) {
         for (AdvancedEventSelector sel : selectors) {
-            if (matchesAdvancedSelector(sel, event)) {
-                return true;
+            for (DataEventFields resource : fields) {
+                if (matchesAdvancedSelector(sel, resource)) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    private boolean matchesAdvancedSelector(AdvancedEventSelector selector, DataEventFields event) {
+    private static boolean matchesAdvancedSelector(AdvancedEventSelector selector, DataEventFields event) {
         List<AdvancedFieldSelector> fieldSelectors = selector.fieldSelectors();
         if (fieldSelectors == null || fieldSelectors.isEmpty()) {
             return false;
@@ -1059,9 +1227,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     /**
-     * The fields of an S3 data event that advanced event selectors filter on: "For CloudTrail data
-     * events, supported fields include eventCategory (required), eventName, eventSource, eventType,
-     * resources.type (required), readOnly, resources.ARN, sessionCredentialFromConsole, and
+     * The fields of a data event that advanced event selectors filter on, seen from one resource it acts on:
+     * "For CloudTrail data events, supported fields include eventCategory (required), eventName, eventSource,
+     * eventType, resources.type (required), readOnly, resources.ARN, sessionCredentialFromConsole, and
      * userIdentity.arn"
      * (https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html).
      * Each has the value the event's record carries. The caller's ARN takes an IAM lookup, so it is
@@ -1074,15 +1242,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      */
     static final class DataEventFields {
 
+        private final String eventSource;
         private final String eventName;
+        private final boolean readOnly;
         private final String resourceType;
         private final String resourceArn;
         private final Supplier<String> userIdentityArn;
         private String resolvedUserIdentityArn;
 
-        DataEventFields(String eventName, String resourceType, String resourceArn,
-                        Supplier<String> userIdentityArn) {
+        DataEventFields(String eventSource, String eventName, boolean readOnly, String resourceType,
+                        String resourceArn, Supplier<String> userIdentityArn) {
+            this.eventSource = eventSource;
             this.eventName = eventName;
+            this.readOnly = readOnly;
             this.resourceType = resourceType;
             this.resourceArn = resourceArn;
             this.userIdentityArn = userIdentityArn;
@@ -1091,10 +1263,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String value(String field) {
             return switch (field) {
                 case "eventCategory" -> "Data";
-                case "eventSource" -> S3_EVENT_SOURCE;
+                case "eventSource" -> eventSource;
                 case "eventName" -> eventName;
                 case "eventType" -> "AwsApiCall";
-                case "readOnly" -> Boolean.toString(isReadOnlyEvent(eventName));
+                case "readOnly" -> Boolean.toString(readOnly);
                 case "resources.type" -> resourceType;
                 case "resources.ARN" -> resourceArn;
                 case "userIdentity.arn" -> callerArn();
