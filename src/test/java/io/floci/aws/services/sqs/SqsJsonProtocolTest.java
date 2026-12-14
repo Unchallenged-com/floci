@@ -157,6 +157,35 @@ class SqsJsonProtocolTest {
             .body("Attributes.QueueArn", notNullValue());
     }
 
+    /**
+     * GetQueueAttributes refuses a name that is not a queue attribute, "InvalidAttributeName: The specified
+     * attribute doesn't exist" (API reference), with the message 2026 records of the call carry; a known
+     * attribute the queue does not set is no error.
+     */
+    @Test
+    @Order(6)
+    void getQueueAttributesRefusesAnUnknownAttributeName() {
+        given()
+            .contentType(CONTENT_TYPE)
+            .header("X-Amz-Target", "AmazonSQS.GetQueueAttributes")
+            .body("{\"QueueUrl\":\"" + queueUrl + "\",\"AttributeNames\":[\"QueueArn\",\"DummyAttributeName\"]}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("InvalidAttributeName"))
+            .body("message", equalTo("Unknown Attribute DummyAttributeName."));
+
+        given()
+            .contentType(CONTENT_TYPE)
+            .header("X-Amz-Target", "AmazonSQS.GetQueueAttributes")
+            .body("{\"QueueUrl\":\"" + queueUrl + "\",\"AttributeNames\":[\"RedrivePolicy\",\"Policy\"]}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(200);
+    }
+
     @Test
     @Order(6)
     void sendMessageBatchReturnsMd5OfMessageAttributes() {
