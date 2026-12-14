@@ -58,6 +58,8 @@ public class Image {
     private List<String> launchPermissionGroups = new ArrayList<>();
     private List<String> launchPermissionOrganizationArns = new ArrayList<>();
     private List<String> launchPermissionOrganizationalUnitArns = new ArrayList<>();
+    /** {@code v2.0} when instances launched from the image require IMDSv2 by default; null otherwise. */
+    private String imdsSupport;
 
     public Image() {}
 
@@ -92,6 +94,7 @@ public class Image {
         copy.launchPermissionGroups = new ArrayList<>(launchPermissionGroups);
         copy.launchPermissionOrganizationArns = new ArrayList<>(launchPermissionOrganizationArns);
         copy.launchPermissionOrganizationalUnitArns = new ArrayList<>(launchPermissionOrganizationalUnitArns);
+        copy.imdsSupport = imdsSupport;
         return copy;
     }
 
@@ -154,6 +157,9 @@ public class Image {
 
     public String getDockerImage() { return dockerImage; }
     public void setDockerImage(String dockerImage) { this.dockerImage = dockerImage; }
+
+    public String getImdsSupport() { return imdsSupport; }
+    public void setImdsSupport(String imdsSupport) { this.imdsSupport = imdsSupport; }
 
     public List<BlockDeviceMapping> getBlockDeviceMappings() { return blockDeviceMappings; }
     public void setBlockDeviceMappings(List<BlockDeviceMapping> blockDeviceMappings) { this.blockDeviceMappings = blockDeviceMappings; }

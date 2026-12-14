@@ -414,7 +414,7 @@ class Ec2QueryHandlerTest {
         Image image = new Image();
         image.setImageId("ami-0123456789abcdef1");
         image.setBlockDeviceMappings(List.of(deviceMapping("/dev/sda1", "snap-0123456789abcdef2")));
-        when(service.registerImage(eq("us-east-1"), eq("name"), any(), any(), any(), anyList()))
+        when(service.registerImage(eq("us-east-1"), eq("name"), any(), any(), any(), anyList(), any()))
                 .thenReturn(image);
         MultivaluedMap<String, String> params = new MultivaluedHashMap<>();
         params.putSingle("Name", "name");

@@ -2954,6 +2954,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     static final String LAUNCH_PERMISSION_ATTRIBUTE = "launchPermission";
     static final String DESCRIPTION_ATTRIBUTE = "description";
     static final String IMDS_SUPPORT_ATTRIBUTE = "imdsSupport";
+    /** The only {@code imdsSupport} value: "Valid Values: {@code v2.0}". */
+    static final String IMDS_V2 = "v2.0";
     /** The group that makes an AMI public. */
     static final String PUBLIC_GROUP = "all";
     /** DescribeImageAttribute's valid values for {@code Attribute}. */
@@ -5502,7 +5504,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         validateCreditSpecification(creditSpecificationCpuCredits);
         InstanceProfile launchProfile = resolveIamInstanceProfile(null, iamInstanceProfileArn);
         LaunchTemplateData.MetadataOptions launchMetadataOptions = LaunchTemplateData.MetadataOptions.merge(
-                LaunchTemplateData.MetadataOptions.launchDefaults(), metadataOptions);
+                imageMetadataDefaults(region, imageId), metadataOptions);
         ensureDefaultResources(region);
 
         // floci-kt9: a caller-supplied primary ENI (override-default-eni) governs its own
@@ -6080,6 +6082,27 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                     + imageArchitecture.get() + "' of the specified AMI.",
                             400);
                 });
+    }
+
+    /**
+     * The metadata options a launch from {@code imageId} starts from, before the launch's own: an AMI whose
+     * {@code imdsSupport} is {@code v2.0} gives "{@code HttpTokens} automatically set to {@code required}" and
+     * "{@code HttpPutResponseHopLimit} is set to {@code 2}". A value given at launch, in the request or its launch
+     * template, overrides it, each option on its own.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html">Order of precedence for instance metadata options</a>
+     */
+    private LaunchTemplateData.MetadataOptions imageMetadataDefaults(String region, String imageId) {
+        LaunchTemplateData.MetadataOptions defaults = LaunchTemplateData.MetadataOptions.launchDefaults();
+        boolean imdsV2 = registeredImageInAnyAccount(region, imageId)
+                .map(Image::getImdsSupport)
+                .filter(IMDS_V2::equals)
+                .isPresent();
+        if (imdsV2) {
+            defaults.setHttpTokens("required");
+            defaults.setHttpPutResponseHopLimit(2);
+        }
+        return defaults;
     }
 
     /** The architecture RunInstances names for an instance type: x86_64 for a type that also runs i386. */
@@ -11564,21 +11587,26 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * ModifyImageAttribute. "You can specify only one attribute at a time": {@code launchPermission}, whose
      * accounts, {@code all} group, organizations and OUs {@code add} and {@code remove} change, or
      * {@code description}. Only the owner may change an AMI: those it is shared with "can't delete, share, or
-     * modify it". {@code imdsSupport} is refused as unsupported, since Floci's AMIs do not carry it to the
-     * instances launched from them.
+     * modify it". {@code imdsSupport} takes {@code v2.0}: "After you set the value to {@code v2.0}, you can't undo
+     * it".
      *
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifyImageAttribute.html">ModifyImageAttribute</a>
      */
-    public void modifyImageAttribute(String region, String imageId, String attribute, String description,
+    public void modifyImageAttribute(String region, String imageId, String attribute, String value,
                                      LaunchPermissions add, LaunchPermissions remove, boolean dryRun) {
         requireImageId(imageId);
+        if (IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
+            requireImdsSupport(Objects.requireNonNullElse(value, ""));
+        }
         synchronized (imageRegistryLock) {
             Image image = ownedImage(region, imageId);
             if (dryRun) {
                 throw dryRunOperation();
             }
             if (DESCRIPTION_ATTRIBUTE.equals(attribute)) {
-                image.setDescription(description);
+                image.setDescription(value);
+            } else if (IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
+                image.setImdsSupport(value);
             } else {
                 Set<String> users = new LinkedHashSet<>(image.getLaunchPermissionUserIds());
                 Set<String> groups = new LinkedHashSet<>(image.getLaunchPermissionGroups());
@@ -12258,6 +12286,19 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     public Image registerImage(String region, String name, String description, String architecture,
                                String rootDeviceName, List<BlockDeviceMapping> blockDeviceMappings) {
+        return registerImage(region, name, description, architecture, rootDeviceName, blockDeviceMappings, null);
+    }
+
+    /**
+     * RegisterImage, with its {@code ImdsSupport}: "Set to {@code v2.0} to indicate that IMDSv2 is specified in the
+     * AMI"; null leaves it unset.
+     *
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RegisterImage.html">RegisterImage</a>
+     */
+    public Image registerImage(String region, String name, String description, String architecture,
+                               String rootDeviceName, List<BlockDeviceMapping> blockDeviceMappings,
+                               String imdsSupport) {
+        requireImdsSupport(imdsSupport);
         requireImageName(name);
         // The duplicate-name check is a read-modify-write over the whole image store, so two
         // registrations of the same name racing each other would both see no duplicate and both
@@ -12265,8 +12306,24 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // DeregisterImage scans before deleting a snapshot; both run under the registry lock so
         // a registration cannot slip between that scan and the delete.
         synchronized (imageRegistryLock) {
-            return registerImageLocked(region, name, description, architecture, rootDeviceName,
+            Image image = registerImageLocked(region, name, description, architecture, rootDeviceName,
                     blockDeviceMappings);
+            if (imdsSupport != null) {
+                image.setImdsSupport(imdsSupport);
+                registeredImages.put(key(region, image.getImageId()), image);
+            }
+            return image;
+        }
+    }
+
+    /**
+     * An {@code ImdsSupport} other than {@code v2.0} ("Valid Values: {@code v2.0}") is InvalidParameterValue: "A
+     * value specified in a parameter is not valid, is unsupported, or cannot be used" (Common client error codes).
+     */
+    private static void requireImdsSupport(String imdsSupport) {
+        if (imdsSupport != null && !IMDS_V2.equals(imdsSupport)) {
+            throw new AwsException("InvalidParameterValue",
+                    "Value (" + XmlBuilder.cleaned(imdsSupport) + ") for parameter imdsSupport is invalid.", 400);
         }
     }
 

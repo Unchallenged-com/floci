@@ -4499,6 +4499,7 @@ public class Ec2QueryHandler {
                     .elem("sourceImageId", img.getCreationSourceImageId())
                     .elem("sourceImageRegion", img.getCreationSourceImageRegion())
                     .elem("sourceInstanceId", img.getCreationSourceInstanceId())
+                    .elem("imdsSupport", img.getImdsSupport())
                     .raw(blockDeviceMappingXml(img.getBlockDeviceMappings()))
                     .raw(tagSetXml(img.getTags()))
                     .end("item");
@@ -4514,16 +4515,23 @@ public class Ec2QueryHandler {
      * {@code UserId}, {@code Group}, {@code OrganizationArn} or {@code OrganizationalUnitArn}; or as
      * {@code OperationType} ({@code add | remove}) applied to {@code UserId.N}, {@code UserGroup.N},
      * {@code OrganizationArn.N} and {@code OrganizationalUnitArn.N}. A description comes as
-     * {@code Description.Value}, or as {@code Value} beside {@code Attribute=description}.
+     * {@code Description.Value}, or as {@code Value} beside {@code Attribute=description}; {@code imdsSupport} as
+     * {@code ImdsSupport.Value}, or as {@code Value} beside {@code Attribute=imdsSupport}.
      *
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifyImageAttribute.html">ModifyImageAttribute</a>
      */
     private Response handleModifyImageAttribute(MultivaluedMap<String, String> p, String region) {
         String attribute = p.getFirst("Attribute");
         String description = p.getFirst("Description.Value");
-        if (p.getFirst("ImdsSupport.Value") != null || Ec2Service.IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
-            throw new AwsException("UnsupportedOperation",
-                    "The imdsSupport attribute of an image is not supported.", 400);
+        String imdsSupport = p.getFirst("ImdsSupport.Value");
+        if (imdsSupport != null || Ec2Service.IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
+            String value = imdsSupport != null ? imdsSupport : p.getFirst("Value");
+            if (value == null) {
+                throw new AwsException("MissingParameter", "The request must contain the parameter Value", 400);
+            }
+            service.modifyImageAttribute(region, p.getFirst("ImageId"), Ec2Service.IMDS_SUPPORT_ATTRIBUTE, value,
+                    null, null, dryRun(p));
+            return booleanResponse("ModifyImageAttribute");
         }
         if (description != null || Ec2Service.DESCRIPTION_ATTRIBUTE.equals(attribute)) {
             String value = description != null ? description : p.getFirst("Value");
@@ -4603,8 +4611,8 @@ public class Ec2QueryHandler {
 
     /**
      * DescribeImageAttribute: {@code launchPermission} lists an {@code item} per group, account, organization and
-     * OU; {@code description} carries the AMI's description; {@code productCodes} is empty, and the attributes
-     * Floci's AMIs do not carry (kernel, RAM disk, boot mode...) are answered without a value.
+     * OU; {@code description} and {@code imdsSupport} carry the AMI's; {@code productCodes} is empty, and the
+     * attributes Floci's AMIs do not carry (kernel, RAM disk, boot mode...) are answered without a value.
      *
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImageAttribute.html">DescribeImageAttribute</a>
      */
@@ -4626,6 +4634,8 @@ public class Ec2QueryHandler {
             }
             case Ec2Service.DESCRIPTION_ATTRIBUTE ->
                     xml.start("description").elem("value", image.getDescription()).end("description");
+            case Ec2Service.IMDS_SUPPORT_ATTRIBUTE ->
+                    xml.start("imdsSupport").elem("value", image.getImdsSupport()).end("imdsSupport");
             case "productCodes" -> xml.start("productCodes").end("productCodes");
             default -> xml.start(attribute).end(attribute);
         }
@@ -4785,7 +4795,8 @@ public class Ec2QueryHandler {
                 p.getFirst("Description"),
                 p.getFirst("Architecture"),
                 p.getFirst("RootDeviceName"),
-                mappings);
+                mappings,
+                p.getFirst("ImdsSupport"));
         applyResourceTags(imageTags, region, image.getImageId());
         XmlBuilder xml = new XmlBuilder()
                 .start("RegisterImageResponse", AwsNamespaces.EC2)
