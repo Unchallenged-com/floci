@@ -325,7 +325,8 @@ final class AslExecutorFixture {
                     lambdaTaskAuthorizer,
                     expressMaxExecutionTime,
                     nanoTime, null, emrTaskInvoker, emrServerlessTaskInvoker, null, nestedWaiter,
-                    eventBridgeInvoker, null, null, hostResolver != null ? hostResolver : InetAddress::getAllByName);
+                    eventBridgeInvoker, null, null, null, null,
+                    hostResolver != null ? hostResolver : InetAddress::getAllByName);
         }
     }
 }

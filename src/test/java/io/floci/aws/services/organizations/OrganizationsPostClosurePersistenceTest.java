@@ -100,6 +100,15 @@ class OrganizationsPostClosurePersistenceTest {
         Instance<AccountPlacementListener> listeners = mock(Instance.class);
         when(listeners.iterator()).thenAnswer(invocation -> placementListeners.iterator());
         return new OrganizationsService(storageFactory, JacksonConfig.jsonMapper(), config,
-                new RegionResolver("us-east-1", MANAGEMENT_ACCOUNT), AccountAccessRoleProvisioner.NOOP, listeners);
+                new RegionResolver("us-east-1", MANAGEMENT_ACCOUNT), AccountAccessRoleProvisioner.NOOP,
+                listeners, none(), none());
+    }
+
+    /** No listener of the kind: the test watches placements alone. */
+    @SuppressWarnings("unchecked")
+    private static <T> Instance<T> none() {
+        Instance<T> instance = mock(Instance.class);
+        when(instance.iterator()).thenAnswer(invocation -> List.<T>of().iterator());
+        return instance;
     }
 }

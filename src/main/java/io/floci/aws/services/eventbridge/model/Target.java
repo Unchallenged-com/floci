@@ -24,6 +24,7 @@ public class Target {
     private DeadLetterConfig deadLetterConfig;
     private HttpParameters httpParameters;
     private AppSyncParameters appSyncParameters;
+    private String roleSessionName;
 
     public Target() {}
 
@@ -82,6 +83,13 @@ public class Target {
 
     public AppSyncParameters getAppSyncParameters() { return appSyncParameters; }
     public void setAppSyncParameters(AppSyncParameters appSyncParameters) { this.appSyncParameters = appSyncParameters; }
+
+    /**
+     * The name of the session of {@code roleArn} each delivery to this target opens: not part of the API, it is the
+     * same for every delivery to the target, as CloudTrail records of a rule's deliveries name their sessions.
+     */
+    public String getRoleSessionName() { return roleSessionName; }
+    public void setRoleSessionName(String roleSessionName) { this.roleSessionName = roleSessionName; }
 
     @RegisterForReflection
     @JsonIgnoreProperties(ignoreUnknown = true)

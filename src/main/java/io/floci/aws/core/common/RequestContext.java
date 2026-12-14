@@ -17,6 +17,8 @@ public class RequestContext {
     private String partition;
     private String accessKeyId;
     private String sessionToken;
+    private String invokedBy;
+    private boolean forwardAccessSession;
     private Boolean iamGovernanceBypass;
     private String s3VirtualHostBucket;
     /**
@@ -96,6 +98,31 @@ public class RequestContext {
 
     public void setSessionToken(String sessionToken) {
         this.sessionToken = sessionToken;
+    }
+
+    /**
+     * The service principal that makes this scope's calls for the caller whose credential it carries, such as
+     * {@code cloudformation.amazonaws.com} provisioning a stack, or null for a caller's own request. Set only by
+     * {@link RequestScopes#runOnBehalf}.
+     */
+    public String getInvokedBy() {
+        return invokedBy;
+    }
+
+    public void setInvokedBy(String invokedBy) {
+        this.invokedBy = invokedBy;
+    }
+
+    /**
+     * Whether this scope's calls for {@link #getInvokedBy()} carry the caller's own credential, forwarded by the
+     * service, rather than the session of a role the service assumed. Set only by {@link RequestScopes#runOnBehalf}.
+     */
+    public boolean isForwardAccessSession() {
+        return forwardAccessSession;
+    }
+
+    public void setForwardAccessSession(boolean forwardAccessSession) {
+        this.forwardAccessSession = forwardAccessSession;
     }
 
     /**
