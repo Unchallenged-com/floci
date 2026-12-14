@@ -4568,8 +4568,10 @@ public class Ec2QueryHandler {
                         "Value (" + XmlBuilder.cleaned(group) + ") for parameter group is invalid.", 400);
             }
         }
+        boolean publicSharingBlocked = !Ec2BlockPublicAccessService.UNBLOCKED.equals(
+                blockPublicAccessService.getState(Ec2BlockPublicAccessService.Setting.IMAGE, region));
         service.modifyImageAttribute(region, p.getFirst("ImageId"), Ec2Service.LAUNCH_PERMISSION_ATTRIBUTE, null,
-                add, remove, dryRun(p));
+                add, remove, dryRun(p), publicSharingBlocked);
         return booleanResponse("ModifyImageAttribute");
     }
 

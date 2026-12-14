@@ -11594,6 +11594,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     public void modifyImageAttribute(String region, String imageId, String attribute, String value,
                                      LaunchPermissions add, LaunchPermissions remove, boolean dryRun) {
+        modifyImageAttribute(region, imageId, attribute, value, add, remove, dryRun, false);
+    }
+
+    /**
+     * ModifyImageAttribute in an account and region where block public access for AMIs may be on: "This blocks any
+     * attempts to make an AMI public", while "enabling block public access does not affect your AMIs that are
+     * already publicly available".
+     *
+     * @param publicSharingBlocked whether block public access for AMIs is on in the caller's account and region
+     * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-intro.html">Make your AMI public</a>
+     */
+    public void modifyImageAttribute(String region, String imageId, String attribute, String value,
+                                     LaunchPermissions add, LaunchPermissions remove, boolean dryRun,
+                                     boolean publicSharingBlocked) {
         requireImageId(imageId);
         if (IMDS_SUPPORT_ATTRIBUTE.equals(attribute)) {
             requireImdsSupport(Objects.requireNonNullElse(value, ""));
@@ -11602,6 +11616,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             Image image = ownedImage(region, imageId);
             if (dryRun) {
                 throw dryRunOperation();
+            }
+            if (publicSharingBlocked && add != null && add.groups().contains(PUBLIC_GROUP)) {
+                throw new AwsException("OperationNotPermitted", "You can\u2019t publicly share this image because"
+                        + " block public access for AMIs is enabled for this account. To publicly share the image,"
+                        + " you must call the DisableImageBlockPublicAccess API.", 400);
             }
             if (DESCRIPTION_ATTRIBUTE.equals(attribute)) {
                 image.setDescription(value);
