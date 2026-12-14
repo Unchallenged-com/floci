@@ -640,6 +640,9 @@ class CloudTrailS3CoverageIntegrationTest {
                     equalTo(sizes.get(i)));
         }
         assertThat(records.get(2).path("additionalEventData").path("bytesTransferredOut").asLong(), equalTo(2L));
+        // A HEAD answers headers alone: no byte of the object goes out.
+        assertThat(records.get(3).path("additionalEventData").path("bytesTransferredOut").asLong(-1L),
+                equalTo(0L));
     }
 
     @Test
