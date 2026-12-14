@@ -242,8 +242,9 @@ public class SnsJsonHandler {
         String endpoint = JsonNodes.asText(request.path("Endpoint"), null);
         Map<String, String> attributes = jsonNodeToMap(request.path("Attributes"));
         Subscription sub = snsService.subscribe(topicArn, protocol, endpoint, region, attributes);
+        boolean returnSubscriptionArn = request.path("ReturnSubscriptionArn").asBoolean(false);
         ObjectNode response = objectMapper.createObjectNode();
-        response.put("SubscriptionArn", sub.getSubscriptionArn());
+        response.put("SubscriptionArn", snsService.subscribeResult(sub, returnSubscriptionArn));
         return Response.ok(response).build();
     }
 
