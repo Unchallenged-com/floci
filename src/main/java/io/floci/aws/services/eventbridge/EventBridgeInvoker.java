@@ -106,6 +106,8 @@ public class EventBridgeInvoker {
     private final EventBridgeV2Service eventBridgeV2Service;
     private final ServiceRoleSessions serviceRoleSessions;
     private final EcsCloudTrailEvents ecsCloudTrailEvents;
+    private final CloudWatchLogsTargetInvoker logsTargetInvoker;
+    private final ApiGatewayTargetInvoker apiGatewayTargetInvoker;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -122,12 +124,14 @@ public class EventBridgeInvoker {
                               ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker,
                               EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
-                              EcsCloudTrailEvents ecsCloudTrailEvents) {
+                              EcsCloudTrailEvents ecsCloudTrailEvents, CloudWatchLogsTargetInvoker logsTargetInvoker,
+                              ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
-                eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents);
+                eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents, logsTargetInvoker,
+                apiGatewayTargetInvoker);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -139,7 +143,8 @@ public class EventBridgeInvoker {
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null);
+                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null, null,
+                null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -197,7 +202,7 @@ public class EventBridgeInvoker {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null,
-                null);
+                null, null, null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -208,7 +213,8 @@ public class EventBridgeInvoker {
                                ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker,
                                EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
-                               EcsCloudTrailEvents ecsCloudTrailEvents) {
+                               EcsCloudTrailEvents ecsCloudTrailEvents, CloudWatchLogsTargetInvoker logsTargetInvoker,
+                               ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -226,6 +232,8 @@ public class EventBridgeInvoker {
         this.eventBridgeV2Service = eventBridgeV2Service;
         this.serviceRoleSessions = serviceRoleSessions;
         this.ecsCloudTrailEvents = ecsCloudTrailEvents;
+        this.logsTargetInvoker = logsTargetInvoker;
+        this.apiGatewayTargetInvoker = apiGatewayTargetInvoker;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -461,6 +469,20 @@ public class EventBridgeInvoker {
                     throw new AwsException("ServiceNotAvailableException", "AppSync delivery is not available.", 400);
                 }
                 appSyncTargetInvoker.invoke(target, payload, ruleArn, regionResolver.getAccountId());
+            } else if (AwsArnUtils.isArnFor(arn, "logs")) {
+                if (logsTargetInvoker == null) {
+                    throw new AwsException("ServiceNotAvailableException",
+                            "CloudWatch Logs delivery is not available.", 400);
+                }
+                logsTargetInvoker.invoke(target, payload, eventJson, ruleArn);
+                LOG.debugv("EventBridge delivered to CloudWatch Logs: {0}", arn);
+            } else if (AwsArnUtils.isArnFor(arn, "execute-api")) {
+                if (apiGatewayTargetInvoker == null) {
+                    throw new AwsException("ServiceNotAvailableException", "API Gateway delivery is not available.", 400);
+                }
+                apiGatewayTargetInvoker.invoke(target, resolveHttpParameters(target.getHttpParameters(), eventJson),
+                        payload, ruleArn);
+                LOG.debugv("EventBridge delivered to API Gateway: {0}", arn);
             } else {
                 LOG.warnv("EventBridge: unsupported target ARN type: {0}", arn);
             }
@@ -548,6 +570,51 @@ public class EventBridgeInvoker {
 
     private List<String> resolveDynamicParameters(List<String> values, String eventJson) {
         return values == null ? null : values.stream().map(value -> resolveDynamicParameter(value, eventJson)).toList();
+    }
+
+    /**
+     * The target's {@code HttpParameters} with each JSON path value replaced from {@code eventJson}, the event as it
+     * matched: "If you provide a JSON Path (prefixed with "$."), it will be dynamically replaced at runtime with a
+     * value from the event payload (before input transformation)" (PutTargets). Only a value that is a path as a whole
+     * is one: "The entire value must be a JSON path, not just part of it" (EventBridge User Guide, "Dynamic path
+     * parameters"), which covers "all string, non-enum fields" of HttpParameters "except HeaderParameters keys".
+     */
+    HttpParameters resolveHttpParameters(HttpParameters parameters, String eventJson) {
+        if (parameters == null) {
+            return null;
+        }
+        HttpParameters resolved = new HttpParameters();
+        if (parameters.getPathParameterValues() != null) {
+            resolved.setPathParameterValues(parameters.getPathParameterValues().stream()
+                    .map(value -> resolveHttpParameter(value, eventJson))
+                    .toList());
+        }
+        resolved.setHeaderParameters(resolveHttpParameterValues(parameters.getHeaderParameters(), eventJson));
+        resolved.setQueryStringParameters(resolveHttpParameterValues(parameters.getQueryStringParameters(), eventJson));
+        return resolved;
+    }
+
+    private Map<String, String> resolveHttpParameterValues(Map<String, String> values, String eventJson) {
+        if (values == null) {
+            return null;
+        }
+        Map<String, String> resolved = new LinkedHashMap<>();
+        values.forEach((name, value) -> resolved.put(name, resolveHttpParameter(value, eventJson)));
+        return resolved;
+    }
+
+    // AWS does not document a path that matches nothing, null, an object or an array. The event is not delivered
+    // rather than calling a URL the rule does not describe; it is not retried, as the same event fails the same way.
+    private String resolveHttpParameter(String value, String eventJson) {
+        if (value == null || !value.startsWith("$.") || !DYNAMIC_PARAMETER_PATH.matcher(value).matches()) {
+            return value;
+        }
+        JsonNode node = extractNode(value, eventJson);
+        if (node.isMissingNode() || node.isNull() || node.isContainer()) {
+            throw new AwsException("InvalidParameterException", "The HTTP parameter " + value
+                    + " does not resolve to a string, number or boolean of the event.", 400);
+        }
+        return JsonNodes.asText(node);
     }
 
     /**
@@ -930,7 +997,7 @@ public class EventBridgeInvoker {
     }
 
     // 429 and 5xx are retried by TargetDispatcher (THROTTLING / ERROR_FROM_TARGET); any other non-2xx is permanent
-    private static void requireSuccess(int status, String what, URI uri) {
+    static void requireSuccess(int status, String what, URI uri) {
         if (status / 100 == 2) {
             return;
         }
