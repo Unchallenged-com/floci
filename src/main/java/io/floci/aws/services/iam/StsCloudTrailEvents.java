@@ -14,6 +14,7 @@ import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.iam.model.SessionCreds;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -27,9 +28,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -197,6 +202,59 @@ public class StsCloudTrailEvents implements ManagementEventSource {
             cloudTrail.emitManagementEvent(event);
         } else {
             cloudTrail.emitManagementEvent(event, roleAccount, otherAccountCaller(caller));
+        }
+    }
+
+    /**
+     * Records the {@code AssumeRole} with which {@code service} opened {@code credentials}, a session named
+     * {@code sessionName} of {@code roleArn} (whose ID is {@code roleId}) issued at {@code issuedAt} for
+     * {@code durationSeconds}, in the role's account and {@code region}, as 2026 records of the AssumeRole an
+     * EventBridge rule makes for each delivery write it: {@code userIdentity} is the service alone
+     * ({@code "type": "AWSService"}, {@code invokedBy}), which is also the {@code sourceIPAddress} and the
+     * {@code userAgent}; {@code requestParameters} are the role, the session name and {@code durationSeconds};
+     * {@code responseElements} are the credentials, without their secret, the assumed role user and the token's
+     * size; {@code additionalEventData} holds the {@code ExtendedRequestId} of a Regional endpoint alone; the role is
+     * the record's {@code resources}; and the record carries a {@code sharedEventID}. The credentials' expiration is
+     * written as those records write it ({@code "2026-09-15T21:18:26Z"}), and the token's size as STS measures it
+     * here. A record that cannot be built is logged, not raised.
+     */
+    public void recordServiceAssumeRole(String service, String roleArn, String roleId, String sessionName,
+                                        SessionCreds credentials, Instant issuedAt, int durationSeconds,
+                                        String region) {
+        try {
+            AwsArnUtils.Arn role = AwsArnUtils.parse(roleArn);
+            ObjectNode requestParameters = MAPPER.createObjectNode()
+                    .put("roleArn", roleArn)
+                    .put("roleSessionName", sessionName)
+                    .put("durationSeconds", durationSeconds);
+            ObjectNode result = MAPPER.createObjectNode();
+            result.putObject("credentials")
+                    .put("accessKeyId", credentials.accessKeyId())
+                    .put("sessionToken", credentials.sessionToken())
+                    .put("expiration", DateTimeFormatter.ISO_INSTANT.format(
+                            issuedAt.plusSeconds(durationSeconds).truncatedTo(ChronoUnit.SECONDS)));
+            result.putObject("assumedRoleUser")
+                    .put("assumedRoleId", roleId + ":" + sessionName)
+                    .put("arn", AwsArnUtils.Arn.global(role.partition(), "sts", role.accountId(),
+                            "assumed-role/" + role.resourceId() + "/" + sessionName).toString());
+            int tokenSize = credentials.sessionToken().getBytes(StandardCharsets.UTF_8).length;
+            int utilization = StsQueryHandler.sessionTokenUtilization(tokenSize);
+            result.put("packedPolicySize", utilization)
+                    .put("sessionTokenUtilization", utilization)
+                    .put("sessionTokenSize", tokenSize);
+            ObjectNode additionalEventData = MAPPER.createObjectNode()
+                    .put("ExtendedRequestId", extendedRequestId(region, issuedAt.toEpochMilli(), false));
+            ArrayNode resources = MAPPER.createArrayNode();
+            resource(resources, roleArn, "AWS::IAM::Role");
+            ObjectNode identity = MAPPER.createObjectNode().put("type", "AWSService").put("invokedBy", service);
+            CloudTrailService.ManagementEventInput event = new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
+                    "AssumeRole", region, null, requestParameters, result, isReadOnly("AssumeRole"), service,
+                    service, UUID.randomUUID().toString(), null, null, false, identity, additionalEventData,
+                    resources);
+            RequestScopes.runAs(role.accountId(),
+                    () -> cloudTrail.emitServiceCall(event, UUID.randomUUID().toString()));
+        } catch (RuntimeException e) {
+            LOG.warnv(e, "Failed to record {0}'s AssumeRole of {1} in CloudTrail", service, roleArn);
         }
     }
 

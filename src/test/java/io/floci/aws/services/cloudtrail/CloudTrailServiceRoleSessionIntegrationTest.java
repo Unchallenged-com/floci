@@ -15,9 +15,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +111,90 @@ class CloudTrailServiceRoleSessionIntegrationTest {
             assertThat(keys.get(cluster).get(1), not(equalTo(keys.get(cluster).get(0))));
         }
         assertThat(sessions.get(otherClusterArn).get(0), not(equalTo(sessions.get(clusterArn).get(0))));
+    }
+
+    /**
+     * Each delivery's session is opened by an {@code AssumeRole} EventBridge makes in its own name, recorded as 2026
+     * records of a rule's deliveries write it: {@code userIdentity} the service alone, which is also the
+     * {@code sourceIPAddress} and {@code userAgent}, the role, the target's session name and {@code durationSeconds}
+     * 3600 as {@code requestParameters}, the session's credentials, expiring an hour later, as
+     * {@code responseElements}, the role as {@code resources}, an {@code ExtendedRequestId} alone as
+     * {@code additionalEventData}, and a {@code sharedEventID}.
+     */
+    @Test
+    void aRuleDeliveryRecordsTheAssumeRoleThatOpensItsSession() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "eb-assume-" + suffix;
+        String roleArn = role(account, role, EVENTS);
+        String clusterArn = cluster(account, "eb-assume-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "eb-assume-" + suffix);
+        String rule = "eb-assume-" + suffix;
+        events(account, "PutRule", """
+                {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.assume\\"]}"}""".formatted(rule));
+        events(account, "PutTargets", """
+                {"Rule":"%s","Targets":[{"Id":"ecs","Arn":"%s","RoleArn":"%s",
+                  "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}}]}"""
+                .formatted(rule, clusterArn, roleArn, taskDefinitionArn));
+
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.assume\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.assume\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+
+        List<JsonNode> runs = runTasks(account, 2);
+        List<JsonNode> assumptions = records(account, "AssumeRole", 2);
+        for (int i = 0; i < 2; i++) {
+            JsonNode record = assumptions.get(i);
+            JsonNode run = runs.get(i);
+            JsonNode caller = run.path("userIdentity");
+            String session = caller.path("arn").asString().substring(caller.path("arn").asString().lastIndexOf('/') + 1);
+            assertThat(record.toString(), record.path("eventVersion").asString(), equalTo("1.11"));
+            assertThat(record.path("userIdentity"), equalTo(MAPPER.readTree(
+                    "{\"type\":\"AWSService\",\"invokedBy\":\"" + EVENTS + "\"}")));
+            assertThat(record.path("eventSource").asString(), equalTo("sts.amazonaws.com"));
+            assertThat(record.path("awsRegion").asString(), equalTo(REGION));
+            assertThat(record.path("sourceIPAddress").asString(), equalTo(EVENTS));
+            assertThat(record.path("userAgent").asString(), equalTo(EVENTS));
+            assertThat(record.path("requestParameters"), equalTo(MAPPER.readTree(
+                    "{\"roleArn\":\"" + roleArn + "\",\"roleSessionName\":\"" + session
+                            + "\",\"durationSeconds\":3600}")));
+            JsonNode response = record.path("responseElements");
+            JsonNode credentials = response.path("credentials");
+            assertThat(credentials.path("accessKeyId").asString(), equalTo(caller.path("accessKeyId").asString()));
+            assertThat(credentials.path("sessionToken").asString(), matchesPattern("\\S+"));
+            assertThat(credentials.has("secretAccessKey"), equalTo(false));
+            long lifetime = Duration.between(Instant.parse(record.path("eventTime").asString()),
+                    Instant.parse(credentials.path("expiration").asString())).toSeconds();
+            assertThat(lifetime >= 3599 && lifetime <= 3601, equalTo(true));
+            assertThat(response.path("assumedRoleUser").path("assumedRoleId").asString(),
+                    equalTo(caller.path("principalId").asString()));
+            assertThat(response.path("assumedRoleUser").path("arn").asString(), equalTo(caller.path("arn").asString()));
+            assertThat(response.path("sessionTokenSize").isInt(), equalTo(true));
+            assertThat(response.path("sessionTokenUtilization").asInt(),
+                    equalTo(response.path("sessionTokenSize").asInt() * 100 / 4096));
+            assertThat(response.path("packedPolicySize").asInt(),
+                    equalTo(response.path("sessionTokenUtilization").asInt()));
+            JsonNode additional = record.path("additionalEventData");
+            assertThat(additional.size(), equalTo(1));
+            assertThat(new String(Base64.getDecoder().decode(additional.path("ExtendedRequestId").asString()),
+                    StandardCharsets.UTF_8), matchesPattern("1:" + REGION + ":S:\\d+:R:[A-Za-z0-9]{8}"));
+            assertThat(record.path("readOnly").asBoolean(false), equalTo(true));
+            assertThat(record.path("resources"), equalTo(MAPPER.readTree("[{\"accountId\":\"" + account
+                    + "\",\"type\":\"AWS::IAM::Role\",\"ARN\":\"" + roleArn + "\"}]")));
+            assertThat(record.path("eventType").asString(), equalTo("AwsApiCall"));
+            assertThat(record.path("managementEvent").asBoolean(), equalTo(true));
+            assertThat(record.path("eventCategory").asString(), equalTo("Management"));
+            assertThat(record.path("recipientAccountId").asString(), equalTo(account));
+            assertThat(record.path("sharedEventID").asString(), matchesPattern("[0-9a-f-]{36}"));
+            assertThat(record.path("requestID").asString(), not(equalTo("")));
+            assertThat(record.has("tlsDetails"), equalTo(false));
+            assertThat(record.has("errorCode"), equalTo(false));
+        }
+        // One session name for the target, a new AssumeRole and new credentials for each delivery.
+        assertThat(assumptions.get(1).path("requestParameters").path("roleSessionName"),
+                equalTo(assumptions.get(0).path("requestParameters").path("roleSessionName")));
+        assertThat(assumptions.get(1).path("responseElements").path("credentials").path("accessKeyId"),
+                not(equalTo(assumptions.get(0).path("responseElements").path("credentials").path("accessKeyId"))));
+        assertThat(assumptions.get(1).path("sharedEventID"), not(equalTo(assumptions.get(0).path("sharedEventID"))));
     }
 
     @Test

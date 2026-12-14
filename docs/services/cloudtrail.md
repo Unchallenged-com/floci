@@ -136,8 +136,22 @@ call is recorded as that session's, made through the service:
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
-`Credentials` runs as before. The `AssumeRole` record of each session, and the calls a `.sync` task makes while it
-waits, are not recorded.
+`Credentials` runs as before.
+
+EventBridge's `AssumeRole` of each session is recorded in the role's account, before the calls the session makes, as
+2026 records of a rule's deliveries write it:
+
+- `userIdentity` is the service alone (`{"type": "AWSService", "invokedBy": "events.amazonaws.com"}`), which is also
+  the `sourceIPAddress` and the `userAgent`; there is no `tlsDetails`.
+- `requestParameters` are `roleArn`, `roleSessionName` and `"durationSeconds": 3600`; `responseElements` are the
+  session's `credentials` (`accessKeyId`, `sessionToken` and an `expiration` an hour later, written as those records
+  write it, `2026-09-15T21:18:26Z`), its `assumedRoleUser`, and `packedPolicySize`, `sessionTokenUtilization` and
+  `sessionTokenSize`, measured as [STS](#sts-coverage) measures a token here.
+- `additionalEventData` holds `ExtendedRequestId` alone, that of a Regional endpoint (`R`); `resources` is the role
+  (`AWS::IAM::Role`); `readOnly` is `true`; and the record carries a `sharedEventID`.
+
+Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
+recorded.
 
 ## Encryption and CloudWatch Logs settings
 
@@ -298,7 +312,8 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
   the calling account and the account where the AWS STS operation is performed". The role's account records the
   caller as an `AWSAccount`, by its `accountId` and `principalId` ("Account number and principal ID (if a user)", the
   guide's table). The two records carry the same time, `requestID` and `sharedEventID`, each its own `eventID` and
-  `recipientAccountId`; a call in one account carries no `sharedEventID`. A refused one is recorded in the caller's
+  `recipientAccountId`; a call in one account carries no `sharedEventID`, but for
+  [EventBridge's](#calls-a-service-makes-with-a-role-it-assumes). A refused one is recorded in the caller's
   account alone: "CloudTrail does not log denied AWS STS requests in the target account for cross-account role
   assumptions". `AssumeRoot` is recorded in the caller's account alone.
 - An error is recorded under the code STS answered with. A refused call (`AccessDenied`) is recorded with its message

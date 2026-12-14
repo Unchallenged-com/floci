@@ -30,16 +30,24 @@ public class ServiceRoleSessions {
     /** The credentials are what IAM enforcement authorizes a caller against, so they come from a CSPRNG. */
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
+    /**
+     * The {@code durationSeconds} of the AssumeRole a service records for a session, as 2026 records of an
+     * EventBridge rule's deliveries carry it.
+     */
+    private static final int RECORDED_DURATION_SECONDS = 3600;
+
     private final IamService iamService;
+    private final StsCloudTrailEvents stsCloudTrailEvents;
     private final Clock clock;
 
     @Inject
-    public ServiceRoleSessions(IamService iamService) {
-        this(iamService, Clock.systemUTC());
+    public ServiceRoleSessions(IamService iamService, StsCloudTrailEvents stsCloudTrailEvents) {
+        this(iamService, stsCloudTrailEvents, Clock.systemUTC());
     }
 
-    ServiceRoleSessions(IamService iamService, Clock clock) {
+    ServiceRoleSessions(IamService iamService, StsCloudTrailEvents stsCloudTrailEvents, Clock clock) {
         this.iamService = iamService;
+        this.stsCloudTrailEvents = stsCloudTrailEvents;
         this.clock = clock;
     }
 
@@ -50,8 +58,24 @@ public class ServiceRoleSessions {
     /**
      * Opens a session named {@code sessionName} of {@code roleArn} for {@code service}, registered under
      * {@code accountId}; empty when IAM holds no such role, so the service's calls run as they did without one.
+     * The {@code AssumeRole} that opens it is not recorded.
      */
     public Optional<Session> open(String service, String roleArn, String accountId, String sessionName) {
+        return open(service, roleArn, accountId, sessionName, null);
+    }
+
+    /**
+     * As {@link #open}, for a service whose {@code AssumeRole} of the role CloudTrail records: the session is
+     * recorded as opened by that call in {@code region}, in the role's account
+     * ({@link StsCloudTrailEvents#recordServiceAssumeRole}).
+     */
+    public Optional<Session> assume(String service, String roleArn, String accountId, String sessionName,
+                                    String region) {
+        return open(service, roleArn, accountId, sessionName, region);
+    }
+
+    private Optional<Session> open(String service, String roleArn, String accountId, String sessionName,
+                                   String recordedRegion) {
         if (roleArn == null || accountId == null || accountId.isBlank() || !AwsArnUtils.isArnFor(roleArn, "iam")) {
             return Optional.empty();
         }
@@ -69,6 +93,10 @@ public class ServiceRoleSessions {
         iamService.registerServiceRoleSession(accountId, credentials.accessKeyId(), credentials.secretAccessKey(),
                 credentials.sessionToken(), roleArn, sessionName, role.get().getRoleId() + ":" + sessionName,
                 issuedAt);
+        if (recordedRegion != null && stsCloudTrailEvents != null) {
+            stsCloudTrailEvents.recordServiceAssumeRole(service, roleArn, role.get().getRoleId(), sessionName,
+                    credentials, issuedAt, RECORDED_DURATION_SECONDS, recordedRegion);
+        }
         return Optional.of(new Session(accountId, RequestScopes.OnBehalf.serviceRoleSession(
                 credentials.accessKeyId(), credentials.sessionToken(), service)));
     }
