@@ -563,16 +563,19 @@ public class EventBridgeInvoker {
     }
 
     /**
-     * The session of {@code target}'s role EventBridge runs an ECS task with, named by 32 hexadecimal digits and
-     * opened for each delivery, as 2026 records of the RunTask calls of a rule's deliveries name theirs; empty
-     * without a role IAM holds, or without what records the call.
+     * The session of {@code target}'s role EventBridge runs an ECS task with, opened for each delivery with new
+     * credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries, as 2026
+     * records of a rule's deliveries name theirs; empty without a role IAM holds, or without what records the call.
      */
     private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target) {
         if (serviceRoleSessions == null || ecsCloudTrailEvents == null || target.getRoleArn() == null) {
             return Optional.empty();
         }
+        // A target stored before targets kept a session name has none.
+        String sessionName = target.getRoleSessionName() != null
+                ? target.getRoleSessionName() : ServiceRoleSessions.hexName(32);
         return serviceRoleSessions.open(EVENTS_PRINCIPAL, target.getRoleArn(),
-                AwsArnUtils.accountOrDefault(target.getRoleArn(), null), ServiceRoleSessions.hexName(32));
+                AwsArnUtils.accountOrDefault(target.getRoleArn(), null), sessionName);
     }
 
     /** The RunTask request {@link #deliverToEcsRunTask} makes, with its members as the ECS API names them. */

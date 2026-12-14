@@ -161,8 +161,9 @@ aws events put-events \
 
 ## ECS targets in CloudTrail
 
-A rule delivers to an ECS target with a `RoleArn` as a session of that role, opened for the delivery, and CloudTrail
-records the `RunTask` as that session's call, invoked by `events.amazonaws.com`
+A rule delivers to an ECS target with a `RoleArn` as a session of that role, opened for the delivery with new
+credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries; CloudTrail records
+the `RunTask` as that session's call, invoked by `events.amazonaws.com`
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
 A target whose role IAM does not hold runs its task as before, unrecorded.
 

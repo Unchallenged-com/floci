@@ -126,7 +126,7 @@ call is recorded as that session's, made through the service:
 
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
-| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one for each delivery | an ECS target's `RunTask` |
+| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask` |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with

@@ -18,13 +18,16 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -38,9 +41,9 @@ import static org.hamcrest.Matchers.startsWith;
  * {@code sourceIPAddress} ("For services in AWS, only the DNS name is displayed") and its {@code userAgent}, and the
  * record has no {@code tlsDetails} (CloudTrail userIdentity and record contents references). As 2026 records of a
  * rule's {@code RunTask} and of an execution's calls write them: the role's session with its key and its
- * {@code sessionContext}, a rule's session named by 32 hexadecimal digits and opened for each delivery, a Standard
- * execution's by 32 letters and an Express execution's {@code step-functions-express-} and 8 hexadecimal digits, each
- * the same for every call of the execution.
+ * {@code sessionContext}, a rule target's session named by 32 hexadecimal digits, the same name for each of the
+ * target's deliveries and opened anew for each, a Standard execution's by 32 letters and an Express execution's
+ * {@code step-functions-express-} and 8 hexadecimal digits, each the same for every call of the execution.
  */
 @QuarkusTest
 class CloudTrailServiceRoleSessionIntegrationTest {
@@ -68,30 +71,44 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         String role = "eb-ecs-" + suffix;
         String roleArn = role(account, role, EVENTS);
         String clusterArn = cluster(account, "eb-ecs-" + suffix);
+        String otherClusterArn = cluster(account, "eb-ecs-other-" + suffix);
         String taskDefinitionArn = taskDefinition(account, "eb-ecs-" + suffix);
         String rule = "eb-ecs-" + suffix;
         events(account, "PutRule", """
                 {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.invoked\\"]}"}""".formatted(rule));
         events(account, "PutTargets", """
                 {"Rule":"%s","Targets":[{"Id":"ecs","Arn":"%s","RoleArn":"%s",
+                  "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}},
+                  {"Id":"other","Arn":"%s","RoleArn":"%s",
                   "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}}]}"""
-                .formatted(rule, clusterArn, roleArn, taskDefinitionArn));
+                .formatted(rule, clusterArn, roleArn, taskDefinitionArn,
+                        otherClusterArn, roleArn, taskDefinitionArn));
 
         events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.invoked\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
         events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.invoked\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
 
-        List<JsonNode> runs = runTasks(account, 2);
-        List<String> sessions = new ArrayList<>();
+        List<JsonNode> runs = runTasks(account, 4);
+        Map<String, List<String>> sessions = new HashMap<>();
+        Map<String, List<String>> keys = new HashMap<>();
         for (JsonNode run : runs) {
-            sessions.add(assertInvoked(run, account, role, roleArn, EVENTS, "[0-9a-f]{32}"));
-            assertThat(run.path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
+            String cluster = run.path("requestParameters").path("cluster").asString();
+            sessions.computeIfAbsent(cluster, c -> new ArrayList<>())
+                    .add(assertInvoked(run, account, role, roleArn, EVENTS, "[0-9a-f]{32}"));
+            keys.computeIfAbsent(cluster, c -> new ArrayList<>())
+                    .add(run.path("userIdentity").path("accessKeyId").asString());
             assertThat(run.path("requestParameters").path("taskDefinition").asString(), equalTo(taskDefinitionArn));
             assertThat(run.path("requestParameters").path("count").asInt(), equalTo(1));
             assertThat(run.path("responseElements").path("tasks").get(0).path("clusterArn").asString(),
-                    equalTo(clusterArn));
+                    equalTo(cluster));
         }
-        // A session for each delivery, as each of the records names its own.
-        assertThat(sessions.get(0), not(equalTo(sessions.get(1))));
+        assertThat(sessions.keySet(), containsInAnyOrder(clusterArn, otherClusterArn));
+        // One session name for each target, the same for each of its deliveries, with new credentials each time.
+        for (String cluster : List.of(clusterArn, otherClusterArn)) {
+            assertThat(sessions.get(cluster), hasSize(2));
+            assertThat(sessions.get(cluster).get(1), equalTo(sessions.get(cluster).get(0)));
+            assertThat(keys.get(cluster).get(1), not(equalTo(keys.get(cluster).get(0))));
+        }
+        assertThat(sessions.get(otherClusterArn).get(0), not(equalTo(sessions.get(clusterArn).get(0))));
     }
 
     @Test
