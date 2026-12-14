@@ -5,6 +5,7 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.core.common.StoredResourceArns;
+import io.floci.aws.services.ecs.EcsCloudTrailEvents;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.lambda.LambdaController;
 import io.floci.aws.services.secretsmanager.SecretsManagerJsonHandler;
@@ -33,15 +34,17 @@ public class SdkManagementTaskInvoker {
             "LastModified", "StartingPositionTimestamp", "StabilityStatusAt");
 
     private final EcsJsonHandler ecs;
+    private final EcsCloudTrailEvents ecsCloudTrailEvents;
     private final LambdaController lambda;
     private final SecretsManagerJsonHandler secrets;
     private final ServiceRegistry registry;
     private final ObjectMapper mapper;
 
     @Inject
-    public SdkManagementTaskInvoker(EcsJsonHandler ecs, LambdaController lambda, SecretsManagerJsonHandler secrets,
-                                     ServiceRegistry registry, ObjectMapper mapper) {
+    public SdkManagementTaskInvoker(EcsJsonHandler ecs, EcsCloudTrailEvents ecsCloudTrailEvents, LambdaController lambda,
+                                     SecretsManagerJsonHandler secrets, ServiceRegistry registry, ObjectMapper mapper) {
         this.ecs = ecs;
+        this.ecsCloudTrailEvents = ecsCloudTrailEvents;
         this.lambda = lambda;
         this.secrets = secrets;
         this.registry = registry;
@@ -119,8 +122,13 @@ public class SdkManagementTaskInvoker {
 
     private Response dispatch(StatesIntegration integration, JsonNode input, String region) {
         return switch (integration.service()) {
-            case "ecs" -> ecs.handle(AslExecutor.capitalizeFirst(integration.api()),
-                    AslExecutor.recaseKeys(mapper, input, false, DICTIONARIES), region);
+            case "ecs" -> {
+                String action = AslExecutor.capitalizeFirst(integration.api());
+                JsonNode request = AslExecutor.recaseKeys(mapper, input, false, DICTIONARIES);
+                // Made with the execution role's session, the call is recorded as that session's.
+                yield ecsCloudTrailEvents.recordedInProcess(action, request, region,
+                        () -> ecs.handle(action, request, region));
+            }
             case "secretsmanager" -> secrets.handle("DescribeSecret", input, region);
             case "lambda" -> switch (integration.api()) {
                 case "listEventSourceMappings" -> {
