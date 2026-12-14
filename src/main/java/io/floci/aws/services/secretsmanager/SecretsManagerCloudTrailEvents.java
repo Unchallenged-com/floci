@@ -23,6 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.Set;
 
@@ -40,7 +43,8 @@ import java.util.Set;
  * {@code requestParameters} and {@code responseElements} are the request's and the result's members
  * named with a lower first letter ({@code secretId}, {@code filters: [{"key", "values"}]}), typed as
  * botocore's Secrets Manager model types them ({@link CloudTrailShapes}), as a 2024 record of
- * {@code ListSecrets} shows them ({@code "maxResults": 100}). A member the model marks sensitive is
+ * {@code ListSecrets} shows them ({@code "maxResults": 100}), and a timestamp in ISO 8601 to the second,
+ * as 2026 {@code DeleteSecret} records write {@code "deletionDate"}. A member the model marks sensitive is
  * left out: the API Reference says of {@code SecretString} and {@code SecretBinary} "This field
  * contains sensitive information, so the service does not include it in AWS CloudTrail log
  * entries" (https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_GetSecretValue.html).
@@ -74,6 +78,12 @@ public class SecretsManagerCloudTrailEvents implements ManagementEventSource {
     /** The calls whose records name the secret, when the request names it by its ARN. */
     private static final Set<String> NAME_THE_SECRET = Set.of("DeleteSecret", "DescribeSecret",
             "GetResourcePolicy", "GetSecretValue", "PutSecretValue");
+    /**
+     * A timestamp in ISO 8601 to the second rather than the epoch seconds answered, as eventVersion 1.11
+     * records of 2026 write a DeleteSecret's {@code "deletionDate"} ({@code "2026-09-24T06:32:38Z"}).
+     */
+    private static final DateTimeFormatter RECORD_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -109,7 +119,8 @@ public class SecretsManagerCloudTrailEvents implements ManagementEventSource {
             }
             boolean succeeded = errorCode == null && response != null && response.getStatus() < 400;
             ObjectNode result = succeeded && !catalog.isReadOnly(action) && response.getEntity() != null
-                    ? withSecretArn(shapes.result(action, mapper.valueToTree(response.getEntity()))) : null;
+                    ? withIsoTimestamps(withSecretArn(shapes.result(action, mapper.valueToTree(response.getEntity()))))
+                    : null;
             return cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request),
                     accounts.extractAccessKeyId(authorization), region, request(currentRequest.getCurrent()), result,
                     errorCode, errorMessage, resources(action, request, succeeded ? response : null, errorCode)));
@@ -160,6 +171,33 @@ public class SecretsManagerCloudTrailEvents implements ManagementEventSource {
         resources.addObject().put("accountId", AwsArnUtils.accountOrDefault(secretId, "")).put("type", SECRET_TYPE)
                 .put("ARN", secretId);
         return resources;
+    }
+
+    /**
+     * {@code result} with the timestamps a write answers in ISO 8601 rather than in epoch seconds: a
+     * DeleteSecret's {@code deletionDate}, and the {@code lastAccessedDate} of each Region a
+     * CreateSecret, ReplicateSecretToRegions or RemoveRegionsFromReplication answers in
+     * {@code replicationStatus}, the only timestamps botocore's model gives a write's result.
+     */
+    private static ObjectNode withIsoTimestamps(ObjectNode result) {
+        if (result == null) {
+            return null;
+        }
+        isoTimestamp(result, "deletionDate");
+        for (JsonNode status : result.path("replicationStatus")) {
+            if (status instanceof ObjectNode region) {
+                isoTimestamp(region, "lastAccessedDate");
+            }
+        }
+        return result;
+    }
+
+    private static void isoTimestamp(ObjectNode node, String member) {
+        JsonNode value = node.get(member);
+        if (value != null && value.isNumber()) {
+            node.put(member, RECORD_TIMESTAMP.format(
+                    Instant.ofEpochMilli(Math.round(JsonNodes.asDouble(value, 0.0) * 1000))));
+        }
     }
 
     private ObjectNode withSecretArn(ObjectNode result) {
