@@ -70,7 +70,9 @@ address Quarkus's own proxy settings take from forwarding headers.
 ([CloudTrail record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)):
 the request ID the call was answered with, so that a caller can find the record of a call it made, a failed one
 included. The response carries it in `x-amz-request-id` and `x-amzn-RequestId`, and in its body where the protocol
-has one: a Query response's `RequestId`, an EC2 response's `requestId` and error's `RequestID`, EC2 Instance
+has one: a Query response's `RequestId`, a Query error's `RequestId` beside its `Error` (as the
+[SQS Developer Guide](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-api-responses.html)
+shows it, not in a `ResponseMetadata`), an EC2 response's `requestId` and error's `RequestID`, EC2 Instance
 Connect's `RequestId`, Route 53's and CloudFront's error `RequestId`, and an S3 error's `RequestId`. An S3 event
 notification names the request that caused it in `responseElements.x-amz-request-id`, and its EventBridge event
 in `request-id`. S3's is 16 uppercase letters and digits, as in
