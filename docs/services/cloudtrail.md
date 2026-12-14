@@ -413,8 +413,9 @@ refused. Each record follows the guide's examples of that operation (`ct-<operat
   (`kms-cloudtrail-events.json`, `make cloudtrail-events-sync`).
 - `requestParameters` and `responseElements` hold the members with a lower first letter, typed as botocore's KMS
   model types them (`kms-cloudtrail-shapes.json`), without plaintext and without any binary member ("The ciphertext in
-  the request and the plaintext in the response are omitted"), and a timestamp is written as the guide's examples write
-  one (`"creationDate": "Aug 10, 2022, 10:38:27 PM"`). A `Decrypt` record always carries the key it used as `keyId`
+  the request and the plaintext in the response are omitted"), and a timestamp is written in ISO 8601 to the second, as
+  records of `eventVersion` 1.11 write one (`"creationDate": "2026-09-24T06:29:24Z"`; the guide's examples,
+  `Aug 10, 2022, 10:38:27 PM`, show an earlier format). A `Decrypt` record always carries the key it used as `keyId`
   and its `encryptionAlgorithm`.
 - `responseElements` is `null` for a read-only call, the cryptographic operations included, and carries the key's ARN
   as `keyId` for `CreateAlias`, `CreateGrant`, `DeleteAlias`, `DisableKey`, `EnableKey`, `EnableKeyRotation`,

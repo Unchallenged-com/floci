@@ -47,8 +47,8 @@ class KmsCloudTrailIntegrationTest {
 
     private static final String REGION = "us-east-1";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
-    /** The record's timestamp format: "Aug 10, 2022, 10:38:27 PM". */
-    private static final String RECORD_TIME = "[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} (AM|PM)";
+    /** The record's timestamp format: "2026-09-24T06:29:24Z". */
+    private static final String RECORD_TIME = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z";
 
     @TestHTTPResource("/")
     static URI baseUri;
