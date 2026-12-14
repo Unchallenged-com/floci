@@ -29,6 +29,12 @@ public class OrganizationPolicy {
     /** Root, OU and account ids this policy is attached to, in attachment order. */
     private Set<String> targets = new LinkedHashSet<>();
 
+    /**
+     * When each target was attached, as a sequence across the organization's policies: the order in
+     * which the policies attached to one target apply.
+     */
+    private Map<String, Long> attachmentOrder = new LinkedHashMap<>();
+
     private Map<String, String> tags = new LinkedHashMap<>();
 
     public String getId() {
@@ -101,6 +107,14 @@ public class OrganizationPolicy {
 
     public void setTargets(Set<String> targets) {
         this.targets = targets;
+    }
+
+    public Map<String, Long> getAttachmentOrder() {
+        return attachmentOrder;
+    }
+
+    public void setAttachmentOrder(Map<String, Long> attachmentOrder) {
+        this.attachmentOrder = attachmentOrder;
     }
 
     public Map<String, String> getTags() {

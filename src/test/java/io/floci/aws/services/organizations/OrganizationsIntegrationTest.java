@@ -622,7 +622,8 @@ class OrganizationsIntegrationTest {
             .body("EffectivePolicy.PolicyType", equalTo("TAG_POLICY"))
             .body("EffectivePolicy.TargetId", equalTo(memberAccountId))
             .body("EffectivePolicy.LastUpdatedTimestamp", notNullValue())
-            .body("EffectivePolicy.PolicyContent", equalTo(TAG_POLICY_CONTENT));
+            // The effective policy is shown with its operators applied and left out.
+            .body("EffectivePolicy.PolicyContent", equalTo("{\"tags\":{\"CostCenter\":{\"tag_key\":\"CostCenter\"}}}"));
     }
 
     @Test
