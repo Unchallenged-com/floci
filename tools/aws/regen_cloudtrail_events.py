@@ -26,6 +26,10 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- Step Functions (https://docs.aws.amazon.com/step-functions/latest/dg/procedure-cloud-trail.html): the
+  calls its guide lists under "Management events in CloudTrail"; the file lists the ones Floci serves,
+  which regen_states_cloudtrail_shapes.py vendors the shapes of. StartSyncExecution and GetActivityTask
+  are data events.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -114,6 +118,22 @@ SERVICES: dict[str, Service] = {
             "TerminateInstances",
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+    ),
+    "states": Service(
+        guide="https://docs.aws.amazon.com/step-functions/latest/dg/procedure-cloud-trail.html",
+        # The guide's management events that Floci serves.
+        management_events=(
+            "CreateActivity", "CreateStateMachine", "CreateStateMachineAlias", "DeleteActivity",
+            "DeleteStateMachine", "DeleteStateMachineAlias", "DeleteStateMachineVersion", "DescribeActivity",
+            "DescribeExecution", "DescribeMapRun", "DescribeStateMachine", "DescribeStateMachineAlias",
+            "GetExecutionHistory", "ListActivities", "ListExecutions", "ListStateMachineAliases",
+            "ListStateMachineVersions", "ListStateMachines", "ListTagsForResource", "PublishStateMachineVersion",
+            "SendTaskFailure", "SendTaskHeartbeat", "SendTaskSuccess", "StartExecution", "StopExecution",
+            "TagResource", "UntagResource", "UpdateStateMachine", "UpdateStateMachineAlias",
+            "ValidateStateMachineDefinition",
+        ),
+        read_only_anchors={"DescribeStateMachine": True, "GetExecutionHistory": True, "StartExecution": False,
+                           "UpdateStateMachine": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",

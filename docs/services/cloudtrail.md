@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and Step Functions API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -366,6 +366,31 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## Step Functions Coverage
+
+Floci records the Step Functions calls it serves that the
+[Step Functions guide](https://docs.aws.amazon.com/step-functions/latest/dg/procedure-cloud-trail.html) lists as
+management events (`states-cloudtrail-events.json`), under the call's own name: state machines, their versions and
+aliases, executions (`StartExecution`, `StopExecution`, `DescribeExecution`, `ListExecutions`,
+`GetExecutionHistory`), `DescribeMapRun`, activities, task tokens (`SendTaskSuccess`, `SendTaskFailure`,
+`SendTaskHeartbeat`) and tags.
+
+- `eventSource` is `states.amazonaws.com`, with no `apiVersion` and no `resources`, as in the guide's
+  `CreateStateMachine` example. `readOnly` is `true` for the calls AWS's service reference
+  ([`states.json`](https://servicereference.us-east-1.amazonaws.com/v1/states/states.json)) gives no mutating access
+  level (`Describe*`, `List*`, `GetExecutionHistory`, `ValidateStateMachineDefinition`).
+- `requestParameters` and `responseElements` hold the members as botocore's Step Functions model names and types them
+  (`states-cloudtrail-shapes.json`). A member the model marks sensitive is written
+  `"HIDDEN_DUE_TO_SECURITY_REASONS"`: a state machine's `definition`, an execution's `input`, a stop's `error` and
+  `cause`, a task token, a version's or an alias's description. A timestamp in the answer is written to the second
+  (`"creationDate": "2026-09-23T22:14:57Z"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing (`TagResource`) and for a failed
+  one.
+- A failed call keeps its members, under its error's name (`StateMachineDoesNotExist`); a call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+- `StartSyncExecution` and `GetActivityTask` are data events, not recorded here. Calls made through an API Gateway
+  integration or a state machine's own tasks are not recorded either.
 
 ## EventBridge delivery
 
