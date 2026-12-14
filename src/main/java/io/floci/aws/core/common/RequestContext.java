@@ -17,6 +17,7 @@ public class RequestContext {
     private String sessionToken;
     private String invokedBy;
     private boolean forwardAccessSession;
+    private RequestScopes.OnBehalf.Client client;
     private Boolean iamGovernanceBypass;
     private String s3VirtualHostBucket;
     /**
@@ -107,6 +108,18 @@ public class RequestContext {
 
     public void setForwardAccessSession(boolean forwardAccessSession) {
         this.forwardAccessSession = forwardAccessSession;
+    }
+
+    /**
+     * The client this scope's calls for {@link #getInvokedBy()} are made as, when the service makes them as a client
+     * of the target's endpoint rather than as itself, or null. Set only by {@link RequestScopes#runOnBehalf}.
+     */
+    public RequestScopes.OnBehalf.Client getClient() {
+        return client;
+    }
+
+    public void setClient(RequestScopes.OnBehalf.Client client) {
+        this.client = client;
     }
 
     /**

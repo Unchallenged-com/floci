@@ -149,10 +149,18 @@ call is recorded as that session's, made through the service:
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
+| EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
 `Credentials` runs as before.
+
+EventBridge Scheduler calls a schedule's target as a client of the target's Regional endpoint, so its calls are
+recorded as the session's own, as 2026 records of a schedule's `SendMessage` write them: `userIdentity` has no
+`invokedBy`; `sourceIPAddress` is `floci.services.scheduler.target-call-source-ip` (by default `192.0.2.10`, an
+address reserved for documentation, where those records hold an address of AWS's); `userAgent` is
+`AmazonEventBridgeScheduler aws-sdk-java/2.50.3`, the start of those records' agent; and `tlsDetails` are
+`TLSv1.3`, `TLS_AES_128_GCM_SHA256` and the endpoint's host (`sqs.us-east-1.amazonaws.com`).
 
 EventBridge's `AssumeRole` of each session is recorded in the role's account, before the calls the session makes, as
 2026 records of a rule's deliveries write it:
@@ -165,6 +173,10 @@ EventBridge's `AssumeRole` of each session is recorded in the role's account, be
   `sessionTokenSize`, measured as [STS](#sts-coverage) measures a token here.
 - `additionalEventData` holds `ExtendedRequestId` alone, that of a Regional endpoint (`R`); `resources` is the role
   (`AWS::IAM::Role`); `readOnly` is `true`; and the record carries a `sharedEventID`.
+
+Scheduler's `AssumeRole` of each session is recorded the same way, invoked by `scheduler.amazonaws.com`, without
+`durationSeconds`, as 2026 records of its deliveries write it; its credentials expire an hour later, STS's default.
+Scheduler also assumes a schedule's role when the schedule is created, which is not recorded.
 
 Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
 recorded.
@@ -768,8 +780,8 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
 - The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task, the `StopTask` of a
   `.sync` task's task when the task is aborted, and the call of an `aws-sdk:ecs:*` task are recorded as the call of the
   role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
-  with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded: an EventBridge
-  Scheduler ECS target's `RunTask`, and the `DescribeTasks` a `.sync` task polls with.
+  with the members Floci sends; so is the `RunTask` of an EventBridge Scheduler ECS target, with the members Scheduler
+  reports for its target. The `DescribeTasks` a `.sync` task polls with is not recorded.
 
 ## EventBridge delivery
 

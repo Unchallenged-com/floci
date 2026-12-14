@@ -124,6 +124,14 @@ and `Message`, Step Functions `stateMachineArn` and `input`, EventBridge
 launch type, group, and network configuration. Non-JSON input of a universal
 target is encoded as a JSON string field.
 
+## Targets in CloudTrail
+
+An ECS or SQS target whose `RoleArn` IAM holds is called as a session of that role, opened for the delivery by an
+`AssumeRole` and named by 32 hexadecimal digits, the same for every schedule with the role; CloudTrail records the
+`AssumeRole`, and the `RunTask`, or the `SendMessage` data event, as that session's call
+([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
+A target whose role IAM does not hold is called as before, unrecorded.
+
 ## CloudFormation
 
 `AWS::Scheduler::Schedule` creates a real schedule. `Ref` returns its name and
@@ -163,6 +171,7 @@ Invocation support and time-window limitations are the same as the Scheduler API
 | `FLOCI_SERVICES_SCHEDULER_ENABLED` | `true` | Enable or disable the service |
 | `FLOCI_SERVICES_SCHEDULER_INVOCATION_ENABLED` | `true` | Run the background dispatcher that fires scheduled targets (`false` = CRUD-only) |
 | `FLOCI_SERVICES_SCHEDULER_TICK_INTERVAL_SECONDS` | `10` | How often the dispatcher scans for due schedules (seconds) |
+| `FLOCI_SERVICES_SCHEDULER_TARGET_CALL_SOURCE_IP` | `192.0.2.10` | The `sourceIPAddress` CloudTrail records for the calls to a target made with the schedule's role |
 
 ## Not Yet Supported
 

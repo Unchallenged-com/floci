@@ -411,6 +411,7 @@ See [Initialization Hooks](./initialization-hooks.md) for lifecycle phases and s
 | `FLOCI_SERVICES_SCHEDULER_ENABLED` | `true` | Enable the EventBridge Scheduler service |
 | `FLOCI_SERVICES_SCHEDULER_INVOCATION_ENABLED` | `true` | When `false`, schedules are stored but never invoked |
 | `FLOCI_SERVICES_SCHEDULER_TICK_INTERVAL_SECONDS` | `10` | How often (seconds) the scheduler checks for due schedules |
+| `FLOCI_SERVICES_SCHEDULER_TARGET_CALL_SOURCE_IP` | `192.0.2.10` | The `sourceIPAddress` CloudTrail records for the calls the scheduler makes to a target with the schedule's role |
 
 ### CloudWatch Logs
 

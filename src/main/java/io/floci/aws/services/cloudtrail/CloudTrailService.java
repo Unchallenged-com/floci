@@ -691,7 +691,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 record.put("sharedEventID", sharedEventId);
             }
             Caller caller = caller(in.accessKeyId(), in.userIdentity(), in.sourceIp(), in.userAgent(), invokedBy,
-                    forwardAccessSession);
+                    forwardAccessSession, RequestScopes.onBehalfClient());
             record.set("userIdentity", caller.identity());
             if (caller.sourceIp() != null) {
                 record.put("sourceIPAddress", caller.sourceIp());
@@ -718,6 +718,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (serviceEventDetails != null) {
                 record.set("serviceEventDetails", serviceEventDetails.deepCopy());
             }
+            putTlsDetails(record, caller, in.eventSource(), region);
             eventHistory.record(regionResolver.getAccountId(), region, eventTime, record);
             List<MatchedTrail> matched = trailsMatching(region, entry ->
                     (!in.globalService() || entry.trail().includeGlobalServiceEvents())
@@ -736,8 +737,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
     }
 
-    /** Who a record names as making its call, and from where. */
-    private record Caller(ObjectNode identity, String sourceIp, String userAgent) {
+    /**
+     * Who a record names as making its call, and from where; {@code client} when the call was made as a client of
+     * the service's endpoint ({@link RequestScopes.OnBehalf#client()}), whose record carries {@code tlsDetails}.
+     */
+    private record Caller(ObjectNode identity, String sourceIp, String userAgent, boolean client) {
     }
 
     /**
@@ -745,20 +749,43 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * caller: {@code userIdentity.invokedBy} names the service, which is also the {@code sourceIPAddress} and the
      * {@code userAgent}, and a forward access session's identity carries no {@code accessKeyId}. A call a service
      * made in process names no credential of its own: it is the scope's caller's
-     * ({@link RequestScopes#onBehalfAccessKeyId}). {@code userIdentity} is used as given when set.
+     * ({@link RequestScopes#onBehalfAccessKeyId}). {@code userIdentity} is used as given when set. A call the
+     * service made as {@code client}, a client of the endpoint it called, is the session's own, with no
+     * {@code invokedBy} and the client's source address and user agent, as 2026 records of a schedule's
+     * {@code SendMessage} to its target write it.
      */
     private Caller caller(String accessKeyId, ObjectNode userIdentity, String sourceIp, String userAgent,
-                          String invokedBy, boolean forwardAccessSession) {
+                          String invokedBy, boolean forwardAccessSession, RequestScopes.OnBehalf.Client client) {
         String key = accessKeyId == null && invokedBy != null ? RequestScopes.onBehalfAccessKeyId() : accessKeyId;
         ObjectNode identity = userIdentity != null ? userIdentity.deepCopy() : buildUserIdentity(key);
         if (invokedBy == null) {
-            return new Caller(identity, sourceIp, userAgent);
+            return new Caller(identity, sourceIp, userAgent, false);
+        }
+        if (client != null) {
+            return new Caller(identity, client.sourceIp(), client.userAgent(), true);
         }
         if (forwardAccessSession) {
             identity.remove("accessKeyId");
         }
         identity.put("invokedBy", invokedBy);
-        return new Caller(identity, invokedBy, invokedBy);
+        return new Caller(identity, invokedBy, invokedBy, false);
+    }
+
+    /**
+     * The {@code tlsDetails} of a call {@code caller} made as a client of the Regional endpoint of
+     * {@code eventSource}'s service, as 2026 records of a schedule's {@code SendMessage} write them:
+     * {@code TLSv1.3}, {@code TLS_AES_128_GCM_SHA256} and the endpoint's host
+     * ({@code sqs.us-east-1.amazonaws.com}).
+     */
+    private void putTlsDetails(ObjectNode record, Caller caller, String eventSource, String region) {
+        if (!caller.client()) {
+            return;
+        }
+        String service = eventSource.substring(0, eventSource.indexOf('.'));
+        record.putObject("tlsDetails")
+                .put("tlsVersion", "TLSv1.3")
+                .put("cipherSuite", "TLS_AES_128_GCM_SHA256")
+                .put("clientProvidedHostHeader", AwsEndpoints.host(service, region));
     }
 
     /**
@@ -851,8 +878,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             String invokedBy = RequestScopes.invokedBy();
             boolean forwardAccessSession = RequestScopes.forwardAccessSession();
+            RequestScopes.OnBehalf.Client client = RequestScopes.onBehalfClient();
             Supplier<Caller> caller = memoized(() -> caller(in.accessKeyId(), null, in.sourceIp(), in.userAgent(),
-                    invokedBy, forwardAccessSession));
+                    invokedBy, forwardAccessSession, client));
             Supplier<String> callerArn = () -> caller.get().identity().path("arn").asText();
             List<DataEventFields> fields = in.resources().stream()
                     .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
@@ -917,6 +945,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.put("managementEvent", false);
         record.put("recipientAccountId", regionResolver.getAccountId());
         record.put("eventCategory", "Data");
+        putTlsDetails(record, caller, in.eventSource(), region);
         return record;
     }
 

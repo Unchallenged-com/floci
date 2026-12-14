@@ -100,7 +100,7 @@ class ScheduleInvokerTest {
         when(serviceRegistry.isServiceEnabled("redshift-data")).thenReturn(redshiftEnabled && redshiftDataEnabled);
         return new ScheduleInvoker(sqsService, lambdaService, snsService,
                 eventBridgeService, ecsService, stepFunctionsService, redshiftDataService,
-                JacksonConfig.jsonMapper(), config, regionResolver, serviceRegistry);
+                JacksonConfig.jsonMapper(), config, regionResolver, serviceRegistry, null, null, null, null);
     }
 
     /** Delivers one occurrence of a schedule in {@code region} whose target is {@code target}. */

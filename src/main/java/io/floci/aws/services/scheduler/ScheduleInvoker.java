@@ -7,10 +7,14 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServiceRegistry;
+import io.floci.aws.services.ecs.EcsCloudTrailEvents;
+import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.ecs.EcsService;
+import io.floci.aws.services.ecs.model.EcsTask;
 import io.floci.aws.services.ecs.model.LaunchType;
 import io.floci.aws.services.ecs.model.NetworkConfiguration;
 import io.floci.aws.services.eventbridge.EventBridgeService;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
 import io.floci.aws.services.redshiftdata.RedshiftDataService;
@@ -21,7 +25,10 @@ import io.floci.aws.services.scheduler.model.Schedule;
 import io.floci.aws.services.scheduler.model.Target;
 import io.floci.aws.services.sns.SnsMessageAttributes;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsCloudTrailEvents;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
+import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.StepFunctionsService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -38,6 +45,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -72,6 +80,10 @@ public class ScheduleInvoker {
     private final String baseUrl;
     private final RegionResolver regionResolver;
     private final ServiceRegistry serviceRegistry;
+    private final ScheduleRoleSessions roleSessions;
+    private final EcsJsonHandler ecsJsonHandler;
+    private final EcsCloudTrailEvents ecsCloudTrailEvents;
+    private final SqsCloudTrailEvents sqsCloudTrailEvents;
 
     @Inject
     public ScheduleInvoker(SqsService sqsService,
@@ -84,7 +96,11 @@ public class ScheduleInvoker {
                            ObjectMapper objectMapper,
                            EmulatorConfig config,
                            RegionResolver regionResolver,
-                           ServiceRegistry serviceRegistry) {
+                           ServiceRegistry serviceRegistry,
+                           ScheduleRoleSessions roleSessions,
+                           EcsJsonHandler ecsJsonHandler,
+                           EcsCloudTrailEvents ecsCloudTrailEvents,
+                           SqsCloudTrailEvents sqsCloudTrailEvents) {
         this.sqsService = sqsService;
         this.lambdaService = lambdaService;
         this.snsService = snsService;
@@ -96,6 +112,10 @@ public class ScheduleInvoker {
         this.baseUrl = config.baseUrl();
         this.regionResolver = regionResolver;
         this.serviceRegistry = serviceRegistry;
+        this.roleSessions = roleSessions;
+        this.ecsJsonHandler = ecsJsonHandler;
+        this.ecsCloudTrailEvents = ecsCloudTrailEvents;
+        this.sqsCloudTrailEvents = sqsCloudTrailEvents;
     }
 
     /**
@@ -134,7 +154,7 @@ public class ScheduleInvoker {
                 String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
                 String messageGroupId = target.getSqsParameters() != null
                         ? target.getSqsParameters().getMessageGroupId() : null;
-                sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, targetRegion);
+                deliverToSqs(target, queueUrl, payload, messageGroupId, targetRegion);
                 LOG.debugv("Scheduler delivered to SQS: {0}", arn);
             }
             case LAMBDA -> {
@@ -146,7 +166,7 @@ public class ScheduleInvoker {
                 LOG.debugv("Scheduler delivered to SNS: {0}", arn);
             }
             case ECS_RUN_TASK -> {
-                deliverToEcsRunTask(target, targetRegion);
+                deliverToEcsRunTask(target, schedule.getAccountId(), targetRegion);
                 LOG.debugv("Scheduler delivered to ECS RunTask: {0}", arn);
             }
             case STEP_FUNCTIONS -> {
@@ -365,18 +385,85 @@ public class ScheduleInvoker {
         }
     }
 
-    private void deliverToEcsRunTask(Target target, String region) {
+    /**
+     * Runs the target's task. With a role IAM holds, the task is run with a session of the role
+     * ({@link ScheduleRoleSessions}) and its {@code RunTask} is recorded as that session's call; without one, it is
+     * run as before, unrecorded.
+     */
+    private void deliverToEcsRunTask(Target target, String scheduleAccountId, String region) {
         EcsParameters ecs = target.getEcsParameters();
-        ecsService.runTask(
-                target.getArn(),
-                ecs.getTaskDefinitionArn(),
-                ecs.getTaskCount() != null ? ecs.getTaskCount() : 1,
-                parseLaunchType(ecs.getLaunchType()),
-                null,
-                ecs.getGroup() != null ? ecs.getGroup() : "scheduler",
-                List.of(),
-                ecsNetworkConfiguration(ecs.getNetworkConfiguration()),
-                region);
+        int count = ecs.getTaskCount() != null ? ecs.getTaskCount() : 1;
+        LaunchType launchType = parseLaunchType(ecs.getLaunchType());
+        String startedBy = ecs.getGroup() != null ? ecs.getGroup() : "scheduler";
+        NetworkConfiguration network = ecsNetworkConfiguration(ecs.getNetworkConfiguration());
+        Optional<ServiceRoleSessions.Session> session = ecsCloudTrailEvents == null
+                ? Optional.empty() : targetRoleSession(target, region);
+        if (session.isEmpty()) {
+            ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null, startedBy,
+                    List.of(), network, region);
+            return;
+        }
+        // The request diagnostics and dead-letter messages report (materializeRequest), as recorded.
+        ObjectNode request = objectMapper.valueToTree(ecsRunTaskRequest(target));
+        try {
+            RequestScopes.runOnBehalf(AwsArnUtils.accountOrDefault(target.getArn(), scheduleAccountId), region,
+                    session.get().caller(), () -> {
+                        List<EcsTask> tasks;
+                        try {
+                            tasks = ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count,
+                                    launchType, null, startedBy, List.of(), network, region);
+                        } catch (AwsException e) {
+                            ecsCloudTrailEvents.recordInProcess("RunTask", request, region, null, e);
+                            throw e;
+                        }
+                        ecsCloudTrailEvents.recordInProcess("RunTask", request, region,
+                                ecsJsonHandler.launchAnswer(tasks), null);
+                    });
+        } finally {
+            roleSessions.close(session.get());
+        }
+    }
+
+    /**
+     * Sends {@code payload} to the target's queue. With a role IAM holds, it is sent with a session of the role
+     * ({@link ScheduleRoleSessions}) and its {@code SendMessage} is recorded as that session's data event; without
+     * one, it is sent as before, unrecorded.
+     */
+    private void deliverToSqs(Target target, String queueUrl, String payload, String messageGroupId, String region) {
+        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
+                ? Optional.empty() : targetRoleSession(target, region);
+        if (session.isEmpty()) {
+            sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+            return;
+        }
+        ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", payload);
+        if (messageGroupId != null) {
+            request.put("MessageGroupId", messageGroupId);
+        }
+        try {
+            RequestScopes.runOnBehalf(AwsArnUtils.parse(target.getArn()).accountId(), region,
+                    session.get().caller(), () -> {
+                        Message message;
+                        try {
+                            message = sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+                        } catch (AwsException e) {
+                            sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
+                            throw e;
+                        }
+                        sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
+                                SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
+                    });
+        } finally {
+            roleSessions.close(session.get());
+        }
+    }
+
+    /** The session of the target's role for one delivery; empty without a role IAM holds. */
+    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target, String region) {
+        if (roleSessions == null || target.getRoleArn() == null) {
+            return Optional.empty();
+        }
+        return roleSessions.open(target.getRoleArn(), region);
     }
 
     private static LaunchType parseLaunchType(String launchType) {
