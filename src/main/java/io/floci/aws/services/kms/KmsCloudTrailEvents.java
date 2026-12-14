@@ -226,10 +226,11 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
 
     /** The ARN of {@code alias} ({@code alias/<name>}) in the account and Region of {@code keyArn}. */
     private static String aliasArn(String keyArn, String alias) {
-        if (keyArn == null || alias == null || !keyArn.contains(":key/")) {
+        if (alias == null || !AwsArnUtils.isArnFor(keyArn, "kms", "key")) {
             return null;
         }
-        return keyArn.substring(0, keyArn.indexOf(":key/")) + ":" + alias;
+        AwsArnUtils.Arn key = AwsArnUtils.parse(keyArn);
+        return new AwsArnUtils.Arn(key.partition(), key.service(), key.region(), key.accountId(), alias).toString();
     }
 
     private static void add(List<String> arns, String arn) {
