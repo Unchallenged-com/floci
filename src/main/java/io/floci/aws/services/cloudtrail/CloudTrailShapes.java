@@ -316,7 +316,7 @@ public final class CloudTrailShapes {
                 request.set(lowerFirst(member.getKey()), member.getValue());
             }
         }
-        if (body != null && readElement(input, body) instanceof ObjectNode members) {
+        if (body != null && readElement(input, body, QueryStyle.AS_SENT) instanceof ObjectNode members) {
             for (Map.Entry<String, JsonNode> member : members.properties()) {
                 if (!request.has(member.getKey())) {
                     request.set(member.getKey(), member.getValue());
@@ -339,7 +339,7 @@ public final class CloudTrailShapes {
             return null;
         }
         XmlParser.XmlElement root = xml == null ? null : XmlParser.parseDocumentElementTree(xml);
-        ObjectNode read = root != null && readElement(output, root) instanceof ObjectNode body
+        ObjectNode read = root != null && readElement(output, root, QueryStyle.AS_SENT) instanceof ObjectNode body
                 ? body : MAPPER.createObjectNode();
         for (Map.Entry<String, JsonNode> located : shape.path("locations").properties()) {
             JsonNode memberShape = shapes.path(JsonNodes.asText(shape.path("members").path(located.getKey())));

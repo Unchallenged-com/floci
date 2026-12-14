@@ -104,14 +104,23 @@
 # tools/aws/regen_iot_policy_variables.py (make iot-policy-variables-sync).
 # src/main/resources/aws/iam-paginators.json, what each paged IAM list pages by, is generated
 # from botocore's IAM model and paginators by tools/aws/regen_iam_paginators.py.
-# src/main/resources/aws/<service>-cloudtrail-shapes.json, how a CloudTrail record names and types an
-# IAM, STS, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, Organizations, Account, ECS, CloudWatch, Systems
-# Manager or EC2 Instance Connect call's members and errors, is generated from botocore's model of the service by
-# tools/aws/regen_<service>_cloudtrail_shapes.py.
-# src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch
-# Logs, EC2, Lambda, Organizations, Account, ECS, CloudWatch, Systems Manager and EC2 Instance Connect calls CloudTrail
-# records as management events, which of them are read-only and the event names their records give them, is generated
-# from each service guide's list and AWS's service reference by tools/aws/regen_cloudtrail_events.py.
+# src/main/resources/aws/<service>-cloudtrail-shapes.json, how a CloudTrail record names and types an IAM, STS, SQS,
+# Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, Organizations, Account, ECS, CloudWatch, Systems Manager, EC2
+# Instance Connect, SNS, RDS, CloudFormation, AWS Config, IAM Identity Center (sso-admin), Identity Store, Route 53,
+# Route 53 Resolver, Amazon Bedrock, EventBridge, GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service,
+# ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, DynamoDB or DynamoDB Streams call's members and
+# errors, is generated from botocore's model of the service by tools/aws/regen_<service>_cloudtrail_shapes.py (es for
+# the Elasticsearch API, opensearch for the OpenSearch API).
+# src/main/resources/aws/ec2-cloudtrail-requests.json, the names and types a CloudTrail record writes the members of an
+# EC2 call the EC2 WSDL defines under, is generated from botocore's EC2 model and the WSDL's request types, which
+# tools/aws/fetch_ec2_wsdl_requests.py vendors, by tools/aws/regen_ec2_cloudtrail_requests.py.
+# src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch Logs, EC2,
+# Lambda, Organizations, Account, ECS, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, CloudFormation, AWS
+# Config, IAM Identity Center (sso), Identity Store, Route 53, Route 53 Resolver, Amazon Bedrock, EventBridge,
+# GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service, EKS, ECR, Step Functions, EventBridge Scheduler,
+# API Gateway, Auto Scaling and DynamoDB calls CloudTrail records as management events, which of them are read-only and
+# the event names their records give them, is generated from each service guide's list and AWS's service reference by
+# tools/aws/regen_cloudtrail_events.py.
 
 PYTHON ?= python3
 

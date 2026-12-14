@@ -75,7 +75,7 @@ class EventBridgeArchiveCaptureConcurrencyTest {
                 .withStore("eventbridge-archives.json", archives)
                 .withStore("eventbridge-archived-events.json", events);
         return new EventBridgeService(stores, null, new RegionResolver(REGION, account), JacksonConfig.jsonMapper(),
-                null, null, null, new ResourceGroupsTaggingService(null), null, null);
+                null, null, EventBridgeMetrics.disabled(), null, new ResourceGroupsTaggingService(null), null, null);
     }
 
     private static void createDefaultBusArchive(EventBridgeService owner) {

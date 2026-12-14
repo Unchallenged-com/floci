@@ -2993,7 +2993,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     static final String IMDS_SUPPORT_ATTRIBUTE = "imdsSupport";
     /** The only {@code imdsSupport} value: "Valid Values: {@code v2.0}". */
     static final String IMDS_V2 = "v2.0";
-    /** The group that makes an AMI public. */
+    /** The group that makes an AMI or a snapshot public. */
     static final String PUBLIC_GROUP = "all";
     /** DescribeImageAttribute's valid values for {@code Attribute}. */
     static final Set<String> DESCRIBABLE_IMAGE_ATTRIBUTES = Set.of("description", "kernel", "ramdisk",
@@ -14135,10 +14135,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * What EC2 answers a dry run with once the request has passed every check the real call makes:
      * DryRunOperation, HTTP 412, nothing changed.
      */
-    /** The snapshot attribute that says who may create volumes from it, and the group that makes it public. */
+    /** The snapshot attribute that says who may create volumes from it; {@link #PUBLIC_GROUP} makes it public. */
     static final String CREATE_VOLUME_PERMISSION = "createVolumePermission";
     static final String PRODUCT_CODES = "productCodes";
-    static final String PUBLIC_GROUP = "all";
 
     static AwsException dryRunOperation() {
         return new AwsException("DryRunOperation", "Request would have succeeded, but DryRun flag is set.", 412);

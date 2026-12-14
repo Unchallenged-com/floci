@@ -1,7 +1,7 @@
 package io.floci.aws.services.cloudtrail;
 
-import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.CloudTrailLogFiles;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.junit.QuarkusTest;

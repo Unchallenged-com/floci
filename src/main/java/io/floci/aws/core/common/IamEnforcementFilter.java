@@ -2151,7 +2151,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             return;
         }
         String accountId = requestContext.getAccountId();
-        Caller caller = callerOf(akid, accountId, clock.instant());
+        Caller caller = callerOf(akid, accountId, clock.instant(), false);
         if (caller == null) {
             return;
         }
@@ -2166,7 +2166,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             context.put("aws:CalledViaFirst", List.of(invokedBy));
             context.put("aws:CalledViaLast", List.of(invokedBy));
             Decided decided = decideAs(caller, accountId, region, check.action(), check.resource(), context, null,
-                    null);
+                    null, requestConnection());
             if (decided.decision() != Decision.DENY) {
                 continue;
             }

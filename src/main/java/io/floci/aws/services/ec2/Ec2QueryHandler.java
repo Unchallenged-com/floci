@@ -4960,27 +4960,6 @@ public class Ec2QueryHandler {
         return booleanResponse("ModifySnapshotAttribute");
     }
 
-    /** The {@code member} of each numbered permission under {@code prefix}, in order, skipping those without it. */
-    private static List<String> permissionMembers(MultivaluedMap<String, String> p, String prefix, String member) {
-        List<String> values = new ArrayList<>();
-        for (int i = 1; ; i++) {
-            String entry = prefix + "." + i + ".";
-            if (p.keySet().stream().noneMatch(key -> key.startsWith(entry))) {
-                return values;
-            }
-            String value = p.getFirst(entry + member);
-            if (value != null) {
-                values.add(value);
-            }
-        }
-    }
-
-    private static List<String> concat(List<String> first, List<String> second) {
-        List<String> all = new ArrayList<>(first);
-        all.addAll(second);
-        return all;
-    }
-
     /**
      * DescribeSnapshotAttribute: {@code createVolumePermission} lists an {@code item} per account
      * ({@code userId}) and per group ({@code group}); {@code productCodes} lists the snapshot's product codes.

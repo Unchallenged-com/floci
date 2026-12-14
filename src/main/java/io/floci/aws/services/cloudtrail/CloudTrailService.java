@@ -614,8 +614,20 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * Floci's own refusal of an operation it does not serve ({@link #UNSERVED}) is not recorded.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
+        return emitManagementEvent(in, null);
+    }
+
+    /**
+     * Records a call that occurred at {@code occurredAt} (epoch milliseconds), before it changed
+     * the trails: a trail receives it when its logging had started before the call and had not
+     * stopped before it, so a {@code StopLogging} reaches the trail it stops and a
+     * {@code StartLogging} not the trail it starts. "After you turn off logging for a trail, the
+     * trail can still receive events that occurred before logging was turned off"
+     * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-turning-off-logging.html).
+     */
+    public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Long occurredAt) {
         return emit(in, "AwsApiCall", null, true, RequestScopes.invokedBy(), RequestScopes.forwardAccessSession(),
-                Instant.now(), null);
+                Instant.now(), null, occurredAt);
     }
 
     /**
@@ -625,7 +637,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
         return emit(in, "AwsServiceEvent", serviceEventDetails, true, RequestScopes.invokedBy(),
-                RequestScopes.forwardAccessSession(), Instant.now(), null);
+                RequestScopes.forwardAccessSession(), Instant.now(), null, null);
     }
 
     /**
@@ -643,7 +655,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId());
         return emit(new ManagementEventInput(eventSource, eventName, region, null, null, null, readOnly, null,
                 null, null, null, null, globalService, identity, null, null), "AwsServiceEvent",
-                serviceEventDetails, false, invokedBy, false, Instant.now(), null);
+                serviceEventDetails, false, invokedBy, false, Instant.now(), null, null);
     }
 
     /**
@@ -662,9 +674,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String invokedBy = RequestScopes.invokedBy();
         boolean forwardAccessSession = RequestScopes.forwardAccessSession();
         emit(withIdentity(in, in.userIdentity(), requestId), "AwsApiCall", null, true, invokedBy,
-                forwardAccessSession, eventTime, sharedEventId);
+                forwardAccessSession, eventTime, sharedEventId, null);
         RequestScopes.runAs(otherAccount, () -> emit(withIdentity(in, otherIdentity, requestId), "AwsApiCall", null,
-                true, invokedBy, forwardAccessSession, eventTime, sharedEventId));
+                true, invokedBy, forwardAccessSession, eventTime, sharedEventId, null));
     }
 
     /**
@@ -676,7 +688,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * AssumeRole an EventBridge rule makes for each delivery carry one in the account of the rule and its role.
      */
     public Optional<ObjectNode> emitServiceCall(ManagementEventInput in, String sharedEventId) {
-        return emit(in, "AwsApiCall", null, true, null, false, Instant.now(), sharedEventId);
+        return emit(in, "AwsApiCall", null, true, null, false, Instant.now(), sharedEventId, null);
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -704,22 +716,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      */
     private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails,
                                       boolean requested, String invokedBy, boolean forwardAccessSession,
-                                      Instant eventTime, String sharedEventId) {
+                                      Instant eventTime, String sharedEventId, Long occurredAt) {
         if (unserved(in)) {
             return Optional.empty();
         }
-        return emitManagementEvent(in, null);
-    }
-
-    /**
-     * Records a call that occurred at {@code occurredAt} (epoch milliseconds), before it changed
-     * the trails: a trail receives it when its logging had started before the call and had not
-     * stopped before it, so a {@code StopLogging} reaches the trail it stops and a
-     * {@code StartLogging} not the trail it starts. "After you turn off logging for a trail, the
-     * trail can still receive events that occurred before logging was turned off"
-     * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-turning-off-logging.html).
-     */
-    public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Long occurredAt) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -1249,7 +1249,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         boolean readOnly = isReadOnlyEvent(in.eventName());
         List<DataEventFields> fields = List.of(new DataEventFields(S3_EVENT_SOURCE, in.eventName(), readOnly,
                 "AWS::S3::Object", objectArn,
-                memoized(() -> buildUserIdentity(in.accessKeyId()).path("arn").asText())));
+                memoized(() -> s3UserIdentity(in).path("arn").asText())));
         return trailsMatching(region, entry -> !(recursive && !entry.trail().recursiveLogging())
                 && matchesDataEvent(entry, fields, readOnly, List.of(resource)));
     }
@@ -1612,6 +1612,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * rather than from the request scope, because the log writer emits its own deliveries from the
      * flush thread, where the request region falls back to the deployment default.
      */
+    /** The {@code userIdentity} an S3 record names: the service that made the call, an anonymous caller, or the key's. */
+    private ObjectNode s3UserIdentity(S3EventInput in) {
+        String service = in.invokedBy();
+        if (service != null) {
+            return serviceCaller(service);
+        }
+        return in.authentication().anonymous() ? anonymousS3Caller()
+                : buildUserIdentity(in.authentication().accessKeyId());
+    }
+
     private ObjectNode buildS3Record(S3EventInput in, String region) {
         String s3Host = in.bucketName() == null
                 ? AwsEndpoints.s3ServiceHost(region)
@@ -1621,8 +1631,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.put("eventVersion", EVENT_VERSION);
         String service = in.invokedBy();
         boolean anonymous = service == null && in.authentication().anonymous();
-        record.set("userIdentity", service != null ? serviceCaller(service)
-                : anonymous ? anonymousS3Caller() : buildUserIdentity(in.authentication().accessKeyId()));
+        record.set("userIdentity", s3UserIdentity(in));
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(
                 Instant.ofEpochMilli((in.eventTimeMillis() == 0L
                         ? System.currentTimeMillis() : in.eventTimeMillis()))
