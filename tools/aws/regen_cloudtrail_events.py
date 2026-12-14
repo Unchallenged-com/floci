@@ -98,6 +98,8 @@ carries, so it stays in SERVICES below, as the guide lists them:
   (2021-01-01) and the Elasticsearch API (2015-01-01) alike, both signed for `es`; calls to a domain's own
   endpoint (`_search`, `_bulk`) are not. The file lists the configuration calls Floci serves, which
   regen_opensearch_cloudtrail_shapes.py and regen_es_cloudtrail_shapes.py vendor the shapes of.
+- EKS (https://docs.aws.amazon.com/eks/latest/userguide/logging-using-cloudtrail.html): "CloudTrail
+  captures all API calls for Amazon EKS as events", so every call; the file lists the ones Floci serves.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -383,6 +385,23 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"DescribeDomain": True, "ListDomainNames": True, "CreateDomain": False,
                            "UpdateElasticsearchDomainConfig": False},
+    ),
+    "eks": Service(
+        guide="https://docs.aws.amazon.com/eks/latest/userguide/logging-using-cloudtrail.html",
+        # Every EKS call is a management event; these are the ones Floci serves. Records of 2026 name each by
+        # its own name (CreateCluster, DescribeCluster, ListAccessPolicies, AssociateAccessPolicy).
+        management_events=(
+            "AssociateAccessPolicy", "CreateAccessEntry", "CreateAddon", "CreateCluster", "CreateFargateProfile",
+            "CreateNodegroup", "CreatePodIdentityAssociation", "DeleteAccessEntry", "DeleteAddon", "DeleteCluster",
+            "DeleteFargateProfile", "DeleteNodegroup", "DeletePodIdentityAssociation", "DescribeAccessEntry",
+            "DescribeAddon", "DescribeAddonVersions", "DescribeCluster", "DescribeFargateProfile",
+            "DescribeNodegroup", "DescribePodIdentityAssociation", "DescribeUpdate", "DisassociateAccessPolicy",
+            "ListAccessEntries", "ListAccessPolicies", "ListAddons", "ListAssociatedAccessPolicies", "ListClusters",
+            "ListFargateProfiles", "ListIdentityProviderConfigs", "ListNodegroups", "ListPodIdentityAssociations",
+            "ListTagsForResource", "ListUpdates", "TagResource", "UntagResource", "UpdateAccessEntry",
+            "UpdateAddon", "UpdateClusterConfig", "UpdatePodIdentityAssociation",
+        ),
+        read_only_anchors={"DescribeCluster": True, "ListAccessPolicies": True, "DeleteCluster": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",

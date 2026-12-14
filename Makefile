@@ -994,6 +994,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/backup-cloudtrail-events.json \
 	src/main/resources/aws/elasticloadbalancing-cloudtrail-events.json \
 	src/main/resources/aws/es-cloudtrail-events.json \
+	src/main/resources/aws/eks-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py
 # The generator reads botocore's models, those of the pinned botocore, through the modules it imports, so they and the
