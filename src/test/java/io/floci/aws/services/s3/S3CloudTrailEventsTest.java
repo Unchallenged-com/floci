@@ -290,4 +290,64 @@ class S3CloudTrailEventsTest {
         }
         assertThat(S3CloudTrailEvents.recordedRequestHeaders("PutObject", name -> null).isEmpty(), equalTo(true));
     }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        // event, encryption sent, customer algorithm sent, encryption answered, SSEApplied
+        "PutObject, -, -, AES256, Default_SSE_S3",
+        "PutObject, AES256, -, AES256, SSE_S3",
+        "PutObject, aws:kms, -, aws:kms, SSE_KMS",
+        "PutObject, -, AES256, -, SSE_C",
+        "CopyObject, -, -, AES256, Default_SSE_S3",
+        "CreateMultipartUpload, -, -, AES256, Default_SSE_S3",
+        // A bucket's default SSE-KMS, and dual-layer SSE-KMS, have no record to read their value from.
+        "PutObject, -, -, aws:kms, -",
+        "PutObject, aws:kms:dsse, -, aws:kms:dsse, -",
+        "UploadPart, -, -, AES256, -",
+        "CompleteMultipartUpload, -, -, AES256, -",
+        "GetObject, -, -, AES256, -"
+    })
+    void theEncryptionAWriteAppliedIsNamedAsS3RecordsIt(String event, String sent, String customerAlgorithm,
+                                                         String answered, String expected) {
+        Function<String, String> request = sent != null ? headers("x-amz-server-side-encryption", sent)
+                : customerAlgorithm != null ? headers("x-amz-server-side-encryption-customer-algorithm",
+                        customerAlgorithm) : headers();
+        Function<String, String> response = answered == null ? headers()
+                : headers("x-amz-server-side-encryption", answered);
+        assertThat(S3CloudTrailEvents.objectDetails(event, null, request, response).sseApplied(), equalTo(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        "PutObjectAcl, -, -, true",
+        "PutBucketAcl, x-amz-acl, private, true",
+        "PutObject, x-amz-acl, public-read, true",
+        "PutObject, x-amz-grant-read, id=0123, true",
+        "PutObject, x-amz-acl, bucket-owner-full-control, false",
+        "PutObject, -, -, false",
+        "GetObject, -, -, false",
+        // CreateBucket's records carry it or not for the same request: no rule to read.
+        "CreateBucket, x-amz-acl, public-read, false"
+    })
+    void aRequestThatGrantsAnAclIsMarkedAsRequiringOne(String event, String header, String value, boolean expected) {
+        Function<String, String> request = header == null ? headers() : headers(header, value);
+        assertThat(S3CloudTrailEvents.objectDetails(event, null, request, headers()).aclRequired(),
+                equalTo(expected));
+    }
+
+    @Test
+    void theObjectSizeIsKeptForTheEventsWhoseRecordsCarryIt() {
+        for (String event : List.of("GetObject", "HeadObject", "PutObject", "CopyObject", "CompleteMultipartUpload",
+                "UploadPart", "UploadPartCopy", "RestoreObject", "GetObjectLockLegalHold", "GetObjectLockRetention",
+                "PutObjectLockLegalHold")) {
+            assertThat(event, S3CloudTrailEvents.objectDetails(event, 5L, headers(), headers()).objectSize(),
+                    equalTo(5L));
+        }
+        for (String event : List.of("DeleteObject", "GetObjectTagging", "GetObjectAcl", "PutObjectAcl",
+                "GetObjectAttributes", "CreateMultipartUpload", "AbortMultipartUpload", "ListParts",
+                "PutObjectLockRetention", "ListObjects")) {
+            assertThat(event, S3CloudTrailEvents.objectDetails(event, 5L, headers(), headers()).objectSize(),
+                    nullValue());
+        }
+    }
 }

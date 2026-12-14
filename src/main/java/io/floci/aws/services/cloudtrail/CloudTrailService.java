@@ -1190,7 +1190,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 ? mapper.nullNode() : in.responseElements().deepCopy());
 
         ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, in.bytesIn(), in.bytesOut(),
-                in.exchange());
+                in.exchange(), in.objectDetails());
         if (in.objectRetentionInfo() != null) {
             addl.set("objectRetentionInfo", in.objectRetentionInfo().deepCopy());
         }
@@ -1245,14 +1245,28 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * HTTP status it was answered with, and for the events whose records carry it, the {@code turnAroundTime}
      * between the two times. Without an exchange, as for a write Floci makes itself, those are left out.
      *
+     * A successful call's record carries the {@code details} of its object.
+     *
      * @param failed whether the call failed, which decides whether the event's record carries {@code turnAroundTime}
      */
     public ObjectNode s3AdditionalEventData(String eventName, boolean failed, long bytesIn, long bytesOut,
-                                            S3RequestTrace.Exchange exchange) {
+                                            S3RequestTrace.Exchange exchange,
+                                            S3CloudTrailEvents.ObjectDetails details) {
+        S3CloudTrailEvents.ObjectDetails recorded = failed || details == null
+                ? S3CloudTrailEvents.ObjectDetails.NONE : details;
         ObjectNode addl = mapper.createObjectNode();
         addl.put("SignatureVersion", "SigV4");
+        if (recorded.aclRequired()) {
+            addl.put("aclRequired", "Yes");
+        }
         addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
+        if (recorded.objectSize() != null) {
+            addl.put("objectSize", recorded.objectSize());
+        }
         addl.put("bytesTransferredIn", bytesIn);
+        if (recorded.sseApplied() != null) {
+            addl.put("SSEApplied", recorded.sseApplied());
+        }
         if (exchange != null) {
             addl.put("startTime", exchange.startTime());
         }
@@ -1539,10 +1553,12 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             ObjectNode requestHeaders,
             ObjectNode objectRetentionInfo,
             ObjectNode responseElements,
-            S3RequestTrace.Exchange exchange) {
+            S3RequestTrace.Exchange exchange,
+            S3CloudTrailEvents.ObjectDetails objectDetails) {
 
         public S3EventInput {
             queryParameters = queryParameters == null ? Map.of() : Map.copyOf(queryParameters);
+            objectDetails = objectDetails == null ? S3CloudTrailEvents.ObjectDetails.NONE : objectDetails;
         }
 
         public static Builder builder() { return new Builder(); }
@@ -1565,6 +1581,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             private ObjectNode objectRetentionInfo;
             private ObjectNode responseElements;
             private S3RequestTrace.Exchange exchange;
+            private S3CloudTrailEvents.ObjectDetails objectDetails;
 
             public Builder region(String v) { this.region = v; return this; }
             public Builder eventName(String v) { this.eventName = v; return this; }
@@ -1588,12 +1605,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             public Builder responseElements(ObjectNode v) { this.responseElements = v; return this; }
             /** The request's exchange, carried in {@code additionalEventData}; null for none. */
             public Builder exchange(S3RequestTrace.Exchange v) { this.exchange = v; return this; }
+            /** What the call's record carries about its object, in {@code additionalEventData}; null for nothing. */
+            public Builder objectDetails(S3CloudTrailEvents.ObjectDetails v) { this.objectDetails = v; return this; }
 
             public S3EventInput build() {
                 return new S3EventInput(region, eventName, bucketName, key, accessKeyId,
                         sourceIp, userAgent, bytesIn, bytesOut,
                         errorCode, errorMessage, eventTimeMillis, queryParameters, requestHeaders,
-                        objectRetentionInfo, responseElements, exchange);
+                        objectRetentionInfo, responseElements, exchange, objectDetails);
             }
         }
     }
