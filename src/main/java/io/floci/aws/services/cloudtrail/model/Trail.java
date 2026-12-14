@@ -26,9 +26,12 @@ public record Trail(
         @JsonProperty("CloudWatchLogsRoleArn") String cloudWatchLogsRoleArn,
         @JsonProperty("RecursiveLogging") Boolean recursiveLogging) {
 
-    /** "The default value is true", which a trail stored before the setting existed also reads as. */
+    /**
+     * {@code recursiveLogging}: whether the trail records the events CloudTrail's own deliveries to it generate. "By
+     * default, RecursiveLogging is set to true on all trails", a trail stored before the setting existed included.
+     */
     public Trail {
-        recursiveLogging = recursiveLogging == null ? Boolean.TRUE : recursiveLogging;
+        recursiveLogging = !Boolean.FALSE.equals(recursiveLogging);
     }
 
     /** A trail with recursive logging on, its default. */
@@ -49,13 +52,6 @@ public record Trail(
                  boolean isOrganizationTrail) {
         this(name, trailArn, s3BucketName, s3KeyPrefix, snsTopicArn, includeGlobalServiceEvents, isMultiRegionTrail,
                 homeRegion, logFileValidationEnabled, hasCustomEventSelectors, hasInsightSelectors,
-                isOrganizationTrail, null, null, null);
-    }
-
-    /** This trail with {@code recursiveLogging} set. */
-    public Trail withRecursiveLogging(boolean enabled) {
-        return new Trail(name, trailArn, s3BucketName, s3KeyPrefix, snsTopicArn, includeGlobalServiceEvents,
-                isMultiRegionTrail, homeRegion, logFileValidationEnabled, hasCustomEventSelectors, hasInsightSelectors,
-                isOrganizationTrail, kmsKeyId, cloudWatchLogsLogGroupArn, cloudWatchLogsRoleArn, enabled);
+                isOrganizationTrail, null, null, null, true);
     }
 }

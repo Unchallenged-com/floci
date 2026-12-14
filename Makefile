@@ -1050,7 +1050,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/apigateway-cloudtrail-events.json \
 	src/main/resources/aws/autoscaling-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
-	tools/aws/regen_iam_action_resources.py
+	tools/aws/regen_iam_action_resources.py src/main/resources/aws/rest-routes.json
 # The generator reads botocore's models, those of the pinned botocore, through the modules it imports, so they and the
 # pin are its sources too.
 IAM_AUTHORIZED_ACTIONS_PATHS := src/main/resources/aws/iam-authorized-actions.json \

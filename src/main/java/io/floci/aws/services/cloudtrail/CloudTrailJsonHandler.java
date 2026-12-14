@@ -98,11 +98,13 @@ public class CloudTrailJsonHandler {
         Trail trail = service.createTrail(region, name, s3BucketName, s3KeyPrefix, snsTopicArn,
                 includeGlobal, isMultiRegion, enableLogFileValidation, isOrganizationTrail, tags,
                 textOrNull(req, "KmsKeyId"), textOrNull(req, "CloudWatchLogsLogGroupArn"),
-                textOrNull(req, "CloudWatchLogsRoleArn"));
-        if (req.hasNonNull("RecursiveLogging")) {
-            trail = service.setRecursiveLogging(region, name, JsonNodes.asBoolean(req.path("RecursiveLogging"), false));
-        }
+                textOrNull(req, "CloudWatchLogsRoleArn"),
+                JsonNodes.asBoolean(req.path("RecursiveLogging"), true));
+        return Response.ok(trailResponse(trail)).build();
+    }
 
+    /** What CreateTrail and UpdateTrail answer with: the trail's settings. */
+    private ObjectNode trailResponse(Trail trail) {
         ObjectNode resp = mapper.createObjectNode();
         resp.put("Name", trail.name());
         resp.put("S3BucketName", trail.s3BucketName());
@@ -120,7 +122,7 @@ public class CloudTrailJsonHandler {
         putIfSet(resp, "KmsKeyId", trail.kmsKeyId());
         putIfSet(resp, "CloudWatchLogsLogGroupArn", trail.cloudWatchLogsLogGroupArn());
         putIfSet(resp, "CloudWatchLogsRoleArn", trail.cloudWatchLogsRoleArn());
-        return Response.ok(resp).build();
+        return resp;
     }
 
     private Response deleteTrail(JsonNode req, String region) {
@@ -158,29 +160,9 @@ public class CloudTrailJsonHandler {
         Trail trail = service.updateTrail(region, name, s3BucketName, s3KeyPrefix, snsTopicName,
                 includeGlobal, isMultiRegion, enableLogFileValidation, isOrganizationTrail,
                 textOrNull(req, "KmsKeyId"), textOrNull(req, "CloudWatchLogsLogGroupArn"),
-                textOrNull(req, "CloudWatchLogsRoleArn"));
-        if (req.hasNonNull("RecursiveLogging")) {
-            trail = service.setRecursiveLogging(region, name, JsonNodes.asBoolean(req.path("RecursiveLogging"), false));
-        }
-
-        ObjectNode resp = mapper.createObjectNode();
-        resp.put("Name", trail.name());
-        resp.put("S3BucketName", trail.s3BucketName());
-        if (trail.s3KeyPrefix() != null) resp.put("S3KeyPrefix", trail.s3KeyPrefix());
-        if (trail.snsTopicArn() != null) {
-            resp.put("SnsTopicARN", trail.snsTopicArn());
-            resp.put("SnsTopicName", trail.snsTopicArn());
-        }
-        resp.put("IncludeGlobalServiceEvents", trail.includeGlobalServiceEvents());
-        resp.put("IsMultiRegionTrail", trail.isMultiRegionTrail());
-        resp.put("TrailARN", trail.trailArn());
-        resp.put("LogFileValidationEnabled", trail.logFileValidationEnabled());
-        resp.put("IsOrganizationTrail", trail.isOrganizationTrail());
-        resp.put("RecursiveLogging", trail.recursiveLogging());
-        putIfSet(resp, "KmsKeyId", trail.kmsKeyId());
-        putIfSet(resp, "CloudWatchLogsLogGroupArn", trail.cloudWatchLogsLogGroupArn());
-        putIfSet(resp, "CloudWatchLogsRoleArn", trail.cloudWatchLogsRoleArn());
-        return Response.ok(resp).build();
+                textOrNull(req, "CloudWatchLogsRoleArn"),
+                req.has("RecursiveLogging") ? JsonNodes.asBoolean(req.path("RecursiveLogging"), true) : null);
+        return Response.ok(trailResponse(trail)).build();
     }
 
     private Response describeTrails(JsonNode req, String region) {

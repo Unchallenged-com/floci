@@ -184,12 +184,6 @@ EventBridge's `AssumeRole` of each session is recorded in the role's account, be
 Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
 recorded.
 
-## Recursive logging
-
-`CreateTrail` and `UpdateTrail` accept `RecursiveLogging`, which defaults to `true`, and `CreateTrail`,
-`UpdateTrail` and `DescribeTrails` report it. Floci's own log delivery generates no events, so the setting changes
-nothing else.
-
 ## Encryption and CloudWatch Logs settings
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. Log files are not encrypted, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused); the log group and the topic receive what the trail delivers ([CloudWatch Logs and SNS delivery](#cloudwatch-logs-and-sns-delivery)).
@@ -248,6 +242,35 @@ named the same way, as AWS's sample events and EventBridge schema for S3's Cloud
   `GetBucketCors`, `GetBucketLocation`, `GetBucketLogging`, `GetBucketRequestPayment`, `GetBucketVersioning`,
   `GetBucketWebsite`, `ListMultipartUploads`, `PutBucketRequestPayment` and `PutBucketTagging`. The record carries the
   bucket in `resources` (except for `CreateBucket`) and `additionalEventData`, and `responseElements` is `null`.
+
+Every S3 record, data or management event, also carries what records captured from S3 in 2024 and since carry:
+
+- `userAgent` is the caller's `User-Agent` in brackets (`[aws-cli/2.43.7 ...]`), as S3 writes it and no other
+  service does.
+- `ListObjects`, `ListObjectVersions`, `HeadBucket` and `DeleteObjects` name the objects they cover after the
+  bucket in `resources`, as `{"type": "AWS::S3::Object", "ARNPrefix": "arn:aws:s3:::<bucket>/<prefix>"}`: the
+  listing's `prefix`, or none.
+- `additionalEventData` carries, beside `SignatureVersion`, `CipherSuite`, `AuthenticationMethod` and the bytes
+  transferred (none out for a successful `HeadObject`, which sends headers alone: `"bytesTransferredOut": 0`; out,
+  for a failed call, the size of the error document it is answered with, a `HEAD`'s too, as S3 counts the document a
+  `GET` would be sent), the request's `startTime` and `endTime` in epoch milliseconds, the `x-amz-id-2` it was answered with
+  (96 base64 characters, the same as the response header) and its `httpStatusCode`, for a refusal too. The events
+  S3's records give a `turnAroundTime` carry one, the milliseconds between the two times: on success, the object
+  reads and writes (`GetObject`, `PutObject`, `CopyObject`, `GetObjectTagging`, `GetObjectAttributes`,
+  `RestoreObject`), the multipart upload calls, the listings, `HeadBucket`, `ListBuckets`, and the bucket tagging,
+  CORS, website, ownership controls, replication and lifecycle calls that S3's records show with one; on failure,
+  `CompleteMultipartUpload`, `GetObjectAttributes`, `GetBucketLifecycle` and `GetBucketOwnershipControls` alone.
+- A successful call's `additionalEventData` also carries, as S3's records do:
+  - `objectSize`, the size of the object the call read or wrote (the whole object's, for a ranged read; the part's,
+    for `UploadPart` and `UploadPartCopy`): `GetObject`, `HeadObject`, `PutObject`, `CopyObject`,
+    `CompleteMultipartUpload`, `UploadPart`, `UploadPartCopy`, `RestoreObject`, `GetObjectLockLegalHold`,
+    `GetObjectLockRetention` and `PutObjectLockLegalHold`.
+  - `SSEApplied`, for `PutObject`, `CopyObject` and `CreateMultipartUpload`: `SSE_S3` or `SSE_KMS` for the
+    `x-amz-server-side-encryption` the request sent, `SSE_C` for a customer key, and `Default_SSE_S3` for a write the
+    bucket's default SSE-S3 encrypted. A write the bucket's default SSE-KMS encrypted, and a dual-layer SSE-KMS one,
+    carry none.
+  - `aclRequired: "Yes"` for a request that grants an ACL: `PutObjectAcl`, `PutBucketAcl`, and a `PutObject` that
+    sends an ACL other than `bucket-owner-full-control`, as the S3 User Guide's `aclRequired` table gives them.
 
 Another request the guide lists no event for, such as a listing of analytics configurations, is not recorded. Both
 success and error paths emit; an error populates `errorCode` and `errorMessage` (`NoSuchKey`, `NoSuchBucketPolicy`,
@@ -310,6 +333,34 @@ refused.
 How each member is typed, which members are sensitive and each error's shape name are read from
 `iam-cloudtrail-shapes.json`, which `make aws-data-sync` generates from the pinned botocore.
 
+## CloudTrail API Coverage
+
+CloudTrail's own calls are management events like any other service's: `CreateTrail`, `UpdateTrail`, `DeleteTrail`,
+`StartLogging`, `StopLogging`, `PutEventSelectors` and the rest reach the trails that select them.
+
+- `eventSource` is `cloudtrail.amazonaws.com` and `awsRegion` the request's Region.
+- `requestParameters` holds the request's members with a lower first letter (`{"name": "myTrail"}`,
+  `{"trailName": ..., "eventSelectors": [...]}`), as the guide's
+  [`StartLogging` event](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-events.html) shows.
+- `readOnly` is `true` for `Describe*`, `Get*`, `List*` and `Lookup*`, whose `responseElements` is `null`. A call that
+  answers nothing (`StartLogging`, `StopLogging`, `DeleteTrail`) has `"responseElements": null`; one that answers the
+  trail or its selectors (`CreateTrail`, `UpdateTrail`, `PutEventSelectors`) records that answer the same way.
+- A failed call carries CloudTrail's error code and message (`TrailNotFoundException`), its `requestParameters`, and
+  `"responseElements": null`, as the guide's
+  [failed `UpdateTrail`](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html)
+  shows. A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- A trail receives a CloudTrail call when its logging had started before the call and had not stopped before it: a
+  `StopLogging` reaches the trail it stops, as on AWS, while the `CreateTrail` and the `StartLogging` that start a
+  trail do not reach it. `StartLogging`, `StopLogging` and `DeleteTrail` carry the trail in `resources`
+  (`AWS::CloudTrail::Trail`, its ARN and account). Recording begins a
+  little after `StartLogging` (50 seconds by default) and stops shortly after `StopLogging`: events in the following
+  two minutes are still delivered, later ones are not, and events that occurred before the stop are delivered too.
+  Calls made while a trail is stopped are never delivered to it. A stop within the first minute after a start is not
+  reproduced as AWS behaves (AWS then delivers almost nothing). A deleted trail receives neither its `DeleteTrail` nor
+  any later event, and the events it had not delivered yet are lost.
+- `sourceIPAddress` is the address the request came from and `userAgent` its `User-Agent`. Like every management
+  event, a CloudTrail call also reaches the account's event history, whether or not a trail records it.
+
 ## STS Coverage
 
 Every STS API call is recorded as a management event, as CloudTrail
@@ -363,6 +414,33 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
   event, an STS call also reaches the account's event history, whether or not a trail records it.
 - Not recorded yet: a refused or invalid `AssumeRoleWithSAML` or `AssumeRoleWithWebIdentity`, a successful
   `GetWebIdentityToken` (its refusals are recorded), and `GetDelegatedAccessToken`.
+
+## Anonymous and presigned S3 requests
+
+`SignatureVersion` and `AuthenticationMethod` say how the request authenticated, as S3's server access log does
+([Amazon S3 server access log format](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html)):
+`AuthHeader` for a signature in the `Authorization` header, `QueryString` for one in the query string (a presigned
+URL), whose signer is the caller; `SigV4`, or `SigV2` for a header or query of that version. A request IAM
+enforcement refuses is recorded with the same two fields.
+
+An S3 request with neither an `Authorization` header nor a credential in its query is unauthenticated, whether or not
+Floci checks credentials, and is recorded with the caller CloudTrail names for it,
+`"userIdentity": {"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}`, without an ARN, as the S3
+User Guide's query for anonymous requests reads it (`userIdentity.accountId = 'anonymous'`,
+[Identifying Amazon S3 requests using CloudTrail](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html)).
+Its record, a data or a management event (a bucket's configuration read), answered or refused (`NoSuchKey`,
+`AccessDenied`), carries a `sharedEventID`, and its `additionalEventData` no `SignatureVersion` or
+`AuthenticationMethod`, since the request carries no signature.
+
+A trail's delivery of its log files, which a trail logging data events for its own bucket records as a `PutObject`
+([Logging data events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html)),
+is recorded as the service that wrote it, as S3 records the calls CloudTrail makes to a trail's bucket:
+`"userIdentity": {"type": "AWSService", "invokedBy": "cloudtrail.amazonaws.com"}`, with `cloudtrail.amazonaws.com` as
+`sourceIPAddress` and `userAgent`, a `sharedEventID`, and
+`"SignatureVersion": "SigV4"` and `"AuthenticationMethod": "AuthHeader"`. A trail created or updated with
+`"RecursiveLogging": false` records none of these deliveries, its own or another trail's
+([Suppressing recursive events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trail-recursive-logging.html));
+`RecursiveLogging` is `true` by default, and `CreateTrail`, `UpdateTrail`, `GetTrail` and `DescribeTrails` return it.
 
 ## SQS Coverage
 
