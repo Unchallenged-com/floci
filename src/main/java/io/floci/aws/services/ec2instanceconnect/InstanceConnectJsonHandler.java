@@ -1,6 +1,7 @@
 package io.floci.aws.services.ec2instanceconnect;
 
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.SshPublicKeys;
 import io.floci.aws.services.ec2.Ec2Service;
@@ -15,7 +16,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Clock;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -114,7 +114,7 @@ public class InstanceConnectJsonHandler {
                     "Instance " + instanceId + " is not in a valid state for this operation: " + state, 400);
         }
 
-        String requestId = UUID.randomUUID().toString();
+        String requestId = AwsRequestIds.current();
         String caller = callers.caller().callerArn();
         keys.add(new InstanceConnectKeys.ActiveKey(instanceId, osUser, publicKey.trim(),
                 clock.instant().plus(InstanceConnectKeys.KEY_LIFETIME), caller, requestId));
