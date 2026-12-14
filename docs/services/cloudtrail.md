@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and ECR API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -366,6 +366,33 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## ECR Coverage
+
+"All Amazon ECR API actions are logged by CloudTrail"
+([Amazon ECR User Guide](https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html)).
+Floci records every ECR call it serves (`ecr-cloudtrail-events.json`) under the call's own name: repositories and
+their policies, images and layer uploads, lifecycle policies, scanning and replication settings, the registry's
+policy, pull through cache rules, creation templates, account settings, tags and `GetAuthorizationToken`.
+
+- `eventSource` is `ecr.amazonaws.com`, with no `apiVersion`, as in the guide's examples. `readOnly` is `true` for the
+  calls AWS's service reference ([`ecr.json`](https://servicereference.us-east-1.amazonaws.com/v1/ecr/ecr.json))
+  gives no mutating access level (`Describe*`, `List*`, `Get*`, `BatchGetImage`, `BatchCheckLayerAvailability`).
+- `requestParameters` and `responseElements` hold the members as botocore's ECR model names and types them, each with
+  a lower first letter (`"repositoryName"`, a tag's `"key"` and `"value"`, `ecr-cloudtrail-shapes.json`).
+  `UploadLayerPart` is recorded without the part's bytes (`layerPartBlob`), and a timestamp in the answer is written
+  to the second (`"createdAt": "2026-09-26T14:42:36Z"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing (`TagResource`) and for a failed
+  one.
+- A failed call keeps its members, under its error's name (`RepositoryNotFoundException`); a call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+- The repository and image calls name the repositories the request names in `resources`, by `ARN` and `accountId`
+  with no `type`, whether the call succeeds, fails or is refused: `CreateRepository`, `DeleteRepository`,
+  `DescribeRepositories`, the repository policy, tag and scanning configuration calls, `PutImageTagMutability`,
+  `PutImage`, the layer upload calls, `BatchGetImage`, `BatchDeleteImage`, `DescribeImages` and `ListImages`. The
+  lifecycle policy calls, `GetDownloadUrlForLayer`, `GetAuthorizationToken` and the registry level calls carry none.
+- The layer and image calls a Docker client makes through Floci's registry endpoint, and the service events of
+  lifecycle policies (`PolicyExecutionEvent`), are not recorded.
 
 ## EventBridge delivery
 

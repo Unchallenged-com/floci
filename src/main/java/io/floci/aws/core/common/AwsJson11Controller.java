@@ -24,6 +24,7 @@ import io.floci.aws.services.cur.CurJsonHandler;
 import io.floci.aws.services.datasync.DataSyncJsonHandler;
 import io.floci.aws.services.dms.DmsJsonHandler;
 import io.floci.aws.services.ec2instanceconnect.InstanceConnectJsonHandler;
+import io.floci.aws.services.ecr.EcrCloudTrailEvents;
 import io.floci.aws.services.ecr.EcrJsonHandler;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.emr.EmrHandler;
@@ -114,6 +115,7 @@ public class AwsJson11Controller {
     private final AcmJsonHandler acmJsonHandler;
     private final EcsJsonHandler ecsJsonHandler;
     private final EcrJsonHandler ecrJsonHandler;
+    private final EcrCloudTrailEvents ecrCloudTrailEvents;
     private final GlueJsonHandler glueJsonHandler;
     private final AthenaJsonHandler athenaJsonHandler;
     private final RedshiftDataJsonHandler redshiftDataJsonHandler;
@@ -173,7 +175,8 @@ public class AwsJson11Controller {
                                ApiGatewayV2JsonHandler apigwV2JsonHandler,
                                KmsJsonHandler kmsJsonHandler, CognitoJsonHandler cognitoJsonHandler,
                                AcmJsonHandler acmJsonHandler, EcsJsonHandler ecsJsonHandler,
-                               EcrJsonHandler ecrJsonHandler, GlueJsonHandler glueJsonHandler,
+                               EcrJsonHandler ecrJsonHandler, EcrCloudTrailEvents ecrCloudTrailEvents,
+                               GlueJsonHandler glueJsonHandler,
                                AthenaJsonHandler athenaJsonHandler,
                                RedshiftDataJsonHandler redshiftDataJsonHandler,
                                RedshiftServerlessJsonHandler redshiftServerlessJsonHandler,
@@ -236,6 +239,7 @@ public class AwsJson11Controller {
         this.acmJsonHandler = acmJsonHandler;
         this.ecsJsonHandler = ecsJsonHandler;
         this.ecrJsonHandler = ecrJsonHandler;
+        this.ecrCloudTrailEvents = ecrCloudTrailEvents;
         this.glueJsonHandler = glueJsonHandler;
         this.athenaJsonHandler = athenaJsonHandler;
         this.redshiftDataJsonHandler = redshiftDataJsonHandler;
@@ -369,7 +373,8 @@ public class AwsJson11Controller {
             case "cognito-idp" -> cognitoJsonHandler.handle(action, request, region);
             case "acm" -> acmJsonHandler.handle(action, request, region);
             case "ecs" -> ecsJsonHandler.handle(action, request, region, baseUri);
-            case "ecr" -> ecrJsonHandler.handle(action, request, region);
+            case "ecr" -> ecrCloudTrailEvents.recorded(action, request, region, authorization,
+                    () -> ecrJsonHandler.handle(action, request, region));
             case "glue" -> glueJsonHandler.handle(action, request, region, authorization);
             case "athena" -> athenaJsonHandler.handle(action, request, region);
             case "redshift-data" -> redshiftDataJsonHandler.handle(action, request, region);

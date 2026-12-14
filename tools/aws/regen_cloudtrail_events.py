@@ -26,6 +26,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- ECR (https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html): "All Amazon
+  ECR API actions are logged by CloudTrail", so every call; the file lists the ones Floci serves, which
+  regen_ecr_cloudtrail_shapes.py vendors the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -114,6 +117,28 @@ SERVICES: dict[str, Service] = {
             "TerminateInstances",
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
+    ),
+    "ecr": Service(
+        guide="https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html",
+        # Every ECR call is a management event; these are the ones Floci serves.
+        management_events=(
+            "BatchCheckLayerAvailability", "BatchDeleteImage", "BatchGetImage",
+            "BatchGetRepositoryScanningConfiguration", "CompleteLayerUpload", "CreatePullThroughCacheRule",
+            "CreateRepository", "CreateRepositoryCreationTemplate", "DeleteLifecyclePolicy",
+            "DeletePullThroughCacheRule", "DeleteRegistryPolicy", "DeleteRepository",
+            "DeleteRepositoryCreationTemplate", "DeleteRepositoryPolicy", "DeregisterPullTimeUpdateExclusion",
+            "DescribeImages", "DescribePullThroughCacheRules", "DescribeRegistry", "DescribeRepositories",
+            "DescribeRepositoryCreationTemplates", "GetAccountSetting", "GetAuthorizationToken",
+            "GetDownloadUrlForLayer", "GetLifecyclePolicy", "GetRegistryPolicy", "GetRegistryScanningConfiguration",
+            "GetRepositoryPolicy", "InitiateLayerUpload", "ListImages", "ListPullTimeUpdateExclusions",
+            "ListTagsForResource", "PutAccountSetting", "PutImage", "PutImageScanningConfiguration",
+            "PutImageTagMutability", "PutLifecyclePolicy", "PutRegistryPolicy", "PutRegistryScanningConfiguration",
+            "PutReplicationConfiguration", "RegisterPullTimeUpdateExclusion", "SetRepositoryPolicy", "TagResource",
+            "UntagResource", "UpdatePullThroughCacheRule", "UpdateRepositoryCreationTemplate", "UploadLayerPart",
+            "ValidatePullThroughCacheRule",
+        ),
+        read_only_anchors={"DescribeRepositories": True, "BatchGetImage": True, "PutImage": False,
+                           "DeleteRepository": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",

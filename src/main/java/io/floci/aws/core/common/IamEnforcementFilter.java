@@ -1825,7 +1825,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                         operation = IamActionRegistry.routedOperation(credentialScope, ctx);
                     }
                     CloudTrailService.ManagementEventInput event = source.refused(operation, akid, region,
-                            currentVertxRequest.getCurrent(), refusal, IamConditionContextResolver.formParameters(ctx));
+                            currentVertxRequest.getCurrent(), refusal, IamConditionContextResolver.formParameters(ctx),
+                            jsonBody(ctx));
                     if (event != null) {
                         cloudTrailService.emitManagementEvent(event);
                     }
@@ -1836,6 +1837,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             }
         }
         ctx.abortWith(refusal);
+    }
+
+    /** The body of a JSON request, read for the record of its refusal; null for any other request. */
+    private static JsonNode jsonBody(ContainerRequestContext ctx) {
+        MediaType mediaType = ResteasyRequests.mediaType(ctx);
+        return mediaType != null && mediaType.getSubtype().contains("json") ? PassedRoles.jsonBody(ctx) : null;
     }
 
     /** Records an S3 request IAM refused as a CloudTrail data event named {@code eventName}. */

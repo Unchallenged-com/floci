@@ -4,6 +4,7 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.XmlParser;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
@@ -34,6 +35,17 @@ public interface ManagementEventSource {
                                                            RoutingContext routingContext, Response refusal,
                                                            Map<String, String> formParameters) {
         return refused(operation, accessKeyId, region, routingContext, refusal);
+    }
+
+    /**
+     * As {@link #refused(String, String, String, RoutingContext, Response, Map)}, for a service whose record
+     * of a refusal names what the request names: {@code jsonBody} is a JSON request's body, null for a
+     * request that is not one or carries none.
+     */
+    default CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
+                                                           RoutingContext routingContext, Response refusal,
+                                                           Map<String, String> formParameters, JsonNode jsonBody) {
+        return refused(operation, accessKeyId, region, routingContext, refusal, formParameters);
     }
 
     /**
