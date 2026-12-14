@@ -171,7 +171,9 @@ Every S3 record, data or management event, also carries what records captured fr
   bucket in `resources`, as `{"type": "AWS::S3::Object", "ARNPrefix": "arn:aws:s3:::<bucket>/<prefix>"}`: the
   listing's `prefix`, or none.
 - `additionalEventData` carries, beside `SignatureVersion`, `CipherSuite`, `AuthenticationMethod` and the bytes
-  transferred (none out for `HeadObject`, which sends headers alone: `"bytesTransferredOut": 0`), the request's `startTime` and `endTime` in epoch milliseconds, the `x-amz-id-2` it was answered with
+  transferred (none out for a successful `HeadObject`, which sends headers alone: `"bytesTransferredOut": 0`; out,
+  for a failed call, the size of the error document it is answered with, a `HEAD`'s too, as S3 counts the document a
+  `GET` would be sent), the request's `startTime` and `endTime` in epoch milliseconds, the `x-amz-id-2` it was answered with
   (96 base64 characters, the same as the response header) and its `httpStatusCode`, for a refusal too. The events
   S3's records give a `turnAroundTime` carry one, the milliseconds between the two times: on success, the object
   reads and writes (`GetObject`, `PutObject`, `CopyObject`, `GetObjectTagging`, `GetObjectAttributes`,

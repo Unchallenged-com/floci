@@ -1664,6 +1664,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             public Builder userAgent(String v) { this.userAgent = v; return this; }
             public Builder bytesIn(long v) { this.bytesIn = v; return this; }
             public Builder bytesOut(long v) { this.bytesOut = v; return this; }
+            /**
+             * The size of the error document the request was answered with, which a failed call's record counts as
+             * {@code bytesTransferredOut}; a successful call's keeps its own.
+             */
+            public Builder errorDocumentSize(long v) {
+                if (errorCode != null) {
+                    this.bytesOut = v;
+                }
+                return this;
+            }
             public Builder errorCode(String v) { this.errorCode = v; return this; }
             public Builder errorMessage(String v) { this.errorMessage = v; return this; }
             public Builder eventTimeMillis(long v) { this.eventTimeMillis = v; return this; }

@@ -161,8 +161,10 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         S3RequestTrace.Exchange exchange = trace.end(response.getStatus());
         if (routingContext != null && routingContext.get(PENDING_KEY) instanceof List<?> pending) {
             routingContext.remove(PENDING_KEY);
+            long errorDocument = errorDocumentSize(response);
             for (Object event : pending) {
-                cloudTrail.emitS3DataEvent(((CloudTrailService.S3EventInput.Builder) event).exchange(exchange).build());
+                cloudTrail.emitS3DataEvent(((CloudTrailService.S3EventInput.Builder) event).exchange(exchange)
+                        .errorDocumentSize(errorDocument).build());
             }
         }
         if (request.getProperty(RECORDED_PROPERTY) != null) {
@@ -221,7 +223,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         Map<String, String> query = S3CloudTrailEvents.recordedQueryParameters(
                 request.getUriInfo().getQueryParameters());
         long bytesIn = Math.max(0L, request.getLength());
-        long bytesOut = Math.max(0L, response.getLength());
+        long bytesOut = errorCode != null ? errorDocumentSize(response) : Math.max(0L, response.getLength());
         S3CloudTrailEvents.ObjectDetails details = S3CloudTrailEvents.objectDetails(event.name(),
                 errorCode == null ? objectSize(event.name(), bucket, key, query, response) : null,
                 request::getHeaderString, response::getHeaderString);
@@ -397,6 +399,16 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         }
         LOG.debugv("CloudTrail: S3 answered {0} without an error code", status);
         return null;
+    }
+
+    /**
+     * The size of the error document the request is answered with, which S3 records as a failed call's
+     * {@code bytesTransferredOut}; a HEAD's too, though it is sent to a GET alone: S3's records of a HEAD of a missing
+     * key carry the size of the {@code NoSuchKey} document a GET of the key is answered with.
+     */
+    private static long errorDocumentSize(ContainerResponseContext response) {
+        String entity = entityText(response.getEntity());
+        return entity == null ? Math.max(0L, response.getLength()) : entity.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static String entityText(Object entity) {
