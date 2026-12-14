@@ -8,6 +8,7 @@ import java.util.UUID;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 
 /**
  * The write-time half of Block Public Access: {@code BlockPublicPolicy} and
@@ -194,7 +195,7 @@ class S3BlockPublicAccessIntegrationTest {
                 .then().statusCode(403)
                 .body("Error.Code", equalTo("AccessDenied"))
                 .body("Error.Message", equalTo(blockPublicPolicyRefusal(bucket)))
-                .body("Error.Resource", equalTo("/" + bucket));
+                .body(not(containsString("<Resource>")));
     }
 
     @Test

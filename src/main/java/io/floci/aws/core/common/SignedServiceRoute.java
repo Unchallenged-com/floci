@@ -1,8 +1,8 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.s3.S3ErrorDocument;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
@@ -142,12 +142,9 @@ public final class SignedServiceRoute {
 
     private Response invalidBucketName() {
         String bucket = internalPrefix.substring(1);
-        return Response.status(400)
-                .type(MediaType.APPLICATION_XML)
-                .entity("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                        + "<Error><Code>InvalidBucketName</Code>"
-                        + "<Message>The specified bucket is not valid.</Message>"
-                        + "<BucketName>" + bucket + "</BucketName></Error>")
+        return S3ErrorDocument.of("InvalidBucketName", "The specified bucket is not valid.")
+                .detail("BucketName", bucket)
+                .response(400)
                 .build();
     }
 }

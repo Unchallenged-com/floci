@@ -1,14 +1,73 @@
 package io.floci.aws.services.s3;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 
 @QuarkusTest
 class S3BucketErrorResponseIntegrationTest {
+
+    private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+
+    /**
+     * S3's error document as S3 sends it, as captured in 2026: the declaration on its own line, then the error, ending
+     * with the request ID S3 answers in {@code x-amz-request-id} and the extended request ID it answers in
+     * {@code x-amz-id-2}, as {@code HostId}.
+     */
+    @Test
+    void anErrorDocumentEndsWithTheRequestIdsItIsAnsweredWith() {
+        String bucket = "error-response-host-id";
+        given().when().put("/" + bucket).then().statusCode(200);
+
+        Response missingKey = given().when().get("/" + bucket + "/missing-key.txt").then().statusCode(404)
+                .extract().response();
+        assertThat(missingKey.header("x-amz-request-id"), matchesPattern("[0-9A-Z]{16}"));
+        assertThat(missingKey.asString(), equalTo(DECLARATION + "<Error><Code>NoSuchKey</Code>"
+                + "<Message>The specified key does not exist.</Message><Key>missing-key.txt</Key>"
+                + ids(missingKey) + "</Error>"));
+        // S3's records count NoSuchKey's document as 195 bytes, the key and the extended request ID.
+        assertThat(missingKey.asByteArray().length, equalTo(195 + "missing-key.txt".length()
+                + missingKey.header("x-amz-id-2").getBytes(StandardCharsets.UTF_8).length));
+
+        Response missingBucket = given().when().get("/" + bucket + "-absent").then().statusCode(404)
+                .extract().response();
+        assertThat(missingBucket.asString(), equalTo(DECLARATION + "<Error><Code>NoSuchBucket</Code>"
+                + "<Message>The specified bucket does not exist</Message><BucketName>" + bucket
+                + "-absent</BucketName>" + ids(missingBucket) + "</Error>"));
+        given().when().delete("/" + bucket).then().statusCode(204);
+    }
+
+    /**
+     * A refusal a filter answers before S3 serves the request is the same document, its message's apostrophes left
+     * as S3 writes them: "the region 'us-east-1' is wrong" in the documents captured in 2026.
+     */
+    @Test
+    void aFilterRefusalIsTheSameDocumentWithItsMessageAsWritten() {
+        Response refused = given()
+                .header("Authorization", "AWS4-HMAC-SHA256 Credential=test/20260617/polygondwanaland-west-1/s3/"
+                        + "aws4_request, SignedHeaders=host, Signature=abc")
+                .when().get("/error-response-region").then().statusCode(400).extract().response();
+        assertThat(refused.asString(), startsWith(DECLARATION + "<Error><Code>AuthorizationHeaderMalformed</Code>"
+                + "<Message>The authorization header is malformed; the region 'polygondwanaland-west-1' is wrong;"));
+        assertThat(refused.asString(), endsWith(ids(refused) + "</Error>"));
+    }
+
+    /** The {@code RequestId} and {@code HostId} elements that end the error document {@code response} carries. */
+    private static String ids(Response response) {
+        return "<RequestId>" + response.header("x-amz-request-id") + "</RequestId><HostId>"
+                + response.header("x-amz-id-2") + "</HostId>";
+    }
 
     @Test
     void missingBucketIncludesBucketNameForBucketAndObjectRequests() {
