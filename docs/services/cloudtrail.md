@@ -1084,6 +1084,26 @@ Classic Load Balancer API (version 2012-06-01) are not recorded.
   `"requestParameters": null`.
 - No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 
+## OpenSearch Service Coverage
+
+"All OpenSearch Service configuration API actions are logged by CloudTrail", and "CloudTrail doesn't capture calls to
+the OpenSearch APIs, such as `_search` and `_bulk`"
+([OpenSearch Service Developer Guide](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-cloudtrailauditing.html)).
+Floci records every configuration API call it serves (`es-cloudtrail-events.json`), of the OpenSearch API
+(`/2021-01-01/`) and of the Elasticsearch API (`/2015-01-01/`), from `es.amazonaws.com` under the call's own name
+(`CreateDomain`, `CreateElasticsearchDomain`): domains and their configuration, tags, versions, instance types,
+upgrades, service software updates and VPC endpoints. Calls to a domain's endpoint are not recorded.
+
+- `requestParameters` are the call's members from its path, its query and its body, each with a lower first letter
+  and typed as botocore's model of its API types them (`"domainName"`, `"eBSOptions"`, `"tagList": [{"key", "value"}]`),
+  as the guide's `CreateDomain` example writes them. The master user's name and password (in
+  `advancedSecurityOptions.masterUserOptions` and `sAMLOptions`) are written `"HIDDEN_DUE_TO_SECURITY_REASONS"`.
+- `responseElements` is the answer in the same form (`"domainStatus"`, its `"aRN"`); `null` for a read-only call, for
+  an answer that carries nothing (`AddTags`, `RemoveTags`) and for a failed call. Timestamps are written as sent.
+- A failed call keeps its members, under its error's type (`ResourceNotFoundException`) and message; a call IAM
+  enforcement refuses is recorded as `AccessDenied` with the refusal's message and `"requestParameters": null`.
+- No record carries `resources`, as the guide's example carries none.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
