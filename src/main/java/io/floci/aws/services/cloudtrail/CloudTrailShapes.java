@@ -46,31 +46,22 @@ public final class CloudTrailShapes {
     private static final Pattern INTEGER = Pattern.compile("[+-]?\\d+");
 
     /**
-     * A timestamp as CloudTrail writes one in an IAM record's {@code responseElements}, as the IAM
-     * events of the CloudTrail log file examples do ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
-     * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
+     * A timestamp as CloudTrail writes one in an IAM or STS record's {@code responseElements}: ISO 8601
+     * to the second, as records of eventVersion 1.11, the version Floci writes, do
+     * ({@code "createDate": "2026-09-27T00:14:38Z"}). The CloudTrail and IAM guides' examples
+     * ({@code "Jul 19, 2023 9:25:09 PM"}, {@code "Feb 12, 2025, 11:16:48 PM"}) show earlier versions' forms.
      */
     private static final DateTimeFormatter RECORD_TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
-
-    /**
-     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}: ISO 8601 to the
-     * second, as records of eventVersion 1.11 captured in 2026 write a credential's expiration
-     * ({@code "expiration": "2026-09-15T21:18:26Z"}), whoever the caller.
-     */
-    private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
 
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
-    private final DateTimeFormatter recordTimestamp;
     private final JsonNode operations;
     private final JsonNode results;
     private final JsonNode shapes;
     private final JsonNode errors;
 
-    private CloudTrailShapes(String resourceName, JsonNode model, DateTimeFormatter recordTimestamp) {
-        this.recordTimestamp = recordTimestamp;
+    private CloudTrailShapes(String resourceName, JsonNode model) {
         this.operations = model.path("operations");
         this.results = model.path("results");
         this.shapes = model.path("shapes");
@@ -86,8 +77,7 @@ public final class CloudTrailShapes {
         return LOADED.computeIfAbsent(service, name -> {
             String resourceName = "aws/" + name + "-cloudtrail-shapes.json";
             return VendoredResources.read(resourceName, name + " CloudTrail shapes",
-                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in),
-                            "sts".equals(name) ? STS_RECORD_TIMESTAMP : RECORD_TIMESTAMP));
+                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in)));
         });
     }
 
@@ -258,7 +248,7 @@ public final class CloudTrailShapes {
             case "timestamp" -> {
                 if (inResult) {
                     try {
-                        return MAPPER.getNodeFactory().textNode(recordTimestamp.format(Instant.parse(trimmed)));
+                        return MAPPER.getNodeFactory().textNode(RECORD_TIMESTAMP.format(Instant.parse(trimmed)));
                     } catch (DateTimeParseException expected) {
                         // Not an ISO 8601 instant: kept as the text sent.
                     }

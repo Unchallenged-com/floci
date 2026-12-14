@@ -83,7 +83,7 @@ class CloudTrailShapesTest {
         ObjectNode result = SHAPES.result("CreateAccessKey", xml);
         assertThat(result.path("accessKey").path("accessKeyId").asString(), equalTo("AKIAIOSFODNN7EXAMPLE"));
         assertThat(result.path("accessKey").has("secretAccessKey"), equalTo(false));
-        assertThat(result.path("accessKey").path("createDate").asString(), equalTo("Jul 19, 2023 9:25:09 PM"));
+        assertThat(result.path("accessKey").path("createDate").asString(), equalTo("2023-07-19T21:25:09Z"));
     }
 
     @Test
