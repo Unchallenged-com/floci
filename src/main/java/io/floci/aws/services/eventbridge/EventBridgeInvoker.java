@@ -39,7 +39,10 @@ import io.floci.aws.services.redshiftdata.RedshiftDataService;
 import io.floci.aws.services.redshiftdata.RedshiftDataTargetSubmitter;
 import io.floci.aws.services.redshiftdata.RedshiftTargetAuthorizer;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsCloudTrailEvents;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
+import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.services.stepfunctions.StepFunctionsService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -106,6 +109,7 @@ public class EventBridgeInvoker {
     private final EventBridgeV2Service eventBridgeV2Service;
     private final ServiceRoleSessions serviceRoleSessions;
     private final EcsCloudTrailEvents ecsCloudTrailEvents;
+    private final SqsCloudTrailEvents sqsCloudTrailEvents;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -122,12 +126,12 @@ public class EventBridgeInvoker {
                               ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker,
                               EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
-                              EcsCloudTrailEvents ecsCloudTrailEvents) {
+                              EcsCloudTrailEvents ecsCloudTrailEvents, SqsCloudTrailEvents sqsCloudTrailEvents) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
-                eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents);
+                eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents, sqsCloudTrailEvents);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -139,7 +143,7 @@ public class EventBridgeInvoker {
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null);
+                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null, null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -197,7 +201,7 @@ public class EventBridgeInvoker {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null,
-                null);
+                null, null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -208,7 +212,7 @@ public class EventBridgeInvoker {
                                ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker,
                                EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
-                               EcsCloudTrailEvents ecsCloudTrailEvents) {
+                               EcsCloudTrailEvents ecsCloudTrailEvents, SqsCloudTrailEvents sqsCloudTrailEvents) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -226,6 +230,7 @@ public class EventBridgeInvoker {
         this.eventBridgeV2Service = eventBridgeV2Service;
         this.serviceRoleSessions = serviceRoleSessions;
         this.ecsCloudTrailEvents = ecsCloudTrailEvents;
+        this.sqsCloudTrailEvents = sqsCloudTrailEvents;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -296,7 +301,7 @@ public class EventBridgeInvoker {
                 String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
                 String messageGroupId = target.getSqsParameters() != null
                         ? target.getSqsParameters().getMessageGroupId() : null;
-                sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+                deliverToSqs(target, queueUrl, payload, messageGroupId, region);
                 LOG.debugv("EventBridge delivered to SQS: {0}", arn);
             } else if (arn.contains(":sns:")) {
                 String topicRegion = extractRegionFromArn(arn, region);
@@ -537,7 +542,8 @@ public class EventBridgeInvoker {
         LaunchType launchType = parseLaunchType(ecs.getLaunchType());
         String startedBy = ecs.getGroup() != null ? ecs.getGroup() : "eventbridge";
         List<ContainerOverride> overrides = containerOverrides;
-        Optional<ServiceRoleSessions.Session> session = targetRoleSession(target);
+        Optional<ServiceRoleSessions.Session> session = ecsCloudTrailEvents == null
+                ? Optional.empty() : targetRoleSession(target);
         if (session.isEmpty()) {
             ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null, startedBy,
                     overrides, ecsNetworkConfiguration(ecs.getNetworkConfiguration()), region);
@@ -563,12 +569,46 @@ public class EventBridgeInvoker {
     }
 
     /**
-     * The session of {@code target}'s role EventBridge runs an ECS task with, opened for each delivery with new
-     * credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries, as 2026
-     * records of a rule's deliveries name theirs; empty without a role IAM holds, or without what records the call.
+     * Sends {@code payload} to the queue a target names. A target with a role sends it as a session of the role
+     * ({@link #targetRoleSession}), and its {@code SendMessage} is recorded as that session's, invoked by EventBridge,
+     * as 2026 records of a rule's {@code SendMessage} to a target with a role show it; one without a role sends it
+     * as before.
+     */
+    private void deliverToSqs(Target target, String queueUrl, String payload, String messageGroupId, String region) {
+        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
+                ? Optional.empty() : targetRoleSession(target);
+        if (session.isEmpty()) {
+            sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+            return;
+        }
+        ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", payload);
+        if (messageGroupId != null) {
+            request.put("MessageGroupId", messageGroupId);
+        }
+        try {
+            RequestScopes.runOnBehalf(null, null, session.get().caller(), () -> {
+                Message message;
+                try {
+                    message = sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+                } catch (AwsException e) {
+                    sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
+                    throw e;
+                }
+                sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
+                        SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
+            });
+        } finally {
+            serviceRoleSessions.close(session.get());
+        }
+    }
+
+    /**
+     * The session of {@code target}'s role EventBridge runs an ECS task or sends a message with, opened for each
+     * delivery with new credentials and named by the target's 32 hexadecimal digits, the same for each of its
+     * deliveries, as 2026 records of a rule's deliveries name theirs; empty without a role IAM holds.
      */
     private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target) {
-        if (serviceRoleSessions == null || ecsCloudTrailEvents == null || target.getRoleArn() == null) {
+        if (serviceRoleSessions == null || target.getRoleArn() == null) {
             return Optional.empty();
         }
         // A target stored before targets kept a session name has none.
