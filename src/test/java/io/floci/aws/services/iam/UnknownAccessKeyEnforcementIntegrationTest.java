@@ -4,6 +4,7 @@ import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,8 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.charset.StandardCharsets;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -215,14 +218,18 @@ class UnknownAccessKeyEnforcementIntegrationTest {
     @Test
     void anUnsignedS3ControlCallIsRefusedInItsErrorResponse() {
         // S3 Control's routes are signed for S3, but S3 Control is a management API, not S3's anonymous data plane.
-        given()
+        // S3 Control's refusal as captured in 2026, with no XML declaration.
+        Response refused = given()
                 .header("x-amz-account-id", "000000000000")
         .when()
                 .get("/v20180820/accesspoint")
         .then()
                 .statusCode(403)
-                .body("ErrorResponse.Error.Code", equalTo("AccessDenied"))
-                .body("ErrorResponse.Error.Message", equalTo("Access Denied"));
+                .extract().response();
+        assertThat(refused.asString(), equalTo("<ErrorResponse><Error><Code>AccessDenied</Code>"
+                + "<Message>Access Denied</Message></Error><RequestId>" + refused.header("x-amz-request-id")
+                + "</RequestId><HostId>" + refused.header("x-amz-id-2") + "</HostId></ErrorResponse>"));
+        assertThat(refused.header("x-amz-request-id"), matchesPattern("[0-9A-Z]{16}"));
     }
 
     @Test

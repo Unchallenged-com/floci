@@ -385,7 +385,7 @@ class SigV4HeaderSignatureIntegrationTest {
         .then()
             .statusCode(200);
 
-        given()
+        Response refused = given()
             .filter(AwsRequestSigner.signedAs("test", "not-the-secret", "s3"))
             .header("x-amz-account-id", "000000000000")
         .when()
@@ -393,7 +393,13 @@ class SigV4HeaderSignatureIntegrationTest {
         .then()
             .statusCode(403)
             .contentType(containsString("xml"))
-            .body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
+            .extract().response();
+        // S3 Control's own envelope, which ends with the request's IDs after the error.
+        assertTrue(refused.asString().startsWith("<ErrorResponse><Error><Code>SignatureDoesNotMatch</Code>"),
+                refused.asString());
+        assertTrue(refused.asString().endsWith("</Error><RequestId>" + refused.header("x-amz-request-id")
+                + "</RequestId><HostId>" + refused.header("x-amz-id-2") + "</HostId></ErrorResponse>"),
+                refused.asString());
     }
 
     @Test

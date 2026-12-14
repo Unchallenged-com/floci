@@ -7637,11 +7637,13 @@ public class S3Service implements Resettable, ResourceProvider {
                 requireAccountId(accountId), ACCOUNT_PUBLIC_ACCESS_BLOCK_KEY, configXml);
     }
 
+    /** The account's configuration; S3 Control names the account in the error that says it has none. */
     public String getAccountPublicAccessBlock(String accountId) {
+        String account = requireAccountId(accountId);
         return accountPublicAccessBlockStore
-                .getForAccount(requireAccountId(accountId), ACCOUNT_PUBLIC_ACCESS_BLOCK_KEY)
+                .getForAccount(account, ACCOUNT_PUBLIC_ACCESS_BLOCK_KEY)
                 .orElseThrow(() -> new AwsException("NoSuchPublicAccessBlockConfiguration",
-                        "The public access block configuration was not found", 404));
+                        "The public access block configuration was not found", 404, Map.of("AccountId", account)));
     }
 
     public void deleteAccountPublicAccessBlock(String accountId) {
