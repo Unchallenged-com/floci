@@ -204,6 +204,8 @@ floci:
       enforcement-enabled: false
       seed-deployer-principal: false
       seed-deployer-access-key-id: floci
+    signin:
+      enabled: true
     msk:
       enabled: true
       mock: true

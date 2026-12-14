@@ -54,6 +54,11 @@ generated tables: an IAM token, introspection or revocation request (`x-amz-clie
 400 as the Sign-In API reference gives it. The token exchange the CLI makes is one AWS serves without credentials,
 and stays unsigned and unchecked.
 
+The consent page asks for no credential: whoever reaches Floci can sign in as the account's root.
+`FLOCI_SERVICES_SIGNIN_ENABLED=false` turns Sign-In off: `/v1/authorize`, `/v1/token`,
+`/v1/sessions/confirmation` and `/_floci/signin/consent` then answer 400 `ServiceNotAvailableException`,
+as any disabled service does. Turning IAM off turns Sign-In off too.
+
 ## Supported Actions
 
 ### Pagination
@@ -5769,6 +5774,7 @@ of the role it was issued for, whatever region later calls are signed for. See [
 |---|---|---|
 | `FLOCI_SERVICES_IAM_ENABLED` | `true` | Enable or disable the service |
 | `FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED` | `false` | Enforce IAM policies on all inbound requests |
+| `FLOCI_SERVICES_SIGNIN_ENABLED` | `true` | Enable or disable AWS Sign-In (`aws login`); off whenever IAM is |
 | `FLOCI_SERVICES_IAM_SEED_DEPLOYER_PRINCIPAL` | `false` | Seed the optional `floci-deployer` user and `floci` / `floci` access key |
 | `FLOCI_SERVICES_IAM_SEED_DEPLOYER_ACCESS_KEY_ID` | `floci` | Access key ID of the seeded deployer's key: `floci`, or 16 to 128 word characters, which make it deletable |
 | `FLOCI_SERVICES_IAM_ACCOUNT_ALIAS` | _(unset)_ | Seed an account alias at startup; unset means the account has no alias |

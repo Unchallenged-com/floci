@@ -228,7 +228,8 @@ public class ResolvedServiceCatalog implements StorageCatalog {
                         null, null, 5000L, AwsNamespaces.STS, ServiceProtocol.QUERY,
                         protocols(ServiceProtocol.QUERY),
                         Set.of(), Set.of("sts"), Set.of(), Set.of()),
-                descriptor("signin", "iam", config.services().iam().enabled(), false,
+                descriptor("signin", "iam", config.services().iam().enabled()
+                                && config.services().signin().enabled(), false,
                         null, null, 5000L, null, ServiceProtocol.REST_JSON,
                         protocols(ServiceProtocol.REST_JSON),
                         Set.of(), Set.of("signin"), Set.of(),
