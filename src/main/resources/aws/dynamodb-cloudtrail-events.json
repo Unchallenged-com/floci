@@ -3,7 +3,7 @@
     "generator": "tools/aws/regen_cloudtrail_events.py",
     "managementEvents": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html",
     "reference": "https://servicereference.us-east-1.amazonaws.com/v1/dynamodb/dynamodb.json",
-    "retrieved": "2026-11-24"
+    "retrieved": "2026-12-14"
   },
   "managementEvents": [
     "CreateBackup",
@@ -49,7 +49,26 @@
     "UpdateTable",
     "UpdateTimeToLive"
   ],
+  "dataEvents": [
+    "BatchExecuteStatement",
+    "BatchGetItem",
+    "BatchWriteItem",
+    "DeleteItem",
+    "ExecuteStatement",
+    "ExecuteTransaction",
+    "GetItem",
+    "GetRecords",
+    "GetShardIterator",
+    "PutItem",
+    "Query",
+    "Scan",
+    "SearchVectors",
+    "TransactGetItems",
+    "TransactWriteItems",
+    "UpdateItem"
+  ],
   "readOnlyActions": [
+    "BatchGetItem",
     "DescribeBackup",
     "DescribeContinuousBackups",
     "DescribeContributorInsights",
@@ -62,7 +81,10 @@
     "DescribeStream",
     "DescribeTable",
     "DescribeTimeToLive",
+    "GetItem",
+    "GetRecords",
     "GetResourcePolicy",
+    "GetShardIterator",
     "ListBackups",
     "ListContributorInsights",
     "ListExports",
@@ -70,6 +92,10 @@
     "ListImports",
     "ListStreams",
     "ListTables",
-    "ListTagsOfResource"
+    "ListTagsOfResource",
+    "Query",
+    "Scan",
+    "SearchVectors",
+    "TransactGetItems"
   ]
 }

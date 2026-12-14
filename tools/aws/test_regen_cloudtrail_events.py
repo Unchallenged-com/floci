@@ -16,8 +16,11 @@ def reference(*actions: tuple[str, dict]) -> dict:
 WRITE = {"IsWrite": True, "IsPermissionManagement": False, "IsTaggingOnly": False}
 READ = {"IsWrite": False, "IsPermissionManagement": False, "IsTaggingOnly": False}
 SQS = r.SERVICES["sqs"].management_events
+SQS_DATA_READS = {"GetQueueAttributes", "GetQueueUrl", "ListDeadLetterSourceQueues", "ListQueues", "ListQueueTags",
+                  "ReceiveMessage"}
 SQS_REFERENCE = reference(*[(name, READ if name == "ListMessageMoveTasks" else WRITE) for name in SQS],
-                          ("ReceiveMessage", READ), ("GetQueueAttributes", READ))
+                          *[(name, READ if name in SQS_DATA_READS else WRITE)
+                            for name in ("ChangeMessageVisibility", "DeleteMessage", "SendMessage", *SQS_DATA_READS)])
 SECRETS_READS = {"BatchGetSecretValue", "DescribeSecret", "GetRandomPassword", "GetResourcePolicy",
                  "GetSecretValue", "ListSecretVersionIds", "ListSecrets"}
 SECRETS_REFERENCE = reference(*[(name, READ if name in SECRETS_READS else WRITE)
@@ -30,8 +33,8 @@ def test_only_the_guides_management_events_are_listed():
     assert "ReceiveMessage" not in document["managementEvents"]
 
 
-def test_read_only_is_the_references_access_level_among_management_events():
-    assert r.build("sqs", SQS_REFERENCE, "test")["readOnlyActions"] == ["ListMessageMoveTasks"]
+def test_read_only_is_the_references_access_level_among_recorded_calls():
+    assert r.build("sqs", SQS_REFERENCE, "test")["readOnlyActions"] == sorted(SQS_DATA_READS | {"ListMessageMoveTasks"})
     assert r.build("secretsmanager", SECRETS_REFERENCE, "test")["readOnlyActions"] == sorted(SECRETS_READS)
 
 
@@ -47,8 +50,8 @@ def test_each_service_is_written_to_its_own_file():
     assert r.output_for("sqs").name == "sqs-cloudtrail-events.json"
 
 
-def test_a_read_only_action_that_is_not_a_management_event_is_a_problem():
-    document = dict(r.build("sqs", SQS_REFERENCE, "test"), readOnlyActions=["GetQueueAttributes", "ListMessageMoveTasks"])
+def test_a_read_only_action_that_is_not_recorded_is_a_problem():
+    document = dict(r.build("sqs", SQS_REFERENCE, "test"), readOnlyActions=["ListMessageMoveTasks", "PeekMessage"])
     assert any("not a management event" in problem for problem in r.validate("sqs", document))
 
 
@@ -109,3 +112,37 @@ def test_an_event_name_for_a_call_that_is_not_a_management_event_is_a_problem():
     document = r.build("lambda", LAMBDA_REFERENCE, "test")
     document["eventNames"] = dict(document["eventNames"], Invoke="Invoke20150331")
     assert r.validate("lambda", document) != []
+
+
+
+def test_the_guides_data_events_are_listed_apart_with_their_access_level():
+    document = r.build("sqs", SQS_REFERENCE, "test")
+    assert document["dataEvents"] == sorted(r.SERVICES["sqs"].data_events)
+    assert "SendMessageBatch" in document["dataEvents"]
+    assert "ReceiveMessage" in document["readOnlyActions"]
+    assert "SendMessage" not in document["readOnlyActions"]
+    assert r.validate("sqs", document) == []
+    assert r.verify_against("sqs", document, SQS_REFERENCE) == []
+
+
+def test_a_call_both_a_management_and_a_data_event_is_a_problem():
+    document = r.build("sqs", SQS_REFERENCE, "test")
+    document["dataEvents"] = sorted(document["dataEvents"] + ["PurgeQueue"])
+    assert any("PurgeQueue" in problem for problem in r.validate("sqs", document))
+
+
+def test_dynamodb_transactions_and_partiql_take_the_access_level_their_records_show():
+    dynamodb = r.SERVICES["dynamodb"]
+    reads = {"BatchGetItem", "GetItem", "Query", "Scan", "SearchVectors", "GetRecords", "GetShardIterator",
+             "PartiQLSelect", "ConditionCheckItem"}
+    published = reference(*[(action, READ if action in reads or action.startswith(("Describe", "List", "Get"))
+                             else WRITE)
+                            for name in (*dynamodb.management_events, *dynamodb.data_events)
+                            for action in dynamodb.reference_actions.get(name, (name,))])
+    document = r.build("dynamodb", published, "test")
+    assert "TransactGetItems" in document["readOnlyActions"]
+    assert "ExecuteStatement" not in document["readOnlyActions"]
+    assert "TransactWriteItems" not in document["readOnlyActions"]
+    assert "GetRecords" in document["readOnlyActions"]
+    assert r.validate("dynamodb", document) == []
+    assert r.verify_against("dynamodb", document, published) == []
