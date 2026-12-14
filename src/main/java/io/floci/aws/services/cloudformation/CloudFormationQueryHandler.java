@@ -3,6 +3,7 @@ package io.floci.aws.services.cloudformation;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsQueryLists;
 import io.floci.aws.core.common.AwsQueryResponse;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.SmithyValidationErrors;
 import io.floci.aws.core.common.StoredResourceArns;
@@ -1305,7 +1306,7 @@ public class CloudFormationQueryHandler {
                 .elem("Code", code)
                 .elem("Message", message)
                 .end("Error")
-                .raw(AwsQueryResponse.responseMetadata())
+                .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(status).entity(xml).type("text/xml").build();

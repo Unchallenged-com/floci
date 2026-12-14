@@ -8,6 +8,7 @@ import io.floci.aws.core.common.AwsCanonicalUserId;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
 import io.floci.aws.core.common.AwsRegions;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.Base64Url;
 import io.floci.aws.core.common.BoundedMaps;
 import io.floci.aws.core.common.Digests;
@@ -6692,7 +6693,7 @@ public class S3Service implements Resettable, ResourceProvider {
         event.put("Event", "s3:TestEvent");
         event.put("Time", Instant.now().toString());
         event.put("Bucket", bucketName);
-        event.put("RequestId", UUID.randomUUID().toString());
+        event.put("RequestId", AwsRequestIds.s3());
         event.put("HostId", UUID.randomUUID().toString());
         return event.toString();
     }
@@ -8500,7 +8501,8 @@ public class S3Service implements Resettable, ResourceProvider {
 
         String region = bucket.getRegion();
         String eventTime = DateTimeFormatter.ISO_INSTANT.format(Instant.now());
-        String requestId = UUID.randomUUID().toString();
+        // The request's own ID, as its response headers and its CloudTrail record carry it.
+        String requestId = AwsRequestIds.s3();
         ObjectNode event = buildS3Event(bucketName, key, eventName, obj, region,
                 bucket.isVersioningEnabled(), sequencer, eventTime, requestId);
 
@@ -8560,7 +8562,7 @@ public class S3Service implements Resettable, ResourceProvider {
                     default -> eventName.startsWith("ObjectCreated") ? "Object Created" : "Object Deleted";
                 };
                 Map<String, Object> entry = EventBridgeService.serviceEventEntry("aws.s3", detailType,
-                        buildS3EventBridgeDetail(bucketName, key, eventName, obj, region),
+                        buildS3EventBridgeDetail(bucketName, key, eventName, obj, region, requestId),
                         S3ResourceArns.bucket(bucketPartition(bucketName), bucketName));
                 String busAccount = ownedBucket.account().equals(ownerId()) ? null : ownedBucket.account();
                 eventBridgeService.putEvents(List.of(entry), region, busAccount);
@@ -8572,7 +8574,7 @@ public class S3Service implements Resettable, ResourceProvider {
     }
 
     private String buildS3EventBridgeDetail(String bucketName, String key, String eventName,
-                                            S3Object obj, String region) {
+                                            S3Object obj, String region, String requestId) {
         try {
             long size = obj != null ? obj.getSize() : 0;
             String eTag = obj != null && obj.getETag() != null ? obj.getETag().replace("\"", "") : "";
@@ -8587,7 +8589,7 @@ public class S3Service implements Resettable, ResourceProvider {
             if (obj != null && obj.getVersionId() != null) {
                 objectNode.put("version-id", obj.getVersionId());
             }
-            detail.put("request-id", UUID.randomUUID().toString());
+            detail.put("request-id", requestId);
             // A lifecycle deletion is S3's own: "source-ip-address - ... Only present for events
             // triggered by an S3 request."
             if (isLifecycleEvent(eventName)) {

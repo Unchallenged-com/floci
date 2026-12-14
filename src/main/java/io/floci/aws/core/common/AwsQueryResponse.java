@@ -4,7 +4,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Shared helpers for building AWS Query-protocol (form-encoded POST → XML) responses.
@@ -29,7 +28,7 @@ public final class AwsQueryResponse {
     private AwsQueryResponse() {}
 
     /**
-     * Produces a {@code <ResponseMetadata>} block with a random request ID:
+     * Produces a {@code <ResponseMetadata>} block with the request's ID ({@link AwsRequestIds}):
      * <pre>{@code
      * <ResponseMetadata><RequestId>UUID</RequestId></ResponseMetadata>
      * }</pre>
@@ -37,7 +36,7 @@ public final class AwsQueryResponse {
     public static String responseMetadata() {
         return new XmlBuilder()
                 .start("ResponseMetadata")
-                  .elem("RequestId", UUID.randomUUID().toString())
+                  .elem("RequestId", AwsRequestIds.current())
                 .end("ResponseMetadata")
                 .build();
     }
@@ -139,9 +138,12 @@ public final class AwsQueryResponse {
                     .elem("Code", code)
                     .elem("Message", message);
         members.forEach(error::elem);
+        // RequestId sits beside Error, not in a ResponseMetadata as a result's does: "This element contains an
+        // Error element and a RequestId element" (the SQS Developer Guide's Query error), where botocore's
+        // QueryParser reads it.
         String xml = error
                   .end("Error")
-                  .raw(responseMetadata())
+                  .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(status).entity(xml).type(MediaType.APPLICATION_XML).build();

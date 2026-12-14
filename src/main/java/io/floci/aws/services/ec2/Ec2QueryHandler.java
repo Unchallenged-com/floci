@@ -7,6 +7,7 @@ import io.floci.aws.core.common.AwsNamespaces;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.AwsRegionFacts;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.Ec2ErrorResponses;
 import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.RegionResolver;
@@ -801,7 +802,7 @@ public class Ec2QueryHandler {
     private Response ebsEncryptionBooleanResponse(String rootElement, boolean enabled) {
         XmlBuilder xml = new XmlBuilder()
                 .start(rootElement, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("ebsEncryptionByDefault", String.valueOf(enabled))
                 .end(rootElement);
         return xmlResponse(xml.build());
@@ -855,7 +856,7 @@ public class Ec2QueryHandler {
                                                String managedBy) {
         XmlBuilder xml = new XmlBuilder()
                 .start(rootElement, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem(stateElement, state)
                 .elem("managedBy", managedBy)
                 .end(rootElement);
@@ -865,7 +866,7 @@ public class Ec2QueryHandler {
     private Response ebsKmsKeyResponse(String rootElement, String kmsKeyId) {
         XmlBuilder xml = new XmlBuilder()
                 .start(rootElement, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("kmsKeyId", kmsKeyId)
                 .end(rootElement);
         return xmlResponse(xml.build());
@@ -1128,7 +1129,7 @@ public class Ec2QueryHandler {
     private Response runInstancesResponse(String region, Reservation res) {
         XmlBuilder xml = new XmlBuilder()
                 .start("RunInstancesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("reservationId", res.getReservationId())
                 .elem("ownerId", res.getOwnerId())
                 .start("groupSet").end("groupSet")
@@ -1302,7 +1303,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateFleetResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("fleetId", "fleet-" + UUID.randomUUID().toString().replace("-", ""))
                 .start("fleetInstanceSet");
         // AWS groups instances that share a launch template and overrides into one fleet
@@ -1492,7 +1493,7 @@ public class Ec2QueryHandler {
         List<Reservation> reservations = service.describeInstances(region, List.of(), Map.of());
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeIamInstanceProfileAssociationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("iamInstanceProfileAssociationSet");
         for (Reservation res : reservations) {
             for (Instance inst : res.getInstances()) {
@@ -1564,7 +1565,7 @@ public class Ec2QueryHandler {
     private Response associationResponse(String root, IamInstanceProfileAssociation association) {
         XmlBuilder xml = new XmlBuilder()
                 .start(root, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("iamInstanceProfileAssociation")
                 .elem("associationId", association.associationId())
                 .elem("instanceId", association.instanceId())
@@ -1592,7 +1593,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstancesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("reservationSet");
         Map<String, String> capacityAssociations = service.capacityReservationAssociations(region);
         Map<String, List<VolumeAttachment>> volumeAttachments = service.instanceVolumeAttachments(
@@ -1632,7 +1633,7 @@ public class Ec2QueryHandler {
     private String buildInstanceStateChangeXml(String responseElementName, List<Map<String, String>> changes) {
         XmlBuilder xml = new XmlBuilder()
                 .start(responseElementName, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instancesSet");
         for (Map<String, String> c : changes) {
             xml.start("item")
@@ -1664,7 +1665,7 @@ public class Ec2QueryHandler {
         String state = enabled ? "enabled" : "disabled";
         XmlBuilder xml = new XmlBuilder()
                 .start(action + "Response", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instancesSet");
         for (String id : changed) {
             xml.start("item")
@@ -1702,7 +1703,7 @@ public class Ec2QueryHandler {
                 output.getBytes(StandardCharsets.UTF_8));
         XmlBuilder xml = new XmlBuilder()
                 .start("GetConsoleOutputResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("instanceId", instanceId)
                 .elem("timestamp", Instant.now().toString())
                 .elem("output", encoded)
@@ -1723,7 +1724,7 @@ public class Ec2QueryHandler {
                 includeManagedResources(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceStatusResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceStatusSet");
         for (Instance inst : runningInstances) {
             xml.start("item")
@@ -1774,7 +1775,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceCreditSpecificationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceCreditSpecificationSet");
         for (InstanceCreditSpecification spec : result.instanceCreditSpecifications()) {
             xml.start("item")
@@ -1797,7 +1798,7 @@ public class Ec2QueryHandler {
         Instance inst = service.describeInstanceAttribute(region, instanceId, attribute);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceAttributeResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("instanceId", instanceId);
         if ("userData".equals(attribute)) {
             xml.start("userData").elem("value", inst.getEncodedUserData()).end("userData");
@@ -1937,7 +1938,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyInstanceMetadataOptionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("instanceId", instanceId);
         appendMetadataOptions(xml, "instanceMetadataOptions", inst.effectiveMetadataOptions());
         xml.end("ModifyInstanceMetadataOptionsResponse");
@@ -1978,7 +1979,7 @@ public class Ec2QueryHandler {
         applyResourceTags(vpcTags, region, vpc.getVpcId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateVpcResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpc").raw(vpcXml(vpc)).end("vpc")
                 .end("CreateVpcResponse");
         return xmlResponse(xml.build());
@@ -1996,7 +1997,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVpcsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcSet");
         for (Vpc vpc : vpcs) {
             xml.start("item").raw(vpcXml(vpc)).end("item");
@@ -2037,7 +2038,7 @@ public class Ec2QueryHandler {
         }
         return xmlResponse(new XmlBuilder()
                 .start("CreateDhcpOptionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("dhcpOptions").raw(dhcpOptionsXml(region, options)).end("dhcpOptions")
                 .end("CreateDhcpOptionsResponse").build());
     }
@@ -2074,7 +2075,7 @@ public class Ec2QueryHandler {
                 getFiltersList(p), maxResults, p.getFirst("NextToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeDhcpOptionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("dhcpOptionsSet");
         for (DhcpOptions options : result.items()) {
             xml.start("item").raw(dhcpOptionsXml(region, options)).end("item");
@@ -2136,7 +2137,7 @@ public class Ec2QueryHandler {
         Vpc vpc = service.describeVpcAttribute(region, vpcId, attribute);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVpcAttributeResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("vpcId", vpcId);
         if ("enableDnsSupport".equals(attribute)) {
             xml.start("enableDnsSupport").elem("value", String.valueOf(vpc.isEnableDnsSupport())).end("enableDnsSupport");
@@ -2181,7 +2182,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVpcEndpointServicesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("serviceNameSet");
         for (ServiceDetail svc : services) {
             xml.elem("item", svc.serviceName);
@@ -2441,7 +2442,7 @@ public class Ec2QueryHandler {
         checkDryRun(p);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateFlowLogsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("flowLogIdSet");
         for (String resourceId : resourceIds) {
             FlowLog fl = flowLogService.createFlowLog(region, resourceId, resourceType, trafficType,
@@ -2467,7 +2468,7 @@ public class Ec2QueryHandler {
         List<FlowLog> logs = flowLogService.describeFlowLogs(region, ids);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeFlowLogsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("flowLogSet");
         for (FlowLog fl : logs) {
             xml.start("item")
@@ -2507,7 +2508,7 @@ public class Ec2QueryHandler {
         flowLogService.deleteFlowLogs(region, ids);
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteFlowLogsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("unsuccessful").end("unsuccessful")
                 .end("DeleteFlowLogsResponse");
         return xmlResponse(xml.build());
@@ -2520,7 +2521,7 @@ public class Ec2QueryHandler {
         ipamService.enableIpamOrganizationAdminAccount(p.getFirst("DelegatedAdminAccountId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("EnableIpamOrganizationAdminAccountResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("success", "true")
                 .end("EnableIpamOrganizationAdminAccountResponse");
         return xmlResponse(xml.build());
@@ -2531,7 +2532,7 @@ public class Ec2QueryHandler {
         ipamService.disableIpamOrganizationAdminAccount(p.getFirst("DelegatedAdminAccountId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DisableIpamOrganizationAdminAccountResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("success", "true")
                 .end("DisableIpamOrganizationAdminAccountResponse");
         return xmlResponse(xml.build());
@@ -2553,7 +2554,7 @@ public class Ec2QueryHandler {
                 parseTagsForResource(p, "ipam"));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateIpamResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpam(xml, "ipam", ipam);
         xml.end("CreateIpamResponse");
         return xmlResponse(xml.build());
@@ -2567,7 +2568,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeIpamsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamSet");
         for (Ipam ipam : ipamService.describeIpams(region, ids)) {
             writeIpam(xml, "item", ipam);
@@ -2584,7 +2585,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeIpamScopesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamScopeSet");
         Map<String, Long> poolCounts = ipamService.poolCountsByScope();
         for (Ec2IpamService.ScopeOfIpam s : ipamService.describeIpamScopes(region, ids)) {
@@ -2610,7 +2611,7 @@ public class Ec2QueryHandler {
         Ipam ipam = ipamService.deleteIpam(region, p.getFirst("IpamId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteIpamResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpam(xml, "ipam", ipam);
         xml.end("DeleteIpamResponse");
         return xmlResponse(xml.build());
@@ -2621,7 +2622,7 @@ public class Ec2QueryHandler {
         AsnAssociation association = ipamService.associateIpamByoasn(region, params.getFirst("Asn"), params.getFirst("Cidr"));
         XmlBuilder xml = new XmlBuilder()
                 .start("AssociateIpamByoasnResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("asnAssociation")
                 .elem("asn", association.getAsn())
                 .elem("cidr", association.getCidr())
@@ -2636,7 +2637,7 @@ public class Ec2QueryHandler {
         checkDryRun(params);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeIpamByoasnResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("byoasnSet");
         for (AsnAssociation association : ipamService.describeIpamByoasn(region)) {
             xml.start("item")
@@ -2656,7 +2657,7 @@ public class Ec2QueryHandler {
                 region, params.getFirst("Asn"), params.getFirst("Cidr"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DisassociateIpamByoasnResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("asnAssociation")
                 .elem("asn", association.getAsn())
                 .elem("cidr", association.getCidr())
@@ -2727,7 +2728,7 @@ public class Ec2QueryHandler {
                 p.getFirst("Tier"));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyIpamResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpam(xml, "ipam", ipam);
         xml.end("ModifyIpamResponse");
         return xmlResponse(xml.build());
@@ -2746,7 +2747,7 @@ public class Ec2QueryHandler {
                 parseTagsForResource(p, "ipam-pool"));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateIpamPoolResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpamPool(xml, "ipamPool", pool);
         xml.end("CreateIpamPoolResponse");
         return xmlResponse(xml.build());
@@ -2760,7 +2761,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeIpamPoolsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamPoolSet");
         for (IpamPool pool : ipamService.describeIpamPools(region, ids, getFiltersList(p))) {
             writeIpamPool(xml, "item", pool);
@@ -2774,7 +2775,7 @@ public class Ec2QueryHandler {
         IpamPool pool = ipamService.deleteIpamPool(region, p.getFirst("IpamPoolId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteIpamPoolResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpamPool(xml, "ipamPool", pool);
         xml.end("DeleteIpamPoolResponse");
         return xmlResponse(xml.build());
@@ -2796,7 +2797,7 @@ public class Ec2QueryHandler {
                 Boolean.parseBoolean(p.getFirst("ClearAllocationDefaultNetmaskLength")));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyIpamPoolResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpamPool(xml, "ipamPool", pool);
         xml.end("ModifyIpamPoolResponse");
         return xmlResponse(xml.build());
@@ -2808,7 +2809,7 @@ public class Ec2QueryHandler {
                 p.getFirst("IpamPoolId"), p.getFirst("Cidr"), p.getFirst("ClientToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("ProvisionIpamPoolCidrResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamPoolCidr")
                 .elem("cidr", cidr.getCidr())
                 .elem("state", cidr.getState())
@@ -2821,7 +2822,7 @@ public class Ec2QueryHandler {
         checkDryRun(p, "IpamPoolId");
         XmlBuilder xml = new XmlBuilder()
                 .start("GetIpamPoolCidrsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamPoolCidrSet");
         for (IpamPoolCidr cidr : ipamService.getIpamPoolCidrs(region, p.getFirst("IpamPoolId"))) {
             xml.start("item")
@@ -2846,7 +2847,7 @@ public class Ec2QueryHandler {
                 allocationTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("AllocateIpamPoolCidrResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         writeIpamPoolAllocation(xml, "ipamPoolAllocation", allocation,
                 ipamService.poolRegion(region, p.getFirst("IpamPoolId")));
         xml.end("AllocateIpamPoolCidrResponse");
@@ -2861,7 +2862,7 @@ public class Ec2QueryHandler {
                 p.getFirst("Cidr"));
         XmlBuilder xml = new XmlBuilder()
                 .start("ReleaseIpamPoolAllocationResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("success", "true")
                 .end("ReleaseIpamPoolAllocationResponse");
         return xmlResponse(xml.build());
@@ -2872,7 +2873,7 @@ public class Ec2QueryHandler {
         String poolRegion = ipamService.poolRegion(region, p.getFirst("IpamPoolId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("GetIpamPoolAllocationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("ipamPoolAllocationSet");
         for (IpamPoolAllocation allocation
                 : ipamService.getIpamPoolAllocations(region, p.getFirst("IpamPoolId"))) {
@@ -2970,7 +2971,7 @@ public class Ec2QueryHandler {
                 parseSubnetConfigurations(p), p.getFirst("IpAddressType"), dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateVpcEndpointResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcEndpoint").raw(vpcEndpointXml(endpoint)).end("vpcEndpoint")
                 .end("CreateVpcEndpointResponse");
         return xmlResponse(xml.build());
@@ -2994,7 +2995,7 @@ public class Ec2QueryHandler {
         // through DescribeVpcEndpoints to see the result.
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyVpcEndpointResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("return", true)
                 .end("ModifyVpcEndpointResponse");
         return xmlResponse(xml.build());
@@ -3007,7 +3008,7 @@ public class Ec2QueryHandler {
         List<VpcEndpoint> endpoints = service.describeVpcEndpoints(region, endpointIds, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVpcEndpointsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcEndpointSet");
         for (VpcEndpoint endpoint : endpoints) {
             xml.start("item").raw(vpcEndpointXml(endpoint)).end("item");
@@ -3023,7 +3024,7 @@ public class Ec2QueryHandler {
         List<PrefixList> lists = service.describePrefixLists(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribePrefixListsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("prefixListSet");
         for (PrefixList pl : lists) {
             xml.start("item")
@@ -3055,7 +3056,7 @@ public class Ec2QueryHandler {
                 listTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateManagedPrefixListResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("prefixList").raw(managedPrefixListXml(list)).end("prefixList")
                 .end("CreateManagedPrefixListResponse");
         return xmlResponse(xml.build());
@@ -3068,7 +3069,7 @@ public class Ec2QueryHandler {
         List<ManagedPrefixList> lists = service.describeManagedPrefixLists(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeManagedPrefixListsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("prefixListSet");
         for (ManagedPrefixList list : lists) {
             xml.start("item").raw(managedPrefixListXml(list)).end("item");
@@ -3084,7 +3085,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("PrefixListId"), targetVersion);
         XmlBuilder xml = new XmlBuilder()
                 .start("GetManagedPrefixListEntriesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("entrySet");
         for (PrefixListEntry entry : entries) {
             xml.start("item").elem("cidr", entry.getCidr());
@@ -3113,7 +3114,7 @@ public class Ec2QueryHandler {
                 removeEntries.stream().map(PrefixListEntry::getCidr).toList());
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyManagedPrefixListResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("prefixList").raw(managedPrefixListXml(list)).end("prefixList")
                 .end("ModifyManagedPrefixListResponse");
         return xmlResponse(xml.build());
@@ -3124,7 +3125,7 @@ public class Ec2QueryHandler {
         ManagedPrefixList list = service.deleteManagedPrefixList(region, p.getFirst("PrefixListId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteManagedPrefixListResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("prefixList").raw(managedPrefixListXml(list)).end("prefixList")
                 .end("DeleteManagedPrefixListResponse");
         return xmlResponse(xml.build());
@@ -3143,7 +3144,7 @@ public class Ec2QueryHandler {
                 gatewayTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateTransitGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGateway").raw(transitGatewayXml(gateway)).end("transitGateway")
                 .end("CreateTransitGatewayResponse");
         return xmlResponse(xml.build());
@@ -3155,7 +3156,7 @@ public class Ec2QueryHandler {
                 region, getList(p, "TransitGatewayIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewaysResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewaySet");
         for (TransitGateway gateway : gateways) {
             xml.start("item").raw(transitGatewayXml(gateway)).end("item");
@@ -3178,7 +3179,7 @@ public class Ec2QueryHandler {
                 getList(p, "Options.RemoveTransitGatewayCidrBlocks"));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyTransitGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 // Verified against a live account: modify echoes the gateway without its tagSet,
                 // unlike create and describe.
                 .start("transitGateway").raw(transitGatewayXml(gateway, false)).end("transitGateway")
@@ -3190,7 +3191,7 @@ public class Ec2QueryHandler {
         TransitGateway gateway = service.deleteTransitGateway(region, p.getFirst("TransitGatewayId"), dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteTransitGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGateway").raw(transitGatewayXml(gateway, false)).end("transitGateway")
                 .end("DeleteTransitGatewayResponse");
         return xmlResponse(xml.build());
@@ -3223,7 +3224,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateTransitGatewayVpcAttachmentResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayVpcAttachment").raw(vpcAttachmentXml(attachment, true, true))
                 .end("transitGatewayVpcAttachment")
                 .end("CreateTransitGatewayVpcAttachmentResponse");
@@ -3236,7 +3237,7 @@ public class Ec2QueryHandler {
                 region, getList(p, "TransitGatewayAttachmentIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewayVpcAttachmentsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayVpcAttachments");
         for (TransitGatewayVpcAttachment attachment : attachments) {
             xml.start("item").raw(vpcAttachmentXml(attachment, true, true)).end("item");
@@ -3256,7 +3257,7 @@ public class Ec2QueryHandler {
                 region, getList(p, "TransitGatewayAttachmentIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewayAttachmentsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayAttachments");
         for (TransitGatewayVpcAttachment attachment : attachments) {
             XmlBuilder item = new XmlBuilder()
@@ -3287,7 +3288,7 @@ public class Ec2QueryHandler {
         service.describeTransitGatewayConnects(region, getList(p, "TransitGatewayAttachmentIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewayConnectsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayConnectSet")
                 .end("transitGatewayConnectSet")
                 .end("DescribeTransitGatewayConnectsResponse");
@@ -3305,7 +3306,7 @@ public class Ec2QueryHandler {
                 parseVpcAttachmentOptions(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyTransitGatewayVpcAttachmentResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 // Verified live: modify echoes the attachment without its tagSet.
                 .start("transitGatewayVpcAttachment").raw(vpcAttachmentXml(attachment, true, false))
                 .end("transitGatewayVpcAttachment")
@@ -3321,7 +3322,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayAttachmentId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteTransitGatewayVpcAttachmentResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 // Verified live: delete drops the subnets and the tagSet from the echo.
                 .start("transitGatewayVpcAttachment").raw(vpcAttachmentXml(attachment, false, false))
                 .end("transitGatewayVpcAttachment")
@@ -3348,7 +3349,7 @@ public class Ec2QueryHandler {
         TransitGatewayVpcAttachment attachment = settle.apply(p.getFirst("TransitGatewayAttachmentId"));
         XmlBuilder xml = new XmlBuilder()
                 .start(responseName, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayVpcAttachment").raw(vpcAttachmentXml(attachment, true, true))
                 .end("transitGatewayVpcAttachment")
                 .end(responseName);
@@ -3385,7 +3386,7 @@ public class Ec2QueryHandler {
                 region, getList(p, "TransitGatewayAttachmentIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewayPeeringAttachmentsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayPeeringAttachments");
         for (TransitGatewayPeeringAttachment attachment : attachments) {
             xml.start("item").raw(peeringAttachmentXml(attachment)).end("item");
@@ -3398,7 +3399,7 @@ public class Ec2QueryHandler {
     private Response peeringAttachmentResponse(String responseName, TransitGatewayPeeringAttachment attachment) {
         XmlBuilder xml = new XmlBuilder()
                 .start(responseName, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayPeeringAttachment").raw(peeringAttachmentXml(attachment))
                 .end("transitGatewayPeeringAttachment")
                 .end(responseName);
@@ -3466,7 +3467,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayId"), routeTableTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateTransitGatewayRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayRouteTable").raw(routeTableXml(routeTable, true))
                 .end("transitGatewayRouteTable")
                 .end("CreateTransitGatewayRouteTableResponse");
@@ -3479,7 +3480,7 @@ public class Ec2QueryHandler {
                 region, getList(p, "TransitGatewayRouteTableIds"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTransitGatewayRouteTablesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayRouteTables");
         for (TransitGatewayRouteTable routeTable : routeTables) {
             xml.start("item").raw(routeTableXml(routeTable, true)).end("item");
@@ -3496,7 +3497,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayRouteTableId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteTransitGatewayRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayRouteTable").raw(routeTableXml(routeTable, false))
                 .end("transitGatewayRouteTable")
                 .end("DeleteTransitGatewayRouteTableResponse");
@@ -3511,7 +3512,7 @@ public class Ec2QueryHandler {
         // already recorded.
         return xmlResponse(new XmlBuilder()
                 .start("AssociateTransitGatewayRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("association").raw(associationXml(association, "associating", true)).end("association")
                 .end("AssociateTransitGatewayRouteTableResponse").build());
     }
@@ -3525,7 +3526,7 @@ public class Ec2QueryHandler {
                 region, routeTableId, p.getFirst("TransitGatewayAttachmentId"));
         return xmlResponse(new XmlBuilder()
                 .start("DisassociateTransitGatewayRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("association").raw(associationXml(association, "disassociating", true))
                 .end("association")
                 .end("DisassociateTransitGatewayRouteTableResponse").build());
@@ -3539,7 +3540,7 @@ public class Ec2QueryHandler {
                 service.associationsOf(region, routeTableId, getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("GetTransitGatewayRouteTableAssociationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("associations");
         for (TransitGatewayAssociation association : associated) {
             // The listing form carries no route table id: the caller named it in the request.
@@ -3558,7 +3559,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayRouteTableId"), p.getFirst("TransitGatewayAttachmentId"));
         return xmlResponse(new XmlBuilder()
                 .start("EnableTransitGatewayRouteTablePropagationResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("propagation").raw(propagationXml(propagation, true)).end("propagation")
                 .end("EnableTransitGatewayRouteTablePropagationResponse").build());
     }
@@ -3570,7 +3571,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         return xmlResponse(new XmlBuilder()
                 .start("DisableTransitGatewayRouteTablePropagationResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("propagation").raw(propagationXml(propagation, true)).end("propagation")
                 .end("DisableTransitGatewayRouteTablePropagationResponse").build());
     }
@@ -3582,7 +3583,7 @@ public class Ec2QueryHandler {
                 service.propagationsOf(region, p.getFirst("TransitGatewayRouteTableId"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("GetTransitGatewayRouteTablePropagationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("transitGatewayRouteTablePropagations");
         for (TransitGatewayRouteTablePropagation propagation : propagations) {
             // The listing form drops the route table id that enable and disable both carry.
@@ -3603,7 +3604,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         return xmlResponse(new XmlBuilder()
                 .start("CreateTransitGatewayRouteResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("route").raw(routeXml(route)).end("route")
                 .end("CreateTransitGatewayRouteResponse").build());
     }
@@ -3620,7 +3621,7 @@ public class Ec2QueryHandler {
                 Boolean.parseBoolean(p.getFirst("Blackhole")));
         return xmlResponse(new XmlBuilder()
                 .start("ReplaceTransitGatewayRouteResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("route").raw(routeXml(route)).end("route")
                 .end("ReplaceTransitGatewayRouteResponse").build());
     }
@@ -3633,7 +3634,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayRouteTableId"), p.getFirst("DestinationCidrBlock"));
         return xmlResponse(new XmlBuilder()
                 .start("DeleteTransitGatewayRouteResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("route").raw(routeXml(route)).end("route")
                 .end("DeleteTransitGatewayRouteResponse").build());
     }
@@ -3644,7 +3645,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("TransitGatewayRouteTableId"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("SearchTransitGatewayRoutesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("routeSet");
         for (TransitGatewayRoute route : routes) {
             xml.start("item").raw(routeXml(route)).end("item");
@@ -3661,7 +3662,7 @@ public class Ec2QueryHandler {
         checkDryRun(p);
         XmlBuilder xml = new XmlBuilder()
                 .start("ExportTransitGatewayRoutesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("s3Location", s3Location)
                 .end("ExportTransitGatewayRoutesResponse");
         return xmlResponse(xml.build());
@@ -3848,7 +3849,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("VpcId"), p.getFirst("ClientToken"), resourceTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateEgressOnlyInternetGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         if (p.getFirst("ClientToken") != null) {
             xml.elem("clientToken", p.getFirst("ClientToken"));
         }
@@ -3865,7 +3866,7 @@ public class Ec2QueryHandler {
                 p.getFirst("NextToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeEgressOnlyInternetGatewaysResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("egressOnlyInternetGatewaySet");
         for (EgressOnlyInternetGateway eigw : result.egressOnlyInternetGateways()) {
             xml.start("item").raw(eigwXml(eigw)).end("item");
@@ -3884,7 +3885,7 @@ public class Ec2QueryHandler {
         service.deleteEgressOnlyInternetGateway(region, requiredParam(p, "EgressOnlyInternetGatewayId"));
         return xmlResponse(new XmlBuilder()
                 .start("DeleteEgressOnlyInternetGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("returnCode", "true")
                 .end("DeleteEgressOnlyInternetGatewayResponse")
                 .build());
@@ -3894,7 +3895,7 @@ public class Ec2QueryHandler {
         String response = action + "Response";
         String xml = new XmlBuilder()
                 .start(response, AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start(resultSet).end(resultSet)
                 .end(response)
                 .build();
@@ -3930,7 +3931,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteVpcEndpointsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("unsuccessful").raw(unsuccessful.build()).end("unsuccessful")
                 .end("DeleteVpcEndpointsResponse");
         return xmlResponse(xml.build());
@@ -3942,7 +3943,7 @@ public class Ec2QueryHandler {
         Vpc vpc = service.createDefaultVpc(region);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateDefaultVpcResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpc").raw(vpcXml(vpc)).end("vpc")
                 .end("CreateDefaultVpcResponse");
         return xmlResponse(xml.build());
@@ -3955,7 +3956,7 @@ public class Ec2QueryHandler {
             VpcIpv6CidrBlockAssociation ipv6 = service.associateAmazonProvidedIpv6CidrBlock(region, vpcId);
             XmlBuilder ipv6Xml = new XmlBuilder()
                     .start("AssociateVpcCidrBlockResponse", AwsNamespaces.EC2)
-                    .elem("requestId", UUID.randomUUID().toString())
+                    .elem("requestId", AwsRequestIds.current())
                     .elem("vpcId", vpcId)
                     .start("ipv6CidrBlockAssociation")
                     .raw(vpcIpv6AssociationXml(ipv6))
@@ -3966,7 +3967,7 @@ public class Ec2QueryHandler {
         VpcCidrBlockAssociation assoc = service.associateVpcCidrBlock(region, vpcId, cidrBlock);
         XmlBuilder xml = new XmlBuilder()
                 .start("AssociateVpcCidrBlockResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("vpcId", vpcId)
                 .start("cidrBlockAssociation")
                 .elem("associationId", assoc.getAssociationId())
@@ -4022,7 +4023,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateSubnetResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("subnet").raw(subnetXml(subnet)).end("subnet")
                 .end("CreateSubnetResponse");
         return xmlResponse(xml.build());
@@ -4047,7 +4048,7 @@ public class Ec2QueryHandler {
         List<Subnet> subnets = service.describeSubnets(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSubnetsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("subnetSet");
         for (Subnet s : subnets) {
             xml.start("item").raw(subnetXml(s)).end("item");
@@ -4099,7 +4100,7 @@ public class Ec2QueryHandler {
         applyResourceTags(resourceTags, region, sg.getGroupId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateSecurityGroupResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("groupId", sg.getGroupId())
                 .elem("return", "true")
                 .end("CreateSecurityGroupResponse");
@@ -4125,7 +4126,7 @@ public class Ec2QueryHandler {
         List<SecurityGroup> sgs = service.describeSecurityGroups(region, groupIds, groupNames, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSecurityGroupsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("securityGroupInfo");
         for (SecurityGroup sg : sgs) {
             xml.start("item").raw(sgXml(sg)).end("item");
@@ -4145,7 +4146,7 @@ public class Ec2QueryHandler {
         List<SecurityGroup> sgs = service.getSecurityGroupsForVpc(region, vpcId, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("GetSecurityGroupsForVpcResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("securityGroupForVpcSet");
         for (SecurityGroup sg : sgs) {
             xml.start("item")
@@ -4165,7 +4166,7 @@ public class Ec2QueryHandler {
         String groupId = service.deleteSecurityGroup(region, p.getFirst("GroupId"), p.getFirst("GroupName"),
                 dryRun(p));
         return xmlResponse(new XmlBuilder().start("DeleteSecurityGroupResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString()).elem("return", "true")
+                .elem("requestId", AwsRequestIds.current()).elem("return", "true")
                 .elem("groupId", groupId).end("DeleteSecurityGroupResponse").build());
     }
 
@@ -4177,7 +4178,7 @@ public class Ec2QueryHandler {
         applySecurityGroupRuleTags(ruleTags, region, rules);
         XmlBuilder xml = new XmlBuilder()
                 .start("AuthorizeSecurityGroupIngressResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("return", "true")
                 .start("securityGroupRuleSet");
         for (SecurityGroupRule rule : rules) {
@@ -4195,7 +4196,7 @@ public class Ec2QueryHandler {
         applySecurityGroupRuleTags(ruleTags, region, rules);
         XmlBuilder xml = new XmlBuilder()
                 .start("AuthorizeSecurityGroupEgressResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("return", "true")
                 .start("securityGroupRuleSet");
         for (SecurityGroupRule rule : rules) {
@@ -4253,7 +4254,7 @@ public class Ec2QueryHandler {
                 .toList();
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSecurityGroupRulesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("securityGroupRuleSet");
         for (SecurityGroupRule rule : rules) {
             xml.start("item").raw(sgRuleXml(rule)).end("item");
@@ -4313,7 +4314,7 @@ public class Ec2QueryHandler {
         applyResourceTags(tags, region, kp.getKeyPairId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateKeyPairResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("keyName", kp.getKeyName())
                 .elem("keyFingerprint", kp.getKeyFingerprint())
                 .elem("keyMaterial", kp.getKeyMaterial())
@@ -4331,7 +4332,7 @@ public class Ec2QueryHandler {
         List<KeyPair> kps = service.describeKeyPairs(region, keyNames, keyPairIds, getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeKeyPairsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("keySet");
         for (KeyPair kp : kps) {
             xml.start("item")
@@ -4392,7 +4393,7 @@ public class Ec2QueryHandler {
         KeyPair deleted = service.deleteKeyPair(region, keyName, keyPairId);
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteKeyPairResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("return", "true");
         if (deleted != null) {
             xml.elem("keyPairId", deleted.getKeyPairId());
@@ -4422,7 +4423,7 @@ public class Ec2QueryHandler {
         applyResourceTags(tags, region, kp.getKeyPairId());
         XmlBuilder xml = new XmlBuilder()
                 .start("ImportKeyPairResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("keyName", kp.getKeyName())
                 .elem("keyFingerprint", kp.getKeyFingerprint())
                 .elem("keyPairId", kp.getKeyPairId())
@@ -4471,7 +4472,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeImagesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("imagesSet");
         for (Image img : images) {
             xml.start("item")
@@ -4771,7 +4772,7 @@ public class Ec2QueryHandler {
         applyImageSnapshotTags(snapshotTags, region, image);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateImageResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("imageId", image.getImageId())
                 .end("CreateImageResponse");
         return xmlResponse(xml.build());
@@ -4796,7 +4797,7 @@ public class Ec2QueryHandler {
         applyResourceTags(imageTags, region, image.getImageId());
         XmlBuilder xml = new XmlBuilder()
                 .start("RegisterImageResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("imageId", image.getImageId())
                 .end("RegisterImageResponse");
         return xmlResponse(xml.build());
@@ -4817,7 +4818,7 @@ public class Ec2QueryHandler {
                 Boolean.parseBoolean(p.getFirst("DeleteAssociatedSnapshots")));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeregisterImageResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("return", "true");
         if (!deletions.isEmpty()) {
             xml.start("deleteSnapshotResultSet");
@@ -4857,7 +4858,7 @@ public class Ec2QueryHandler {
         applyImageSnapshotTags(snapshotTags, region, image);
         XmlBuilder xml = new XmlBuilder()
                 .start("CopyImageResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("imageId", image.getImageId())
                 .end("CopyImageResponse");
         return xmlResponse(xml.build());
@@ -4871,7 +4872,7 @@ public class Ec2QueryHandler {
         List<Snapshot> snapshots = service.describeSnapshots(region, ids, owners, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSnapshotsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("snapshotSet");
         for (Snapshot snapshot : snapshots) {
             xml.start("item").raw(snapshotXml(snapshot)).end("item");
@@ -4890,7 +4891,7 @@ public class Ec2QueryHandler {
                 p.getFirst("Description"), snapshotTags, dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateSnapshotResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .raw(snapshotXml(snapshot, "pending", ""))
                 .end("CreateSnapshotResponse");
         return xmlResponse(xml.build());
@@ -4909,7 +4910,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CopySnapshotResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("snapshotId", copy.getSnapshotId())
                 .raw(tagSetXml(copy.getTags()))
                 .end("CopySnapshotResponse");
@@ -4957,7 +4958,7 @@ public class Ec2QueryHandler {
                 p.getFirst("NextToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeTagsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         if (result.nextToken() != null) {
             xml.elem("nextToken", result.nextToken());
         }
@@ -4983,7 +4984,7 @@ public class Ec2QueryHandler {
         applyResourceTags(resourceTags, region, igw.getInternetGatewayId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateInternetGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("internetGateway").raw(igwXml(igw)).end("internetGateway")
                 .end("CreateInternetGatewayResponse");
         return xmlResponse(xml.build());
@@ -4996,7 +4997,7 @@ public class Ec2QueryHandler {
         List<InternetGateway> igws = service.describeInternetGateways(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInternetGatewaysResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("internetGatewaySet");
         for (InternetGateway igw : igws) {
             xml.start("item").raw(igwXml(igw)).end("item");
@@ -5029,7 +5030,7 @@ public class Ec2QueryHandler {
         applyResourceTags(resourceTags, region, rt.getRouteTableId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("routeTable").raw(routeTableXml(rt)).end("routeTable")
                 .end("CreateRouteTableResponse");
         return xmlResponse(xml.build());
@@ -5048,7 +5049,7 @@ public class Ec2QueryHandler {
         List<RouteTable> rts = service.describeRouteTables(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeRouteTablesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("routeTableSet");
         for (RouteTable rt : rts) {
             xml.start("item").raw(routeTableXml(rt)).end("item");
@@ -5068,7 +5069,7 @@ public class Ec2QueryHandler {
         RouteTableAssociation assoc = service.associateRouteTable(region, rtId, subnetId, dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("AssociateRouteTableResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("associationId", assoc.getRouteTableAssociationId())
                 .start("associationState")
                 .elem("state", assoc.getAssociationState())
@@ -5153,7 +5154,7 @@ public class Ec2QueryHandler {
                 peerRegion, pcxTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateVpcPeeringConnectionResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcPeeringConnection").raw(vpcPeeringConnectionXml(pcx)).end("vpcPeeringConnection")
                 .end("CreateVpcPeeringConnectionResponse");
         return xmlResponse(xml.build());
@@ -5164,7 +5165,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("AcceptVpcPeeringConnectionResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcPeeringConnection").raw(vpcPeeringConnectionXml(pcx)).end("vpcPeeringConnection")
                 .end("AcceptVpcPeeringConnectionResponse");
         return xmlResponse(xml.build());
@@ -5177,7 +5178,7 @@ public class Ec2QueryHandler {
         List<VpcPeeringConnection> connections = service.describeVpcPeeringConnections(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVpcPeeringConnectionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("vpcPeeringConnectionSet");
         for (VpcPeeringConnection pcx : connections) {
             xml.start("item").raw(vpcPeeringConnectionXml(pcx)).end("item");
@@ -5200,7 +5201,7 @@ public class Ec2QueryHandler {
         VpcPeeringConnection pcx = service.modifyVpcPeeringConnectionOptions(region, pcxId, accepterDns, requesterDns);
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyVpcPeeringConnectionOptionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("accepterPeeringConnectionOptions")
                 .elem("allowDnsResolutionFromRemoteVpc", String.valueOf(pcx.isAccepterAllowRemoteVpcDnsResolution()))
                 .end("accepterPeeringConnectionOptions")
@@ -5262,7 +5263,7 @@ public class Ec2QueryHandler {
         applyResourceTags(tags, region, acl.getNetworkAclId());
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateNetworkAclResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("networkAcl").raw(networkAclXml(acl)).end("networkAcl")
                 .end("CreateNetworkAclResponse");
         return xmlResponse(xml.build());
@@ -5275,7 +5276,7 @@ public class Ec2QueryHandler {
         List<NetworkAcl> acls = service.describeNetworkAcls(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeNetworkAclsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("networkAclSet");
         for (NetworkAcl acl : acls) {
             xml.start("item").raw(networkAclXml(acl)).end("item");
@@ -5339,7 +5340,7 @@ public class Ec2QueryHandler {
                 p.getFirst("AssociationId"), p.getFirst("NetworkAclId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("ReplaceNetworkAclAssociationResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("newAssociationId", assoc.getNetworkAclAssociationId())
                 .end("ReplaceNetworkAclAssociationResponse");
         return xmlResponse(xml.build());
@@ -5364,7 +5365,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateNatGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("clientToken", p.getFirst("ClientToken"))
                 .start("natGateway").raw(natGatewayXml(natGateway)).end("natGateway")
                 .end("CreateNatGatewayResponse");
@@ -5378,7 +5379,7 @@ public class Ec2QueryHandler {
         List<NatGateway> natGateways = service.describeNatGateways(region, natGatewayIds, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeNatGatewaysResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("natGatewaySet");
         for (NatGateway natGateway : natGateways) {
             xml.start("item").raw(natGatewayXml(natGateway)).end("item");
@@ -5393,7 +5394,7 @@ public class Ec2QueryHandler {
         NatGateway natGateway = service.deleteNatGateway(region, p.getFirst("NatGatewayId"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteNatGatewayResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("natGateway").raw(natGatewayXml(natGateway)).end("natGateway")
                 .end("DeleteNatGatewayResponse");
         return xmlResponse(xml.build());
@@ -5410,7 +5411,7 @@ public class Ec2QueryHandler {
                 p.getFirst("ClientToken"), dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateInstanceConnectEndpointResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceConnectEndpoint").raw(instanceConnectEndpointXml(endpoint)).end("instanceConnectEndpoint")
                 .elem("clientToken", p.getFirst("ClientToken"))
                 .end("CreateInstanceConnectEndpointResponse");
@@ -5427,7 +5428,7 @@ public class Ec2QueryHandler {
         checkDryRun(p);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceConnectEndpointsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceConnectEndpointSet");
         for (InstanceConnectEndpoint endpoint : page.items()) {
             xml.start("item").raw(instanceConnectEndpointXml(endpoint)).end("item");
@@ -5451,7 +5452,7 @@ public class Ec2QueryHandler {
         InstanceConnectEndpoint endpoint = service.deleteInstanceConnectEndpoint(region, id);
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteInstanceConnectEndpointResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceConnectEndpoint").raw(instanceConnectEndpointXml(endpoint)).end("instanceConnectEndpoint")
                 .end("DeleteInstanceConnectEndpointResponse");
         return xmlResponse(xml.build());
@@ -5519,7 +5520,7 @@ public class Ec2QueryHandler {
                 p.getFirst("DeliveryPreference"), p.getFirst("ClientToken"), resourceTags);
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateCapacityReservationResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("capacityReservation").raw(capacityReservationXml(reservation)).end("capacityReservation")
                 .end("CreateCapacityReservationResponse");
         return xmlResponse(xml.build());
@@ -5532,7 +5533,7 @@ public class Ec2QueryHandler {
         List<CapacityReservation> reservations = service.describeCapacityReservations(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeCapacityReservationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("capacityReservationSet");
         for (CapacityReservation reservation : reservations) {
             xml.start("item").raw(capacityReservationXml(reservation)).end("item");
@@ -5611,7 +5612,7 @@ public class Ec2QueryHandler {
                 assetIds.isEmpty() ? null : assetIds.get(0));
         XmlBuilder xml = new XmlBuilder()
                 .start("AllocateHostsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("hostIdSet");
         for (Host host : allocated) {
             applyResourceTags(resourceTags, region, host.getHostId());
@@ -5625,7 +5626,7 @@ public class Ec2QueryHandler {
         List<Host> found = service.describeHosts(region, getList(p, "HostId"), getFiltersList(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeHostsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("hostSet");
         for (Host host : found) {
             xml.start("item").raw(hostXml(region, host)).end("item");
@@ -5672,7 +5673,7 @@ public class Ec2QueryHandler {
         }
         XmlBuilder xml = new XmlBuilder()
                 .start(action + "Response", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("successful").raw(successful.build()).end("successful")
                 .start("unsuccessful").raw(unsuccessful.build()).end("unsuccessful")
                 .end(action + "Response");
@@ -5737,7 +5738,7 @@ public class Ec2QueryHandler {
         applyResourceTags(resourceTags, region, addr.getAllocationId());
         XmlBuilder xml = new XmlBuilder()
                 .start("AllocateAddressResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("publicIp", addr.getPublicIp())
                 .elem("domain", addr.getDomain())
                 .elem("allocationId", addr.getAllocationId())
@@ -5755,7 +5756,7 @@ public class Ec2QueryHandler {
                 p.getFirst("NetworkInterfaceId"), p.getFirst("PrivateIpAddress"));
         XmlBuilder xml = new XmlBuilder()
                 .start("AssociateAddressResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("associationId", addr.getAssociationId())
                 .end("AssociateAddressResponse");
         return xmlResponse(xml.build());
@@ -5779,7 +5780,7 @@ public class Ec2QueryHandler {
         List<Address> addrs = service.describeAddresses(region, allocationIds, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeAddressesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("addressesSet");
         for (Address addr : addrs) {
             xml.start("item").raw(addressXml(addr)).end("item");
@@ -5794,7 +5795,7 @@ public class Ec2QueryHandler {
         List<Address> addrs = service.describeAddresses(region, allocationIds, Map.of());
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeAddressesAttributeResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("addressSet");
         for (Address addr : addrs) {
             // AddressAttribute carries allocationId, publicIp and (optionally) ptrRecord.
@@ -5820,7 +5821,7 @@ public class Ec2QueryHandler {
         List<Map<String, String>> zones = service.describeAvailabilityZones(region, zoneNames, zoneIds, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeAvailabilityZonesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("availabilityZoneInfo");
         for (Map<String, String> az : zones) {
             xml.start("item")
@@ -5849,7 +5850,7 @@ public class Ec2QueryHandler {
         Set<String> requested = new HashSet<>(getList(p, "RegionName"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeRegionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("regionInfo");
         for (AwsPartition.Region r : service.describeRegions(partition, allRegions || !requested.isEmpty())) {
             if (!requested.isEmpty() && !requested.contains(r.id())) {
@@ -5870,7 +5871,7 @@ public class Ec2QueryHandler {
         Map<String, String> attrs = service.describeAccountAttributes(region);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeAccountAttributesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("accountAttributeSet");
         for (Map.Entry<String, String> entry : attrs.entrySet()) {
             xml.start("item")
@@ -5890,7 +5891,7 @@ public class Ec2QueryHandler {
         List<Map<String, Object>> types = service.describeInstanceTypes(typeNames);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceTypesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceTypeSet");
         for (Map<String, Object> t : types) {
             xml.start("item")
@@ -5961,7 +5962,7 @@ public class Ec2QueryHandler {
                 region, typeNames, p.getFirst("LocationType"), filters, maxResults, p.getFirst("NextToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeInstanceTypeOfferingsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("instanceTypeOfferingSet");
         for (Map<String, String> offering : result.items()) {
             xml.start("item")
@@ -5994,7 +5995,7 @@ public class Ec2QueryHandler {
                 p.getFirst("VersionDescription"));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateLaunchTemplateResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplate").raw(launchTemplateXml(launchTemplate)).end("launchTemplate")
                 .end("CreateLaunchTemplateResponse");
         return xmlResponse(xml.build());
@@ -6011,7 +6012,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateLaunchTemplateVersionResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplateVersion").raw(launchTemplateVersionXml(launchTemplate)).end("launchTemplateVersion")
                 .end("CreateLaunchTemplateVersionResponse");
         return xmlResponse(xml.build());
@@ -6025,7 +6026,7 @@ public class Ec2QueryHandler {
         List<LaunchTemplate> launchTemplates = service.describeLaunchTemplates(region, ids, names, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeLaunchTemplatesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplates");
         for (LaunchTemplate launchTemplate : launchTemplates) {
             xml.start("item").raw(launchTemplateXml(launchTemplate)).end("item");
@@ -6049,7 +6050,7 @@ public class Ec2QueryHandler {
                 versions, p.getFirst("MinVersion"), p.getFirst("MaxVersion"));
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeLaunchTemplateVersionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplateVersionSet");
         for (LaunchTemplate launchTemplate : launchTemplates) {
             xml.start("item").raw(launchTemplateVersionXml(launchTemplate)).end("item");
@@ -6067,7 +6068,7 @@ public class Ec2QueryHandler {
                 dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyLaunchTemplateResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplate").raw(launchTemplateXml(launchTemplate)).end("launchTemplate")
                 .end("ModifyLaunchTemplateResponse");
         return xmlResponse(xml.build());
@@ -6078,7 +6079,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("LaunchTemplateId"), p.getFirst("LaunchTemplateName"), dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteLaunchTemplateResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("launchTemplate").raw(launchTemplateXml(launchTemplate)).end("launchTemplate")
                 .end("DeleteLaunchTemplateResponse");
         return xmlResponse(xml.build());
@@ -6089,7 +6090,7 @@ public class Ec2QueryHandler {
                 region, p.getFirst("LaunchTemplateId"), p.getFirst("LaunchTemplateName"),
                 getList(p, "LaunchTemplateVersion"), dryRun(p));
         XmlBuilder xml = new XmlBuilder().start("DeleteLaunchTemplateVersionsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
         for (boolean success : List.of(true, false)) {
             String set = success ? "successfullyDeletedLaunchTemplateVersionSet"
                     : "unsuccessfullyDeletedLaunchTemplateVersionSet";
@@ -6127,7 +6128,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeNetworkInterfacesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("networkInterfaceSet");
         for (NetworkInterface ni : nis) {
             xml.start("item").raw(networkInterfaceXml(ni)).end("item");
@@ -6292,7 +6293,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateNetworkInterfaceResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("networkInterface").raw(networkInterfaceXml(ni)).end("networkInterface")
                 .end("CreateNetworkInterfaceResponse");
         return xmlResponse(xml.build());
@@ -6313,7 +6314,7 @@ public class Ec2QueryHandler {
                 service.attachNetworkInterface(region, networkInterfaceId, instanceId, deviceIndex);
         XmlBuilder xml = new XmlBuilder()
                 .start("AttachNetworkInterfaceResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("attachmentId", attachment.getAttachmentId())
                 .end("AttachNetworkInterfaceResponse");
         return xmlResponse(xml.build());
@@ -6373,7 +6374,7 @@ public class Ec2QueryHandler {
                                            List<String> addresses) {
         XmlBuilder xml = new XmlBuilder()
                 .start(action + "Response", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("networkInterfaceId", networkInterfaceId)
                 .start(listName);
         for (String address : addresses) {
@@ -7758,7 +7759,7 @@ public class Ec2QueryHandler {
                 encrypted, kmsKeyId, iops, throughput, snapshotId, volumeTags, p.getFirst("ClientToken"));
         XmlBuilder xml = new XmlBuilder()
                 .start("CreateVolumeResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .raw(volumeXml(vol))
                 .end("CreateVolumeResponse");
         return xmlResponse(xml.build());
@@ -7771,7 +7772,7 @@ public class Ec2QueryHandler {
         List<Volume> volList = service.describeVolumes(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVolumesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("volumeSet");
         for (Volume vol : volList) {
             xml.start("item").raw(volumeXml(vol)).end("item");
@@ -7803,7 +7804,7 @@ public class Ec2QueryHandler {
                 iops, throughput, multiAttachEnabled, dryRun(p));
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyVolumeResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .raw(volumeModificationXml(mod, "volumeModification"))
                 .end("ModifyVolumeResponse");
         return xmlResponse(xml.build());
@@ -7816,7 +7817,7 @@ public class Ec2QueryHandler {
         List<VolumeModification> modList = service.describeVolumesModifications(region, ids, filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeVolumesModificationsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("volumeModificationSet");
         for (VolumeModification mod : modList) {
             xml.raw(volumeModificationXml(mod, "item"));
@@ -7897,7 +7898,7 @@ public class Ec2QueryHandler {
     private Response volumeAttachmentResponse(String action, VolumeAttachment attachment, String status) {
         XmlBuilder xml = new XmlBuilder()
                 .start(action + "Response", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .elem("volumeId", attachment.getVolumeId())
                 .elem("instanceId", attachment.getInstanceId())
                 .elem("device", attachment.getDevice())
@@ -8022,7 +8023,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("RequestSpotInstancesResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("spotInstanceRequestSet");
         for (SpotInstanceRequest sir : requests) {
             xml.start("item").raw(spotInstanceRequestXml(sir)).end("item");
@@ -8040,7 +8041,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSpotInstanceRequestsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("spotInstanceRequestSet");
         for (SpotInstanceRequest sir : requests) {
             xml.start("item").raw(spotInstanceRequestXml(sir)).end("item");
@@ -8056,7 +8057,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("CancelSpotInstanceRequestsResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("spotInstanceRequestSet");
         for (SpotInstanceRequest sir : requests) {
             xml.start("item")
@@ -8111,7 +8112,7 @@ public class Ec2QueryHandler {
 
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSpotPriceHistoryResponse", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString())
+                .elem("requestId", AwsRequestIds.current())
                 .start("spotPriceHistorySet");
         for (SpotPrice sp : result.spotPrices()) {
             xml.start("item")

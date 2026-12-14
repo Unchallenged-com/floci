@@ -2,6 +2,7 @@ package io.floci.aws.services.route53;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.XmlBuilder;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.route53.Route53Service.CreateZoneResult;
@@ -955,7 +956,7 @@ public class Route53Controller {
                 .elem("Code", e.getErrorCode())
                 .elem("Message", e.getMessage())
                 .end("Error")
-                .elem("RequestId", "00000000-0000-0000-0000-000000000000")
+                .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(e.getHttpStatus()).type(XML).entity(xml).build();
