@@ -426,6 +426,14 @@ public class StsQueryHandler {
     private static final int SESSION_TOKEN_LIMIT = 4096;
 
     /**
+     * {@code SessionTokenUtilization} for a session token of {@code bytes}: "the percentage of the 4,096-byte limit
+     * consumed", truncated as AWS's own published pairs report it (see {@link AssembledSession#utilization}).
+     */
+    static int sessionTokenUtilization(int bytes) {
+        return bytes * 100 / SESSION_TOKEN_LIMIT;
+    }
+
+    /**
      * The operations that carry state into the token they mint and model the refusal for it, which
      * are the same four whose responses still declare the member AWS deprecated, both following
      * from the state: a packed size was what carrying it cost. {@code GetDelegatedAccessToken}
@@ -472,7 +480,7 @@ public class StsQueryHandler {
          * here reports 2532 bytes as 61.
          */
         int utilization() {
-            return bytes * 100 / SESSION_TOKEN_LIMIT;
+            return sessionTokenUtilization(bytes);
         }
 
         Response refusal() {

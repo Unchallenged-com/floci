@@ -12,6 +12,7 @@ import io.floci.aws.services.kms.KmsService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.secretsmanager.SecretsManagerService;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.JsonataEvaluator;
@@ -83,7 +84,8 @@ class EventBridgeV2TopicDeliveryTest {
         SqsService sqsService = mock(SqsService.class);
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         ManualClock clock = new ManualClock(Instant.parse("2026-12-01T22:52:52.762Z"));
-        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, snsService, mock(LambdaService.class),
+        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SqsJsonHandler.class),
+                snsService, mock(LambdaService.class),
                 config, clock, new JsonataEvaluator(MAPPER), role, (duration, scope) -> {
                     clock.advance(duration);
                     return false;

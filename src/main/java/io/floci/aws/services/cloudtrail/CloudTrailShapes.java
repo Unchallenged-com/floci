@@ -34,8 +34,9 @@ import java.util.regex.Pattern;
  * {@code sensitive}, and the code each modeled error answers with ({@code errors}). A
  * member is named with a lower first letter ({@code userName}, {@code tags: [{"key", "value"}]}),
  * a number, a boolean or a timestamp is written as one because its shape says so, and a sensitive
- * member is left out. {@code make aws-data-check} fails when a file is stale against the pinned
- * botocore.
+ * member is left out. A Query request ({@code IAM}) is read from its form parameters and its XML
+ * result, a JSON one ({@code SQS}) from its body and its result, a map keeping its keys as sent.
+ * {@code make aws-data-check} fails when a file is stale against the pinned botocore.
  *
  * <p>A missing or malformed resource is a build defect, not a runtime condition, so loading fails
  * with {@link IllegalStateException}.
@@ -46,32 +47,33 @@ public final class CloudTrailShapes {
     private static final Pattern INTEGER = Pattern.compile("[+-]?\\d+");
 
     /**
-     * A timestamp as CloudTrail writes one in an IAM record's {@code responseElements}, as the IAM
-     * events of the CloudTrail log file examples do ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
-     * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
+     * A timestamp as CloudTrail writes one in an IAM, STS or KMS record's {@code responseElements}: ISO 8601
+     * to the second, as records of eventVersion 1.11, the version Floci writes, do
+     * ({@code "createDate": "2026-09-27T00:14:38Z"}, {@code "creationDate": "2026-09-24T06:29:24Z"}). The
+     * CloudTrail, IAM and KMS guides' examples ({@code "Jul 19, 2023 9:25:09 PM"},
+     * {@code "Feb 12, 2025, 11:16:48 PM"}) show earlier versions' forms.
      */
-    private static final DateTimeFormatter RECORD_TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+    public static final DateTimeFormatter RECORD_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
-     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}, with a comma after
-     * the year, as the STS events of the IAM User Guide's CloudTrail page do
-     * ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
-     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
+     * A timestamp as CloudTrail writes one in the {@code responseElements} of some JSON services' records, with a
+     * comma after the year ({@code "Jun 20, 2023, 4:34:38 AM"}).
      */
-    private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
+    public static final DateTimeFormatter RECORD_TIMESTAMP_WITH_COMMA =
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+
+    /** What CloudTrail writes in place of a value it keeps out of a record. */
+    public static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
 
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
-    private final DateTimeFormatter recordTimestamp;
     private final JsonNode operations;
     private final JsonNode results;
     private final JsonNode shapes;
     private final JsonNode errors;
 
-    private CloudTrailShapes(String resourceName, JsonNode model, DateTimeFormatter recordTimestamp) {
-        this.recordTimestamp = recordTimestamp;
+    private CloudTrailShapes(String resourceName, JsonNode model) {
         this.operations = model.path("operations");
         this.results = model.path("results");
         this.shapes = model.path("shapes");
@@ -87,8 +89,7 @@ public final class CloudTrailShapes {
         return LOADED.computeIfAbsent(service, name -> {
             String resourceName = "aws/" + name + "-cloudtrail-shapes.json";
             return VendoredResources.read(resourceName, name + " CloudTrail shapes",
-                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in),
-                            "sts".equals(name) ? STS_RECORD_TIMESTAMP : RECORD_TIMESTAMP));
+                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in)));
         });
     }
 
@@ -123,9 +124,248 @@ public final class CloudTrailShapes {
         return read instanceof ObjectNode object && !object.isEmpty() ? object : null;
     }
 
+    /**
+     * The EC2 result {@code xml} answers {@code operation} with, as an EC2 record's
+     * {@code responseElements} writes it: each member under its XML name ({@code instancesSet}), a
+     * list as {@code {"items": [...]}} and an empty one as {@code {}}, a boolean result
+     * ({@code return}) as {@code _return}, the answer's {@code requestId}, a timestamp in epoch
+     * milliseconds, and a sensitive member as {@code "<sensitiveDataRemoved>"}, as 2024 records of
+     * RunInstances, TerminateInstances, AuthorizeSecurityGroupIngress and ModifyInstanceAttribute
+     * write them. A network interface's {@code privateIpAddressesSet} keeps its {@code item} key,
+     * as the RunInstances record does. An answer's {@code return} the model does not give, as for
+     * ModifyInstanceAttribute (no output) and CreateSecurityGroup, is written {@code "_return": true}
+     * all the same, as their records write it.
+     */
+    public ObjectNode ec2Result(String operation, String xml) {
+        String output = JsonNodes.asText(results.path(operation).path("shape"), "");
+        XmlParser.XmlElement root = xml == null ? null : XmlParser.extractElementTree(xml, operation + "Response");
+        if (root == null) {
+            return null;
+        }
+        ObjectNode read = MAPPER.createObjectNode();
+        JsonNode members = shapes.path(output).path("members");
+        for (XmlParser.XmlElement child : root.children()) {
+            if ("requestId".equals(child.name())) {
+                read.put("requestId", child.text());
+                continue;
+            }
+            if ("return".equals(child.name()) && !members.has("return")) {
+                read.put("_return", Boolean.parseBoolean(child.text().trim()));
+                continue;
+            }
+            JsonNode member = members.path(child.name());
+            JsonNode value = member.isString() ? readEc2(JsonNodes.asText(member), child) : null;
+            if (value != null) {
+                read.set("return".equals(child.name()) ? "_return" : child.name(), value);
+            }
+        }
+        return read.isEmpty() ? null : read;
+    }
+
+    private JsonNode readEc2(String shapeName, XmlParser.XmlElement element) {
+        JsonNode shape = shapes.path(shapeName);
+        if (JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+            return MAPPER.getNodeFactory().textNode("<sensitiveDataRemoved>");
+        }
+        return switch (JsonNodes.asText(shape.path("type"))) {
+            case "structure" -> {
+                ObjectNode read = MAPPER.createObjectNode();
+                JsonNode members = shape.path("members");
+                for (XmlParser.XmlElement child : element.children()) {
+                    JsonNode member = members.path(child.name());
+                    JsonNode value = member.isString() ? readEc2(JsonNodes.asText(member), child) : null;
+                    if (value != null) {
+                        read.set("return".equals(child.name()) ? "_return" : child.name(), value);
+                    }
+                }
+                yield read;
+            }
+            case "list" -> {
+                ArrayNode items = MAPPER.createArrayNode();
+                for (XmlParser.XmlElement child : element.children()) {
+                    JsonNode value = readEc2(JsonNodes.asText(shape.path("member")), child);
+                    if (value != null) {
+                        items.add(value);
+                    }
+                }
+                ObjectNode read = MAPPER.createObjectNode();
+                if (!items.isEmpty()) {
+                    read.set("privateIpAddressesSet".equals(element.name()) ? "item" : "items", items);
+                }
+                yield read;
+            }
+            case "timestamp" -> {
+                try {
+                    yield MAPPER.getNodeFactory().numberNode(Instant.parse(element.text().trim()).toEpochMilli());
+                } catch (DateTimeParseException expected) {
+                    yield MAPPER.getNodeFactory().textNode(element.text());
+                }
+            }
+            default -> element.text().isEmpty() ? null : scalar(JsonNodes.asText(shape.path("type")), element.rawText(), false);
+        };
+    }
+
     /** The name of the error shape that answers {@code code}; a code the service does not model is kept. */
     public String recordedErrorCode(String code) {
         return code == null ? null : JsonNodes.asText(errors.path(code), code);
+    }
+
+    /**
+     * The members a JSON {@code request} body carries for {@code operation}, without the sensitive
+     * ones; null for an operation the model does not carry and for a request that carries none of
+     * its members.
+     */
+    public ObjectNode requestParameters(String operation, JsonNode request) {
+        return requestParameters(operation, request, JsonStyle.AS_SENT);
+    }
+
+    /** As {@link #requestParameters(String, JsonNode)}, written in {@code style}. */
+    public ObjectNode requestParameters(String operation, JsonNode request, JsonStyle style) {
+        return readJsonStructure(JsonNodes.asText(operations.path(operation), ""), request, style);
+    }
+
+    /**
+     * As {@link #requestParameters(String, JsonNode, JsonStyle)}, for a REST-JSON request: the members the
+     * model locates in the path are read from {@code labels}, by the name the route gives them, and those it
+     * locates in the query from {@code query}, typed as their shapes type them, ahead of the members of
+     * {@code body}. A member it locates in a header is not read.
+     */
+    public ObjectNode requestParameters(String operation, Map<String, String> labels,
+                                        MultivaluedMap<String, String> query, JsonNode body, JsonStyle style) {
+        String input = JsonNodes.asText(operations.path(operation), "");
+        JsonNode shape = shapes.path(input);
+        ObjectNode request = MAPPER.createObjectNode();
+        for (Map.Entry<String, JsonNode> located : shape.path("locations").properties()) {
+            String name = JsonNodes.asText(located.getValue().path("name"));
+            String memberShape = JsonNodes.asText(shape.path("members").path(located.getKey()));
+            JsonNode value = switch (JsonNodes.asText(located.getValue().path("location"))) {
+                case "uri" -> labels == null || labels.get(name) == null ? null
+                        : scalar(JsonNodes.asText(shapes.path(memberShape).path("type")), labels.get(name), false);
+                case "querystring" -> queryValue(memberShape, query == null ? null : query.get(name));
+                default -> null;
+            };
+            if (value != null) {
+                request.set(located.getKey(), value);
+            }
+        }
+        if (body != null && body.isObject()) {
+            for (Map.Entry<String, JsonNode> member : body.properties()) {
+                if (!request.has(member.getKey())) {
+                    request.set(member.getKey(), member.getValue());
+                }
+            }
+        }
+        return readJsonStructure(input, request, style);
+    }
+
+    /** A query member's values, a list when its shape is one, else its first value as its shape types it. */
+    private JsonNode queryValue(String shapeName, List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        JsonNode shape = shapes.path(shapeName);
+        if (!"list".equals(JsonNodes.asText(shape.path("type")))) {
+            return scalar(JsonNodes.asText(shape.path("type")), values.getFirst(), false);
+        }
+        ArrayNode list = MAPPER.createArrayNode();
+        String elementType = JsonNodes.asText(shapes.path(JsonNodes.asText(shape.path("member"))).path("type"));
+        for (String value : values) {
+            list.add(scalar(elementType, value, false));
+        }
+        return list;
+    }
+
+    /**
+     * The JSON {@code result} {@code operation} answered with, without the sensitive members; null
+     * for an operation without a result and for a result that carries nothing.
+     */
+    public ObjectNode result(String operation, JsonNode result) {
+        return result(operation, result, JsonStyle.AS_SENT);
+    }
+
+    /** As {@link #result(String, JsonNode)}, written in {@code style}. */
+    public ObjectNode result(String operation, JsonNode result, JsonStyle style) {
+        return readJsonStructure(JsonNodes.asText(results.path(operation).path("shape"), ""), result, style);
+    }
+
+    /**
+     * How a service's CloudTrail records write the members of a JSON call, where they differ from
+     * the call as sent: {@code omitBlobs} leaves out every binary member (KMS records no ciphertext,
+     * import token or signature), {@code timestamps}, when set, writes a timestamp member in that
+     * format rather than as the epoch seconds sent, and {@code hiddenSensitive}, when set, writes a
+     * sensitive member as that text rather than leaving it out.
+     */
+    public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps, String hiddenSensitive) {
+        /** The members as the call carried them. */
+        public static final JsonStyle AS_SENT = new JsonStyle(false, null);
+
+        /** A style that leaves a sensitive member out. */
+        public JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps) {
+            this(omitBlobs, timestamps, null);
+        }
+    }
+
+    private ObjectNode readJsonStructure(String shapeName, JsonNode value, JsonStyle style) {
+        if (shapeName.isEmpty() || value == null || !value.isObject()) {
+            return null;
+        }
+        JsonNode read = readJson(shapeName, value, style);
+        return read instanceof ObjectNode object && !object.isEmpty() ? object : null;
+    }
+
+    private JsonNode readJson(String shapeName, JsonNode value, JsonStyle style) {
+        JsonNode shape = shapes.path(shapeName);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+            return style.hiddenSensitive() == null ? null : MAPPER.getNodeFactory().textNode(style.hiddenSensitive());
+        }
+        return switch (JsonNodes.asText(shape.path("type"))) {
+            case "blob" -> style.omitBlobs() ? null : value;
+            case "timestamp" -> style.timestamps() == null ? value : jsonTimestamp(value, style.timestamps());
+            case "structure" -> {
+                if (!value.isObject()) {
+                    yield null;
+                }
+                ObjectNode read = MAPPER.createObjectNode();
+                JsonNode members = shape.path("members");
+                for (Map.Entry<String, JsonNode> member : value.properties()) {
+                    JsonNode memberShape = members.path(member.getKey());
+                    JsonNode memberValue = memberShape.isString()
+                            ? readJson(JsonNodes.asText(memberShape), member.getValue(), style) : null;
+                    if (memberValue != null) {
+                        read.set(lowerFirst(member.getKey()), memberValue);
+                    }
+                }
+                yield read;
+            }
+            case "list" -> {
+                if (!value.isArray()) {
+                    yield null;
+                }
+                ArrayNode read = MAPPER.createArrayNode();
+                for (JsonNode element : value) {
+                    JsonNode elementValue = readJson(JsonNodes.asText(shape.path("member")), element, style);
+                    if (elementValue != null) {
+                        read.add(elementValue);
+                    }
+                }
+                yield read;
+            }
+            case "map" -> {
+                if (!value.isObject()) {
+                    yield null;
+                }
+                ObjectNode read = MAPPER.createObjectNode();
+                for (Map.Entry<String, JsonNode> entry : value.properties()) {
+                    JsonNode entryValue = readJson(JsonNodes.asText(shape.path("value")), entry.getValue(), style);
+                    read.set(entry.getKey(), entryValue == null ? MAPPER.nullNode() : entryValue);
+                }
+                yield read;
+            }
+            default -> value.isValueNode() ? value : null;
+        };
     }
 
     private ObjectNode readStructure(JsonNode structure, String prefix, MultivaluedMap<String, String> params) {
@@ -259,7 +499,7 @@ public final class CloudTrailShapes {
             case "timestamp" -> {
                 if (inResult) {
                     try {
-                        return MAPPER.getNodeFactory().textNode(recordTimestamp.format(Instant.parse(trimmed)));
+                        return MAPPER.getNodeFactory().textNode(RECORD_TIMESTAMP.format(Instant.parse(trimmed)));
                     } catch (DateTimeParseException expected) {
                         // Not an ISO 8601 instant: kept as the text sent.
                     }
@@ -270,6 +510,18 @@ public final class CloudTrailShapes {
             }
         }
         return MAPPER.getNodeFactory().textNode(value);
+    }
+
+    /** A JSON timestamp (epoch seconds, or an ISO 8601 string) in {@code format}; kept as sent otherwise. */
+    private static JsonNode jsonTimestamp(JsonNode value, DateTimeFormatter format) {
+        try {
+            Instant instant = value.isNumber()
+                    ? Instant.ofEpochMilli(Math.round(JsonNodes.asDouble(value, 0.0) * 1000))
+                    : Instant.parse(JsonNodes.asText(value));
+            return MAPPER.getNodeFactory().textNode(format.format(instant));
+        } catch (DateTimeParseException expected) {
+            return value;
+        }
     }
 
     private static String lowerFirst(String name) {

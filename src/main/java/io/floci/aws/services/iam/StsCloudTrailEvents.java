@@ -4,7 +4,6 @@ import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
-import io.floci.aws.core.common.AwsQueryServiceResolver;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
@@ -14,6 +13,8 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.iam.model.SessionCreds;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -27,9 +28,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -76,7 +81,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * account for cross-account role assumptions".
  */
 @ApplicationScoped
-public class StsCloudTrailEvents {
+public class StsCloudTrailEvents implements ManagementEventSource {
 
     private static final Logger LOG = Logger.getLogger(StsCloudTrailEvents.class);
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
@@ -201,6 +206,59 @@ public class StsCloudTrailEvents {
     }
 
     /**
+     * Records the {@code AssumeRole} with which {@code service} opened {@code credentials}, a session named
+     * {@code sessionName} of {@code roleArn} (whose ID is {@code roleId}) issued at {@code issuedAt} for
+     * {@code durationSeconds}, in the role's account and {@code region}, as 2026 records of the AssumeRole an
+     * EventBridge rule makes for each delivery write it: {@code userIdentity} is the service alone
+     * ({@code "type": "AWSService"}, {@code invokedBy}), which is also the {@code sourceIPAddress} and the
+     * {@code userAgent}; {@code requestParameters} are the role, the session name and {@code durationSeconds};
+     * {@code responseElements} are the credentials, without their secret, the assumed role user and the token's
+     * size; {@code additionalEventData} holds the {@code ExtendedRequestId} of a Regional endpoint alone; the role is
+     * the record's {@code resources}; and the record carries a {@code sharedEventID}. The credentials' expiration is
+     * written as those records write it ({@code "2026-09-15T21:18:26Z"}), and the token's size as STS measures it
+     * here. A record that cannot be built is logged, not raised.
+     */
+    public void recordServiceAssumeRole(String service, String roleArn, String roleId, String sessionName,
+                                        SessionCreds credentials, Instant issuedAt, int durationSeconds,
+                                        String region) {
+        try {
+            AwsArnUtils.Arn role = AwsArnUtils.parse(roleArn);
+            ObjectNode requestParameters = MAPPER.createObjectNode()
+                    .put("roleArn", roleArn)
+                    .put("roleSessionName", sessionName)
+                    .put("durationSeconds", durationSeconds);
+            ObjectNode result = MAPPER.createObjectNode();
+            result.putObject("credentials")
+                    .put("accessKeyId", credentials.accessKeyId())
+                    .put("sessionToken", credentials.sessionToken())
+                    .put("expiration", DateTimeFormatter.ISO_INSTANT.format(
+                            issuedAt.plusSeconds(durationSeconds).truncatedTo(ChronoUnit.SECONDS)));
+            result.putObject("assumedRoleUser")
+                    .put("assumedRoleId", roleId + ":" + sessionName)
+                    .put("arn", AwsArnUtils.Arn.global(role.partition(), "sts", role.accountId(),
+                            "assumed-role/" + role.resourceId() + "/" + sessionName).toString());
+            int tokenSize = credentials.sessionToken().getBytes(StandardCharsets.UTF_8).length;
+            int utilization = StsQueryHandler.sessionTokenUtilization(tokenSize);
+            result.put("packedPolicySize", utilization)
+                    .put("sessionTokenUtilization", utilization)
+                    .put("sessionTokenSize", tokenSize);
+            ObjectNode additionalEventData = MAPPER.createObjectNode()
+                    .put("ExtendedRequestId", extendedRequestId(region, issuedAt.toEpochMilli(), false));
+            ArrayNode resources = MAPPER.createArrayNode();
+            resource(resources, roleArn, "AWS::IAM::Role");
+            ObjectNode identity = MAPPER.createObjectNode().put("type", "AWSService").put("invokedBy", service);
+            CloudTrailService.ManagementEventInput event = new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
+                    "AssumeRole", region, null, requestParameters, result, isReadOnly("AssumeRole"), service,
+                    service, UUID.randomUUID().toString(), null, null, false, identity, additionalEventData,
+                    resources);
+            RequestScopes.runAs(role.accountId(),
+                    () -> cloudTrail.emitServiceCall(event, UUID.randomUUID().toString()));
+        } catch (RuntimeException e) {
+            LOG.warnv(e, "Failed to record {0}'s AssumeRole of {1} in CloudTrail", service, roleArn);
+        }
+    }
+
+    /**
      * The caller of a role assumed from another account as the role's account records it: "Account number and
      * principal ID (if a user)" (the IAM User Guide's table of the identities STS calls are logged with), the
      * {@code AWSAccount} type the CloudTrail userIdentity reference gives a request "made by another AWS account".
@@ -283,20 +341,24 @@ public class StsCloudTrailEvents {
         return Base64.getEncoder().encodeToString(plain.getBytes(StandardCharsets.UTF_8));
     }
 
+    @Override
+    public String credentialScope() {
+        return "sts";
+    }
+
     /**
      * The record of a call IAM enforcement refused with {@code refusal} before STS ran it, named after the
      * call the request names as the Query controller reads it ({@code Action}, else {@code Operation}), with
      * {@code "requestParameters": null} as AWS records an authorization refusal and the code, message and
      * request ID the refusal answered with; null for a request that names none.
      */
-    public static CloudTrailService.ManagementEventInput denied(MultivaluedMap<String, String> params,
-                                                                String accessKeyId, String region,
-                                                                RoutingContext routingContext, Response refusal) {
-        String action = AwsQueryServiceResolver.action(params);
-        if (action == null || action.isBlank()) {
+    @Override
+    public CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
+                                                          RoutingContext routingContext, Response refusal) {
+        if (operation == null || operation.isBlank()) {
             return null;
         }
-        return event(action, null, accessKeyId, null, region, request(routingContext), null,
+        return event(operation, null, accessKeyId, null, region, request(routingContext), null,
                 IamCloudTrailEvents.Answer.of(refusal.getEntity() instanceof String xml ? xml : "", true), null,
                 null);
     }

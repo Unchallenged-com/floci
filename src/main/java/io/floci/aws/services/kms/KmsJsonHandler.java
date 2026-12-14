@@ -37,12 +37,32 @@ public class KmsJsonHandler {
     private final KmsService service;
     private final ObjectMapper objectMapper;
     private final RegionResolver regionResolver;
+    private final KmsCloudTrailEvents cloudTrailEvents;
 
     @Inject
-    public KmsJsonHandler(KmsService service, ObjectMapper objectMapper, RegionResolver regionResolver) {
+    public KmsJsonHandler(KmsService service, ObjectMapper objectMapper, RegionResolver regionResolver,
+                          KmsCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.objectMapper = objectMapper;
         this.regionResolver = regionResolver;
+        this.cloudTrailEvents = cloudTrailEvents;
+    }
+
+    /**
+     * Handles a call, and records it in CloudTrail ({@link KmsCloudTrailEvents}) as the caller the
+     * request was signed by.
+     */
+    public Response handle(String action, JsonNode request, String region) {
+        String keyArn = cloudTrailEvents.keyNamed(action, request, region);
+        Response response;
+        try {
+            response = dispatch(action, request, region);
+        } catch (AwsException e) {
+            cloudTrailEvents.record(action, request, region, keyArn, null, e);
+            throw e;
+        }
+        cloudTrailEvents.record(action, request, region, keyArn, response, null);
+        return response;
     }
 
     /**
@@ -55,7 +75,7 @@ public class KmsJsonHandler {
      * the operation runs, each key identifier member its request requires is checked, and a key member KMS refuses
      * an alias in is refused one ({@link KmsService#refuseAliases}).
      */
-    public Response handle(String action, JsonNode request, String region) {
+    private Response dispatch(String action, JsonNode request, String region) {
         for (String member : KmsRequestShapes.booleanMembers(action)) {
             booleanMember(request, member);
         }

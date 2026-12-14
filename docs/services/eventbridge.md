@@ -159,6 +159,14 @@ aws events put-events \
   --endpoint-url $AWS_ENDPOINT_URL
 ```
 
+## ECS targets in CloudTrail
+
+A rule delivers to an ECS target with a `RoleArn` as a session of that role, opened for the delivery with new
+credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries; CloudTrail records
+the `AssumeRole` that opens the session and the `RunTask` as that session's call, invoked by `events.amazonaws.com`
+([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
+A target whose role IAM does not hold runs its task as before, unrecorded.
+
 ## Target Settings
 
 `PutTargets` defaults omitted ECS `TaskCount` to `1`, and `EnableECSManagedTags` and
@@ -174,10 +182,9 @@ suffix when present. These checks do not verify resource existence or permission
 
 EventBridge includes a default event bus (`default`) that accepts events from AWS services. Custom buses are for your own application events.
 
-Secrets Manager `PutSecretValue` and `UpdateSecret` calls publish `AWS API Call via CloudTrail`
-events here when a logging CloudTrail trail selects management writes. See
-[secret write events](secrets-manager.md#secret-write-events) for the required trail configuration
-and a pattern matching `detail.responseElements.arn`.
+Every call a logging CloudTrail trail records reaches this bus as `AWS API Call via CloudTrail`
+([CloudTrail's EventBridge delivery](cloudtrail.md#eventbridge-delivery)). A rule in the `ENABLED` state matches the
+write calls; a rule in the `ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS` state also matches the read-only ones.
 
 ```bash
 # List rules on the default bus

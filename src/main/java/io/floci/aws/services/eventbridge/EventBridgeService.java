@@ -34,6 +34,7 @@ import io.floci.aws.services.eventbridge.model.Rule;
 import io.floci.aws.services.eventbridge.model.RuleState;
 import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Service;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.pipes.PipesFilterMatcher;
 import io.floci.aws.services.resourcegroupstagging.ResourceGroupsTaggingService;
 import io.floci.core.storage.StorageBackend;
@@ -731,6 +732,13 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                         .findFirst()
                         .ifPresent(t -> newTarget.setRoleArn(t.getRoleArn()));
             }
+            if (newTarget.getRoleSessionName() == null) {
+                newTarget.setRoleSessionName(existing.stream()
+                        .filter(t -> t.getId().equals(newTarget.getId()) && t.getRoleSessionName() != null)
+                        .map(Target::getRoleSessionName)
+                        .findFirst()
+                        .orElseGet(() -> ServiceRoleSessions.hexName(32)));
+            }
             existing.removeIf(t -> t.getId().equals(newTarget.getId()));
             existing.add(newTarget);
         }
@@ -1370,8 +1378,10 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
             String rulePrefix = ruleKeyPrefix(region, effectiveBus);
             List<Rule> candidateRules = scanInAccount(ruleStore, accountId, k -> isRuleKeyOfBus(k, rulePrefix));
 
+            boolean readOnlyCloudTrailManagementEvent = readOnlyCloudTrailManagementEvent(entry);
             for (Rule rule : candidateRules) {
-                if (!effectiveBus.equals(rule.getEventBusName()) || rule.getState() != RuleState.ENABLED) {
+                if (!effectiveBus.equals(rule.getEventBusName())
+                        || !rule.getState().matches(readOnlyCloudTrailManagementEvent)) {
                     continue;
                 }
                 // A rule without an event pattern is a schedule rule: it never matches put events.
@@ -1510,6 +1520,28 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Whether {@code entry} is a read-only management event CloudTrail delivered, which only a rule in the
+     * {@code ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS} state matches: "Read-only management events — Matched
+     * only by rules with state set to {@code ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS}"
+     * (https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html). Its
+     * {@code detail-type} is one CloudTrail sends ({@code AWS API Call via CloudTrail}), and its {@code detail},
+     * the record, a read-only management event.
+     */
+    private boolean readOnlyCloudTrailManagementEvent(Map<String, Object> entry) {
+        if (!(entry.get("DetailType") instanceof String detailType) || !detailType.endsWith(" via CloudTrail")
+                || !(entry.get("Detail") instanceof String detail)) {
+            return false;
+        }
+        try {
+            JsonNode record = objectMapper.readTree(detail);
+            return JsonNodes.asBoolean(record.path("readOnly"), false)
+                    && "Management".equals(JsonNodes.asText(record.path("eventCategory")));
+        } catch (JacksonException e) {
+            return false;
         }
     }
 
@@ -1900,7 +1932,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
 
     private boolean isRuleEnabled(String ruleStoreKey) {
         return ruleStore.get(ruleStoreKey)
-                .map(r -> r.getState() == RuleState.ENABLED)
+                .map(r -> r.getState().isEnabled())
                 .orElse(false);
     }
 
@@ -2944,7 +2976,7 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
 
     private void startSchedulerIfNeeded(Rule rule) {
         if (ruleScheduler != null
-                && rule.getState() == RuleState.ENABLED
+                && rule.getState().isEnabled()
                 && rule.getScheduleExpression() != null
                 && !rule.getScheduleExpression().isBlank()) {
             String region = rule.getRegion() != null ? rule.getRegion() : regionResolver.getDefaultRegion();

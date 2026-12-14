@@ -1,0 +1,395 @@
+package io.floci.aws.services.cloudtrail;
+
+import io.floci.aws.core.common.JacksonConfig;
+import io.floci.aws.testing.CloudTrailRequests;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
+import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static io.floci.aws.testing.EnforcementFixtures.auth;
+import static io.restassured.RestAssured.given;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
+
+/**
+ * A call an EventBridge rule or a Step Functions execution makes is recorded as the call of the role session the
+ * service makes it with, invoked by the service: {@code invokedBy} is "the name of the AWS service that made the
+ * request [...] This includes requests made by [...] service roles used by an AWS service", which is also its
+ * {@code sourceIPAddress} ("For services in AWS, only the DNS name is displayed") and its {@code userAgent}, and the
+ * record has no {@code tlsDetails} (CloudTrail userIdentity and record contents references). As 2026 records of a
+ * rule's {@code RunTask} and of an execution's calls write them: the role's session with its key and its
+ * {@code sessionContext}, a rule target's session named by 32 hexadecimal digits, the same name for each of the
+ * target's deliveries and opened anew for each, a Standard execution's by 32 letters and an Express execution's
+ * {@code step-functions-express-} and 8 hexadecimal digits, each the same for every call of the execution.
+ */
+@QuarkusTest
+class CloudTrailServiceRoleSessionIntegrationTest {
+
+    private static final String REGION = "us-east-1";
+    private static final String EVENTS = "events.amazonaws.com";
+    private static final String STATES = "states.amazonaws.com";
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
+    @BeforeAll
+    static void configureRestAssured() {
+        RestAssuredJsonUtils.configureAwsContentTypes();
+    }
+
+    @Test
+    void aRuleRunTaskIsRecordedAsTheTargetRoleSessionInvokedByEventBridge() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "eb-ecs-" + suffix;
+        String roleArn = role(account, role, EVENTS);
+        String clusterArn = cluster(account, "eb-ecs-" + suffix);
+        String otherClusterArn = cluster(account, "eb-ecs-other-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "eb-ecs-" + suffix);
+        String rule = "eb-ecs-" + suffix;
+        events(account, "PutRule", """
+                {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.invoked\\"]}"}""".formatted(rule));
+        events(account, "PutTargets", """
+                {"Rule":"%s","Targets":[{"Id":"ecs","Arn":"%s","RoleArn":"%s",
+                  "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}},
+                  {"Id":"other","Arn":"%s","RoleArn":"%s",
+                  "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}}]}"""
+                .formatted(rule, clusterArn, roleArn, taskDefinitionArn,
+                        otherClusterArn, roleArn, taskDefinitionArn));
+
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.invoked\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.invoked\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+
+        List<JsonNode> runs = runTasks(account, 4);
+        Map<String, List<String>> sessions = new HashMap<>();
+        Map<String, List<String>> keys = new HashMap<>();
+        for (JsonNode run : runs) {
+            String cluster = run.path("requestParameters").path("cluster").asString();
+            sessions.computeIfAbsent(cluster, c -> new ArrayList<>())
+                    .add(assertInvoked(run, account, role, roleArn, EVENTS, "[0-9a-f]{32}"));
+            keys.computeIfAbsent(cluster, c -> new ArrayList<>())
+                    .add(run.path("userIdentity").path("accessKeyId").asString());
+            assertThat(run.path("requestParameters").path("taskDefinition").asString(), equalTo(taskDefinitionArn));
+            assertThat(run.path("requestParameters").path("count").asInt(), equalTo(1));
+            assertThat(run.path("responseElements").path("tasks").get(0).path("clusterArn").asString(),
+                    equalTo(cluster));
+        }
+        assertThat(sessions.keySet(), containsInAnyOrder(clusterArn, otherClusterArn));
+        // One session name for each target, the same for each of its deliveries, with new credentials each time.
+        for (String cluster : List.of(clusterArn, otherClusterArn)) {
+            assertThat(sessions.get(cluster), hasSize(2));
+            assertThat(sessions.get(cluster).get(1), equalTo(sessions.get(cluster).get(0)));
+            assertThat(keys.get(cluster).get(1), not(equalTo(keys.get(cluster).get(0))));
+        }
+        assertThat(sessions.get(otherClusterArn).get(0), not(equalTo(sessions.get(clusterArn).get(0))));
+    }
+
+    /**
+     * Each delivery's session is opened by an {@code AssumeRole} EventBridge makes in its own name, recorded as 2026
+     * records of a rule's deliveries write it: {@code userIdentity} the service alone, which is also the
+     * {@code sourceIPAddress} and {@code userAgent}, the role, the target's session name and {@code durationSeconds}
+     * 3600 as {@code requestParameters}, the session's credentials, expiring an hour later, as
+     * {@code responseElements}, the role as {@code resources}, an {@code ExtendedRequestId} alone as
+     * {@code additionalEventData}, and a {@code sharedEventID}.
+     */
+    @Test
+    void aRuleDeliveryRecordsTheAssumeRoleThatOpensItsSession() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "eb-assume-" + suffix;
+        String roleArn = role(account, role, EVENTS);
+        String clusterArn = cluster(account, "eb-assume-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "eb-assume-" + suffix);
+        String rule = "eb-assume-" + suffix;
+        events(account, "PutRule", """
+                {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.assume\\"]}"}""".formatted(rule));
+        events(account, "PutTargets", """
+                {"Rule":"%s","Targets":[{"Id":"ecs","Arn":"%s","RoleArn":"%s",
+                  "EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}}]}"""
+                .formatted(rule, clusterArn, roleArn, taskDefinitionArn));
+
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.assume\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+        events(account, "PutEvents", "{\"Entries\":[{\"Source\":\"local.assume\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}");
+
+        List<JsonNode> runs = runTasks(account, 2);
+        List<JsonNode> assumptions = records(account, "AssumeRole", 2);
+        for (int i = 0; i < 2; i++) {
+            JsonNode record = assumptions.get(i);
+            JsonNode run = runs.get(i);
+            JsonNode caller = run.path("userIdentity");
+            String session = caller.path("arn").asString().substring(caller.path("arn").asString().lastIndexOf('/') + 1);
+            assertThat(record.toString(), record.path("eventVersion").asString(), equalTo("1.11"));
+            assertThat(record.path("userIdentity"), equalTo(MAPPER.readTree(
+                    "{\"type\":\"AWSService\",\"invokedBy\":\"" + EVENTS + "\"}")));
+            assertThat(record.path("eventSource").asString(), equalTo("sts.amazonaws.com"));
+            assertThat(record.path("awsRegion").asString(), equalTo(REGION));
+            assertThat(record.path("sourceIPAddress").asString(), equalTo(EVENTS));
+            assertThat(record.path("userAgent").asString(), equalTo(EVENTS));
+            assertThat(record.path("requestParameters"), equalTo(MAPPER.readTree(
+                    "{\"roleArn\":\"" + roleArn + "\",\"roleSessionName\":\"" + session
+                            + "\",\"durationSeconds\":3600}")));
+            JsonNode response = record.path("responseElements");
+            JsonNode credentials = response.path("credentials");
+            assertThat(credentials.path("accessKeyId").asString(), equalTo(caller.path("accessKeyId").asString()));
+            assertThat(credentials.path("sessionToken").asString(), matchesPattern("\\S+"));
+            assertThat(credentials.has("secretAccessKey"), equalTo(false));
+            long lifetime = Duration.between(Instant.parse(record.path("eventTime").asString()),
+                    Instant.parse(credentials.path("expiration").asString())).toSeconds();
+            assertThat(lifetime >= 3599 && lifetime <= 3601, equalTo(true));
+            assertThat(response.path("assumedRoleUser").path("assumedRoleId").asString(),
+                    equalTo(caller.path("principalId").asString()));
+            assertThat(response.path("assumedRoleUser").path("arn").asString(), equalTo(caller.path("arn").asString()));
+            assertThat(response.path("sessionTokenSize").isInt(), equalTo(true));
+            assertThat(response.path("sessionTokenUtilization").asInt(),
+                    equalTo(response.path("sessionTokenSize").asInt() * 100 / 4096));
+            assertThat(response.path("packedPolicySize").asInt(),
+                    equalTo(response.path("sessionTokenUtilization").asInt()));
+            JsonNode additional = record.path("additionalEventData");
+            assertThat(additional.size(), equalTo(1));
+            assertThat(new String(Base64.getDecoder().decode(additional.path("ExtendedRequestId").asString()),
+                    StandardCharsets.UTF_8), matchesPattern("1:" + REGION + ":S:\\d+:R:[A-Za-z0-9]{8}"));
+            assertThat(record.path("readOnly").asBoolean(false), equalTo(true));
+            assertThat(record.path("resources"), equalTo(MAPPER.readTree("[{\"accountId\":\"" + account
+                    + "\",\"type\":\"AWS::IAM::Role\",\"ARN\":\"" + roleArn + "\"}]")));
+            assertThat(record.path("eventType").asString(), equalTo("AwsApiCall"));
+            assertThat(record.path("managementEvent").asBoolean(), equalTo(true));
+            assertThat(record.path("eventCategory").asString(), equalTo("Management"));
+            assertThat(record.path("recipientAccountId").asString(), equalTo(account));
+            assertThat(record.path("sharedEventID").asString(), matchesPattern("[0-9a-f-]{36}"));
+            assertThat(record.path("requestID").asString(), not(equalTo("")));
+            assertThat(record.has("tlsDetails"), equalTo(false));
+            assertThat(record.has("errorCode"), equalTo(false));
+        }
+        // One session name for the target, a new AssumeRole and new credentials for each delivery.
+        assertThat(assumptions.get(1).path("requestParameters").path("roleSessionName"),
+                equalTo(assumptions.get(0).path("requestParameters").path("roleSessionName")));
+        assertThat(assumptions.get(1).path("responseElements").path("credentials").path("accessKeyId"),
+                not(equalTo(assumptions.get(0).path("responseElements").path("credentials").path("accessKeyId"))));
+        assertThat(assumptions.get(1).path("sharedEventID"), not(equalTo(assumptions.get(0).path("sharedEventID"))));
+    }
+
+    @Test
+    void aStandardExecutionRunTaskIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-ecs-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String clusterArn = cluster(account, "sfn-ecs-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sfn-ecs-" + suffix);
+        String machine = stateMachine(account, "sfn-ecs-" + suffix, "STANDARD", roleArn,
+                twoRunTasks(clusterArn, taskDefinitionArn));
+
+        String execution = sfn(account, "StartExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("executionArn");
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SUCCEEDED".equals(
+                sfn(account, "DescribeExecution", "{\"executionArn\":\"" + execution + "\"}")
+                        .jsonPath().getString("status")));
+
+        List<JsonNode> runs = runTasks(account, 2);
+        String first = assertInvoked(runs.get(0), account, role, roleArn, STATES, "[A-Za-z]{32}");
+        String second = assertInvoked(runs.get(1), account, role, roleArn, STATES, "[A-Za-z]{32}");
+        assertThat(second, equalTo(first));
+        assertThat(runs.get(0).path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
+        assertThat(runs.get(0).path("requestParameters").path("taskDefinition").asString(),
+                equalTo(taskDefinitionArn));
+    }
+
+    @Test
+    void anExpressExecutionRunTaskIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-express-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String clusterArn = cluster(account, "sfn-express-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sfn-express-" + suffix);
+        String machine = stateMachine(account, "sfn-express-" + suffix, "EXPRESS", roleArn,
+                twoRunTasks(clusterArn, taskDefinitionArn));
+
+        assertThat(sfn(account, "StartSyncExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("status"), equalTo("SUCCEEDED"));
+
+        List<JsonNode> runs = runTasks(account, 2);
+        String first = assertInvoked(runs.get(0), account, role, roleArn, STATES,
+                "step-functions-express-[0-9a-f]{8}");
+        assertThat(assertInvoked(runs.get(1), account, role, roleArn, STATES,
+                "step-functions-express-[0-9a-f]{8}"), equalTo(first));
+    }
+
+    @Test
+    void anExecutionSdkCallIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-sdk-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String secret = "sfn-sdk-" + suffix;
+        call(account, "secretsmanager", "application/x-amz-json-1.1", "secretsmanager.CreateSecret",
+                "{\"Name\":\"" + secret + "\",\"SecretString\":\"s\"}");
+        String machine = stateMachine(account, "sfn-sdk-" + suffix, "STANDARD", roleArn, """
+                {"StartAt":"Describe","States":{"Describe":{"Type":"Task",
+                  "Resource":"arn:aws:states:::aws-sdk:secretsmanager:describeSecret",
+                  "Parameters":{"SecretId":"%s"},"End":true}}}""".formatted(secret));
+
+        String execution = sfn(account, "StartExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("executionArn");
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SUCCEEDED".equals(
+                sfn(account, "DescribeExecution", "{\"executionArn\":\"" + execution + "\"}")
+                        .jsonPath().getString("status")));
+
+        List<JsonNode> described = records(account, "DescribeSecret", 1);
+        JsonNode record = described.getFirst();
+        assertThat(record.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(record.path("requestParameters").path("secretId").asString(), equalTo(secret));
+        assertInvokedIdentity(record, account, role, roleArn, STATES, "[A-Za-z]{32}");
+    }
+
+    /**
+     * Checks that {@code record} is a call of a session of {@code role}, invoked by {@code service}, and returns the
+     * session's name.
+     */
+    private static String assertInvoked(JsonNode record, String account, String role, String roleArn, String service,
+                                        String sessionName) {
+        assertThat(record.path("readOnly").asBoolean(true), equalTo(false));
+        return assertInvokedIdentity(record, account, role, roleArn, service, sessionName);
+    }
+
+    /** {@link #assertInvoked} for a call of any kind. */
+    private static String assertInvokedIdentity(JsonNode record, String account, String role, String roleArn,
+                                                String service, String sessionName) {
+        JsonNode identity = record.path("userIdentity");
+        assertThat(record.toString(), identity.path("type").asString(), equalTo("AssumedRole"));
+        assertThat(identity.path("arn").asString(),
+                matchesPattern("arn:aws:sts::" + account + ":assumed-role/" + role + "/" + sessionName));
+        String session = identity.path("arn").asString().substring(identity.path("arn").asString().lastIndexOf('/') + 1);
+        JsonNode issuer = identity.path("sessionContext").path("sessionIssuer");
+        assertThat(issuer.path("type").asString(), equalTo("Role"));
+        assertThat(issuer.path("principalId").asString(), startsWith("AROA"));
+        assertThat(issuer.path("arn").asString(), equalTo(roleArn));
+        assertThat(issuer.path("accountId").asString(), equalTo(account));
+        assertThat(issuer.path("userName").asString(), equalTo(role));
+        assertThat(identity.path("principalId").asString(), equalTo(issuer.path("principalId").asString() + ":" + session));
+        assertThat(identity.path("accountId").asString(), equalTo(account));
+        assertThat(identity.path("accessKeyId").asString(), matchesPattern("ASIA[A-Z0-9]{16}"));
+        JsonNode attributes = identity.path("sessionContext").path("attributes");
+        assertThat(attributes.path("mfaAuthenticated").asString(), equalTo("false"));
+        Instant created = Instant.parse(attributes.path("creationDate").asString());
+        assertThat(created.isAfter(Instant.parse(record.path("eventTime").asString())), equalTo(false));
+        assertThat(identity.path("invokedBy").asString(), equalTo(service));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo(service));
+        assertThat(record.path("userAgent").asString(), equalTo(service));
+        assertThat(record.has("tlsDetails"), equalTo(false));
+        assertThat(record.path("eventType").asString(), equalTo("AwsApiCall"));
+        assertThat(record.path("recipientAccountId").asString(), equalTo(account));
+        assertThat(record.has("errorCode"), equalTo(false));
+        return session;
+    }
+
+    /** The {@code count} RunTask records of {@code account}'s event history, oldest first. */
+    private static List<JsonNode> runTasks(String account, int count) throws Exception {
+        return records(account, "RunTask", count);
+    }
+
+    /** The {@code count} records of {@code eventName} in {@code account}'s event history, oldest first. */
+    private static List<JsonNode> records(String account, String eventName, int count) throws Exception {
+        List<String> history = CloudTrailRequests.invokeCloudTrail(auth(account, REGION, "cloudtrail"),
+                "LookupEvents", "{\"LookupAttributes\":[{\"AttributeKey\":\"EventName\","
+                        + "\"AttributeValue\":\"" + eventName + "\"}]}")
+                .then().statusCode(200).extract().jsonPath().getList("Events.CloudTrailEvent", String.class);
+        assertThat(history, hasSize(count));
+        List<JsonNode> records = new ArrayList<>();
+        for (String event : history) {
+            records.addFirst(MAPPER.readTree(event));
+        }
+        return records;
+    }
+
+    private static String twoRunTasks(String clusterArn, String taskDefinitionArn) {
+        String parameters = "{\"Cluster\":\"%s\",\"TaskDefinition\":\"%s\"}".formatted(clusterArn, taskDefinitionArn);
+        return """
+                {"StartAt":"First","States":{
+                  "First":{"Type":"Task","Resource":"arn:aws:states:::ecs:runTask","Parameters":%s,"Next":"Second"},
+                  "Second":{"Type":"Task","Resource":"arn:aws:states:::ecs:runTask","Parameters":%s,"End":true}}}"""
+                .formatted(parameters, parameters);
+    }
+
+    /** An account of its own, so that each test reads only its own records. */
+    private static String account() {
+        return "6614" + String.format("%08d", (int) (Math.random() * 100_000_000));
+    }
+
+    /** A role of {@code account} that {@code service} may assume. */
+    private String role(String account, String role, String service) {
+        return EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/", role, """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                  "Principal":{"Service":"%s"},"Action":"sts:AssumeRole"}]}""".formatted(service), """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}""");
+    }
+
+    private static String cluster(String account, String name) {
+        return ecs(account, "CreateCluster", "{\"clusterName\":\"" + name + "\"}")
+                .jsonPath().getString("cluster.clusterArn");
+    }
+
+    private static String taskDefinition(String account, String family) {
+        return ecs(account, "RegisterTaskDefinition", """
+                {"family":"%s","containerDefinitions":[{"name":"app","image":"floci-test/app:latest","memory":128}]}"""
+                .formatted(family)).jsonPath().getString("taskDefinition.taskDefinitionArn");
+    }
+
+    private static String stateMachine(String account, String name, String type, String roleArn, String definition) {
+        return sfn(account, "CreateStateMachine", MAPPER.createObjectNode().put("name", name).put("type", type)
+                .put("roleArn", roleArn).put("definition", definition).toString())
+                .jsonPath().getString("stateMachineArn");
+    }
+
+    private static Response ecs(String account, String action, String body) {
+        return call(account, "ecs", "application/x-amz-json-1.1", "AmazonEC2ContainerServiceV20141113." + action, body);
+    }
+
+    private static Response events(String account, String action, String body) {
+        return call(account, "events", "application/x-amz-json-1.1", "AWSEvents." + action, body);
+    }
+
+    private static Response sfn(String account, String action, String body) {
+        return call(account, "states", "application/x-amz-json-1.0", "AWSStepFunctions." + action, body);
+    }
+
+    private static Response call(String account, String service, String contentType, String target, String body) {
+        Response response = given().port(baseUri.getPort())
+                .header("Authorization", auth(account, REGION, service))
+                .header("X-Amz-Target", target)
+                .contentType(contentType)
+                .body(body)
+                .when().post("/");
+        response.then().statusCode(200);
+        return response;
+    }
+}

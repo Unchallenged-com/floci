@@ -1,10 +1,13 @@
 package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.core.common.JacksonConfig;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -14,6 +17,8 @@ import static org.hamcrest.Matchers.nullValue;
 class CloudTrailShapesTest {
 
     private static final CloudTrailShapes SHAPES = CloudTrailShapes.of("iam");
+    private static final CloudTrailShapes SQS = CloudTrailShapes.of("sqs");
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     private static MultivaluedMap<String, String> params(String... pairs) {
         MultivaluedMap<String, String> params = new MultivaluedHashMap<>();
@@ -83,7 +88,7 @@ class CloudTrailShapesTest {
         ObjectNode result = SHAPES.result("CreateAccessKey", xml);
         assertThat(result.path("accessKey").path("accessKeyId").asString(), equalTo("AKIAIOSFODNN7EXAMPLE"));
         assertThat(result.path("accessKey").has("secretAccessKey"), equalTo(false));
-        assertThat(result.path("accessKey").path("createDate").asString(), equalTo("Jul 19, 2023 9:25:09 PM"));
+        assertThat(result.path("accessKey").path("createDate").asString(), equalTo("2023-07-19T21:25:09Z"));
     }
 
     @Test
@@ -145,5 +150,52 @@ class CloudTrailShapesTest {
         assertThat(role.path("tags").get(0).path("key").asString(), equalTo("a"));
         assertThat(role.path("tags").get(0).path("value").asString(), equalTo("1"));
         assertThat(role.path("maxSessionDuration").isNumber(), equalTo(true));
+    }
+
+    @Test
+    void aJsonRequestKeepsItsMembersWithALowerFirstLetterAndItsMapKeysAsSent() throws Exception {
+        JsonNode request = MAPPER.readTree("""
+                {"QueueName": "orders", "Attributes": {"VisibilityTimeout": "60", "Policy": "{}"},
+                 "tags": {"Team": "ops"}, "Unmodeled": "x"}""");
+        ObjectNode read = SQS.requestParameters("CreateQueue", request);
+        assertThat(read.path("queueName").asString(), equalTo("orders"));
+        assertThat(read.path("attributes").path("VisibilityTimeout").asString(), equalTo("60"));
+        assertThat(read.path("attributes").path("Policy").asString(), equalTo("{}"));
+        assertThat(read.path("tags").path("Team").asString(), equalTo("ops"));
+        assertThat(read.has("unmodeled"), equalTo(false));
+    }
+
+    @Test
+    void aJsonListIsAnArrayAndANumberStaysOne() throws Exception {
+        ObjectNode read = SQS.requestParameters("AddPermission", MAPPER.readTree("""
+                {"QueueUrl": "http://localhost/000000000000/q", "Label": "l",
+                 "AWSAccountIds": ["111122223333"], "Actions": ["SendMessage"]}"""));
+        assertThat(read.path("aWSAccountIds").get(0).asString(), equalTo("111122223333"));
+        assertThat(read.path("actions").get(0).asString(), equalTo("SendMessage"));
+        ObjectNode moved = SQS.result("CancelMessageMoveTask",
+                MAPPER.readTree("{\"ApproximateNumberOfMessagesMoved\": 3}"));
+        assertThat(moved.path("approximateNumberOfMessagesMoved").isNumber(), equalTo(true));
+    }
+
+    @Test
+    void aJsonResultIsNamedAsTheRequestAndAnEmptyOneIsNull() throws Exception {
+        assertThat(SQS.result("CreateQueue", MAPPER.readTree("{\"QueueUrl\": \"http://q\"}"))
+                .path("queueUrl").asString(), equalTo("http://q"));
+        assertThat(SQS.result("DeleteQueue", MAPPER.readTree("{}")), nullValue());
+        assertThat(SQS.requestParameters("ListMessageMoveTasks", MAPPER.readTree("{}")), nullValue());
+    }
+
+    @Test
+    void aSensitiveMemberIsLeftOutUnlessTheStyleWritesItAsText() throws Exception {
+        CloudTrailShapes organizations = CloudTrailShapes.of("organizations");
+        JsonNode request = MAPPER.readTree("{\"Email\": \"a@example.com\", \"AccountName\": \"a\", \"RoleName\": \"r\"}");
+        ObjectNode left = organizations.requestParameters("CreateAccount", request);
+        assertThat(left.has("email"), equalTo(false));
+        assertThat(left.path("roleName").asString(), equalTo("r"));
+        ObjectNode masked = organizations.requestParameters("CreateAccount", request,
+                new CloudTrailShapes.JsonStyle(false, null, "****"));
+        assertThat(masked.path("email").asString(), equalTo("****"));
+        assertThat(masked.path("accountName").asString(), equalTo("****"));
+        assertThat(masked.path("roleName").asString(), equalTo("r"));
     }
 }

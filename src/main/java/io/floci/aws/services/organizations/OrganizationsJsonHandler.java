@@ -1,5 +1,6 @@
 package io.floci.aws.services.organizations;
 
+import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.EpochSeconds;
 import io.floci.aws.core.common.JsonErrorResponseUtils;
@@ -55,11 +56,44 @@ public class OrganizationsJsonHandler {
 
     private final OrganizationsService service;
     private final ObjectMapper objectMapper;
+    private final OrganizationsCloudTrailEvents cloudTrailEvents;
 
     @Inject
-    public OrganizationsJsonHandler(OrganizationsService service, ObjectMapper objectMapper) {
+    public OrganizationsJsonHandler(OrganizationsService service, ObjectMapper objectMapper,
+                                    OrganizationsCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.objectMapper = objectMapper;
+        this.cloudTrailEvents = cloudTrailEvents;
+    }
+
+    /**
+     * Answers a call a client made to Organizations' endpoint, signed for {@code region}, and records it in
+     * CloudTrail ({@link OrganizationsCloudTrailEvents}).
+     */
+    public Response handleApiCall(String action, JsonNode request, String region, String callerAccountId) {
+        Response response = handle(action, request, callerAccountId);
+        cloudTrailEvents.record(action, request, region, response);
+        return response;
+    }
+
+    /**
+     * Makes the call {@code action} for a caller in process, as a client's call signed for {@code region} is made and
+     * recorded ({@link #handleApiCall}), and returns its answer; a failed call throws its error. A service making
+     * Organizations calls for a caller, as CloudFormation's {@code AWS::Organizations::*} resource handlers do, goes
+     * through here, so each call is checked, answered and recorded as the same call from a client.
+     */
+    public JsonNode call(String action, JsonNode request, String region, String callerAccountId) {
+        Response response = handleApiCall(action, request, region, callerAccountId);
+        Object entity = response.getEntity();
+        if (response.getStatus() < 400) {
+            return entity == null ? objectMapper.createObjectNode() : objectMapper.valueToTree(entity);
+        }
+        if (entity instanceof AwsErrorResponse error) {
+            throw new AwsException(error.type(), error.message(), response.getStatus());
+        }
+        JsonNode error = entity == null ? objectMapper.createObjectNode() : objectMapper.valueToTree(entity);
+        throw new AwsException(JsonNodes.asText(error.path("__type"), "InternalFailure"),
+                JsonNodes.asText(error.path("message"), null), response.getStatus());
     }
 
     public Response handle(String action, JsonNode request, String callerAccountId) {
@@ -261,7 +295,7 @@ public class OrganizationsJsonHandler {
                 text(request, "Email"), text(request, "AccountName"), parseTags(request.path("Tags")),
                 text(request, "RoleName"), govCloud);
         ObjectNode response = objectMapper.createObjectNode();
-        response.set("CreateAccountStatus", createAccountStatusNode(status));
+        response.set("CreateAccountStatus", createAccountStatusNode(objectMapper, status));
         return Response.ok(response).build();
     }
 
@@ -269,7 +303,7 @@ public class OrganizationsJsonHandler {
         CreateAccountStatus status =
                 service.describeCreateAccountStatus(caller, text(request, "CreateAccountRequestId"));
         ObjectNode response = objectMapper.createObjectNode();
-        response.set("CreateAccountStatus", createAccountStatusNode(status));
+        response.set("CreateAccountStatus", createAccountStatusNode(objectMapper, status));
         return Response.ok(response).build();
     }
 
@@ -278,7 +312,7 @@ public class OrganizationsJsonHandler {
         PaginatedResult<CreateAccountStatus> page = page(all, CreateAccountStatus::getId, request);
         ObjectNode response = objectMapper.createObjectNode();
         ArrayNode statuses = response.putArray("CreateAccountStatuses");
-        page.items().forEach(status -> statuses.add(createAccountStatusNode(status)));
+        page.items().forEach(status -> statuses.add(createAccountStatusNode(objectMapper, status)));
         putNextToken(response, page.nextToken());
         return Response.ok(response).build();
     }
@@ -730,13 +764,21 @@ public class OrganizationsJsonHandler {
         return node;
     }
 
-    private ObjectNode createAccountStatusNode(CreateAccountStatus status) {
+    /**
+     * {@code status} as the API answers it, which the {@code CreateAccountResult} service event also carries
+     * ({@link OrganizationsCloudTrailEvents}).
+     */
+    static ObjectNode createAccountStatusNode(ObjectMapper objectMapper, CreateAccountStatus status) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("Id", status.getId());
         node.put("AccountName", status.getAccountName());
         node.put("State", status.getState());
-        putTimestamp(node, "RequestedTimestamp", status.getRequestedTimestamp());
-        putTimestamp(node, "CompletedTimestamp", status.getCompletedTimestamp());
+        if (status.getRequestedTimestamp() != null) {
+            node.put("RequestedTimestamp", EpochSeconds.fromInstant(status.getRequestedTimestamp()));
+        }
+        if (status.getCompletedTimestamp() != null) {
+            node.put("CompletedTimestamp", EpochSeconds.fromInstant(status.getCompletedTimestamp()));
+        }
         if (status.getAccountId() != null) {
             node.put("AccountId", status.getAccountId());
         }

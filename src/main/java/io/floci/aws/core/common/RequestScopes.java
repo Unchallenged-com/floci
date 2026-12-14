@@ -91,13 +91,112 @@ public final class RequestScopes {
      * scope it activated.
      */
     public static <T> T callAsChecked(String accountId, String region, Callable<T> body) throws Exception {
+        return call(accountId, region, null, body);
+    }
+
+    /**
+     * A caller a service makes calls as: the credential the calls are signed with, and the service principal that
+     * makes them. Either the caller's own credential, which CloudFormation makes a stack's calls with "using forward
+     * access sessions (FAS)" ({@code forwardAccessSession}), or the session of a role the service assumed, "service
+     * roles used by an AWS service" (CloudTrail userIdentity reference), such as an EventBridge rule target's role or
+     * a Step Functions execution role.
+     */
+    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy, boolean forwardAccessSession) {
+
+        /** The session of a role {@code invokedBy} assumed to make its calls. */
+        public static OnBehalf serviceRoleSession(String accessKeyId, String sessionToken, String invokedBy) {
+            return new OnBehalf(accessKeyId, sessionToken, invokedBy, false);
+        }
+    }
+
+    /**
+     * The caller of the current request, for {@code invokedBy} to act for later with {@link #runOnBehalf}; null
+     * outside a request.
+     */
+    public static OnBehalf onBehalfOfCaller(String invokedBy) {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        RequestContext ctx = container.instance(RequestContext.class).get();
+        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy, true);
+    }
+
+    /**
+     * {@link #runAs(String, String, Runnable)} that also carries {@code onBehalf}'s credential and service, so the
+     * calls {@code body} makes are its caller's, made through that service ({@link #invokedBy()}). A null
+     * {@code onBehalf} runs as {@link #runAs(String, String, Runnable)} does.
+     */
+    public static void runOnBehalf(String accountId, String region, OnBehalf onBehalf, Runnable body) {
+        try {
+            call(accountId, region, onBehalf, () -> {
+                body.run();
+                return null;
+            });
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            // A Runnable cannot throw a checked exception, so this is unreachable in practice.
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * {@link #runOnBehalf} for a body that returns a result and throws checked exceptions, which propagate
+     * unchanged.
+     */
+    public static <T> T callOnBehalf(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
+            throws Exception {
+        return call(accountId, region, onBehalf, body);
+    }
+
+    /**
+     * The service principal making the current scope's calls for its caller ({@link #runOnBehalf}), or null for a
+     * caller's own request and outside any request.
+     */
+    public static String invokedBy() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        return container.instance(RequestContext.class).get().getInvokedBy();
+    }
+
+    /**
+     * The credential the current scope's calls are made with for its caller ({@link #runOnBehalf}), or null for a
+     * caller's own request and outside any request.
+     */
+    public static String onBehalfAccessKeyId() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        RequestContext ctx = container.instance(RequestContext.class).get();
+        return ctx.getInvokedBy() == null ? null : ctx.getAccessKeyId();
+    }
+
+    /**
+     * Whether the current scope's calls are made with its caller's own credential, forwarded by the service
+     * ({@link OnBehalf#forwardAccessSession()}); false for a role session the service assumed, a caller's own
+     * request and outside any request.
+     */
+    public static boolean forwardAccessSession() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return false;
+        }
+        return container.instance(RequestContext.class).get().isForwardAccessSession();
+    }
+
+    private static <T> T call(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
+            throws Exception {
         ArcContainer container = Arc.container();
         if (container == null || !container.isRunning()) {
             return body.call();
         }
         ManagedContext requestContext = container.requestContext();
         boolean alreadyActive = requestContext.isActive();
-        if (accountId == null && region == null && !alreadyActive) {
+        if (accountId == null && region == null && onBehalf == null && !alreadyActive) {
             return body.call();
         }
         if (!alreadyActive) {
@@ -107,6 +206,10 @@ public final class RequestScopes {
         String previousAccountId = alreadyActive ? ctx.getAccountId() : null;
         String previousRegion = alreadyActive ? ctx.getRegion() : null;
         String previousPartition = alreadyActive ? ctx.getPartition() : null;
+        String previousAccessKeyId = alreadyActive ? ctx.getAccessKeyId() : null;
+        String previousSessionToken = alreadyActive ? ctx.getSessionToken() : null;
+        String previousInvokedBy = alreadyActive ? ctx.getInvokedBy() : null;
+        boolean previousForwardAccessSession = alreadyActive && ctx.isForwardAccessSession();
         boolean previousApiRequest = ctx.isApiRequest();
         ctx.setApiRequest(false);
         try {
@@ -117,6 +220,12 @@ public final class RequestScopes {
                 ctx.setRegion(region);
                 ctx.setPartition(AwsPartitions.forRegion(region).map(AwsPartition::id).orElse(null));
             }
+            if (onBehalf != null) {
+                ctx.setAccessKeyId(onBehalf.accessKeyId());
+                ctx.setSessionToken(onBehalf.sessionToken());
+                ctx.setInvokedBy(onBehalf.invokedBy());
+                ctx.setForwardAccessSession(onBehalf.forwardAccessSession());
+            }
             return body.call();
         } finally {
             if (!alreadyActive) {
@@ -125,6 +234,12 @@ public final class RequestScopes {
                 ctx.setAccountId(previousAccountId);
                 ctx.setRegion(previousRegion);
                 ctx.setPartition(previousPartition);
+                if (onBehalf != null) {
+                    ctx.setAccessKeyId(previousAccessKeyId);
+                    ctx.setSessionToken(previousSessionToken);
+                    ctx.setInvokedBy(previousInvokedBy);
+                    ctx.setForwardAccessSession(previousForwardAccessSession);
+                }
                 ctx.setApiRequest(previousApiRequest);
             }
         }

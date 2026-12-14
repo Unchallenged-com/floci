@@ -81,7 +81,7 @@ class StsCloudTrailEventsTest {
                   <SessionTokenSize>1096</SessionTokenSize>
                 </AssumeRoleResult></AssumeRoleResponse>""";
         ObjectNode result = StsCloudTrailEvents.result("AssumeRole", xml);
-        assertThat(result.path("credentials").path("expiration").asString(), equalTo("Feb 12, 2025, 11:16:48 PM"));
+        assertThat(result.path("credentials").path("expiration").asString(), equalTo("2025-02-12T23:16:48Z"));
         assertThat(result.path("credentials").has("secretAccessKey"), equalTo(false));
         assertThat(result.path("credentials").path("sessionToken").asString(), equalTo("FwoGZXIvYXdzEXAMPLE"));
         assertThat(result.path("assumedRoleUser").path("assumedRoleId").asString(),

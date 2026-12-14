@@ -4,7 +4,6 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsArnShapes;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
-import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.services.eventbridgev2.model.SubscriberV2;
@@ -211,13 +210,6 @@ public class EventBridgeV2Delivery {
                                  Instance<EventBridgeV2Service> service) {
         this(sqsService, sqsJson, snsService, lambdaService, config, clock, jsonata, role,
                 (duration, scope) -> scope.awaitClosed(duration), service::get);
-    }
-
-    EventBridgeV2Delivery(SqsService sqsService, SnsService snsService, LambdaService lambdaService,
-                          EmulatorConfig config, Clock clock, JsonataEvaluator jsonata,
-                          EventBridgeV2DeliveryRole role, Sleeper sleeper, Supplier<EventBridgeV2Service> service) {
-        this(sqsService, new SqsJsonHandler(sqsService, JacksonConfig.jsonMapper()), snsService, lambdaService,
-                config, clock, jsonata, role, sleeper, service);
     }
 
     EventBridgeV2Delivery(SqsService sqsService, SqsJsonHandler sqsJson, SnsService snsService,

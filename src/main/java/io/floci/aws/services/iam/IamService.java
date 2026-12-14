@@ -6656,6 +6656,25 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
     }
 
     /**
+     * Stores a non-expiring session of {@code roleArn} that a service assumed to make its calls, named
+     * {@code roleSessionName} and issued at {@code issuedAt}, the {@code creationDate} its calls' CloudTrail records
+     * carry. It carries the workload mark, so the startup sweep removes it when the process stopped before the
+     * service ended it.
+     */
+    public void registerServiceRoleSession(String accountId, String sessionAccessKeyId, String secretAccessKey,
+                                           String sessionToken, String roleArn, String roleSessionName,
+                                           String assumedRoleId, Instant issuedAt) {
+        SessionCredential session = new SessionCredential(
+                sessionAccessKeyId, secretAccessKey, sessionToken, roleArn, null, null, accountId);
+        session.setRoleSessionName(roleSessionName);
+        session.setAssumedRoleId(assumedRoleId);
+        session.setIssuedAt(issuedAt);
+        storeWorkloadSession(accountId, session);
+        LOG.debugv("Registered service role session {0} under account {1} for {2}",
+                sessionAccessKeyId, accountId, roleArn);
+    }
+
+    /**
      * Stores a non-expiring session of {@code accountId}'s root, assuming no role, for a workload
      * container that runs with IAM enforcement off and a role IAM does not hold. It carries the same
      * workload mark as an execution-role session, so the startup sweep removes it once the process
