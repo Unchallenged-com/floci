@@ -38,6 +38,7 @@ import io.floci.aws.services.iam.model.CallerContext;
 import io.floci.aws.services.s3.S3CloudTrailEvents;
 import io.floci.aws.services.s3.S3CloudTrailFilter;
 import io.floci.aws.services.s3.S3ObjectActions;
+import io.floci.aws.services.s3.S3RequestAuthentication;
 import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3ScratchSpace;
 import io.floci.aws.services.s3.S3Service;
@@ -1479,7 +1480,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             String reason = refusalReason(denial.decided(), caller, akid, action);
             s3Message = refusalMessage(callerArn, accountId, denial.resourceOwnerAccountId(), action, resource,
                     reason);
-            emitS3DenialIfApplicable(akid, resource, ctx, region, s3Message);
+            emitS3DenialIfApplicable(resource, ctx, region, s3Message);
         }
         abortIamAware(ctx, s3Message != null
                         ? s3XmlAccessDenied(s3Message, formatS3ResourcePath(resource))
@@ -2043,7 +2044,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             String denyMessage = refusalMessage(callerArn, accountId, decided.resourceOwnerAccountId(), action,
                     resource, reason);
             if (deniedEvent != null) {
-                emitS3Denial(akid, deniedEvent.name(), Map.of(), null, resource, deniedEvent.region(), denyMessage);
+                // A browser POST signs its form, which is all a record says of how it authenticated.
+                emitS3Denial(S3RequestAuthentication.header(akid), deniedEvent.name(), Map.of(), null, resource,
+                        deniedEvent.region(), denyMessage);
             }
             return Optional.of(new CallerRefusal(callerArn, reason, denyMessage));
         } finally {
@@ -2289,7 +2292,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * CloudTrail records no data event for. Failures here never propagate (the deny response is the
      * load-bearing behavior).
      */
-    private void emitS3DenialIfApplicable(String akid, String resource, ContainerRequestContext ctx, String region,
+    private void emitS3DenialIfApplicable(String resource, ContainerRequestContext ctx, String region,
                                           String denyMessage) {
         String operation = ctx.getProperty(RESOLVED_OPERATION_PROPERTY) instanceof String resolved ? resolved : null;
         try {
@@ -2299,7 +2302,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             // A data event is named as the request's matched operation is recorded ({@link S3DataEvents}).
             Optional<S3DataEvents.Event> data = S3DataEvents.forOperation(operation.substring("s3:".length()));
             if (data.isPresent()) {
-                emitS3Denial(akid, data.get().name(), S3CloudTrailEvents.recordedQueryParameters(
+                S3RequestAuthentication authentication = S3RequestAuthentication.of(
+                        ctx.getHeaderString("Authorization"), ctx.getUriInfo().getQueryParameters()::getFirst,
+                        accountResolver);
+                emitS3Denial(authentication, data.get().name(), S3CloudTrailEvents.recordedQueryParameters(
                         ctx.getUriInfo().getQueryParameters()),
                         S3CloudTrailEvents.recordedRequestHeaders(data.get().name(), ctx::getHeaderString),
                         resource, region, denyMessage);
@@ -2346,10 +2352,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     }
 
     /**
-     * Records an S3 request IAM refused as a CloudTrail data event named {@code eventName}, with the request
-     * headers its record carries ({@code null} for none).
+     * Records an S3 request IAM refused as a CloudTrail data event named {@code eventName}, signed as
+     * {@code authentication} says, with the request headers its record carries ({@code null} for none).
      */
-    private void emitS3Denial(String akid, String eventName, Map<String, String> queryParameters,
+    private void emitS3Denial(S3RequestAuthentication authentication, String eventName, Map<String, String> queryParameters,
                               ObjectNode requestHeaders, String resource, String region, String denyMessage) {
         try {
             String[] bk = parseS3Resource(resource);
@@ -2378,7 +2384,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     .eventName(eventName)
                     .bucketName(bucket)
                     .key(key)
-                    .accessKeyId(akid)
+                    .authentication(authentication)
                     .sourceIp(sourceIp)
                     .userAgent(userAgent)
                     .errorCode("AccessDenied")
