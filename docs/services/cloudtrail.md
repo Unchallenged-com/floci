@@ -3,8 +3,9 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some EC2 calls to the trail's
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, IAM API calls, SQS
+control plane calls, Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some
+EC2 calls to the trail's
 destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
@@ -34,19 +35,26 @@ ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_Cloud
 | `ListTags` | Returns the tags for one or more trails, identified by ARN |
 <!-- floci:actions:end -->
 
-Selector matching honors `ReadWriteType` (`All`, `ReadOnly`, `WriteOnly`)
-and `AWS::S3::Object` data resource ARNs in any of these forms:
+Basic event selectors honor `ReadWriteType` (`All`, `ReadOnly`, `WriteOnly`) and the data resource types
+[`DataResource`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_DataResource.html) allows that Floci
+records: `AWS::S3::Object` ARNs in any of these forms:
 
 - `arn:aws:s3:::` — every bucket
 - `arn:aws:s3:::bucket/` — every key in the bucket
 - `arn:aws:s3:::bucket/prefix` — keys with the given prefix
 - `arn:aws:s3:::bucket/prefix/key` — exact key match
 
-Advanced event selectors for S3 data events evaluate the fields the
+and `AWS::DynamoDB::Table` ARNs: `arn:aws:dynamodb` for every table, a table's ARN for that table, each with its
+stream. SQS data events need advanced event selectors.
+
+Advanced event selectors for data events evaluate the fields the
 [`AdvancedFieldSelector`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html)
 reference lists for data events, against the values the event's record carries: `eventCategory` (`Data`),
-`eventSource` (`s3.amazonaws.com`), `eventName`, `eventType` (`AwsApiCall`), `readOnly` (`true` or `false`),
-`resources.type`, `resources.ARN` and `userIdentity.arn`, with every operator. Floci has no console sessions, so
+`eventSource` (`s3.amazonaws.com`, `sqs.amazonaws.com`, `dynamodb.amazonaws.com`), `eventName`, `eventType`
+(`AwsApiCall`), `readOnly` (`true` or `false`), `resources.type` (`AWS::S3::Object`, `AWS::SQS::Queue`,
+`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`), `resources.ARN` and `userIdentity.arn`, with every operator. A
+selector's `resources.ARN` is matched against the ARN of the resource of its `resources.type`: a DynamoDB Streams
+read names both its table and its stream, so an `AWS::DynamoDB::Table` selector selects it too. Floci has no console sessions, so
 `sessionCredentialFromConsole` is never `true`: `NotEquals true` matches every event, `Equals true` none.
 
 ## Source address
@@ -399,8 +407,7 @@ calls, and the other calls it serves that the guide's data plane list leaves out
 insights calls, `DescribeEndpoints`), made over DynamoDB's JSON protocol (`dynamodb-cloudtrail-events.json`): one
 DynamoDB ran, one it answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement
 refused. The list's reserved capacity, Application Auto Scaling and DAX calls are not DynamoDB API calls. The item
-calls, PartiQL, transactions and the Streams reads (`GetRecords`, `GetShardIterator`) are data events, and are not
-recorded.
+calls, PartiQL, transactions and the Streams reads (`GetRecords`, `GetShardIterator`) are data events, recorded below.
 
 - `eventSource` is `dynamodb.amazonaws.com`, a Streams call's too, and the record carries `"apiVersion": "2012-08-10"`,
   as the guide's [log entries](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/understanding-ddb-log-entries.html)
@@ -418,6 +425,31 @@ recorded.
   records carry none, as a 2026 `ListTables` record does; no record from 2024 on shows one on the others.
 - An error is recorded under its shape's name (`ResourceNotFoundException`); a call IAM enforcement refuses as
   `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+
+The guide's data events are recorded for a trail whose selectors select their table or stream, with
+`"eventCategory": "Data"` and `"managementEvent": false`, and never reach the event history. "Non key attribute values
+will be redacted in the CloudTrail logs of actions using the PartiQL API, and will not appear in logs of actions using
+the classic API" ([log entries](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/understanding-ddb-log-entries.html)):
+
+- `responseElements` is always `null`.
+- An item call records its `key`, each key value as a plain string in the table's key order
+  (`"key": {"pk": "a", "sk": "1.25"}`, a number in its shortest form), a written item as the names of its attributes
+  (`"items": ["pk", "sk", "secret"]`), and its other members as for a management event, `ReturnValues` as
+  `returnValue`. `expressionAttributeValues` and the legacy members that carry values (`Expected`,
+  `AttributeUpdates`, `KeyConditions`, `QueryFilter`, `ScanFilter`, `ExclusiveStartKey`) are left out. A `Query`
+  records the partition key value its key condition names, in `key`.
+- A batch or a transaction records its items as one `requestItems` list, each with its `operation` (`Put`,
+  `Delete`, `Update`, `ConditionCheck`, `Get`) and `tableName`; a `BatchGetItem` each table's `keys`.
+- A PartiQL call records its statements only, each value not compared with or given to a key attribute written
+  `***(Redacted)`; a `BatchExecuteStatement` also its `returnConsumedCapacity` (`NONE` by default). PartiQL calls are
+  never read-only, a `SELECT` included.
+- `resources` names every table the call acts on; a Streams read names the table and its stream
+  (`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`).
+
+Not recorded:
+
+- `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
+- A data event IAM enforcement refuses.
 
 ## EventBridge delivery
 

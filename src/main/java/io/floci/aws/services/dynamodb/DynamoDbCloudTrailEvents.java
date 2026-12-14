@@ -2,6 +2,7 @@ package io.floci.aws.services.dynamodb;
 
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
@@ -10,6 +11,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.dynamodb.model.TableDefinition;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -24,6 +26,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -36,8 +39,7 @@ import java.util.concurrent.Callable;
  * those are, and which are read-only, is the vendored {@code aws/dynamodb-cloudtrail-events.json}
  * ({@link CloudTrailEventCatalog}): the guide's lists, the other calls Floci serves that its data plane list
  * leaves out ({@code UpdateContinuousBackups}, {@code ExportTableToPointInTime}, {@code PutResourcePolicy}),
- * and AWS's Service Reference's access level. The item calls, PartiQL, transactions and the Streams reads
- * ({@code GetRecords}, {@code GetShardIterator}) are data events, which this does not record.
+ * and AWS's Service Reference's access level.
  *
  * <p>A call is recorded whether it succeeds, fails, or is refused by IAM enforcement, a trail or not, since
  * event history keeps every management event. The record follows the log entries the guide shows
@@ -56,6 +58,16 @@ import java.util.concurrent.Callable;
  * other record names one: a {@code ListTables} record of 2026 carries none, and no record from 2024 on
  * shows it on the others.
  *
+ * <p>The guide's data plane calls, item calls, PartiQL, transactions and the Streams reads ({@code GetRecords},
+ * {@code GetShardIterator}), are recorded as data events ({@link CloudTrailService#emitDataEvent}), which a trail
+ * logs only when a selector selects their table or stream, with {@code "responseElements": null} as every such
+ * entry of the guide and record of 2026 shows, and their {@code requestParameters} without the values of the
+ * attributes that are not keys ({@link DynamoDbDataEventParameters}). They name each table they act on in
+ * {@code resources}; a Streams read names the table and its stream: "For tables with streams enabled, the resource
+ * field in the data plane event contains both AWS::DynamoDB::Stream and AWS::DynamoDB::Table". A PartiQL call is
+ * recorded read-only never, as records of 2026 show every one, {@code SELECT} included. {@code SearchVectors} is
+ * not recorded: no entry or record shows what its record keeps of the vector it is given.
+ *
  * <p>Only calls made over DynamoDB's JSON protocol are recorded, under its current API version.
  */
 @ApplicationScoped
@@ -68,8 +80,11 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
     /** The API version the guide's log entries carry, botocore's {@code dynamodb/2012-08-10}. */
     private static final String API_VERSION = "2012-08-10";
     private static final String TABLE_TYPE = "AWS::DynamoDB::Table";
+    private static final String STREAM_TYPE = "AWS::DynamoDB::Stream";
     /** The DynamoDB Streams calls the guide lists, whose members are its model's. */
     private static final Set<String> STREAMS_CALLS = Set.of("DescribeStream", "ListStreams");
+    /** The DynamoDB Streams data plane calls the guide lists. */
+    private static final Set<String> STREAMS_DATA_CALLS = Set.of("GetRecords", "GetShardIterator");
     /** The guide's UpdateTable entry: {@code "creationDateTime": "May 3, 2015 11:34:14 PM"}. */
     private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
@@ -78,14 +93,19 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
     private final RequestContext requestContext;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
+    private final DynamoDbService dynamoDb;
+    private final DynamoDbStreamService streams;
 
     @Inject
     public DynamoDbCloudTrailEvents(CloudTrailService cloudTrail, RequestContext requestContext,
-                                    CurrentVertxRequest currentRequest, ObjectMapper mapper) {
+                                    CurrentVertxRequest currentRequest, ObjectMapper mapper, DynamoDbService dynamoDb,
+                                    DynamoDbStreamService streams) {
         this.cloudTrail = cloudTrail;
         this.requestContext = requestContext;
         this.currentRequest = currentRequest;
         this.mapper = mapper;
+        this.dynamoDb = dynamoDb;
+        this.streams = streams;
     }
 
     /** Runs {@code call}, the JSON call {@code action} a client made, and records it. */
@@ -104,6 +124,10 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
 
     private void record(String action, JsonNode request, String region, Response response, AwsException error) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
+        if (catalog.isDataEvent(action)) {
+            recordData(action, request, region, response, error);
+            return;
+        }
         if (!catalog.isManagementEvent(action)) {
             return;
         }
@@ -132,6 +156,77 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    private void recordData(String action, JsonNode request, String region, Response response, AwsException error) {
+        if (!cloudTrail.hasTrails() || "SearchVectors".equals(action)) {
+            return;
+        }
+        try {
+            String errorCode = error == null ? null : error.jsonType();
+            String errorMessage = error == null ? null : error.getMessage();
+            if (error == null && response != null && response.getStatus() >= 400) {
+                JsonNode answer = response.getEntity() == null ? null : mapper.valueToTree(response.getEntity());
+                errorCode = errorType(answer);
+                errorMessage = errorMessage(answer);
+            }
+            ObjectNode requestParameters;
+            List<CloudTrailService.DataEventResource> resources;
+            if (STREAMS_DATA_CALLS.contains(action)) {
+                requestParameters = CloudTrailShapes.of(STREAMS_SHAPES).requestParameters(action, request);
+                resources = streamResources(action, request);
+            } else {
+                DynamoDbDataEventParameters.Parameters parameters = new DynamoDbDataEventParameters(mapper,
+                        table -> dynamoDb.findTable(table, region)).of(action, request);
+                if (parameters == null) {
+                    return;
+                }
+                requestParameters = parameters.requestParameters();
+                resources = parameters.tables().stream().map(table -> tableResource(table, region)).toList();
+            }
+            HttpServerRequest current = currentRequest.getCurrent() == null ? null
+                    : currentRequest.getCurrent().request();
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
+                    requestContext.getAccessKeyId(), requestParameters, null,
+                    CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
+                    current == null ? null : RequestSourceAddress.of(current),
+                    current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage, resources,
+                    API_VERSION));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    /** The table a call names, by its name or its ARN, as its ARN. */
+    private CloudTrailService.DataEventResource tableResource(String table, String region) {
+        String arn = AwsArnUtils.isArn(table) ? table : dynamoDb.findTable(table, region)
+                .map(TableDefinition::getTableArn)
+                .orElseGet(() -> new AwsArnUtils.Arn(AwsRegions.partitionFor(region), SERVICE, region,
+                        requestContext.getAccountId(), "table/" + table).toString());
+        return new CloudTrailService.DataEventResource(AwsArnUtils.accountOrDefault(arn, requestContext.getAccountId()),
+                TABLE_TYPE, arn);
+    }
+
+    /** The table and the stream a Streams read acts on: the stream it names, or its iterator reads. */
+    private List<CloudTrailService.DataEventResource> streamResources(String action, JsonNode request) {
+        String streamArn;
+        if ("GetShardIterator".equals(action)) {
+            streamArn = JsonNodes.asText(request.path("StreamArn"), null);
+        } else {
+            try {
+                streamArn = streams.streamArnOf(JsonNodes.asText(request.path("ShardIterator"), ""));
+            } catch (AwsException e) {
+                streamArn = null;
+            }
+        }
+        int stream = streamArn == null ? -1 : streamArn.indexOf("/stream/");
+        if (stream < 0) {
+            return List.of();
+        }
+        String account = AwsArnUtils.accountOrDefault(streamArn, requestContext.getAccountId());
+        return List.of(new CloudTrailService.DataEventResource(account, TABLE_TYPE, streamArn.substring(0, stream)),
+                new CloudTrailService.DataEventResource(account, STREAM_TYPE, streamArn));
     }
 
     @Override
