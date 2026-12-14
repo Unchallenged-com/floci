@@ -149,6 +149,7 @@ call is recorded as that session's, made through the service:
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
+| EventBridge Pipes | the pipe's `RoleArn` | `pipes.amazonaws.com` | `poller-platform-customer-role-session` for the poller of an SQS source, assumed for 900 seconds for each probe of the source and for an hour by each of its five pollers; 32 hexadecimal digits for the target, one name for each pipe, opened anew for each delivery | the source queue's `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch` and `GetQueueAttributes`, an SQS target's `SendMessageBatch` (data events) ([Pipes, Calls in CloudTrail](pipes.md#calls-in-cloudtrail)) |
 | EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
@@ -173,6 +174,9 @@ EventBridge's `AssumeRole` of each session is recorded in the role's account, be
   `sessionTokenSize`, measured as [STS](#sts-coverage) measures a token here.
 - `additionalEventData` holds `ExtendedRequestId` alone, that of a Regional endpoint (`R`); `resources` is the role
   (`AWS::IAM::Role`); `readOnly` is `true`; and the record carries a `sharedEventID`.
+
+Pipes' `AssumeRole` of each session is recorded the same way, invoked by `pipes.amazonaws.com`, with the
+`durationSeconds` it asks for (900 or 3600), as 2026 records of a pipe from an SQS queue to an SQS queue write it.
 
 Scheduler's `AssumeRole` of each session is recorded the same way, invoked by `scheduler.amazonaws.com`, without
 `durationSeconds`, as 2026 records of its deliveries write it; its credentials expire an hour later, STS's default.

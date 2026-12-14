@@ -105,6 +105,36 @@ source: the failed records, except on a DynamoDB stream source (see
 - Step Functions state machines
 - Amazon Redshift clusters and Redshift Serverless workgroups, through the Data API (see below)
 
+## SQS Source
+
+Five pollers read a running pipe's SQS queue, as AWS's do: each reads the queue's `VisibilityTimeout`,
+`CreatedTimestamp` and `ApproximateNumberOfMessages` as it starts, then long-polls the queue for 20 seconds at a time
+for a batch of the pipe's `BatchSize` (10 at most), with the queue's visibility timeout. A poll returns as soon as
+messages arrive; stopping the pipe ends its polls within a second, and what a poll received as the pipe stopped is
+made visible again rather than delivered. The messages a batch disposes of, the ones the
+filter drops and the ones delivered or sent to the dead-letter queue, are deleted with one `DeleteMessageBatch`.
+
+## Calls in CloudTrail
+
+A pipe from an SQS queue makes its calls with sessions of its role, which CloudTrail records as the sessions' calls,
+invoked by `pipes.amazonaws.com`, when IAM holds the role
+([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)):
+
+- When the pipe is created, updated, started or stopped, the poller probes the queue under a session named
+  `poller-platform-customer-role-session`, assumed for 900 seconds: a `ReceiveMessage` with `maxNumberOfMessages` -1,
+  recorded as answered though it receives nothing, a `DeleteMessage` of the receipt handle `DummyReceiptHandle` and a
+  `GetQueueAttributes` of `DummyAttributeName`, which SQS refuses.
+- Each poller assumes the role under that name for an hour as it starts, and again before the hour ends; its
+  `GetQueueAttributes`, `ReceiveMessage` and `DeleteMessageBatch` calls are that session's.
+- An SQS target gets each event in a `SendMessageBatch` of one entry, named by the source message's id and `-0`, under
+  a session assumed for an hour for each delivery and named by 32 hexadecimal digits, the same for every delivery of
+  the pipe.
+
+A pipe whose role IAM does not hold makes the same calls, unrecorded. Not recorded yet: the calls of a pipe whose
+source is not an SQS queue, a target that is not an SQS queue, an SQS target's delivery of an event an enrichment
+produced, and the message a pipe sends to its dead-letter queue. When Pipes renews a poller's session is not known
+from AWS's records: Floci renews it five minutes before it expires.
+
 ## Redshift Target
 
 A pipe whose target is a Redshift cluster (`arn:aws:redshift:...:cluster:<id>`) or a Redshift Serverless

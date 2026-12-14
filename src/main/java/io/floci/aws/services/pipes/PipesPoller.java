@@ -46,6 +46,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 @ApplicationScoped
@@ -67,6 +69,11 @@ public class PipesPoller implements Resettable {
      * invoke such a target with an enrichment's array past it: the batch fails instead.
      */
     private static final int ENRICHED_BATCH_LIMIT = 10;
+    /**
+     * How many pollers read a running pipe's SQS queue at once, as 2026 records of a pipe's start show five, each
+     * assuming the pipe's role, reading the queue's attributes and long-polling it.
+     */
+    static final int SQS_POLLERS = 5;
 
     private final Vertx vertx;
     private final SqsService sqsService;
@@ -75,12 +82,15 @@ public class PipesPoller implements Resettable {
     private final PipesKafkaConsumerManager kafkaConsumerManager;
     private final PipesTargetInvoker targetInvoker;
     private final PipesFilterMatcher filterMatcher;
+    private final PipesSqsSource sqsSource;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final RegionResolver regionResolver;
     private volatile LongSupplier clockMs = System::currentTimeMillis;
     private volatile long pollIntervalMs = POLL_INTERVAL_MS;
     private final ConcurrentHashMap<String, Long> timerIds = new ConcurrentHashMap<>();
+    /** Per pipe with an SQS source, whether its pollers are to keep polling. */
+    private final ConcurrentHashMap<String, AtomicBoolean> sqsPollers = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Boolean> activePolls = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> kinesisIterators = new ConcurrentHashMap<>();
     /** Per pipe, its DynamoDB Stream progress, which a poll only starts while the pipe polls. */
@@ -99,6 +109,7 @@ public class PipesPoller implements Resettable {
                        PipesKafkaConsumerManager kafkaConsumerManager,
                        PipesTargetInvoker targetInvoker,
                        PipesFilterMatcher filterMatcher,
+                       PipesSqsSource sqsSource,
                        ObjectMapper objectMapper,
                        EmulatorConfig config,
                        RegionResolver regionResolver) {
@@ -109,6 +120,7 @@ public class PipesPoller implements Resettable {
         this.kafkaConsumerManager = kafkaConsumerManager;
         this.targetInvoker = targetInvoker;
         this.filterMatcher = filterMatcher;
+        this.sqsSource = sqsSource;
         this.objectMapper = objectMapper;
         this.baseUrl = config.effectiveBaseUrl();
         this.regionResolver = regionResolver;
@@ -125,6 +137,7 @@ public class PipesPoller implements Resettable {
 
     @PreDestroy
     void shutdown() {
+        stopSqsPollers();
         pollExecutor.shutdownNow();
         timerIds.values().forEach(vertx::cancelTimer);
         timerIds.clear();
@@ -132,6 +145,7 @@ public class PipesPoller implements Resettable {
     }
 
     public void clear() {
+        stopSqsPollers();
         timerIds.values().forEach(vertx::cancelTimer);
         timerIds.clear();
         activePolls.clear();
@@ -141,6 +155,10 @@ public class PipesPoller implements Resettable {
 
     public void startPolling(Pipe pipe) {
         String pipeKey = pipeKey(pipe);
+        if (isSqsSource(pipe)) {
+            startSqsPollers(pipe, pipeKey);
+            return;
+        }
         if (timerIds.containsKey(pipeKey)) {
             return;
         }
@@ -156,6 +174,11 @@ public class PipesPoller implements Resettable {
 
     public void stopPolling(Pipe pipe) {
         String pipeKey = pipeKey(pipe);
+        AtomicBoolean polling = sqsPollers.remove(pipeKey);
+        if (polling != null) {
+            polling.set(false);
+            LOG.infov("Pipe {0}: stopped polling", pipe.getName());
+        }
         Long timerId = timerIds.remove(pipeKey);
         if (timerId != null) {
             vertx.cancelTimer(timerId);
@@ -166,7 +189,64 @@ public class PipesPoller implements Resettable {
     }
 
     public boolean isPolling(Pipe pipe) {
-        return timerIds.containsKey(pipeKey(pipe));
+        return timerIds.containsKey(pipeKey(pipe)) || sqsPollers.containsKey(pipeKey(pipe));
+    }
+
+    /**
+     * Probes the pipe's source as Pipes' poller does when the pipe is created, updated, started or stopped
+     * ({@link PipesSqsSource#probe}), in the background; only an SQS source is probed.
+     */
+    public void probeSource(Pipe pipe) {
+        if (!isSqsSource(pipe)) {
+            return;
+        }
+        try {
+            pollExecutor.submit(() -> sqsSource.probe(pipe));
+        } catch (RuntimeException e) {
+            LOG.warnv("Pipe {0}: source probe not started: {1}", pipe.getName(), e.getMessage());
+        }
+    }
+
+    /** Starts the pipe's SQS pollers, unless they run already. */
+    private void startSqsPollers(Pipe pipe, String pipeKey) {
+        AtomicBoolean polling = new AtomicBoolean(true);
+        if (sqsPollers.putIfAbsent(pipeKey, polling) != null) {
+            return;
+        }
+        for (int i = 0; i < SQS_POLLERS; i++) {
+            pollExecutor.submit(() -> runSqsPoller(pipe, polling));
+        }
+        LOG.infov("Pipe {0}: started polling source {1}", pipe.getName(), pipe.getSource());
+    }
+
+    private void stopSqsPollers() {
+        sqsPollers.values().forEach(polling -> polling.set(false));
+        sqsPollers.clear();
+    }
+
+    /** One poller: long polls of the queue, one after the other, until the pipe stops. */
+    private void runSqsPoller(Pipe pipe, AtomicBoolean running) {
+        String region = regionResolver.regionOf(pipe.getSource());
+        BooleanSupplier polling = () -> running.get() && pipe.getDesiredState() == DesiredState.RUNNING
+                && !Thread.currentThread().isInterrupted();
+        try (PipesSqsSource.Poller poller = sqsSource.poller(pipe)) {
+            while (polling.getAsBoolean()) {
+                try {
+                    pollSqs(pipe, region, poller, polling);
+                } catch (Exception e) {
+                    LOG.warnv("Pipe {0}: poll error: {1} ({2})",
+                            pipe.getName(), e.getMessage(), e.getClass().getSimpleName());
+                    try {
+                        Thread.sleep(pollIntervalMs);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            LOG.warnv("Pipe {0}: poller ended: {1}", pipe.getName(), e.getMessage());
+        }
     }
 
     /** Drops the pipe's DynamoDB Stream progress, which a stop keeps so a restart resumes from it. */
@@ -187,9 +267,7 @@ public class PipesPoller implements Resettable {
                 String sourceArn = pipe.getSource();
                 // A source that names no Region, such as a self-managed Kafka URI, polls in the default Region.
                 String region = regionResolver.regionOf(sourceArn);
-                if (AwsArnUtils.isArnFor(sourceArn, "sqs")) {
-                    pollSqs(pipe, region);
-                } else if (AwsArnUtils.isArnFor(sourceArn, "kinesis")) {
+                if (AwsArnUtils.isArnFor(sourceArn, "kinesis")) {
                     pollKinesis(pipe, region);
                 } else if (AwsArnUtils.isArnFor(sourceArn, "dynamodb")) {
                     pollDynamoDbStreams(pipe, region);
@@ -207,10 +285,21 @@ public class PipesPoller implements Resettable {
         });
     }
 
-    void pollSqs(Pipe pipe, String region) {
-        String queueUrl = AwsArnUtils.arnToQueueUrl(pipe.getSource(), baseUrl);
+    /** One long poll of the pipe's queue by a poller of its own, and what it received delivered. */
+    void pollSqs(Pipe pipe, String region) throws Exception {
+        try (PipesSqsSource.Poller poller = sqsSource.poller(pipe)) {
+            pollSqs(pipe, region, poller, () -> true);
+        }
+    }
+
+    /**
+     * One long poll by {@code poller}: what it received is filtered and delivered, and the messages it disposed of,
+     * filtered out, delivered or sent to the dead-letter queue, are deleted with one {@code DeleteMessageBatch}.
+     */
+    private void pollSqs(Pipe pipe, String region, PipesSqsSource.Poller poller, BooleanSupplier polling)
+            throws Exception {
         int batchSize = getBatchSize(pipe, "SqsQueueParameters");
-        List<Message> messages = sqsService.receiveMessage(queueUrl, Math.min(10, batchSize), 30, 0, region);
+        List<Message> messages = poller.receive(Math.min(10, batchSize), polling);
         if (messages.isEmpty()) {
             return;
         }
@@ -220,7 +309,6 @@ public class PipesPoller implements Resettable {
         List<JsonNode> filtered = filterMatcher.applyFilterCriteria(
                 new ArrayList<>(recordNodes), pipe.getSourceParameters());
 
-        // Build a set of messageIds that matched the filter
         Set<String> matchedMessageIds = new HashSet<>();
         for (JsonNode node : filtered) {
             if (node.has("messageId")) {
@@ -228,72 +316,52 @@ public class PipesPoller implements Resettable {
             }
         }
 
-        // Delete non-matching messages immediately (AWS behavior: filtered-out messages are consumed)
+        // AWS consumes the messages the filter drops along with the ones it delivers.
+        List<Message> disposed = new ArrayList<>();
         for (Message msg : messages) {
             if (!matchedMessageIds.contains(msg.getMessageId())) {
-                try {
-                    sqsService.deleteMessage(queueUrl, msg.getReceiptHandle(), region);
-                } catch (Exception e) {
-                    LOG.warnv("Pipe {0}: failed to delete SQS message {1}: {2}",
-                            pipe.getName(), msg.getMessageId(), e.getMessage());
-                }
+                disposed.add(msg);
             }
         }
 
-        if (filtered.isEmpty()) {
-            return;
+        if (!filtered.isEmpty()) {
+            disposed.addAll(deliverSqsRecords(pipe, region, messages, filtered, matchedMessageIds));
         }
-
-        // AWS EventBridge Pipes: source → filter → ENRICHMENT → target. When an enrichment is
-        // configured it is invoked once with the filtered events (as a bare JSON array, matching the
-        // Lambda's SQSRecord[] input) and its response is forwarded to the target.
-        if (hasEnrichment(pipe)) {
-            if (deliverEnrichedBatch(pipe, filtered, region)) {
-                deleteMatchedMessages(pipe, queueUrl, messages, matchedMessageIds, region);
-            }
-            return;
-        }
-
-        if (isLambdaTarget(pipe)) {
-            String eventJson = wrapRecords(filtered);
-            if (invokeWithDlq(pipe, eventJson, region)) {
-                deleteMatchedMessages(pipe, queueUrl, messages, matchedMessageIds, region);
-            }
-        } else {
-            Map<String, Message> messagesById = new HashMap<>();
-            for (Message msg : messages) {
-                messagesById.put(msg.getMessageId(), msg);
-            }
-            for (JsonNode record : filtered) {
-                String messageId = JsonNodes.asText(record.get("messageId"));
-                if (invokeWithDlq(pipe, record.toString(), region)) {
-                    Message msg = messagesById.get(messageId);
-                    if (msg != null) {
-                        try {
-                            sqsService.deleteMessage(queueUrl, msg.getReceiptHandle(), region);
-                        } catch (Exception e) {
-                            LOG.warnv("Pipe {0}: failed to delete SQS message {1}: {2}",
-                                    pipe.getName(), msg.getMessageId(), e.getMessage());
-                        }
-                    }
-                }
-            }
-        }
+        poller.delete(disposed);
     }
 
-    /** Deletes the messages a delivered batch consumed, the ones the filter admitted. */
-    private void deleteMatchedMessages(Pipe pipe, String queueUrl, List<Message> messages,
-                                       Set<String> matchedMessageIds, String region) {
+    /**
+     * Delivers the records the filter admitted and returns the messages disposed of: delivered, or sent to the
+     * dead-letter queue. AWS EventBridge Pipes: source → filter → ENRICHMENT → target. When an enrichment is
+     * configured it is invoked once with the filtered events (as a bare JSON array, matching the Lambda's
+     * SQSRecord[] input) and its response is forwarded to the target.
+     */
+    private List<Message> deliverSqsRecords(Pipe pipe, String region, List<Message> messages,
+                                            List<JsonNode> filtered, Set<String> matchedMessageIds) {
+        if (hasEnrichment(pipe)) {
+            return deliverEnrichedBatch(pipe, filtered, region) ? matched(messages, matchedMessageIds) : List.of();
+        }
+        if (isLambdaTarget(pipe)) {
+            return invokeWithDlq(pipe, wrapRecords(filtered), region)
+                    ? matched(messages, matchedMessageIds) : List.of();
+        }
+        Map<String, Message> messagesById = new HashMap<>();
         for (Message msg : messages) {
-            if (matchedMessageIds.contains(msg.getMessageId())) {
-                try {
-                    sqsService.deleteMessage(queueUrl, msg.getReceiptHandle(), region);
-                } catch (Exception e) {
-                    LOG.warnv("Pipe {0}: failed to delete SQS message {1}: {2}",
-                            pipe.getName(), msg.getMessageId(), e.getMessage());
-                }
+            messagesById.put(msg.getMessageId(), msg);
+        }
+        List<Message> delivered = new ArrayList<>();
+        for (JsonNode record : filtered) {
+            Message msg = messagesById.get(JsonNodes.asText(record.get("messageId")));
+            if (invokeWithDlq(pipe, record.toString(), region) && msg != null) {
+                delivered.add(msg);
             }
         }
+        return delivered;
+    }
+
+    /** The messages the filter admitted, in the order they were received. */
+    private static List<Message> matched(List<Message> messages, Set<String> matchedMessageIds) {
+        return messages.stream().filter(msg -> matchedMessageIds.contains(msg.getMessageId())).toList();
     }
 
     void pollKinesis(Pipe pipe, String region) {
@@ -1117,6 +1185,10 @@ public class PipesPoller implements Resettable {
 
     private static boolean isLambdaTarget(Pipe pipe) {
         return AwsArnUtils.isArnFor(pipe.getTarget(), "lambda");
+    }
+
+    private static boolean isSqsSource(Pipe pipe) {
+        return pipe.getSource() != null && AwsArnUtils.isArnFor(pipe.getSource(), "sqs");
     }
 
     private static boolean isStateMachineTarget(Pipe pipe) {
