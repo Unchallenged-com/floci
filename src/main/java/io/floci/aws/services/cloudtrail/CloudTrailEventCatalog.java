@@ -13,8 +13,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Which of a service's calls CloudTrail records as management events, which of them are
- * read-only, and the name a record gives a call where it is not the call's own (Lambda's
+ * Which of a service's calls CloudTrail records as management events, which as data events, which of
+ * them are read-only, and the name a record gives a call where it is not the call's own (Lambda's
  * {@code CreateFunction20150331}), read once from the vendored
  * {@code aws/<service>-cloudtrail-events.json}.
  *
@@ -28,12 +28,14 @@ public final class CloudTrailEventCatalog {
     private static final Map<String, CloudTrailEventCatalog> LOADED = new ConcurrentHashMap<>();
 
     private final Set<String> managementEvents;
+    private final Set<String> dataEvents;
     private final Set<String> readOnlyActions;
     private final Map<String, String> eventNames;
 
-    private CloudTrailEventCatalog(Set<String> managementEvents, Set<String> readOnlyActions,
+    private CloudTrailEventCatalog(Set<String> managementEvents, Set<String> dataEvents, Set<String> readOnlyActions,
                                    Map<String, String> eventNames) {
         this.managementEvents = managementEvents;
+        this.dataEvents = dataEvents;
         this.readOnlyActions = readOnlyActions;
         this.eventNames = eventNames;
     }
@@ -52,6 +54,11 @@ public final class CloudTrailEventCatalog {
         return action != null && managementEvents.contains(action);
     }
 
+    /** Whether CloudTrail records {@code action} as a data event, which a trail logs only when a selector selects it. */
+    public boolean isDataEvent(String action) {
+        return action != null && dataEvents.contains(action);
+    }
+
     /** Whether CloudTrail records {@code action} as read-only. */
     public boolean isReadOnly(String action) {
         return action != null && readOnlyActions.contains(action);
@@ -67,9 +74,13 @@ public final class CloudTrailEventCatalog {
         if (events.isEmpty()) {
             throw new IllegalStateException(resource + " carries no managementEvents");
         }
+        Set<String> dataEvents = names(root.path("dataEvents"));
+        if (dataEvents.stream().anyMatch(events::contains)) {
+            throw new IllegalStateException(resource + " lists a call as both a management and a data event");
+        }
         Set<String> readOnly = names(root.path("readOnlyActions"));
-        if (!events.containsAll(readOnly)) {
-            throw new IllegalStateException(resource + " lists a read-only action that is not a management event");
+        if (readOnly.stream().anyMatch(action -> !events.contains(action) && !dataEvents.contains(action))) {
+            throw new IllegalStateException(resource + " lists a read-only action that is not a recorded call");
         }
         Map<String, String> eventNames = new HashMap<>();
         for (Map.Entry<String, JsonNode> entry : root.path("eventNames").properties()) {
@@ -78,7 +89,8 @@ public final class CloudTrailEventCatalog {
             }
             eventNames.put(entry.getKey(), JsonNodes.asText(entry.getValue()));
         }
-        return new CloudTrailEventCatalog(Set.copyOf(events), Set.copyOf(readOnly), Map.copyOf(eventNames));
+        return new CloudTrailEventCatalog(Set.copyOf(events), Set.copyOf(dataEvents), Set.copyOf(readOnly),
+                Map.copyOf(eventNames));
     }
 
     private static Set<String> names(JsonNode array) {

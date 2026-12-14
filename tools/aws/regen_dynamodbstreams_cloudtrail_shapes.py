@@ -3,10 +3,10 @@
 model.
 
 CloudTrail records the DynamoDB Streams calls the DynamoDB guide lists as control plane events
-(`DescribeStream`, `ListStreams`), and `DynamoDbCloudTrailEvents` writes each record's `requestParameters`
-from the call's request. The file is `request_shapes.build`'s, as DynamoDB's
-(`regen_dynamodb_cloudtrail_shapes.py`), for those calls alone (`OPERATIONS`): `GetRecords` and
-`GetShardIterator` are data events.
+(`DescribeStream`, `ListStreams`) and as data plane events (`GetRecords`, `GetShardIterator`), and
+`DynamoDbCloudTrailEvents` writes each record's `requestParameters` from the call's request. The file is
+`request_shapes.build`'s, as DynamoDB's (`regen_dynamodb_cloudtrail_shapes.py`), for those calls alone
+(`OPERATIONS`).
 
 DynamoDB Streams' model is a JSON one. Beside the shape a member names, `contextParam`, which only says the
 endpoint rules read the member, says nothing of how a record names, types or redacts it. Any other stops
@@ -31,8 +31,9 @@ from request_shapes import REPO_ROOT
 OUTPUT = REPO_ROOT / "src/main/resources/aws/dynamodbstreams-cloudtrail-shapes.json"
 MODEL = Path("dynamodbstreams/2012-08-10")
 
-# The DynamoDB Streams calls the DynamoDB guide lists as management events, whose shapes are vendored.
-OPERATIONS = ("DescribeStream", "ListStreams")
+# The DynamoDB Streams calls the DynamoDB guide lists, as management events then as data events, whose shapes are
+# vendored.
+OPERATIONS = ("DescribeStream", "ListStreams", "GetRecords", "GetShardIterator")
 
 MEMBER_TRAITS = {"shape", "documentation", "contextParam"}
 readable = request_shapes.record_check(MEMBER_TRAITS)
