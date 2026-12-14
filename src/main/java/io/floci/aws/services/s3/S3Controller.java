@@ -1402,7 +1402,9 @@ public class S3Controller {
             return invalidPartNumberResponse(requested, PartRange.partCount(obj));
         }
         PartRange part = found.get();
-        emitCloudTrailEvent(operation, bucket, key, 0L, part.length(), obj.getSize(), null);
+        // A HEAD sends the part's headers alone, so its record counts no byte out.
+        emitCloudTrailEvent(operation, bucket, key, 0L, "HeadObject".equals(operation) ? 0L : part.length(),
+                obj.getSize(), null);
         String contentRange = part.contentRange(obj.getSize());
         Function<StreamingOutput, Response> build = stream -> {
             Response.ResponseBuilder resp = Response.status(contentRange != null ? 206 : 200).entity(stream);
@@ -1594,7 +1596,8 @@ public class S3Controller {
             // As on a ranged GetObject, the stored checksum is sent only for a range it describes.
             Response.ResponseBuilder resp = objectResponseHeaders(Response.ok(), obj, contentLength, overrides,
                     checksumDescribesRange && checksumMode);
-            emitCloudTrailEvent("HeadObject", bucket, key, 0L, obj.getSize(), obj.getSize(), null);
+            // S3 records a HEAD as sending no byte of the object ("bytesTransferredOut": 0), its size in objectSize.
+            emitCloudTrailEvent("HeadObject", bucket, key, 0L, 0L, obj.getSize(), null);
             return withoutUnallowedHeaders(resp.build(), "s3:HeadObject", bucket, key, versionId, httpHeaders, uriInfo,
                     authorization);
         } catch (AwsException caught) {
