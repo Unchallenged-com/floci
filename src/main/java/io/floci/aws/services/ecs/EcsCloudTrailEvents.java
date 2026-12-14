@@ -3,6 +3,7 @@ package io.floci.aws.services.ecs;
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -79,14 +80,26 @@ public class EcsCloudTrailEvents implements ManagementEventSource {
         try {
             response = call.get();
         } catch (AwsException e) {
-            record(action, request, region, authorization, null, e);
+            record(action, request, region, accounts.extractAccessKeyId(authorization), null, e);
             throw e;
         }
-        record(action, request, region, authorization, response, null);
+        record(action, request, region, accounts.extractAccessKeyId(authorization), response, null);
         return response;
     }
 
-    private void record(String action, JsonNode request, String region, String authorization, Response response,
+    /**
+     * Records {@code action}, which a service made in process with {@code request} for the current scope's caller,
+     * such as the role session an EventBridge rule or a Step Functions execution runs a task with
+     * ({@link RequestScopes#runOnBehalf}), which CloudTrail renders it as: answered with {@code answer}, or failed
+     * with {@code error} when it is set.
+     */
+    public void recordInProcess(String action, JsonNode request, String region, JsonNode answer,
+                                AwsException error) {
+        record(action, request, region, null,
+                error == null ? Response.ok(answer).build() : null, error);
+    }
+
+    private void record(String action, JsonNode request, String region, String accessKeyId, Response response,
                         AwsException error) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
         if (!catalog.isManagementEvent(action)) {
@@ -107,7 +120,7 @@ public class EcsCloudTrailEvents implements ManagementEventSource {
                 }
             }
             cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request, STYLE),
-                    accounts.extractAccessKeyId(authorization), region, currentRequest.getCurrent(), result,
+                    accessKeyId, region, currentRequest.getCurrent(), result,
                     errorCode, errorMessage));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.

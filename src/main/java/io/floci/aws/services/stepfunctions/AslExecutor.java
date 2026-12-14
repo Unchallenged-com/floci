@@ -20,6 +20,7 @@ import io.floci.aws.core.common.PassedRoleLookups;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudformation.CloudFormationQueryHandler;
@@ -28,6 +29,7 @@ import io.floci.aws.services.dynamodb.DynamoDbJsonHandler;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Scope;
 import io.floci.aws.services.dynamodb.model.TableDefinition;
 import io.floci.aws.services.ec2.Ec2Service;
+import io.floci.aws.services.ecs.EcsCloudTrailEvents;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.ecs.EcsService;
 import io.floci.aws.services.ecs.model.Container;
@@ -41,6 +43,7 @@ import io.floci.aws.services.ecs.model.TaskDefinition;
 import io.floci.aws.services.eventbridge.EventBridgeHandler;
 import io.floci.aws.services.eventbridge.EventBridgeInvoker;
 import io.floci.aws.services.eventbridge.EventBridgeInvoker.ConnectionHttpParameters;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.lambda.LambdaArnUtils;
 import io.floci.aws.services.lambda.LambdaExecutorService;
 import io.floci.aws.services.lambda.LambdaFunctionStore;
@@ -290,6 +293,10 @@ public class AslExecutor {
     private final EmrTaskInvoker emrTaskInvoker;
     private final EmrServerlessTaskInvoker emrServerlessTaskInvoker;
     private final SdkManagementTaskInvoker sdkManagementTaskInvoker;
+    private final ServiceRoleSessions serviceRoleSessions;
+    private final EcsCloudTrailEvents ecsCloudTrailEvents;
+    /** The execution role session each running execution makes its task calls with, by execution ARN. */
+    private final Map<String, ServiceRoleSessions.Session> executionRoleSessions = new ConcurrentHashMap<>();
     private final EmulatorConfig config;
     private final RegionResolver regionResolver;
     private final PassedRoleLookups passedRoleLookups;
@@ -328,7 +335,8 @@ public class AslExecutor {
                        LambdaTaskAuthorizer lambdaTaskAuthorizer, ApiGatewayTaskInvoker apiGatewayTaskInvoker,
                        EmrTaskInvoker emrTaskInvoker, EmrServerlessTaskInvoker emrServerlessTaskInvoker,
                        SdkManagementTaskInvoker sdkManagementTaskInvoker, EventBridgeInvoker eventBridgeInvoker,
-                       RegionResolver regionResolver, PassedRoleLookups passedRoleLookups) {
+                       RegionResolver regionResolver, PassedRoleLookups passedRoleLookups,
+                       ServiceRoleSessions serviceRoleSessions, EcsCloudTrailEvents ecsCloudTrailEvents) {
         this(lambdaExecutor, targetResolver, dynamoDb, dynamoDbJsonHandler,
                 sqsJsonHandler, snsJsonHandler, cloudFormationHandler,
                 ec2Service, s3Service, ecsService, ecsJsonHandler,
@@ -337,7 +345,7 @@ public class AslExecutor {
                 Clock.systemUTC(), TimeUnit.NANOSECONDS::sleep, null, redshiftDataHandler, serviceRegistry,
                 nestedTaskCredentials, lambdaTaskAuthorizer, null, null, apiGatewayTaskInvoker, emrTaskInvoker,
                 emrServerlessTaskInvoker, sdkManagementTaskInvoker, null, eventBridgeInvoker, regionResolver,
-                passedRoleLookups);
+                passedRoleLookups, serviceRoleSessions, ecsCloudTrailEvents);
     }
 
     AslExecutor(LambdaExecutorService lambdaExecutor, LambdaTargetResolver targetResolver,
@@ -358,8 +366,11 @@ public class AslExecutor {
                 ApiGatewayTaskInvoker apiGatewayTaskInvoker, EmrTaskInvoker emrTaskInvoker,
                 EmrServerlessTaskInvoker emrServerlessTaskInvoker, SdkManagementTaskInvoker sdkManagementTaskInvoker,
                 NestedWaiter nestedWaiter, EventBridgeInvoker eventBridgeInvoker, RegionResolver regionResolver,
-                PassedRoleLookups passedRoleLookups) {
+                PassedRoleLookups passedRoleLookups, ServiceRoleSessions serviceRoleSessions,
+                EcsCloudTrailEvents ecsCloudTrailEvents) {
         this.apiGatewayTaskInvoker = apiGatewayTaskInvoker;
+        this.serviceRoleSessions = serviceRoleSessions;
+        this.ecsCloudTrailEvents = ecsCloudTrailEvents;
         this.passedRoleLookups = passedRoleLookups;
         this.emrTaskInvoker = emrTaskInvoker;
         this.emrServerlessTaskInvoker = emrServerlessTaskInvoker;
@@ -434,7 +445,7 @@ public class AslExecutor {
                 eventBridgeHandler, schedulerService, schedulerController, rdsDataService,
                 objectMapper, jsonataEvaluator, sfnService, config, vertx, customResourceLiveness,
                 Clock.systemUTC(), TimeUnit.NANOSECONDS::sleep, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     // Kept for tests that do not exercise the Redshift Data API integration.
@@ -456,7 +467,7 @@ public class AslExecutor {
                 eventBridgeHandler, schedulerService, schedulerController, rdsDataService,
                 objectMapper, jsonataEvaluator, sfnService, config, vertx, customResourceLiveness,
                 clock, sleeper, maxWaitSecondsOverride, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     AslExecutor(LambdaExecutorService lambdaExecutor, LambdaFunctionStore functionStore,
@@ -728,7 +739,44 @@ public class AslExecutor {
             throw e;
         } finally {
             activeMocks.remove(exec.getExecutionArn());
+            ServiceRoleSessions.Session session = executionRoleSessions.remove(exec.getExecutionArn());
+            if (session != null) {
+                serviceRoleSessions.close(session);
+            }
         }
+    }
+
+    /**
+     * Runs {@code body}, a task's call to its integrated service, in {@code taskAccount}, as Step Functions makes it:
+     * with the session of the execution role it assumed for {@code executionArn}, which CloudTrail records its calls
+     * as, invoked by Step Functions. A task with {@code Credentials} runs as before, and so does one whose execution
+     * role IAM does not hold.
+     */
+    private <T> T callAsExecutionRole(StateMachine sm, String executionArn, JsonNode taskCredentials,
+                                      String taskAccount, Callable<T> body) throws Exception {
+        ServiceRoleSessions.Session session = taskCredentials == null ? executionRoleSession(sm, executionArn) : null;
+        if (session == null) {
+            return RequestScopes.callAsChecked(taskAccount, body);
+        }
+        return RequestScopes.callOnBehalf(taskAccount, null, session.caller(), body);
+    }
+
+    /**
+     * The session of {@code sm}'s execution role an execution makes its calls with, opened at its first call and
+     * ended with the execution, as 2026 records of an execution's calls show one session for all of them: named by 32
+     * letters for a Standard execution, and {@code step-functions-express-} and 8 hexadecimal digits for an Express
+     * one. Null when IAM holds no such role, or outside an execution.
+     */
+    private ServiceRoleSessions.Session executionRoleSession(StateMachine sm, String executionArn) {
+        if (serviceRoleSessions == null || executionArn == null || sm.getRoleArn() == null) {
+            return null;
+        }
+        return executionRoleSessions.computeIfAbsent(executionArn, arn -> serviceRoleSessions.open(
+                ServicePrincipals.of("states"), sm.getRoleArn(),
+                AwsArnUtils.accountOrDefault(sm.getStateMachineArn(), null),
+                "EXPRESS".equals(sm.getType())
+                        ? "step-functions-express-" + ServiceRoleSessions.hexName(8)
+                        : ServiceRoleSessions.letterName(32)).orElse(null));
     }
 
     private StateResult runState(HistoryChain chain, String name, JsonNode stateDef, JsonNode input,
@@ -1057,7 +1105,8 @@ public class AslExecutor {
                 String resourceAccount = taskAccount;
                 taskResult = mockedInvocation != null
                         ? mockedTaskResult(mockedInvocation.steps(), stateName, mockedInvocation.responseIndex())
-                        : RequestScopes.callAsChecked(taskAccount, () -> invokeResource(
+                        : callAsExecutionRole(sm, JsonNodes.asText(context.path("Execution").path("Id"), null),
+                                taskCredentials, taskAccount, () -> invokeResource(
                                 effectiveResource, resourceInput, sm, resourceToken,
                                 JsonNodes.asText(context.path("Execution").path("Id"), null),
                                 executionDeadlineNanos, taskDeadlineNanos,
@@ -2398,12 +2447,22 @@ public class AslExecutor {
         RunTaskRequest request = EcsService.runTaskRequest(cluster, taskDefinition, count, launchType, group,
                 startedBy, overrides, networkConfiguration);
         List<EcsTask> launched;
+        JsonNode runTaskRequest = recaseKeys(objectMapper, input, false);
+        // Made with the execution role's session (callAsExecutionRole), the call is recorded as that session's.
+        boolean recorded = ecsCloudTrailEvents != null && RequestScopes.invokedBy() != null;
         try {
             // The tags are authorized as a direct RunTask's are (TaskPermissions), so they tag the tasks as its do.
-            ecsJsonHandler.readRunTaskTagging(recaseKeys(objectMapper, input, false), request);
+            ecsJsonHandler.readRunTaskTagging(runTaskRequest, request);
             launched = ecsService.runTask(request, region);
         } catch (AwsException e) {
+            if (recorded) {
+                ecsCloudTrailEvents.recordInProcess("RunTask", runTaskRequest, region, null, e);
+            }
             throw new FailStateException("ECS." + e.getErrorCode(), e.getMessage());
+        }
+        if (recorded) {
+            ecsCloudTrailEvents.recordInProcess("RunTask", runTaskRequest, region,
+                    ecsJsonHandler.launchAnswer(launched), null);
         }
         // A task placement failure (no task launched) fails the state only for the .sync and
         // .waitForTaskToken patterns, and AWS surfaces it with the AmazonECS.Unknown error name.

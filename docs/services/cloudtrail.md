@@ -110,6 +110,29 @@ Recorded so far: the writes of the `AWS::Organizations::*` resources ([Organizat
 The calls of other resource types, the reads CloudFormation makes, and the calls of a stack with a `RoleARN` (which
 Floci does not assume) are not recorded. StackSet instances are not covered.
 
+## Calls a service makes with a role it assumes
+
+A service that runs a call with a role it assumed, "service roles used by an AWS service"
+([userIdentity](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html)),
+makes it as a session of that role, which Floci opens in IAM for the service and ends once its calls are made. The
+call is recorded as that session's, made through the service:
+
+- `userIdentity` is the session's, as a call signed with an `AssumeRole` session records it (`"type": "AssumedRole"`,
+  the role as `sessionContext.sessionIssuer`, the session's `creationDate`, `"mfaAuthenticated": "false"`, its
+  `ASIA` key as `accessKeyId`), with `invokedBy` the service, as 2026 records of an EventBridge rule's `RunTask` and of a
+  Step Functions execution's calls show it.
+- `sourceIPAddress` and `userAgent` are the service, and there is no `tlsDetails`, as for
+  [the calls CloudFormation makes for a stack](#calls-cloudformation-makes-for-a-stack).
+
+| Service | Role | `invokedBy` | Session | Recorded so far |
+|---|---|---|---|---|
+| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one for each delivery | an ECS target's `RunTask` |
+| Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
+
+A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
+`Credentials` runs as before. The `AssumeRole` record of each session, and the calls a `.sync` task makes while it
+waits, are not recorded.
+
 ## Encryption and CloudWatch Logs settings
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).
@@ -532,8 +555,10 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
 - A failed call keeps its members, under its error's name (`ClusterNotFoundException`, `InvalidParameterException`);
   a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
   refusal answers with.
-- No record carries `resources`. The calls Floci makes for the caller (a Step Functions or EventBridge `RunTask`) are
-  not recorded.
+- No record carries `resources`.
+- The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task is recorded as the call of
+  the role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
+  with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded.
 
 ## EventBridge delivery
 

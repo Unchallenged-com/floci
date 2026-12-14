@@ -16,6 +16,7 @@ public class RequestContext {
     private String accessKeyId;
     private String sessionToken;
     private String invokedBy;
+    private boolean forwardAccessSession;
     private Boolean iamGovernanceBypass;
     private String s3VirtualHostBucket;
     /**
@@ -81,6 +82,18 @@ public class RequestContext {
 
     public void setInvokedBy(String invokedBy) {
         this.invokedBy = invokedBy;
+    }
+
+    /**
+     * Whether this scope's calls for {@link #getInvokedBy()} carry the caller's own credential, forwarded by the
+     * service, rather than the session of a role the service assumed. Set only by {@link RequestScopes#runOnBehalf}.
+     */
+    public boolean isForwardAccessSession() {
+        return forwardAccessSession;
+    }
+
+    public void setForwardAccessSession(boolean forwardAccessSession) {
+        this.forwardAccessSession = forwardAccessSession;
     }
 
     /**

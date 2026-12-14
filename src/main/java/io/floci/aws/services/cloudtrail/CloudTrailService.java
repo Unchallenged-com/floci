@@ -575,7 +575,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link RequestScopes#runOnBehalf}) is recorded as {@link #emit} renders it.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emit(in, "AwsApiCall", null, true, RequestScopes.invokedBy());
+        return emit(in, "AwsApiCall", null, true, RequestScopes.invokedBy(), RequestScopes.forwardAccessSession());
     }
 
     /**
@@ -584,7 +584,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * of the AWS access portal's ListAccounts, ListAccountRoles and GetRoleCredentials show.
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
-        return emit(in, "AwsServiceEvent", serviceEventDetails, true, RequestScopes.invokedBy());
+        return emit(in, "AwsServiceEvent", serviceEventDetails, true, RequestScopes.invokedBy(),
+                RequestScopes.forwardAccessSession());
     }
 
     /**
@@ -602,7 +603,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId());
         return emit(new ManagementEventInput(eventSource, eventName, region, null, null, null, readOnly, null,
                 null, null, null, null, globalService, identity, null, null), "AwsServiceEvent",
-                serviceEventDetails, false, invokedBy);
+                serviceEventDetails, false, invokedBy, false);
     }
 
     /**
@@ -613,11 +614,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * the {@code userAgent} ("if CloudTrail knows which AWS service made the call, this field is the event source of
      * the calling service"), whatever the recorder read, and the record has no {@code tlsDetails}, "not present if
      * the API call was made by an AWS service on your behalf" (CloudTrail record contents and userIdentity
-     * references). Its {@code userIdentity} has no {@code accessKeyId}, as a 2025 record of a call CloudFormation
-     * made for a role session shows it.
+     * references). Made with the caller's own credential ({@code forwardAccessSession}), its {@code userIdentity} has
+     * no {@code accessKeyId}, as a 2025 record of a call CloudFormation made for a role session shows it; made with
+     * the session of a role the service assumed, it is that session's, key included, as 2026 records of the calls an
+     * EventBridge rule and a Step Functions execution make show it. A call a service made in process, which carries
+     * no credential of its own, is the scope's caller's ({@link RequestScopes#onBehalfAccessKeyId}).
      */
     private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails,
-                                      boolean requested, String invokedBy) {
+                                      boolean requested, String invokedBy, boolean forwardAccessSession) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             Instant eventTime = Instant.now();
@@ -640,12 +644,17 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (requested) {
                 record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
             }
+            // A service's call made in process names no credential of its own: it is the scope's caller's.
+            String accessKeyId = in.accessKeyId() == null && invokedBy != null
+                    ? RequestScopes.onBehalfAccessKeyId() : in.accessKeyId();
             ObjectNode identity = in.userIdentity() != null
-                    ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId());
+                    ? in.userIdentity().deepCopy() : buildUserIdentity(accessKeyId);
             String sourceIp = in.sourceIp();
             String userAgent = in.userAgent();
             if (invokedBy != null) {
-                identity.remove("accessKeyId");
+                if (forwardAccessSession) {
+                    identity.remove("accessKeyId");
+                }
                 identity.put("invokedBy", invokedBy);
                 sourceIp = invokedBy;
                 userAgent = invokedBy;

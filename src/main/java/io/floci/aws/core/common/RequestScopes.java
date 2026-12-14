@@ -94,11 +94,18 @@ public final class RequestScopes {
     }
 
     /**
-     * A caller a service acts for on another thread, after the caller's request has returned: the credential the
-     * caller signed with, and the service principal that makes the calls, as CloudFormation makes a stack's calls
-     * "using forward access sessions (FAS)" from the caller's credentials (CloudTrail userIdentity reference).
+     * A caller a service makes calls as: the credential the calls are signed with, and the service principal that
+     * makes them. Either the caller's own credential, which CloudFormation makes a stack's calls with "using forward
+     * access sessions (FAS)" ({@code forwardAccessSession}), or the session of a role the service assumed, "service
+     * roles used by an AWS service" (CloudTrail userIdentity reference), such as an EventBridge rule target's role or
+     * a Step Functions execution role.
      */
-    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy) {
+    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy, boolean forwardAccessSession) {
+
+        /** The session of a role {@code invokedBy} assumed to make its calls. */
+        public static OnBehalf serviceRoleSession(String accessKeyId, String sessionToken, String invokedBy) {
+            return new OnBehalf(accessKeyId, sessionToken, invokedBy, false);
+        }
     }
 
     /**
@@ -111,7 +118,7 @@ public final class RequestScopes {
             return null;
         }
         RequestContext ctx = container.instance(RequestContext.class).get();
-        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy);
+        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy, true);
     }
 
     /**
@@ -134,6 +141,15 @@ public final class RequestScopes {
     }
 
     /**
+     * {@link #runOnBehalf} for a body that returns a result and throws checked exceptions, which propagate
+     * unchanged.
+     */
+    public static <T> T callOnBehalf(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
+            throws Exception {
+        return call(accountId, region, onBehalf, body);
+    }
+
+    /**
      * The service principal making the current scope's calls for its caller ({@link #runOnBehalf}), or null for a
      * caller's own request and outside any request.
      */
@@ -143,6 +159,32 @@ public final class RequestScopes {
             return null;
         }
         return container.instance(RequestContext.class).get().getInvokedBy();
+    }
+
+    /**
+     * The credential the current scope's calls are made with for its caller ({@link #runOnBehalf}), or null for a
+     * caller's own request and outside any request.
+     */
+    public static String onBehalfAccessKeyId() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        RequestContext ctx = container.instance(RequestContext.class).get();
+        return ctx.getInvokedBy() == null ? null : ctx.getAccessKeyId();
+    }
+
+    /**
+     * Whether the current scope's calls are made with its caller's own credential, forwarded by the service
+     * ({@link OnBehalf#forwardAccessSession()}); false for a role session the service assumed, a caller's own
+     * request and outside any request.
+     */
+    public static boolean forwardAccessSession() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return false;
+        }
+        return container.instance(RequestContext.class).get().isForwardAccessSession();
     }
 
     private static <T> T call(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
@@ -164,6 +206,7 @@ public final class RequestScopes {
         String previousAccessKeyId = alreadyActive ? ctx.getAccessKeyId() : null;
         String previousSessionToken = alreadyActive ? ctx.getSessionToken() : null;
         String previousInvokedBy = alreadyActive ? ctx.getInvokedBy() : null;
+        boolean previousForwardAccessSession = alreadyActive && ctx.isForwardAccessSession();
         try {
             if (accountId != null) {
                 ctx.setAccountId(accountId);
@@ -176,6 +219,7 @@ public final class RequestScopes {
                 ctx.setAccessKeyId(onBehalf.accessKeyId());
                 ctx.setSessionToken(onBehalf.sessionToken());
                 ctx.setInvokedBy(onBehalf.invokedBy());
+                ctx.setForwardAccessSession(onBehalf.forwardAccessSession());
             }
             return body.call();
         } finally {
@@ -189,6 +233,7 @@ public final class RequestScopes {
                     ctx.setAccessKeyId(previousAccessKeyId);
                     ctx.setSessionToken(previousSessionToken);
                     ctx.setInvokedBy(previousInvokedBy);
+                    ctx.setForwardAccessSession(previousForwardAccessSession);
                 }
             }
         }
