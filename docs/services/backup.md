@@ -231,6 +231,19 @@ Actual backup is simulated — no data is read from or written to the referenced
   `MaxRetentionDays`) are on the vault, also matching AWS. A standard vault reports
   `VaultType` `BACKUP_VAULT` in `DescribeBackupVault` and `ListBackupVaults`.
 
+## IAM Enforcement
+
+With `FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`, every AWS Backup call Floci serves is checked by its route, as
+[IAM](iam.md) describes. Beyond that:
+
+- `aws:RequestTag/<key>` and `aws:TagKeys` are read from the tags a create (`BackupVaultTags`, `BackupPlanTags`)
+  carries. A create that carries tags also needs `backup:TagResource`, as the Service Reference lists it among the
+  actions `CreateBackupVault` and `CreateBackupPlan` authorize.
+- `backup:MinRetentionDays`, `backup:MaxRetentionDays` and `backup:ChangeableForDays` are read from a
+  `PutBackupVaultLockConfiguration` or `CreateLogicallyAirGappedBackupVault` body.
+- A refused call is answered `AccessDeniedException` with HTTP 403, AWS Backup's common error, and recorded in
+  CloudTrail as `AccessDenied`, without its request parameters.
+
 ## Configuration
 
 | Property | Env var | Default | Description |
