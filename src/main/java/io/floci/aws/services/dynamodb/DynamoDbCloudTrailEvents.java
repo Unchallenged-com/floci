@@ -24,7 +24,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
@@ -45,8 +44,9 @@ import java.util.concurrent.Callable;
  * {@code eventSource} {@code dynamodb.amazonaws.com}, a Streams call's too, as its {@code GetRecords} entry
  * shows, {@code "apiVersion": "2012-08-10"}, and {@code requestParameters} and {@code responseElements} the
  * request's and the result's members with a lower first letter ({@code "tableName"},
- * {@code "tableDescription"}), as botocore's models type them ({@link CloudTrailShapes}), timestamps in the
- * result written as its {@code UpdateTable} entry writes {@code "creationDateTime": "May 3, 2015 11:34:14 PM"}.
+ * {@code "tableDescription"}), as botocore's models type them ({@link CloudTrailShapes}), timestamps in ISO
+ * 8601 to the second, as eventVersion 1.11 records of 2026 write them ({@code "creationDateTime":
+ * "2026-09-17T08:49:08Z"}); the guide's {@code "May 3, 2015 11:34:14 PM"} is an earlier version's form.
  * {@code responseElements} is null for a read-only call, for a call that answers nothing and for a failed
  * one. An error is recorded under its shape's name ({@code ResourceNotFoundException}), as the guide's
  * {@code UpdateItem} entry records {@code ConditionalCheckFailedException}.
@@ -70,9 +70,13 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
     private static final String TABLE_TYPE = "AWS::DynamoDB::Table";
     /** The DynamoDB Streams calls the guide lists, whose members are its model's. */
     private static final Set<String> STREAMS_CALLS = Set.of("DescribeStream", "ListStreams");
-    /** The guide's UpdateTable entry: {@code "creationDateTime": "May 3, 2015 11:34:14 PM"}. */
-    private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
+    /**
+     * A timestamp in ISO 8601 to the second, as eventVersion 1.11 records of 2026 write a table's
+     * {@code "creationDateTime"} and a ListBackups request's {@code "timeRangeLowerBound"}
+     * ({@code "2026-09-17T08:49:08Z"}).
+     */
+    private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC));
 
     private final CloudTrailService cloudTrail;
     private final RequestContext requestContext;
@@ -120,12 +124,12 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
                     errorMessage = errorMessage(answer);
                 } else {
                     if (answer != null && !catalog.isReadOnly(action)) {
-                        result = shapes.result(action, answer, RESULT_STYLE);
+                        result = shapes.result(action, answer, STYLE);
                     }
                     resources = resources(action, request, answer);
                 }
             }
-            cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request),
+            cloudTrail.emitManagementEvent(event(action, shapes.requestParameters(action, request, STYLE),
                     requestContext.getAccessKeyId(), region, currentRequest.getCurrent(), result, errorCode,
                     errorMessage, resources));
         } catch (RuntimeException e) {

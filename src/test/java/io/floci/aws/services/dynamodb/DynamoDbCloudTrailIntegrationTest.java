@@ -77,6 +77,8 @@ class DynamoDbCloudTrailIntegrationTest {
                 "{\"TableName\": \"" + table + "\", \"BackupName\": \"nightly\"}")
                 .statusCode(200).extract().path("BackupDetails.BackupArn");
         dynamoDb(account, "DeleteBackup", "{\"BackupArn\": \"" + backupArn + "\"}").statusCode(200);
+        dynamoDb(account, "ListBackups", "{\"TableName\": \"" + table + "\", \"TimeRangeLowerBound\": 1790000000}")
+                .statusCode(200);
         dynamoDb(account, "DeleteTable", "{\"TableName\": \"" + table + "-missing\"}").statusCode(400);
         dynamoDb(account, "DeleteTable", "{\"TableName\": \"" + table + "\"}").statusCode(200);
 
@@ -92,9 +94,9 @@ class DynamoDbCloudTrailIntegrationTest {
                 equalTo("HASH"));
         JsonNode description = created.path("responseElements").path("tableDescription");
         assertThat(description.path("tableName").asString(), equalTo(table));
-        // The guide's UpdateTable example writes "creationDateTime": "May 3, 2015 11:34:14 PM".
+        // As 2026 CreateTable records write it: ISO 8601, to the second.
         assertThat(description.path("creationDateTime").asString(),
-                matchesPattern("[A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2}:\\d{2} [AP]M"));
+                matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
 
         JsonNode described = only(records, "DescribeTable", false);
         assertThat(described.path("readOnly").asBoolean(), equalTo(true));
@@ -113,6 +115,9 @@ class DynamoDbCloudTrailIntegrationTest {
                 equalTo(backupArn));
         assertThat(only(records, "DeleteBackup", false).path("requestParameters").path("backupArn").asString(),
                 equalTo(backupArn));
+        // A request's timestamp too, as 2026 ListBackups records write "timeRangeLowerBound".
+        assertThat(only(records, "ListBackups", false).path("requestParameters").path("timeRangeLowerBound")
+                .asString(), equalTo("2026-09-21T14:13:20Z"));
 
         JsonNode missing = only(records, "DeleteTable", true);
         assertThat(missing.path("errorCode").asString(), equalTo("ResourceNotFoundException"));
