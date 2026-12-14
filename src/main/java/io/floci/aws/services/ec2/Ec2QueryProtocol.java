@@ -2,6 +2,7 @@ package io.floci.aws.services.ec2;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.XmlBuilder;
 import io.floci.aws.services.ec2.model.Tag;
 import jakarta.ws.rs.core.MediaType;
@@ -12,7 +13,6 @@ import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * The EC2 Query protocol's parameter and response shapes, shared by the handlers that serve EC2
@@ -110,7 +110,7 @@ final class Ec2QueryProtocol {
     /** {@code <ActionResponse>} opened in the EC2 namespace, with its request id. */
     static XmlBuilder startResponse(String action) {
         return new XmlBuilder().start(action + "Response", AwsNamespaces.EC2)
-                .elem("requestId", UUID.randomUUID().toString());
+                .elem("requestId", AwsRequestIds.current());
     }
 
     /** Closes the response {@link #startResponse} opened and answers with it. */

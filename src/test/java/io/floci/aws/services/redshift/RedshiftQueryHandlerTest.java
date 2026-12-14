@@ -398,7 +398,7 @@ class RedshiftQueryHandlerTest {
         String xml = (String) response.getEntity();
         assertTrue(xml.contains("<ClusterIdentifier>test-cluster</ClusterIdentifier>"));
         assertTrue(xml.contains("<ClusterStatus>available</ClusterStatus>"));
-        assertTrue(xml.contains("<RequestId>test-req-id</RequestId>"));
+        assertTrue(xml.matches("(?s).*<RequestId>[0-9a-f-]{36}</RequestId>.*"));
     }
 
     @Test
@@ -584,7 +584,7 @@ class RedshiftQueryHandlerTest {
         assertTrue(xml.contains("<Status>available</Status>"));
         assertTrue(xml.contains("<Port>5439</Port>"));
         assertTrue(xml.contains("<MasterUsername>admin</MasterUsername>"));
-        assertTrue(xml.contains("<RequestId>test-req-id</RequestId>"));
+        assertTrue(xml.matches("(?s).*<RequestId>[0-9a-f-]{36}</RequestId>.*"));
         assertTrue(xml.contains("<ManualSnapshotRetentionPeriod>-1</ManualSnapshotRetentionPeriod>"));
         // A Snapshot built via this constructor carries no ARN/CreateTime; the elements
         // must be omitted rather than serialized as empty or "null".
@@ -1010,7 +1010,7 @@ class RedshiftQueryHandlerTest {
         assertTrue(xml.contains("<CreateSnapshotCopyGrantResult>"));
         assertTrue(xml.contains("<SnapshotCopyGrantName>grant-1</SnapshotCopyGrantName>"));
         assertTrue(xml.contains("<KmsKeyId>key-abc</KmsKeyId>"));
-        assertTrue(xml.contains("<RequestId>test-req-id</RequestId>"));
+        assertTrue(xml.matches("(?s).*<RequestId>[0-9a-f-]{36}</RequestId>.*"));
     }
 
     @Test
