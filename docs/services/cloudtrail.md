@@ -304,7 +304,10 @@ A trail's delivery of its log files, which a trail logging data events for its o
 is recorded as the service that wrote it, as S3 records the calls CloudTrail makes to a trail's bucket:
 `"userIdentity": {"type": "AWSService", "invokedBy": "cloudtrail.amazonaws.com"}`, with `cloudtrail.amazonaws.com` as
 `sourceIPAddress` and `userAgent`, a `sharedEventID`, and
-`"SignatureVersion": "SigV4"` and `"AuthenticationMethod": "AuthHeader"`.
+`"SignatureVersion": "SigV4"` and `"AuthenticationMethod": "AuthHeader"`. A trail created or updated with
+`"RecursiveLogging": false` records none of these deliveries, its own or another trail's
+([Suppressing recursive events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trail-recursive-logging.html));
+`RecursiveLogging` is `true` by default, and `CreateTrail`, `UpdateTrail`, `GetTrail` and `DescribeTrails` return it.
 
 ## Management Write Coverage
 

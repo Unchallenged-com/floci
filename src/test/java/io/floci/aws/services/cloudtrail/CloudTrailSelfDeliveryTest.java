@@ -88,6 +88,47 @@ class CloudTrailSelfDeliveryTest {
     }
 
     /**
+     * "When you set RecursiveLogging to false on a trail, CloudTrail suppresses recursive delivery events. CloudTrail
+     * filters out events where userIdentity.invokedBy is cloudtrail.amazonaws.com and the eventSource and eventName
+     * match": {@code s3.amazonaws.com} and {@code PutObject}. The trail's other events are delivered as before.
+     */
+    @Test
+    void aTrailWithoutRecursiveLoggingRecordsNoneOfItsOwnDeliveries() throws Exception {
+        List<JsonNode> records = trailRecords("us-east-1", "arn:aws:s3:::", ",\"RecursiveLogging\":false");
+
+        assertTrue(records.stream().anyMatch(record -> "PutObject".equals(record.path("eventName").asString())
+                && "seed.txt".equals(record.path("requestParameters").path("key").asString())), records.toString());
+        assertTrue(selfDeliveries(records).isEmpty(), selfDeliveries(records).toString());
+    }
+
+    /** "By default, RecursiveLogging is set to true on all trails"; CreateTrail and UpdateTrail set it. */
+    @Test
+    void recursiveLoggingIsReturnedAndUpdated() {
+        String name = "recursive-" + UUID.randomUUID().toString().substring(0, 8);
+        S3RequestSigner s3 = S3RequestSigner.signedAs("test", "test").inRegion("us-east-1");
+        createBucket(name, "us-east-1", s3);
+        cleanup.register(() -> deleteBucketAndObjects(name, s3));
+        assertEquals(true, invokeCloudTrail("us-east-1", "CreateTrail",
+                String.format("{\"Name\":\"%s\",\"S3BucketName\":\"%s\"}", name, name))
+                .then().statusCode(200).extract().jsonPath().get("RecursiveLogging"));
+        cleanup.register(() -> invokeCloudTrail("us-east-1", "DeleteTrail",
+                String.format("{\"Name\":\"%s\"}", name)).then().statusCode(200));
+        assertEquals(true, invokeCloudTrail("us-east-1", "GetTrail", String.format("{\"Name\":\"%s\"}", name))
+                .then().statusCode(200).extract().jsonPath().get("Trail.RecursiveLogging"));
+
+        assertEquals(false, invokeCloudTrail("us-east-1", "UpdateTrail",
+                String.format("{\"Name\":\"%s\",\"RecursiveLogging\":false}", name))
+                .then().statusCode(200).extract().jsonPath().get("RecursiveLogging"));
+        assertEquals(false, invokeCloudTrail("us-east-1", "DescribeTrails",
+                String.format("{\"trailNameList\":[\"%s\"]}", name))
+                .then().statusCode(200).extract().jsonPath().get("trailList[0].RecursiveLogging"));
+        // An update that does not name the setting leaves it as it is.
+        assertEquals(false, invokeCloudTrail("us-east-1", "UpdateTrail",
+                String.format("{\"Name\":\"%s\",\"S3KeyPrefix\":\"p\"}", name))
+                .then().statusCode(200).extract().jsonPath().get("RecursiveLogging"));
+    }
+
+    /**
      * The log writer emits its own deliveries from the flush thread, outside any request, so the
      * record's hosts and ARNs must come from the event's region: a China trail's delivery names a
      * China host and ARN, not the deployment default's.
@@ -118,6 +159,27 @@ class CloudTrailSelfDeliveryTest {
      * itself a matching PutObject, so delivery #2 carries a record of it.
      */
     private List<JsonNode> selfDeliveryPutRecords(String region, String selectorArnPrefix) throws Exception {
+        return selfDeliveries(trailRecords(region, selectorArnPrefix, ""));
+    }
+
+    /** The trail's own log-file writes among {@code records}. */
+    private static List<JsonNode> selfDeliveries(List<JsonNode> records) {
+        List<JsonNode> selfDeliveries = new ArrayList<>();
+        for (JsonNode record : records) {
+            String recKey = record.path("requestParameters").path("key").asString("");
+            if ("PutObject".equals(record.path("eventName").asString()) && recKey.contains("/CloudTrail/")) {
+                selfDeliveries.add(record);
+            }
+        }
+        return selfDeliveries;
+    }
+
+    /**
+     * The records of the bucket's objects the trail {@link #selfDeliveryPutRecords} describes delivers, created with
+     * {@code createTrailMembers} added to its CreateTrail request.
+     */
+    private List<JsonNode> trailRecords(String region, String selectorArnPrefix, String createTrailMembers)
+            throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String bucket = "loop-logs-" + suffix;
         String trailName = "loop-trail-" + suffix;
@@ -129,8 +191,8 @@ class CloudTrailSelfDeliveryTest {
         cleanup.register(() -> deleteBucketAndObjects(bucket, s3));
 
         invokeCloudTrail(region, "CreateTrail", String.format("""
-                {"Name":"%s","S3BucketName":"%s"}
-                """, trailName, bucket))
+                {"Name":"%s","S3BucketName":"%s"%s}
+                """, trailName, bucket, createTrailMembers))
             .then().statusCode(200);
         // Runs first, so the writer stops delivering into the bucket before it is emptied.
         cleanup.register(() -> invokeCloudTrail(region, "DeleteTrail",
@@ -163,7 +225,7 @@ class CloudTrailSelfDeliveryTest {
         writer.flushNow();
 
         ObjectMapper mapper = JacksonConfig.jsonMapper();
-        List<JsonNode> selfDeliveries = new ArrayList<>();
+        List<JsonNode> records = new ArrayList<>();
         for (String key : listKeys(bucket, s3)) {
             if (!key.contains("/CloudTrail/") || !key.endsWith(".json.gz")) {
                 continue;
@@ -175,15 +237,12 @@ class CloudTrailSelfDeliveryTest {
                 json = gzin.readAllBytes();
             }
             for (JsonNode record : mapper.readTree(json).get("Records")) {
-                String recBucket = record.path("requestParameters").path("bucketName").asString(null);
-                String recKey = record.path("requestParameters").path("key").asString("");
-                if ("PutObject".equals(record.path("eventName").asString()) && bucket.equals(recBucket)
-                        && recKey.contains("/CloudTrail/")) {
-                    selfDeliveries.add(record);
+                if (bucket.equals(record.path("requestParameters").path("bucketName").asString(null))) {
+                    records.add(record);
                 }
             }
         }
-        return selfDeliveries;
+        return records;
     }
 
     // --- Helpers ---

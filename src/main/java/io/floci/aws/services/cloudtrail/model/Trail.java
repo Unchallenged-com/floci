@@ -23,7 +23,16 @@ public record Trail(
         @JsonProperty("IsOrganizationTrail") boolean isOrganizationTrail,
         @JsonProperty("KmsKeyId") String kmsKeyId,
         @JsonProperty("CloudWatchLogsLogGroupArn") String cloudWatchLogsLogGroupArn,
-        @JsonProperty("CloudWatchLogsRoleArn") String cloudWatchLogsRoleArn) {
+        @JsonProperty("CloudWatchLogsRoleArn") String cloudWatchLogsRoleArn,
+        @JsonProperty("RecursiveLogging") Boolean recursiveLogging) {
+
+    /**
+     * {@code recursiveLogging}: whether the trail records the events CloudTrail's own deliveries to it generate. "By
+     * default, RecursiveLogging is set to true on all trails", a trail stored before the setting existed included.
+     */
+    public Trail {
+        recursiveLogging = !Boolean.FALSE.equals(recursiveLogging);
+    }
 
     /** A trail without encryption or CloudWatch Logs delivery. */
     public Trail(String name, String trailArn, String s3BucketName, String s3KeyPrefix, String snsTopicArn,
@@ -32,6 +41,6 @@ public record Trail(
                  boolean isOrganizationTrail) {
         this(name, trailArn, s3BucketName, s3KeyPrefix, snsTopicArn, includeGlobalServiceEvents, isMultiRegionTrail,
                 homeRegion, logFileValidationEnabled, hasCustomEventSelectors, hasInsightSelectors,
-                isOrganizationTrail, null, null, null);
+                isOrganizationTrail, null, null, null, true);
     }
 }
