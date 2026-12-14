@@ -560,6 +560,11 @@ class BackupIntegrationTest {
 
     // ── Tags ───────────────────────────────────────────────────────────────────
 
+    // TagResource and UntagResource: "If the action is successful, the service sends back an HTTP 200
+    // response with an empty HTTP body."
+    // https://docs.aws.amazon.com/aws-backup/latest/devguide/API_TagResource.html
+    // https://docs.aws.amazon.com/aws-backup/latest/devguide/API_UntagResource.html
+
     @Test
     @Order(60)
     void tagBackupVault() {
@@ -577,7 +582,8 @@ class BackupIntegrationTest {
         .when()
             .post("/tags/" + vaultArn)
         .then()
-            .statusCode(204);
+            .statusCode(200)
+            .body(emptyString());
     }
 
     @Test
@@ -617,7 +623,8 @@ class BackupIntegrationTest {
         .when()
             .post("/untag/" + vaultArn)
         .then()
-            .statusCode(204);
+            .statusCode(200)
+            .body(emptyString());
 
         given()
             .header("Authorization", AUTH)
@@ -2200,7 +2207,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).when().get("/backup-vaults/" + vault + "/recovery-points/")
                 .then().statusCode(200).body("RecoveryPoints", hasSize(1));
         given().header("Authorization", AUTH).contentType("application/json").body("{\"Tags\":{\"team\":\"us\"}}")
-                .when().post("/tags/" + vaultArn).then().statusCode(204);
+                .when().post("/tags/" + vaultArn).then().statusCode(200);
 
         given().header("Authorization", AUTH)
                 .when().delete("/backup-vaults/" + vault + "/recovery-points/" + point).then().statusCode(204);

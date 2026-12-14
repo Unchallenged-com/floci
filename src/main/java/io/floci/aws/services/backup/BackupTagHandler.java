@@ -27,6 +27,12 @@ public class BackupTagHandler implements TagHandler {
         return "Tags";
     }
 
+    /** TagResource answers "an HTTP 200 response with an empty HTTP body", not 204. */
+    @Override
+    public int tagResourceSuccessStatus() {
+        return 200;
+    }
+
     @Override
     public Map<String, String> listTags(String region, String arn) {
         return service.listTags(arn);
