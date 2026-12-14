@@ -138,6 +138,8 @@ class EcsCloudTrailIntegrationTest {
                     .path("environment").asString(), equalTo("HIDDEN_DUE_TO_SECURITY_REASONS"));
             assertThat(registered.path("responseElements").path("taskDefinition").path("family").asString(),
                     equalTo(family));
+            assertThat(registered.path("responseElements").path("taskDefinition").path("registeredAt").asString(),
+                    matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
 
             JsonNode ran = only(records, "RunTask", false);
             assertThat(ran.path("requestParameters").path("enableExecuteCommand").asBoolean(), equalTo(true));
@@ -147,8 +149,9 @@ class EcsCloudTrailIntegrationTest {
             JsonNode override = ran.path("requestParameters").path("overrides").path("containerOverrides").get(0);
             assertThat(override.path("command").get(1).asString(), equalTo("60"));
             assertThat(override.path("environment").asString(), equalTo("HIDDEN_DUE_TO_SECURITY_REASONS"));
+            // As 2026 RunTask records write it: ISO 8601, to the second.
             assertThat(ran.path("responseElements").path("tasks").get(0).path("createdAt").asString(),
-                    matchesPattern("[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} [AP]M"));
+                    matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
             assertThat(ran.toString(), not(containsString("s3cr3t")));
 
             JsonNode executed = only(records, "ExecuteCommand", false);
