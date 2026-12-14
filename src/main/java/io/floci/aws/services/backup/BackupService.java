@@ -393,9 +393,10 @@ public class BackupService {
      * emulator being more permissive than AWS, which is the one direction that costs a user real
      * time -- the configuration passes locally and the deploy is where they find out.
      *
-     * <p>Syntax only. Floci does not evaluate whether the document grants or denies anything, and
-     * PutBackupVaultAccessPolicy does not list MalformedPolicyDocumentException among its errors,
-     * so a bad document is reported as the invalid parameter value it is.
+     * <p>Syntax only: what the document grants or denies is evaluated by IAM enforcement when a call
+     * reaches the vault, not here, and PutBackupVaultAccessPolicy does not list
+     * MalformedPolicyDocumentException among its errors, so a bad document is reported as the invalid
+     * parameter value it is.
      */
     private void requireJsonObject(String policy) {
         try {
@@ -1097,10 +1098,23 @@ public class BackupService {
     }
 
     /**
-     * The access policy Backup holds on the vault {@code arn} names, read in the account and Region the ARN names,
-     * whichever account asks; empty for another ARN, a vault Backup does not hold, or one with no policy.
+     * The access policy Backup holds on the vault {@code arn} names, or on the vault holding the recovery point it
+     * names, read in the account and Region the ARN names, whichever account asks; empty for another ARN, a vault or
+     * recovery point Backup does not hold, or a vault with no policy. A recovery point's ARN names no vault, and AWS
+     * Backup assigns policies "to backup vaults and the resources they contain" (Developer Guide, Vault access
+     * policies), so a call on a recovery point is judged by its vault's policy.
      */
     public Optional<String> storedAccessPolicy(String arn) {
+        Optional<String> resource = AwsArnUtils.resourceIfArnFor(arn, "backup");
+        if (resource.isPresent() && resource.get().startsWith("recovery-point:")) {
+            return AccountAwareStorageBackend.readInAccount(recoveryStore, AwsArnUtils.parse(arn).accountId(), arn)
+                    .map(RecoveryPoint::getBackupVaultArn)
+                    .flatMap(this::storedVaultAccessPolicy);
+        }
+        return storedVaultAccessPolicy(arn);
+    }
+
+    private Optional<String> storedVaultAccessPolicy(String arn) {
         return AwsArnUtils.resourceIfArnFor(arn, "backup")
                 .filter(resource -> resource.startsWith("backup-vault:"))
                 .flatMap(resource -> {
