@@ -700,7 +700,7 @@ public class EventBridgeInvoker {
         if (ruleArn == null) {
             return null;
         }
-        String startedBy = ECS_STARTED_BY_PREFIX + ruleArn.substring(ruleArn.lastIndexOf('/') + 1);
+        String startedBy = ECS_STARTED_BY_PREFIX + AwsArnUtils.parse(ruleArn).resourceId();
         return startedBy.length() > ECS_STARTED_BY_MAX_LENGTH
                 ? startedBy.substring(0, ECS_STARTED_BY_MAX_LENGTH) : startedBy;
     }

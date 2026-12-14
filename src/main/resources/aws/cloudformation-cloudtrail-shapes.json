@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_cloudformation_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.18 (installed package)"
+    "botocore": "botocore 1.44.22 (installed package)"
   },
   "operations": {
     "ActivateOrganizationsAccess": "ActivateOrganizationsAccessInput",
@@ -22,6 +22,7 @@
     "DeleteStack": "DeleteStackInput",
     "DeleteStackInstances": "DeleteStackInstancesInput",
     "DeleteStackSet": "DeleteStackSetInput",
+    "DeleteTypePolicy": "DeleteTypePolicyInput",
     "DeregisterType": "DeregisterTypeInput",
     "DescribeAccountLimits": "DescribeAccountLimitsInput",
     "DescribeChangeSet": "DescribeChangeSetInput",
@@ -54,6 +55,7 @@
     "GetStackPolicy": "GetStackPolicyInput",
     "GetTemplate": "GetTemplateInput",
     "GetTemplateSummary": "GetTemplateSummaryInput",
+    "GetTypePolicy": "GetTypePolicyInput",
     "ImportStacksToStackSet": "ImportStacksToStackSetInput",
     "ListChangeSets": "ListChangeSetsInput",
     "ListExports": "ListExportsInput",
@@ -77,6 +79,7 @@
     "ListTypeVersions": "ListTypeVersionsInput",
     "ListTypes": "ListTypesInput",
     "PublishType": "PublishTypeInput",
+    "PutTypePolicy": "PutTypePolicyInput",
     "RecordHandlerProgress": "RecordHandlerProgressInput",
     "RegisterPublisher": "RegisterPublisherInput",
     "RegisterType": "RegisterTypeInput",
@@ -157,6 +160,10 @@
     "DeleteStackSet": {
       "shape": "DeleteStackSetOutput",
       "resultWrapper": "DeleteStackSetResult"
+    },
+    "DeleteTypePolicy": {
+      "shape": "DeleteTypePolicyOutput",
+      "resultWrapper": "DeleteTypePolicyResult"
     },
     "DeregisterType": {
       "shape": "DeregisterTypeOutput",
@@ -282,6 +289,10 @@
       "shape": "GetTemplateSummaryOutput",
       "resultWrapper": "GetTemplateSummaryResult"
     },
+    "GetTypePolicy": {
+      "shape": "GetTypePolicyOutput",
+      "resultWrapper": "GetTypePolicyResult"
+    },
     "ImportStacksToStackSet": {
       "shape": "ImportStacksToStackSetOutput",
       "resultWrapper": "ImportStacksToStackSetResult"
@@ -374,6 +385,10 @@
       "shape": "PublishTypeOutput",
       "resultWrapper": "PublishTypeResult"
     },
+    "PutTypePolicy": {
+      "shape": "PutTypePolicyOutput",
+      "resultWrapper": "PutTypePolicyResult"
+    },
     "RecordHandlerProgress": {
       "shape": "RecordHandlerProgressOutput",
       "resultWrapper": "RecordHandlerProgressResult"
@@ -456,6 +471,9 @@
       "type": "string"
     },
     "AccountGateStatusReason": {
+      "type": "string"
+    },
+    "AccountId": {
       "type": "string"
     },
     "AccountLimit": {
@@ -995,6 +1013,17 @@
       }
     },
     "DeleteStackSetOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteTypePolicyInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName"
+      }
+    },
+    "DeleteTypePolicyOutput": {
       "type": "structure",
       "members": {}
     },
@@ -1688,6 +1717,22 @@
         "Warnings": "Warnings"
       }
     },
+    "GetTypePolicyInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName"
+      }
+    },
+    "GetTypePolicyOutput": {
+      "type": "structure",
+      "members": {
+        "PolicyDocument": "TypePolicyDocument",
+        "OrganizationId": "OrganizationId",
+        "OwnerAccountId": "AccountId",
+        "UpdatedAt": "Timestamp"
+      }
+    },
     "HandlerErrorCode": {
       "type": "string"
     },
@@ -2356,6 +2401,9 @@
     "OptionalSecureUrl": {
       "type": "string"
     },
+    "OrganizationId": {
+      "type": "string"
+    },
     "OrganizationStatus": {
       "type": "string"
     },
@@ -2523,6 +2571,18 @@
     },
     "PublisherStatus": {
       "type": "string"
+    },
+    "PutTypePolicyInput": {
+      "type": "structure",
+      "members": {
+        "Type": "RegistryType",
+        "TypeName": "TypeName",
+        "PolicyDocument": "TypePolicyDocument"
+      }
+    },
+    "PutTypePolicyOutput": {
+      "type": "structure",
+      "members": {}
     },
     "Reason": {
       "type": "string"
@@ -3957,6 +4017,9 @@
       "type": "string"
     },
     "TypeNamePrefix": {
+      "type": "string"
+    },
+    "TypePolicyDocument": {
       "type": "string"
     },
     "TypeSchema": {
