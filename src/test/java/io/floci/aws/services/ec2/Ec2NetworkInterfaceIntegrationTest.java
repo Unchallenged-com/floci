@@ -4,6 +4,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.xml.XmlPath;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -40,12 +41,16 @@ class Ec2NetworkInterfaceIntegrationTest {
 
     private static final String AUTH_HEADER =
             "AWS4-HMAC-SHA256 Credential=test/20260205/us-east-1/ec2/aws4_request";
+    private static final String LIST_SUBNET_CIDR = "10.211.0.0/24";
+    private static final String LIST_SUBNET_PREFIX = "10.211.0.";
 
     private static String subnetId;
     private static String securityGroupId;
     private static String eniId;
     private static String instanceId;
     private static String attachmentId;
+    private static String listVpcId;
+    private static String listSubnetId;
 
     @Test
     @Order(1)
@@ -753,23 +758,63 @@ class Ec2NetworkInterfaceIntegrationTest {
     // A PrivateIpAddresses list is what the Terraform AWS provider sends for private_ips: the primary
     // is the entry marked Primary, never an address the subnet allocator picked on its own.
     private static String addressInSubnet(int lastOctet) {
-        String held = given()
-            .formParam("Action", "DescribeSubnets")
-            .formParam("SubnetId.1", subnetId)
+        return LIST_SUBNET_PREFIX + lastOctet;
+    }
+
+    // The fixed addresses below live in a subnet of their own. In the default subnet, the instances and
+    // interfaces of every other test class run in the same JVM take addresses before these tests do.
+    private static String listSubnetId() {
+        if (listSubnetId == null) {
+            listVpcId = given()
+                .formParam("Action", "CreateVpc")
+                .formParam("CidrBlock", LIST_SUBNET_CIDR)
+                .header("Authorization", AUTH_HEADER)
+            .when()
+                .post("/")
+            .then()
+                .statusCode(200)
+                .extract().path("CreateVpcResponse.vpc.vpcId");
+            listSubnetId = given()
+                .formParam("Action", "CreateSubnet")
+                .formParam("VpcId", listVpcId)
+                .formParam("CidrBlock", LIST_SUBNET_CIDR)
+                .header("Authorization", AUTH_HEADER)
+            .when()
+                .post("/")
+            .then()
+                .statusCode(200)
+                .extract().path("CreateSubnetResponse.subnet.subnetId");
+        }
+        return listSubnetId;
+    }
+
+    @AfterAll
+    static void deleteListSubnet() {
+        if (listSubnetId == null) {
+            return;
+        }
+        given()
+            .formParam("Action", "DeleteSubnet")
+            .formParam("SubnetId", listSubnetId)
             .header("Authorization", AUTH_HEADER)
         .when()
             .post("/")
         .then()
-            .statusCode(200)
-            .extract().path("DescribeSubnetsResponse.subnetSet.item.cidrBlock");
-        String[] o = held.split("/")[0].split("\\.");
-        return o[0] + "." + o[1] + "." + o[2] + "." + lastOctet;
+            .statusCode(200);
+        given()
+            .formParam("Action", "DeleteVpc")
+            .formParam("VpcId", listVpcId)
+            .header("Authorization", AUTH_HEADER)
+        .when()
+            .post("/")
+        .then()
+            .statusCode(200);
     }
 
     private static ValidatableResponse createWithList(String... params) {
         RequestSpecification r = given()
             .formParam("Action", "CreateNetworkInterface")
-            .formParam("SubnetId", subnetId)
+            .formParam("SubnetId", listSubnetId())
             .header("Authorization", AUTH_HEADER);
         for (int i = 0; i < params.length; i += 2) {
             r = r.formParam(params[i], params[i + 1]);
@@ -876,7 +921,7 @@ class Ec2NetworkInterfaceIntegrationTest {
         return given()
             .formParam("Action", "DescribeNetworkInterfaces")
             .formParam("Filter.1.Name", "subnet-id")
-            .formParam("Filter.1.Value.1", subnetId)
+            .formParam("Filter.1.Value.1", listSubnetId())
             .header("Authorization", AUTH_HEADER)
         .when()
             .post("/")
