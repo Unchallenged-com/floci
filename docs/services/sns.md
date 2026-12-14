@@ -27,7 +27,7 @@
 | `Subscribe` | Subscribe an endpoint (SQS, HTTP, Lambda, email) |
 | `Unsubscribe` | Remove a subscription |
 | `ListSubscriptions` | List all subscriptions |
-| `ListSubscriptionsByTopic` | List subscriptions for a specific topic |
+| `ListSubscriptionsByTopic` | List subscriptions for a specific topic; `NotFound` when the topic does not exist |
 | `GetSubscriptionAttributes` | Get subscription settings |
 | `SetSubscriptionAttributes` | Update subscription settings |
 | `ConfirmSubscription` | Confirm a pending subscription |
