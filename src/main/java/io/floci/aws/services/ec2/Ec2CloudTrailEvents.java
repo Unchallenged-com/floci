@@ -236,8 +236,9 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                 text(read, "snapshotId", p.get("SnapshotId"));
             }
             // DescribeImageAttribute, 2026-09-25: the attribute as sent (launchPermission, description,
-            // bootMode, ...).
-            case "DescribeImageAttribute" -> {
+            // bootMode, ...). No record shows ResetImageAttribute: written as DescribeImageAttribute, as the
+            // snapshot reset is written as the snapshot read.
+            case "DescribeImageAttribute", "ResetImageAttribute" -> {
                 text(read, "attributeType", p.get("Attribute"));
                 text(read, "imageId", p.get("ImageId"));
             }
