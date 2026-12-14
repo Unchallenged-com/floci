@@ -3,13 +3,17 @@ package io.floci.aws.services.eventbridge;
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsService;
+import io.floci.aws.services.cloudwatch.metrics.model.Dimension;
 import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
 import io.floci.aws.services.sns.SnsService;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
+import io.floci.aws.testing.InMemoryStorageFactory;
 import io.floci.aws.testing.ParallelLocks;
 import io.floci.aws.testutil.LogCapture;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +47,10 @@ class TargetDispatcherTest {
     private static final Instant T0 = Instant.parse("2026-06-15T12:00:00Z");
     private static final String BASE_URL = "http://localhost:4566";
     private static final String REGION = "us-east-1";
+    private static final String ACCOUNT = "000000000000";
     private static final String RULE_ARN = "arn:aws:events:us-east-1:000000000000:rule/orders";
+    private static final List<Dimension> RULE_DIMENSIONS = List.of(new Dimension("RuleName", "orders"));
+    private static final List<Dimension> BUS_DIMENSIONS = List.of(new Dimension("EventBusName", "default"));
     private static final String TARGET_ARN = "arn:aws:sqs:us-east-1:000000000000:orders";
     private static final String TARGET_URL = BASE_URL + "/000000000000/orders";
     private static final String DLQ_ARN = "arn:aws:sqs:us-east-1:000000000000:orders-dlq";
@@ -56,6 +63,7 @@ class TargetDispatcherTest {
     private EventBridgeInvoker invoker;
     private Clock clock;
     private TargetDispatcher dispatcher;
+    private EventBridgeMetrics metrics;
 
     @BeforeEach
     void setUp() {
@@ -664,6 +672,96 @@ class TargetDispatcherTest {
             scopes.verify(() -> RequestScopes.runAs(eq("123456789012"), any(Runnable.class)));
             verify(sqsService, times(2)).sendMessage(TARGET_URL, EVENT, 0, null, null, REGION);
         }
+    }
+
+    @Test
+    void retriedDeliveryCountsEveryAttemptAndOneInvocation() {
+        CloudWatchMetricsService cloudWatch = publishingMetrics();
+        when(sqsService.sendMessage(TARGET_URL, EVENT, 0, null, null, REGION))
+                .thenThrow(unavailable())
+                .thenReturn(null);
+        Target target = sqsTarget(null, DLQ_ARN);
+
+        dispatcher.dispatch(RULE_ARN, target, EVENT, REGION, () -> List.of(target));
+        tickAt(T0.plusSeconds(1));
+
+        for (List<Dimension> dimensions : List.of(RULE_DIMENSIONS, BUS_DIMENSIONS, List.<Dimension>of())) {
+            assertEquals(2.0, sum(cloudWatch, "InvocationAttempts", dimensions), dimensions.toString());
+            assertEquals(1.0, sum(cloudWatch, "RetryInvocationAttempts", dimensions), dimensions.toString());
+            assertEquals(1.0, sum(cloudWatch, "SuccessfulInvocationAttempts", dimensions), dimensions.toString());
+        }
+        assertEquals(1.0, sum(cloudWatch, "Invocations", RULE_DIMENSIONS));
+        assertEquals(1.0, sum(cloudWatch, "Invocations", List.of()));
+        assertEquals(0.0, sum(cloudWatch, "FailedInvocations", RULE_DIMENSIONS));
+    }
+
+    @Test
+    void exhaustedRetriesCountOneFailedInvocationSentToTheDeadLetterQueue() {
+        CloudWatchMetricsService cloudWatch = publishingMetrics();
+        when(sqsService.sendMessage(TARGET_URL, EVENT, 0, null, null, REGION)).thenThrow(unavailable());
+        Target target = sqsTarget(new Target.RetryPolicy(2, 3600), DLQ_ARN);
+
+        dispatcher.dispatch(RULE_ARN, target, EVENT, REGION, () -> List.of(target));
+        tickAt(T0.plusSeconds(10));
+        tickAt(T0.plusSeconds(20));
+        tickAt(T0.plusSeconds(600));
+
+        assertEquals(3.0, sum(cloudWatch, "InvocationAttempts", RULE_DIMENSIONS));
+        assertEquals(2.0, sum(cloudWatch, "RetryInvocationAttempts", RULE_DIMENSIONS));
+        assertEquals(0.0, sum(cloudWatch, "SuccessfulInvocationAttempts", RULE_DIMENSIONS));
+        assertEquals(1.0, sum(cloudWatch, "Invocations", RULE_DIMENSIONS));
+        assertEquals(1.0, sum(cloudWatch, "FailedInvocations", RULE_DIMENSIONS));
+        assertEquals(1.0, sum(cloudWatch, "InvocationsSentToDlq", RULE_DIMENSIONS));
+        assertEquals(0.0, sum(cloudWatch, "InvocationsFailedToBeSentToDlq", RULE_DIMENSIONS));
+    }
+
+    @Test
+    void deadLetterQueueRefusalCountsAnInvocationFailedToBeSentToIt() {
+        CloudWatchMetricsService cloudWatch = publishingMetrics();
+        when(sqsService.sendMessage(TARGET_URL, EVENT, 0, null, null, REGION))
+                .thenThrow(new AwsException("AWS.SimpleQueueService.NonExistentQueue",
+                        "The specified queue does not exist.", 400));
+        when(sqsService.sendMessage(eq(DLQ_URL), anyString(), anyInt(), any(), any(), anyMap(), anyString()))
+                .thenThrow(new AwsException("AWS.SimpleQueueService.NonExistentQueue",
+                        "The specified queue does not exist.", 400));
+        Target target = sqsTarget(null, DLQ_ARN);
+
+        dispatcher.dispatch(RULE_ARN, target, EVENT, REGION, () -> List.of(target));
+
+        assertEquals(1.0, sum(cloudWatch, "FailedInvocations", RULE_DIMENSIONS));
+        assertEquals(1.0, sum(cloudWatch, "InvocationsFailedToBeSentToDlq", RULE_DIMENSIONS));
+        assertEquals(0.0, sum(cloudWatch, "InvocationsSentToDlq", RULE_DIMENSIONS));
+    }
+
+    @Test
+    void failedInvocationWithoutADeadLetterQueueCountsNeitherDeadLetterMetric() {
+        CloudWatchMetricsService cloudWatch = publishingMetrics();
+        when(sqsService.sendMessage(TARGET_URL, EVENT, 0, null, null, REGION))
+                .thenThrow(new AwsException("AWS.SimpleQueueService.NonExistentQueue",
+                        "The specified queue does not exist.", 400));
+        Target target = sqsTarget(null, null);
+
+        dispatcher.dispatch(RULE_ARN, target, EVENT, REGION, () -> List.of(target));
+
+        assertEquals(1.0, sum(cloudWatch, "FailedInvocations", RULE_DIMENSIONS));
+        assertEquals(0.0, sum(cloudWatch, "InvocationsSentToDlq", RULE_DIMENSIONS));
+        assertEquals(0.0, sum(cloudWatch, "InvocationsFailedToBeSentToDlq", RULE_DIMENSIONS));
+    }
+
+    private CloudWatchMetricsService publishingMetrics() {
+        CloudWatchMetricsService cloudWatch = new CloudWatchMetricsService(
+                new InMemoryStorageFactory(ACCOUNT), new RegionResolver(REGION, ACCOUNT));
+        metrics = new EventBridgeMetrics(cloudWatch, true, 0);
+        dispatcher = new TargetDispatcher(invoker, sqsService, metrics, BASE_URL, clock, null);
+        return cloudWatch;
+    }
+
+    /** The metric's Sum over the hour after T0, once the minute publisher has sent what was counted. */
+    private double sum(CloudWatchMetricsService cloudWatch, String metricName, List<Dimension> dimensions) {
+        metrics.publish(T0.plusSeconds(3600));
+        return cloudWatch.getMetricStatistics(EventBridgeMetrics.NAMESPACE, metricName, dimensions,
+                        T0.minusSeconds(3600), T0.plusSeconds(7200), 10800, List.of("Sum"), null, REGION)
+                .stream().mapToDouble(CloudWatchMetricsService.Datapoint::sum).sum();
     }
 
     private void tickAt(Instant now) {

@@ -29,7 +29,7 @@ final class EventBridgeTargetLookupFixtures {
                                       StorageBackend<String, List<Target>> targets, RegionResolver resolver) {
         return new EventBridgeService(buses, rules, targets, new InMemoryStorage<>(), new InMemoryStorage<>(),
                 new InMemoryStorage<>(), new InMemoryStorage<>(), new InMemoryStorage<>(), resolver,
-                JacksonConfig.jsonMapper(), null, null, null, null, null, null);
+                JacksonConfig.jsonMapper(), null, null, EventBridgeMetrics.disabled(), null, null, null, null);
     }
 
     /** The eight stores of an EventBridge service as the backend holds them, keys and all, before account scoping. */
@@ -66,6 +66,6 @@ final class EventBridgeTargetLookupFixtures {
                 new AccountAwareStorageBackend<>(stores.replays(), context, defaultAccount),
                 new AccountAwareStorageBackend<>(stores.connections(), context, defaultAccount),
                 new AccountAwareStorageBackend<>(stores.destinations(), context, defaultAccount),
-                regions, JacksonConfig.jsonMapper(), null, null, null, null, null, null);
+                regions, JacksonConfig.jsonMapper(), null, null, EventBridgeMetrics.disabled(), null, null, null, null);
     }
 }
