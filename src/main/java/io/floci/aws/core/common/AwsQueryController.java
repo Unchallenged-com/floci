@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.autoscaling.AutoScalingCloudTrailEvents;
 import io.floci.aws.services.autoscaling.AutoScalingQueryHandler;
 import io.floci.aws.services.cloudformation.CloudFormationQueryHandler;
 import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsQueryHandler;
@@ -86,6 +87,7 @@ public class AwsQueryController {
     private final ElbV2QueryHandler elbV2QueryHandler;
     private final ElbClassicQueryHandler elbClassicQueryHandler;
     private final AutoScalingQueryHandler autoScalingQueryHandler;
+    private final AutoScalingCloudTrailEvents autoScalingCloudTrailEvents;
     private final ElasticBeanstalkQueryHandler elasticBeanstalkQueryHandler;
     private final RedshiftQueryHandler redshiftQueryHandler;
     private final AwsQueryServiceResolver serviceResolver;
@@ -110,6 +112,7 @@ public class AwsQueryController {
                               ElbV2QueryHandler elbV2QueryHandler,
                               ElbClassicQueryHandler elbClassicQueryHandler,
                               AutoScalingQueryHandler autoScalingQueryHandler,
+                              AutoScalingCloudTrailEvents autoScalingCloudTrailEvents,
                               ElasticBeanstalkQueryHandler elasticBeanstalkQueryHandler,
                               RedshiftQueryHandler redshiftQueryHandler,
                               AwsQueryServiceResolver serviceResolver,
@@ -134,6 +137,7 @@ public class AwsQueryController {
         this.elbV2QueryHandler = elbV2QueryHandler;
         this.elbClassicQueryHandler = elbClassicQueryHandler;
         this.autoScalingQueryHandler = autoScalingQueryHandler;
+        this.autoScalingCloudTrailEvents = autoScalingCloudTrailEvents;
         this.elasticBeanstalkQueryHandler = elasticBeanstalkQueryHandler;
         this.redshiftQueryHandler = redshiftQueryHandler;
         this.serviceResolver = serviceResolver;
@@ -252,7 +256,8 @@ public class AwsQueryController {
             case "elasticloadbalancing" -> isElbClassicRequest(action, formParams)
                     ? elbClassicQueryHandler.handle(action, formParams, region)
                     : elbV2QueryHandler.handle(action, formParams, region);
-            case "autoscaling" -> autoScalingQueryHandler.handle(action, formParams, region);
+            case "autoscaling" -> autoScalingCloudTrailEvents.recorded(action, formParams, region, authorization,
+                    () -> autoScalingQueryHandler.handle(action, formParams, region));
             case "elasticbeanstalk" -> elasticBeanstalkQueryHandler.handle(action, formParams, region);
             case "redshift" -> redshiftQueryHandler.handle(action, formParams, authorization);
             default -> xmlErrorResponse("UnknownService",

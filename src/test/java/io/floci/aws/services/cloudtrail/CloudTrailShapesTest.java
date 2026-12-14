@@ -10,6 +10,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
@@ -89,6 +92,23 @@ class CloudTrailShapesTest {
         assertThat(result.path("accessKey").path("accessKeyId").asString(), equalTo("AKIAIOSFODNN7EXAMPLE"));
         assertThat(result.path("accessKey").has("secretAccessKey"), equalTo(false));
         assertThat(result.path("accessKey").path("createDate").asString(), equalTo("Jul 19, 2023 9:25:09 PM"));
+    }
+
+    @Test
+    void aQueryResultWritesItsTimestampsInTheFormatGiven() {
+        String xml = "<DetachInstancesResponse><DetachInstancesResult><Activities><member>"
+                + "<ActivityId>63a68389-b40c-c87b-5c17-5f0700fdab27</ActivityId>"
+                + "<AutoScalingGroupName>web</AutoScalingGroupName>"
+                + "<StartTime>2026-09-27T10:33:10.123Z</StartTime><Progress>50</Progress>"
+                + "<StatusCode>InProgress</StatusCode></member></Activities></DetachInstancesResult>"
+                + "</DetachInstancesResponse>";
+        ObjectNode result = CloudTrailShapes.of("autoscaling").result("DetachInstances", xml,
+                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC));
+        JsonNode activity = result.path("activities").get(0);
+        // As records of 2026 write an Auto Scaling activity: ISO 8601 to the second, a number as one.
+        assertThat(activity.path("startTime").asString(), equalTo("2026-09-27T10:33:10Z"));
+        assertThat(activity.path("progress").isNumber(), equalTo(true));
+        assertThat(activity.path("autoScalingGroupName").asString(), equalTo("web"));
     }
 
     @Test

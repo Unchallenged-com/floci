@@ -110,6 +110,15 @@ public final class CloudTrailShapes {
      * for an operation whose result the model does not wrap and for a result that carries nothing.
      */
     public ObjectNode result(String operation, String xml) {
+        return result(operation, xml, RECORD_TIMESTAMP);
+    }
+
+    /**
+     * As {@link #result(String, String)}, a timestamp written in {@code timestamps}: Auto Scaling's records
+     * write one in ISO 8601 to the second ({@code "startTime": "2026-09-27T10:33:10Z"}), where IAM's write
+     * {@code "Jul 19, 2023 9:25:09 PM"}.
+     */
+    public ObjectNode result(String operation, String xml, DateTimeFormatter timestamps) {
         JsonNode entry = results.path(operation);
         String wrapper = JsonNodes.asText(entry.path("resultWrapper"), "");
         if (wrapper.isEmpty()) {
@@ -119,7 +128,7 @@ public final class CloudTrailShapes {
         if (result == null) {
             return null;
         }
-        JsonNode read = readElement(JsonNodes.asText(entry.path("shape")), result);
+        JsonNode read = readElement(JsonNodes.asText(entry.path("shape")), result, timestamps);
         return read instanceof ObjectNode object && !object.isEmpty() ? object : null;
     }
 
@@ -200,7 +209,7 @@ public final class CloudTrailShapes {
                     yield MAPPER.getNodeFactory().textNode(element.text());
                 }
             }
-            default -> element.text().isEmpty() ? null : scalar(JsonNodes.asText(shape.path("type")), element.rawText(), false);
+            default -> element.text().isEmpty() ? null : scalar(JsonNodes.asText(shape.path("type")), element.rawText(), null);
         };
     }
 
@@ -239,7 +248,7 @@ public final class CloudTrailShapes {
             String memberShape = JsonNodes.asText(shape.path("members").path(located.getKey()));
             JsonNode value = switch (JsonNodes.asText(located.getValue().path("location"))) {
                 case "uri" -> labels == null || labels.get(name) == null ? null
-                        : scalar(JsonNodes.asText(shapes.path(memberShape).path("type")), labels.get(name), false);
+                        : scalar(JsonNodes.asText(shapes.path(memberShape).path("type")), labels.get(name), null);
                 case "querystring" -> queryValue(memberShape, query == null ? null : query.get(name));
                 default -> null;
             };
@@ -264,12 +273,12 @@ public final class CloudTrailShapes {
         }
         JsonNode shape = shapes.path(shapeName);
         if (!"list".equals(JsonNodes.asText(shape.path("type")))) {
-            return scalar(JsonNodes.asText(shape.path("type")), values.getFirst(), false);
+            return scalar(JsonNodes.asText(shape.path("type")), values.getFirst(), null);
         }
         ArrayNode list = MAPPER.createArrayNode();
         String elementType = JsonNodes.asText(shapes.path(JsonNodes.asText(shape.path("member"))).path("type"));
         for (String value : values) {
-            list.add(scalar(elementType, value, false));
+            list.add(scalar(elementType, value, null));
         }
         return list;
     }
@@ -411,11 +420,11 @@ public final class CloudTrailShapes {
                 }
                 yield read;
             }
-            default -> scalar(JsonNodes.asText(shape.path("type")), params.getFirst(param), false);
+            default -> scalar(JsonNodes.asText(shape.path("type")), params.getFirst(param), null);
         };
     }
 
-    private JsonNode readElement(String shapeName, XmlParser.XmlElement element) {
+    private JsonNode readElement(String shapeName, XmlParser.XmlElement element, DateTimeFormatter timestamps) {
         JsonNode shape = shapes.path(shapeName);
         if (JsonNodes.asBoolean(shape.path("sensitive"), false)) {
             return null;
@@ -426,7 +435,8 @@ public final class CloudTrailShapes {
                 JsonNode members = shape.path("members");
                 for (XmlParser.XmlElement child : element.children()) {
                     JsonNode member = members.path(child.name());
-                    JsonNode value = member.isString() ? readElement(JsonNodes.asText(member), child) : null;
+                    JsonNode value = member.isString()
+                            ? readElement(JsonNodes.asText(member), child, timestamps) : null;
                     if (value != null) {
                         read.set(lowerFirst(child.name()), value);
                     }
@@ -436,7 +446,7 @@ public final class CloudTrailShapes {
             case "list" -> {
                 ArrayNode read = MAPPER.createArrayNode();
                 for (XmlParser.XmlElement child : element.children()) {
-                    JsonNode value = readElement(JsonNodes.asText(shape.path("member")), child);
+                    JsonNode value = readElement(JsonNodes.asText(shape.path("member")), child, timestamps);
                     if (value != null) {
                         read.add(value);
                     }
@@ -449,21 +459,23 @@ public final class CloudTrailShapes {
                     XmlParser.XmlElement key = entry.child("key");
                     XmlParser.XmlElement value = entry.child("value");
                     if (key != null) {
-                        JsonNode entryValue = value == null ? null : readElement(JsonNodes.asText(shape.path("value")), value);
+                        JsonNode entryValue = value == null ? null
+                                : readElement(JsonNodes.asText(shape.path("value")), value, timestamps);
                         read.set(key.text(), entryValue == null ? MAPPER.nullNode() : entryValue);
                     }
                 }
                 yield read;
             }
-            default -> element.text().isEmpty() ? null : scalar(JsonNodes.asText(shape.path("type")), element.rawText(), true);
+            default -> element.text().isEmpty() ? null
+                    : scalar(JsonNodes.asText(shape.path("type")), element.rawText(), timestamps);
         };
     }
 
     /**
      * A scalar as its shape types it; a value that does not read as its type is kept as the text
-     * sent. A timestamp is rewritten only in a result, as CloudTrail writes one there.
+     * sent. A timestamp is rewritten in {@code timestamps} when given, as CloudTrail writes one in a result.
      */
-    private static JsonNode scalar(String type, String value, boolean inResult) {
+    private static JsonNode scalar(String type, String value, DateTimeFormatter timestamps) {
         if (value == null) {
             return null;
         }
@@ -487,9 +499,9 @@ public final class CloudTrailShapes {
                 }
             }
             case "timestamp" -> {
-                if (inResult) {
+                if (timestamps != null) {
                     try {
-                        return MAPPER.getNodeFactory().textNode(RECORD_TIMESTAMP.format(Instant.parse(trimmed)));
+                        return MAPPER.getNodeFactory().textNode(timestamps.format(Instant.parse(trimmed)));
                     } catch (DateTimeParseException expected) {
                         // Not an ISO 8601 instant: kept as the text sent.
                     }

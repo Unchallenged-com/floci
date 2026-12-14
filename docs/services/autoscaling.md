@@ -365,6 +365,11 @@ unsupported, as in EC2, and reports a failed scaling activity without allocating
 
 Target tracking policies preserve `TargetTrackingConfiguration` for predefined metrics. `DescribePolicies` returns `PredefinedMetricSpecification.PredefinedMetricType`, `TargetValue`, and `EstimatedInstanceWarmup` when present.
 
+## CloudTrail
+
+The Auto Scaling calls Floci serves, the ones IAM enforcement refuses included, are recorded in CloudTrail
+([CloudTrail, Auto Scaling Coverage](cloudtrail.md#auto-scaling-coverage)).
+
 ## Configuration
 
 | Variable | Default | Description |
