@@ -149,6 +149,15 @@ public final class CloudTrailShapes {
     }
 
     /**
+     * As {@link #result(String, String)}, a timestamp written in {@code timestamps}: Auto Scaling's records
+     * write one in ISO 8601 to the second ({@code "startTime": "2026-09-27T10:33:10Z"}), where IAM's write
+     * {@code "Jul 19, 2023 9:25:09 PM"}.
+     */
+    public ObjectNode result(String operation, String xml, DateTimeFormatter timestamps) {
+        return result(operation, xml, new QueryStyle(null, false, timestamps, false));
+    }
+
+    /**
      * How a service's CloudTrail records write the members of a Query call, where they differ from the
      * call as sent: {@code sensitiveValue}, when set, writes a member the model marks sensitive as that
      * text rather than leaving it out, {@code loneStructureUnwrapped} writes a result whose one member

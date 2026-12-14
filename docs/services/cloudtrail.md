@@ -1253,6 +1253,29 @@ WebSocket APIs (V2) alike, under the call's own name.
   with `"requestParameters": null` and the message its refusal answers with.
 - The calls an API's clients make to it (`execute-api`) are not API Gateway's API, and are not recorded here.
 
+## Auto Scaling Coverage
+
+Floci records the Amazon EC2 Auto Scaling calls it serves (`autoscaling-cloudtrail-events.json`): "Amazon EC2 Auto
+Scaling logs all Auto Scaling control plane operations as management events"
+([Auto Scaling guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/logging-using-cloudtrail.html)).
+
+- `eventSource` is `autoscaling.amazonaws.com`, with no `apiVersion` and no `resources`, as in the guide's
+  `CreateLaunchConfiguration` example. `readOnly` is `true` for the calls AWS's service reference
+  ([`autoscaling.json`](https://servicereference.us-east-1.amazonaws.com/v1/autoscaling/autoscaling.json)) gives no
+  mutating access level (the `Describe*` calls).
+- `requestParameters` and `responseElements` hold the members as botocore's Auto Scaling model names and types them
+  (`autoscaling-cloudtrail-shapes.json`): `"vPCZoneIdentifier"`, `"instanceIds": ["i-..."]`. A timestamp in the
+  answer is written to the second (`"startTime": "2026-09-27T10:33:10Z"`).
+- `CreateAutoScalingGroup`, `UpdateAutoScalingGroup` and `DeleteAutoScalingGroup` carry the group's ID, the UUID its
+  ARN holds, as `"additionalEventData": {"GroupId": "..."}` when they succeed.
+- `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
+- A failed call keeps its members, under its error's shape name (`AlreadyExistsFault`, `ResourceInUseFault`), and a
+  `ValidationError` as `ValidationException`. A request the model's constraints refuse ("1 validation error
+  detected: ...") is recorded with `"requestParameters": null`, as is a call IAM enforcement refuses, recorded as
+  `AccessDenied` with the message its refusal answers with.
+- A launch configuration's `userData` is left out of the record: no record shows how CloudTrail writes it.
+- Application Auto Scaling, whose records share the event source, is not recorded here.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
