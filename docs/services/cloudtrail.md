@@ -393,9 +393,9 @@ recorded.
   access level (`make cloudtrail-events-sync`).
 - `requestParameters` and `responseElements` hold the members as botocore's DynamoDB and DynamoDB Streams models name
   and type them (`"tableName"`, `"tableDescription"`, `dynamodb-cloudtrail-shapes.json`,
-  `dynamodbstreams-cloudtrail-shapes.json`), timestamps in an answer written as the guide's `UpdateTable` entry writes
-  them (`"creationDateTime": "May 3, 2015 11:34:14 PM"`); `responseElements` is `null` for a read-only call, for a call
-  that answers nothing and for a failed one.
+  `dynamodbstreams-cloudtrail-shapes.json`), timestamps in ISO 8601 to the second, as 2026 records write them
+  (`"creationDateTime": "2026-09-17T08:49:08Z"`); `responseElements` is `null` for a read-only call, for a call that
+  answers nothing and for a failed one.
 - `resources` names the table a `DescribeTable` names by its name, as
   `[{"accountId": ..., "type": "AWS::DynamoDB::Table", "ARN": ...}]`, as 2026 records of that call do. The other
   records carry none, as a 2026 `ListTables` record does; no record from 2024 on shows one on the others.
