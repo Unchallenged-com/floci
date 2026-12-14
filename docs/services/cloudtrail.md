@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data and management events, IAM and STS API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management and ECS API calls, Organizations service events, sign-in and IAM Identity Center token calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management, ECS, CloudWatch, Systems Manager and EC2 Instance Connect API calls, Organizations service events, sign-in and IAM Identity Center token calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -164,7 +164,7 @@ recorded.
 
 ## Encryption and CloudWatch Logs settings
 
-`CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).
+`CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. Log files are not encrypted, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused); the log group and the topic receive what the trail delivers ([CloudWatch Logs and SNS delivery](#cloudwatch-logs-and-sns-delivery)).
 
 ## S3 Coverage
 
@@ -688,6 +688,73 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
 - The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task is recorded as the call of
   the role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
   with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded.
+## CloudWatch Coverage
+
+"CloudWatch supports logging the following actions as events in CloudTrail log files"
+([CloudWatch User Guide](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/logging_cw_api_calls.html)).
+Floci records those calls (`cloudwatch-cloudtrail-events.json`) under their own names, with `DeleteAlarms` for the
+guide's `DeleteAlarmActions`, which is no CloudWatch action, whether they are made over the Query protocol, JSON or
+CBOR. The metric calls (`PutMetricData`, `GetMetricData`, `GetMetricStatistics`, `ListMetrics`) are data events and are
+not recorded here.
+
+- `eventSource` is `monitoring.amazonaws.com`. `requestParameters` are the request's members with a lower first letter,
+  typed as botocore's CloudWatch model types them, a list as a JSON array (`"alarmNames": ["cpu-mon"]`,
+  `"threshold": 80.0`), read from a Query form or a JSON body alike.
+- `responseElements` is the answer in the same form; `null` for a read-only call (`DescribeAlarms`), a call that answers
+  nothing (`PutMetricAlarm`, `DeleteAlarms`, `SetAlarmState`) and a failed one.
+- A failed call keeps its members, under the code it answered (`ResourceNotFound`); a call IAM enforcement refuses is
+  recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as `DescribeAlarms` (2025, 2026) and `DeleteAlarms` (2024) records show none. A
+  `ListDashboards` AWS Resource Explorer makes names `AWS::CloudWatch::Metric`; such calls are not emulated.
+
+## Systems Manager Coverage
+
+"Systems Manager logs all control plane operations to CloudTrail as management events"
+([Systems Manager User Guide](https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-cloudtrail-logs.html)),
+so every Systems Manager operation Floci serves is recorded (`ssm-cloudtrail-events.json`): one Systems Manager ran, one
+it answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement refused.
+
+- `eventSource` is `ssm.amazonaws.com`. `readOnly` is `true` for the calls AWS's service reference
+  ([`ssm.json`](https://servicereference.us-east-1.amazonaws.com/v1/ssm/ssm.json)) gives no Write, Permissions
+  management or Tagging access level (`GetParameter`, `GetParameters`, `DescribeParameters`, `GetCommandInvocation`,
+  ...).
+- `requestParameters` and `responseElements` hold the request's and the result's members with a lower first letter,
+  typed as botocore's SSM model types them (`"instanceIds": [...]`, `"withDecryption": true`,
+  `ssm-cloudtrail-shapes.json`). A member the model marks sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`, as
+  `SendCommand` records write its `parameters`: neither the commands a `SendCommand` runs nor the value a
+  `PutParameter` stores reaches a record. A timestamp is written as those records write one
+  (`"expiresAfter": "Aug 2, 2024, 11:08:56 AM"`).
+- Session Manager's calls are recorded as the others: `StartSession`, `ResumeSession` and `TerminateSession` as writes,
+  `DescribeSessions` and `GetConnectionStatus` as reads. The token a `StartSession` or `ResumeSession` answers, which
+  opens the session's data channel, is written `"Value hidden due to security reasons."`, as `StartSession` records
+  write its `tokenValue`; its `sessionId` and `streamUrl` are recorded as answered.
+- `responseElements` is `null` for a read-only call, so no value a `GetParameter` or `GetParameters` decrypts is
+  recorded, for a call that answers nothing (`ModifyDocumentPermission`) and for a failed one.
+- A `GetParameters` record lists the parameters it read in `resources`, each by its `ARN` and `accountId`.
+- An error is recorded under its code (`ParameterNotFound`), with Systems Manager's message. A call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+
+Not recorded: the data events (`CreateControlChannel`, `OpenControlChannel`, `RequestManagedInstanceRoleToken`), the
+calls of the agent's own endpoints (`UpdateInstanceInformation`, `ec2messages`), and the members a record carries that
+the model does not (`SendCommand`'s `interactive`).
+
+## EC2 Instance Connect Coverage
+
+"The page displays the events that correspond to the SendSSHPublicKey API calls"
+([Amazon EC2 User Guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitor-with-cloudtrail.html#ec2-instance-connect-cloudtrail)):
+Floci records `SendSSHPublicKey` and `SendSerialConsoleSSHPublicKey` (`ec2-instance-connect-cloudtrail-events.json`),
+neither read-only, whether they succeed, fail (a serial console key always fails, with
+`SerialConsoleSessionUnsupportedException`) or are refused by IAM enforcement.
+
+- `eventSource` is `ec2-instance-connect.amazonaws.com`. `requestParameters` carry "the destination instance ID, OS
+  username, and public key", named as botocore's model names them with a lower first letter, as records since 2024 do
+  (`"instanceId"`, `"instanceOSUser"`, `"sSHPublicKey"`), rather than as the guide's 2018 example does.
+- `responseElements` is the answer (`"requestId"`, `"success": true`), whose `requestId` is the record's `requestID`;
+  `null` for a failed call.
+- A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
+  refusal answers with.
+
+Not recorded: `OpenTunnel`, the connection an EC2 Instance Connect Endpoint logs.
 
 ## EventBridge delivery
 
@@ -711,6 +778,27 @@ trails select it:
 - Delivery runs in the background on two workers with a bounded queue of 256 events, so a slow target never holds the
   call. It is best effort: a full queue drops the event, and an emulator reset discards queued events and waits up to
   30 seconds for active deliveries before storage is cleared.
+
+## CloudWatch Logs and SNS delivery
+
+Each log file a trail writes to its bucket is also sent to the trail's log group and its topic, when it names them:
+
+- **CloudWatch Logs**
+  ([CloudTrail User Guide](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html)):
+  each record is one event of the stream `<account_ID>_CloudTrail_<trail_region>`, created when missing, which a
+  multi-Region trail's records from every Region share. The event's message is the record and its timestamp the time
+  of delivery. CloudTrail writes them as the trail's `CloudWatchLogsRoleArn`: with IAM enforcement on, the role must
+  trust `cloudtrail.amazonaws.com` and allow `logs:CreateLogStream` and `logs:PutLogEvents` on the stream. A record over
+  256 KB is not sent. The log group's metric filters and subscription filters see the events as any others.
+- **SNS**
+  ([CloudTrail User Guide](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/configure-sns-notifications-for-cloudtrail.html)):
+  one notification for each log file, whose `Message` is `{"s3Bucket": "<bucket>", "s3ObjectKey": ["AWSLogs/..."]}`, to
+  the topic `SnsTopicName` names, by its name in the trail's Region or by its ARN. With IAM enforcement on, the topic's
+  policy must allow `cloudtrail.amazonaws.com` to publish.
+- `GetTrailStatus` reports each one's latest delivery as `LatestCloudWatchLogsDeliveryTime` and
+  `LatestNotificationTime`, and a delivery that failed or was refused as `LatestCloudWatchLogsDeliveryError` and
+  `LatestNotificationError` (`AccessDeniedException: ...`, `AuthorizationError: ...`, or the error the service answered),
+  until a delivery succeeds.
 
 ## Management events and selectors
 

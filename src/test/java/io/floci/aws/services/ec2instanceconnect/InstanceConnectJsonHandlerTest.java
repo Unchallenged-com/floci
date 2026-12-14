@@ -79,7 +79,8 @@ class InstanceConnectJsonHandlerTest {
         RequestCallerResolver callers = mock(RequestCallerResolver.class);
         when(callers.caller()).thenReturn(new CallerArns(CALLER, "arn:aws:iam::000000000000:role/admin",
                 CallerArns.TYPE_ASSUMED_ROLE, "AROAEXAMPLE:session", null));
-        return new InstanceConnectJsonHandler(ec2, keys, callers, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new InstanceConnectJsonHandler(ec2, keys, callers, mapper, mock(InstanceConnectCloudTrailEvents.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

@@ -21,6 +21,10 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - EC2 (https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html): every EC2 API call
   is a management event, but an EC2 record's members follow EC2's own schema rather than botocore's,
   so Floci records only the calls whose record a recent capture shows (Ec2CloudTrailEvents).
+- CloudWatch (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/logging_cw_api_calls.html): "CloudWatch
+  supports logging the following actions as events in CloudTrail log files", followed by the list, whose
+  `DeleteAlarmActions` is no CloudWatch action: records of `DeleteAlarms` (2024) show it is that call.
+  `PutMetricData`, `GetMetricData` and the other metric calls are data events.
 - Lambda (https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html): "Lambda supports
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
@@ -37,6 +41,15 @@ carries, so it stays in SERVICES below, as the guide lists them:
   call but the data events the guide lists (Poll, StartTelemetrySession, PutSystemLogEvents), none of
   which botocore models; the file lists the ones Floci serves, which regen_ecs_cloudtrail_shapes.py vendors
   the shapes of.
+- EC2 Instance Connect (https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitor-with-cloudtrail.html, "Audit
+  connections made using EC2 Instance Connect"): the event history shows "the events that correspond to the
+  SendSSHPublicKey API calls" under the event source `ec2-instance-connect.amazonaws.com`, and records of
+  SendSerialConsoleSSHPublicKey (November 2024) show it a management event too. OpenTunnel, which the
+  EC2 Instance Connect Endpoint guide lists, is not an API call Floci records here.
+- Systems Manager (https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-cloudtrail-logs.html):
+  "Systems Manager logs all control plane operations to CloudTrail as management events", so every
+  operation of botocore's SSM model Floci serves. CreateControlChannel, OpenControlChannel and
+  RequestManagedInstanceRoleToken are data events.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -111,6 +124,24 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"ListMessageMoveTasks": True, "DeleteQueue": False},
     ),
+    "cloudwatch": Service(
+        guide="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/logging_cw_api_calls.html",
+        # The guide's list, with DeleteAlarms for its DeleteAlarmActions, which is no CloudWatch action:
+        # DeleteAlarms is recorded as a management event (2024 records of a call and of a refusal).
+        management_events=(
+            "DeleteAlarms", "DeleteAnomalyDetector", "DeleteDashboards", "DeleteInsightRules",
+            "DeleteMetricDataQueryDefinition", "DeleteMetricStream", "DescribeAlarmHistory", "DescribeAlarms",
+            "DescribeAlarmsForMetric", "DescribeAnomalyDetectors", "DescribeInsightRules",
+            "DisableAlarmActions", "DisableInsightRules", "EnableAlarmActions", "EnableInsightRules",
+            "GetDashboard", "GetInsightRuleReport", "GetMetricDataQueryDefinition", "GetMetricStream",
+            "ListDashboards", "ListManagedInsightRules", "ListMetricDataQueryDefinitions", "ListMetricStreams",
+            "ListTagsForResource", "PutAnomalyDetector", "PutCompositeAlarm", "PutDashboard", "PutInsightRule",
+            "PutLogAlarm", "PutManagedInsightRules", "PutMetricAlarm", "PutMetricDataQueryDefinition",
+            "PutMetricStream", "SetAlarmState", "StartMetricStreams", "StopMetricStreams", "TagResource",
+            "UntagResource",
+        ),
+        read_only_anchors={"DescribeAlarms": True, "DeleteAlarms": False},
+    ),
     "ec2": Service(
         guide="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html",
         management_events=(
@@ -148,6 +179,11 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"DescribeClusters": True, "ListClusters": True, "DeleteCluster": False,
                            "ExecuteCommand": False},
+    ),
+    "ec2-instance-connect": Service(
+        guide="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitor-with-cloudtrail.html",
+        management_events=("SendSSHPublicKey", "SendSerialConsoleSSHPublicKey"),
+        read_only_anchors={"SendSSHPublicKey": False, "SendSerialConsoleSSHPublicKey": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
@@ -304,6 +340,26 @@ SERVICES: dict[str, Service] = {
             "UpdateLogAnomalyDetector",
         ),
         read_only_anchors={"DescribeLogGroups": True, "DeleteLogGroup": False},
+    ),
+    "ssm": Service(
+        guide="https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-cloudtrail-logs.html",
+        # Every control plane operation is a management event; these are the ones Floci serves
+        # (tools/aws/regen_ssm_cloudtrail_shapes.py vendors the same list's shapes).
+        management_events=(
+            "AddTagsToResource", "CancelCommand", "CreateAssociation", "CreateDocument", "DeleteAssociation",
+            "DeleteDocument", "DeleteParameter", "DeleteParameters", "DeleteResourcePolicy", "DescribeAssociation",
+            "DescribeDocument", "DescribeDocumentPermission", "DescribeInstanceInformation",
+            "DescribeMaintenanceWindows", "DescribeParameters", "DescribePatchBaselines", "DescribeSessions",
+            "GetCommandInvocation", "GetConnectionStatus", "GetDefaultPatchBaseline", "GetDocument", "GetParameter",
+            "GetParameterHistory", "GetParameters", "GetParametersByPath", "GetResourcePolicies", "GetServiceSetting",
+            "LabelParameterVersion", "ListAssociations", "ListCommandInvocations", "ListCommands", "ListDocuments",
+            "ListTagsForResource", "ModifyDocumentPermission", "PutParameter", "PutResourcePolicy",
+            "RemoveTagsFromResource", "ResetServiceSetting", "ResumeSession", "SendCommand", "StartSession",
+            "TerminateSession", "UnlabelParameterVersion", "UpdateAssociation", "UpdateDocument",
+            "UpdateServiceSetting",
+        ),
+        read_only_anchors={"GetParameter": True, "GetCommandInvocation": True, "SendCommand": False,
+                           "ModifyDocumentPermission": False},
     ),
     "secretsmanager": Service(
         guide="https://docs.aws.amazon.com/secretsmanager/latest/userguide/cloudtrail_log_entries.html",
