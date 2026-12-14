@@ -447,6 +447,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_route53resolver_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_bedrock_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_events_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_guardduty_cloudtrail_shapes.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -843,6 +844,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
+	@$(PYTHON) tools/aws/regen_guardduty_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/guardduty-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(MAKE) --no-print-directory iam-passed-roles-check
 	@$(MAKE) --no-print-directory iam-passed-network-connectors-check
 	@$(MAKE) --no-print-directory iam-tag-on-create-check
@@ -955,6 +962,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/route53-cloudtrail-events.json src/main/resources/aws/route53resolver-cloudtrail-events.json \
 	src/main/resources/aws/bedrock-cloudtrail-events.json \
 	src/main/resources/aws/events-cloudtrail-events.json \
+	src/main/resources/aws/guardduty-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py
 # The generator reads botocore's models, those of the pinned botocore, through the modules it imports, so they and the
