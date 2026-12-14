@@ -383,7 +383,8 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
   (`"clusterName"`, `"cluster": {"clusterArn", "status", ...}`, `ecs-cloudtrail-shapes.json`). A member the model marks
   sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`: a container's or a container override's `environment`, a
   container's `repositoryCredentials`, and the `tokenValue` of the session `ExecuteCommand` opens, whose `sessionId` and
-  `streamUrl` are kept. A timestamp in the answer is written with a comma after the year (`"Jun 20, 2023, 4:34:38 AM"`).
+  `streamUrl` are kept. A timestamp is written in ISO 8601 to the second, as 2026 records write a task definition's
+  `registeredAt` (`"2026-09-27T04:31:42Z"`).
 - `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
 - A failed call keeps its members, under its error's name (`ClusterNotFoundException`, `InvalidParameterException`);
   a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its

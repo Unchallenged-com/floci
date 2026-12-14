@@ -20,6 +20,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.function.Supplier;
 
 /**
@@ -52,11 +54,11 @@ public class EcsCloudTrailEvents implements ManagementEventSource {
      * How an ECS record writes a call's members: a member botocore's model marks sensitive is written
      * {@code "HIDDEN_DUE_TO_SECURITY_REASONS"}, as RunTask records of 2025 write a container override's
      * {@code "environment"} and ExecuteCommand records of 2026 the session's {@code "tokenValue"}; a timestamp
-     * is written with a comma after the year, as an ECS RunTask record writes a task's {@code "createdAt"}
-     * ({@code "Jun 20, 2023, 4:34:38 AM"}).
+     * is written in ISO 8601 to the second, as eventVersion 1.11 records of 2026 write a task definition's
+     * {@code "registeredAt"} and a task's {@code "createdAt"} ({@code "2026-09-27T04:31:42Z"}).
      */
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
-            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA, CloudTrailShapes.HIDDEN);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC), CloudTrailShapes.HIDDEN);
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
