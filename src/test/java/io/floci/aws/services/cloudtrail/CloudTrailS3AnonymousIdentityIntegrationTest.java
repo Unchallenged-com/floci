@@ -7,16 +7,23 @@ import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
 import io.restassured.path.xml.XmlPath;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -30,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An unsigned S3 request is recorded with the anonymous caller CloudTrail names, not as one of the
- * account's identities.
+ * account's identities; a presigned one as its signer, authenticated by its query string.
  */
 @QuarkusTest
 class CloudTrailS3AnonymousIdentityIntegrationTest {
@@ -95,12 +102,9 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
         String destBucket = "signed-dest-" + suffix;
         String userName = "signer-" + suffix;
         startTrail("signed-" + suffix, destBucket, sourceBucket);
-        given().formParam("Action", "CreateUser").formParam("UserName", userName)
-                .header("Authorization", IAM_AUTH).when().post("/").then().statusCode(200);
-        XmlPath key = given().formParam("Action", "CreateAccessKey").formParam("UserName", userName)
-                .header("Authorization", IAM_AUTH).when().post("/").then().statusCode(200).extract().xmlPath();
-        String keyId = key.getString("CreateAccessKeyResponse.CreateAccessKeyResult.AccessKey.AccessKeyId");
-        String secret = key.getString("CreateAccessKeyResponse.CreateAccessKeyResult.AccessKey.SecretAccessKey");
+        String[] key = accessKey(userName);
+        String keyId = key[0];
+        String secret = key[1];
 
         given().filter(S3RequestSigner.signedAs(keyId, secret)).body("signed")
                 .when().put("/" + sourceBucket + "/signed.txt").then().statusCode(200);
@@ -111,6 +115,62 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
         assertEquals(userName, put.path("userIdentity").path("userName").asString(), put.toString());
         assertEquals("SigV4", put.path("additionalEventData").path("SignatureVersion").asString(), put.toString());
         assertFalse(put.has("sharedEventID"), put.toString());
+    }
+
+    @Test
+    void aPresignedRequestIsRecordedAsItsSignerAuthenticatedByItsQueryString() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceBucket = "presigned-source-" + suffix;
+        String destBucket = "presigned-dest-" + suffix;
+        String userName = "presigner-" + suffix;
+        startTrail("presigned-" + suffix, destBucket, sourceBucket);
+        String[] key = accessKey(userName);
+        given().body("presigned").when().put("/" + sourceBucket + "/presigned.txt").then().statusCode(200);
+
+        try (S3Presigner presigner = presigner(key[0], key[1])) {
+            URI read = URI.create(presigner.presignGetObject(r -> r.signatureDuration(Duration.ofMinutes(10))
+                    .getObjectRequest(o -> o.bucket(sourceBucket).key("presigned.txt"))).url().toString());
+            URI upload = URI.create(presigner.presignCreateMultipartUpload(r -> r
+                    .signatureDuration(Duration.ofMinutes(10))
+                    .createMultipartUploadRequest(o -> o.bucket(sourceBucket).key("upload.bin"))).url().toString());
+            given().urlEncodingEnabled(false).when().get(read).then().statusCode(200);
+            given().urlEncodingEnabled(false).when().post(upload).then().statusCode(200);
+        }
+        writer.flushNow();
+
+        List<JsonNode> records = records(destBucket, sourceBucket);
+        for (JsonNode call : List.of(only(records, "GetObject", false),
+                only(records, "CreateMultipartUpload", false))) {
+            assertEquals("IAMUser", call.path("userIdentity").path("type").asString(), call.toString());
+            assertEquals(userName, call.path("userIdentity").path("userName").asString(), call.toString());
+            assertEquals(key[0], call.path("userIdentity").path("accessKeyId").asString(), call.toString());
+            assertEquals("SigV4", call.path("additionalEventData").path("SignatureVersion").asString(),
+                    call.toString());
+            assertEquals("QueryString", call.path("additionalEventData").path("AuthenticationMethod").asString(),
+                    call.toString());
+            assertFalse(call.has("sharedEventID"), call.toString());
+        }
+    }
+
+    /** A new IAM user's access key ID and secret. */
+    private static String[] accessKey(String userName) {
+        given().formParam("Action", "CreateUser").formParam("UserName", userName)
+                .header("Authorization", IAM_AUTH).when().post("/").then().statusCode(200);
+        XmlPath key = given().formParam("Action", "CreateAccessKey").formParam("UserName", userName)
+                .header("Authorization", IAM_AUTH).when().post("/").then().statusCode(200).extract().xmlPath();
+        return new String[] {
+            key.getString("CreateAccessKeyResponse.CreateAccessKeyResult.AccessKey.AccessKeyId"),
+            key.getString("CreateAccessKeyResponse.CreateAccessKeyResult.AccessKey.SecretAccessKey")
+        };
+    }
+
+    private static S3Presigner presigner(String accessKeyId, String secret) {
+        return S3Presigner.builder()
+                .region(Region.US_EAST_1)
+                .endpointOverride(URI.create("http://localhost:" + RestAssured.port))
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId, secret)))
+                .build();
     }
 
     private void startTrail(String trailName, String destBucket, String sourceBucket) {

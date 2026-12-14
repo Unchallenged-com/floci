@@ -117,7 +117,7 @@ class S3LegacyHeaderAccountIntegrationTest {
             given().header("Authorization", LEGACY).body("owned-data")
                     .put("/" + bucket + "/object.txt").then().statusCode(200);
             assertEquals(ACCOUNT, eventAccount.get());
-            assertEquals(ACCOUNT, recorded.get().accessKeyId());
+            assertEquals(ACCOUNT, recorded.get().authentication().accessKeyId());
             assertEquals("PutObject", recorded.get().eventName());
         } finally {
             given().header("Authorization", MODERN).delete("/" + bucket + "/object.txt");
