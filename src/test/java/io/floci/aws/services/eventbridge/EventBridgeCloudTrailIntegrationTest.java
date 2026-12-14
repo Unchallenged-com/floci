@@ -53,8 +53,8 @@ class EventBridgeCloudTrailIntegrationTest {
 
     private static final String REGION = "us-east-1";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
-    /** A timestamp as an EventBridge record writes one ({@code "Mar 7, 2026, 12:51:07 AM"}). */
-    private static final String RECORD_TIME = "[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} [AP]M";
+    /** A timestamp as a 2026 EventBridge record writes one ({@code "2026-09-26T22:25:32Z"}). */
+    private static final String RECORD_TIME = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z";
 
     @TestHTTPResource("/")
     static URI baseUri;
@@ -131,6 +131,7 @@ class EventBridgeCloudTrailIntegrationTest {
         assertThat(created.toString().contains("s3cr3t"), equalTo(false));
         assertThat(created.path("responseElements").path("connectionArn").asString(), not(emptyOrNullString()));
         assertThat(created.path("responseElements").path("creationTime").asString(), matchesPattern(RECORD_TIME));
+        assertThat(created.path("responseElements").path("lastModifiedTime").asString(), matchesPattern(RECORD_TIME));
 
         JsonNode missing = only(records, "DisableRule", true);
         assertThat(missing.path("errorCode").asString(), equalTo("ResourceNotFoundException"));

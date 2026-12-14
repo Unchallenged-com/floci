@@ -20,6 +20,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.function.Supplier;
 
 /**
@@ -35,8 +37,10 @@ import java.util.function.Supplier;
  * example and a {@code DeleteRule} record of 2024: {@code eventSource} {@code events.amazonaws.com},
  * {@code requestParameters} and {@code responseElements} the request's and the result's members as
  * botocore's model names and types them ({@code "name"}, {@code "eventPattern"}, {@code "ruleArn"}),
- * and {@code "apiVersion": "2015-10-07"}. A timestamp is written as the page's {@code PutPartnerEvents}
- * example writes its entry's {@code time} ({@code "Mar 7, 2026, 12:51:07 AM"}), and a member the model
+ * and {@code "apiVersion": "2015-10-07"}. A timestamp is written in ISO 8601 to the second, as
+ * eventVersion 1.11 records of 2026 write a connection's {@code "creationTime"} and a replay's
+ * {@code "eventStartTime"} ({@code "2026-09-26T22:25:32Z"}); the comma form of the page's {@code PutPartnerEvents} example
+ * ({@code "Mar 7, 2026, 12:51:07 AM"}) is a data event's entry, not recorded here. A member the model
  * marks sensitive, such as a connection's API key, password or client secret, is left out.
  * {@code responseElements} is null for a read-only call, for a call that answers nothing and for a failed
  * one. A call IAM enforcement refuses is recorded as records of 2024 show one: {@code AccessDenied},
@@ -56,7 +60,7 @@ public class EventBridgeCloudTrailEvents implements ManagementEventSource {
     /** The API version EventBridge records carry: botocore's model is {@code events/2015-10-07}. */
     private static final String API_VERSION = "2015-10-07";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
-            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC));
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
