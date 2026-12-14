@@ -199,7 +199,9 @@ botocore's S3 model, the S3 user guide's [data events table](https://docs.aws.am
 `PutObjectLockRetention`. A refused management event, such as `ListBuckets` or `PutBucketVersioning`, is recorded
 as a management event, under the name above. A request refused for a permission it needs besides its own, such as
 `s3:PutObjectTagging` for an upload that sets tags, is recorded as the operation. A browser `POST` upload, whose
-credential is in its form fields, is recorded as `PostObject` when IAM refuses it.
+credential is in its form fields, is recorded as `PostObject` when IAM refuses it. A refused call records, as any
+failed call does, the size of the `AccessDenied` document it is answered with as `bytesTransferredOut`, a `HEAD`'s
+too.
 
 ## IAM Coverage
 

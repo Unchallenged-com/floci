@@ -103,6 +103,48 @@ class CloudTrailS3DenialIntegrationTest {
         assertThat(records.get(2).path("additionalEventData").path("x-amz-id-2").asString(), equalTo(putHostId));
     }
 
+    /**
+     * A refused data event counts the AccessDenied document S3 answers with as sent, a HEAD too, which sends it to a
+     * GET alone: S3's records of a refused HeadObject carry the size of the document a GetObject of the key gets.
+     */
+    @Test
+    void aRefusedDataEventRecordsTheAccessDeniedDocumentAsTransferredOut() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-deny-bytes-" + suffix;
+        String logs = "ct-deny-bytes-logs-" + suffix;
+        for (String name : List.of(bucket, logs)) {
+            given().port(baseUri.getPort()).header("Authorization", auth(ACCOUNT, "s3"))
+                    .when().put("/" + name).then().statusCode(200);
+            cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(ACCOUNT, "s3"), name));
+        }
+        CloudTrailRequests.startS3Trail(cleanup, auth(ACCOUNT, "cloudtrail"), "ct-deny-bytes-" + suffix, logs,
+                bucket);
+        String key = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), auth(ACCOUNT, "iam"),
+                "ct-deny-bytes-user-" + suffix).accessKeyId();
+
+        int get = given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
+                .when().get("/" + bucket + "/refused.txt").then().statusCode(403).extract().asByteArray().length;
+        given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
+                .when().head("/" + bucket + "/refused.txt").then().statusCode(403);
+        int put = given().port(baseUri.getPort()).header("Authorization", auth(key, "s3")).body("x")
+                .when().put("/" + bucket + "/refused.txt").then().statusCode(403).extract().asByteArray().length;
+
+        writer.flushNow();
+        List<JsonNode> records = CloudTrailLogFiles.records(logs, auth(ACCOUNT, "s3")).stream()
+                .filter(record -> key.equals(record.path("userIdentity").path("accessKeyId").asString()))
+                .toList();
+        assertThat(records.stream().map(record -> record.path("eventName").asString()).toList(),
+                contains("GetObject", "HeadObject", "PutObject"));
+        List<Integer> sizes = List.of(get, get, put);
+        for (int i = 0; i < records.size(); i++) {
+            assertThat(records.get(i).path("eventName").asString(), records.get(i).path("errorCode").asString(),
+                    equalTo("AccessDenied"));
+            assertThat(records.get(i).path("eventName").asString(),
+                    records.get(i).path("additionalEventData").path("bytesTransferredOut").asLong(-1L),
+                    equalTo((long) sizes.get(i)));
+        }
+    }
+
     @Test
     void aRefusedRequestIsRecordedWithTheWayItAuthenticated() throws IOException {
         String suffix = UUID.randomUUID().toString().substring(0, 8);

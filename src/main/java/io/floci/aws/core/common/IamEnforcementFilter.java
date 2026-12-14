@@ -2345,7 +2345,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                         loggable(resource));
             }
 
-            cloudTrailService.emitS3DataEvent(CloudTrailService.S3EventInput.builder()
+            // Recorded once the refusal is answered, with the AccessDenied document it is answered with as
+            // bytesTransferredOut and the exchange as it ended; at once, with the exchange so far, off a request.
+            S3CloudTrailFilter.recordOnResponse(cloudTrailService, current, CloudTrailService.S3EventInput.builder()
                     .region(region)
                     .eventName(eventName)
                     .bucketName(bucket)
@@ -2358,8 +2360,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     .queryParameters(queryParameters)
                     .requestHeaders(requestHeaders)
                     .eventTimeMillis(System.currentTimeMillis())
-                    .exchange(S3RequestTrace.of(current).end(Response.Status.FORBIDDEN.getStatusCode()))
-                    .build());
+                    .exchange(S3RequestTrace.of(current).end(Response.Status.FORBIDDEN.getStatusCode())));
         } catch (RuntimeException e) {
             LOG.warnv(e, "CloudTrail denial emission failed for {0} on {1}", eventName, loggable(resource));
         }
