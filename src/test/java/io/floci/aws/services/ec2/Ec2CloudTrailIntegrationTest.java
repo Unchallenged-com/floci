@@ -348,6 +348,41 @@ class Ec2CloudTrailIntegrationTest {
     }
 
     @Test
+    void imageAndSnapshotAttributeCallsRecordTheirAttributeType() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ec2-logs-" + suffix;
+        startTrail(account, "ct-ec2-" + suffix, logs);
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), "ct-user-" + suffix);
+        String snapshotId = "snap-0f91905205714259b";
+
+        // Refused, each call is recorded with its members, as the 2026 records of these refused calls show.
+        ec2(credentials.accessKeyId(), form("Action", "DescribeSnapshotAttribute", "SnapshotId", snapshotId,
+                "Attribute", "createVolumePermission")).statusCode(403);
+        ec2(credentials.accessKeyId(), form("Action", "ResetSnapshotAttribute", "SnapshotId", snapshotId,
+                "Attribute", "createVolumePermission")).statusCode(403);
+        ec2(credentials.accessKeyId(), form("Action", "DescribeImageAttribute", "ImageId", IMAGE,
+                "Attribute", "launchPermission")).statusCode(403);
+
+        List<JsonNode> records = ec2Records(account, logs);
+
+        // As 2026 records write them: CREATE_VOLUME_PERMISSION for a snapshot, the attribute as sent for an image.
+        for (String eventName : List.of("DescribeSnapshotAttribute", "ResetSnapshotAttribute")) {
+            JsonNode refused = only(records, eventName);
+            assertThat(eventName, refused.path("errorCode").asString(), equalTo("Client.UnauthorizedOperation"));
+            JsonNode request = refused.path("requestParameters");
+            assertThat(eventName, request.path("attributeType").asString(), equalTo("CREATE_VOLUME_PERMISSION"));
+            assertThat(eventName, request.path("snapshotId").asString(), equalTo(snapshotId));
+            assertThat(eventName, request.has("attribute"), equalTo(false));
+        }
+        JsonNode image = only(records, "DescribeImageAttribute").path("requestParameters");
+        assertThat(image.path("attributeType").asString(), equalTo("launchPermission"));
+        assertThat(image.path("imageId").asString(), equalTo(IMAGE));
+        assertThat(image.has("attribute"), equalTo(false));
+    }
+
+    @Test
     void vpcCallsAreRecordedInTheirSchema() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
