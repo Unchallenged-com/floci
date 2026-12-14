@@ -13,20 +13,25 @@ import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.core.common.SsrfProtection;
 import io.floci.aws.core.common.StoredResourceArns;
 import io.floci.aws.services.batch.BatchService;
+import io.floci.aws.services.ecs.EcsCloudTrailEvents;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.ecs.EcsService;
 import io.floci.aws.services.ecs.model.ContainerOverride;
+import io.floci.aws.services.ecs.model.EcsTask;
 import io.floci.aws.services.ecs.model.LaunchType;
 import io.floci.aws.services.eventbridge.model.ApiDestination;
+import io.floci.aws.services.eventbridge.model.AwsVpcConfiguration;
 import io.floci.aws.services.eventbridge.model.Connection;
 import io.floci.aws.services.eventbridge.model.EcsParameters;
 import io.floci.aws.services.eventbridge.model.HttpParameters;
 import io.floci.aws.services.eventbridge.model.InputTransformer;
+import io.floci.aws.services.eventbridge.model.NetworkConfiguration;
 import io.floci.aws.services.eventbridge.model.RedshiftDataParameters;
 import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Service;
 import io.floci.aws.services.firehose.FirehoseService;
 import io.floci.aws.services.firehose.model.Record;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
@@ -99,6 +104,8 @@ public class EventBridgeInvoker {
     private final RedshiftDataTargetSubmitter redshiftSubmitter;
     private final AppSyncTargetInvoker appSyncTargetInvoker;
     private final EventBridgeV2Service eventBridgeV2Service;
+    private final ServiceRoleSessions serviceRoleSessions;
+    private final EcsCloudTrailEvents ecsCloudTrailEvents;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -114,12 +121,13 @@ public class EventBridgeInvoker {
                               RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                               ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker,
-                              EventBridgeV2Service eventBridgeV2Service) {
+                              EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
+                              EcsCloudTrailEvents ecsCloudTrailEvents) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
-                eventBridgeV2Service);
+                eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -131,7 +139,7 @@ public class EventBridgeInvoker {
                               EmulatorConfig config, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -188,7 +196,8 @@ public class EventBridgeInvoker {
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
-                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null);
+                serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null,
+                null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -198,7 +207,8 @@ public class EventBridgeInvoker {
                                RedshiftDataService redshiftDataService, RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                                ServiceRegistry serviceRegistry, RegionResolver regionResolver, ObjectMapper objectMapper,
                                EmulatorConfig config, HttpClient httpClient, AppSyncTargetInvoker appSyncTargetInvoker,
-                               EventBridgeV2Service eventBridgeV2Service) {
+                               EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
+                               EcsCloudTrailEvents ecsCloudTrailEvents) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -214,6 +224,8 @@ public class EventBridgeInvoker {
         this.redshiftSubmitter = new RedshiftDataTargetSubmitter(redshiftDataService, objectMapper);
         this.appSyncTargetInvoker = appSyncTargetInvoker;
         this.eventBridgeV2Service = eventBridgeV2Service;
+        this.serviceRoleSessions = serviceRoleSessions;
+        this.ecsCloudTrailEvents = ecsCloudTrailEvents;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -510,25 +522,92 @@ public class EventBridgeInvoker {
     private void deliverToEcsRunTask(Target target, String payload, boolean inputOverridden, String region) {
         EcsParameters ecs = target.getEcsParameters();
         List<ContainerOverride> containerOverrides = List.of();
+        JsonNode containerOverridesNode = null;
         if (inputOverridden) {
             try {
-                containerOverrides = ecsJsonHandler.parseContainerOverrides(
-                        objectMapper.readTree(payload).path("containerOverrides"));
+                containerOverridesNode = objectMapper.readTree(payload).path("containerOverrides");
+                containerOverrides = ecsJsonHandler.parseContainerOverrides(containerOverridesNode);
             } catch (Exception e) {
+                containerOverridesNode = null;
                 LOG.warnv("EventBridge ECS target {0} InputTransformer output is not a valid TaskOverride, "
                         + "launching without container overrides: {1}", target.getArn(), e.getMessage());
             }
         }
-        ecsService.runTask(
-                target.getArn(),
-                ecs.getTaskDefinitionArn(),
-                ecs.getTaskCount() != null ? ecs.getTaskCount() : 1,
-                parseLaunchType(ecs.getLaunchType()),
-                null,
-                ecs.getGroup() != null ? ecs.getGroup() : "eventbridge",
-                containerOverrides,
-                ecsNetworkConfiguration(ecs.getNetworkConfiguration()),
-                region);
+        int count = ecs.getTaskCount() != null ? ecs.getTaskCount() : 1;
+        LaunchType launchType = parseLaunchType(ecs.getLaunchType());
+        String startedBy = ecs.getGroup() != null ? ecs.getGroup() : "eventbridge";
+        List<ContainerOverride> overrides = containerOverrides;
+        Optional<ServiceRoleSessions.Session> session = targetRoleSession(target);
+        if (session.isEmpty()) {
+            ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null, startedBy,
+                    overrides, ecsNetworkConfiguration(ecs.getNetworkConfiguration()), region);
+            return;
+        }
+        ObjectNode request = runTaskRequest(target, count, startedBy, containerOverridesNode);
+        try {
+            RequestScopes.runOnBehalf(null, null, session.get().caller(), () -> {
+                List<EcsTask> tasks;
+                try {
+                    tasks = ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null,
+                            startedBy, overrides, ecsNetworkConfiguration(ecs.getNetworkConfiguration()), region);
+                } catch (AwsException e) {
+                    ecsCloudTrailEvents.recordInProcess("RunTask", request, region, null, e);
+                    throw e;
+                }
+                ecsCloudTrailEvents.recordInProcess("RunTask", request, region, ecsJsonHandler.launchAnswer(tasks),
+                        null);
+            });
+        } finally {
+            serviceRoleSessions.close(session.get());
+        }
+    }
+
+    /**
+     * The session of {@code target}'s role EventBridge runs an ECS task with, opened for each delivery with new
+     * credentials and named by the target's 32 hexadecimal digits, the same for each of its deliveries, as 2026
+     * records of a rule's deliveries name theirs; empty without a role IAM holds, or without what records the call.
+     */
+    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target) {
+        if (serviceRoleSessions == null || ecsCloudTrailEvents == null || target.getRoleArn() == null) {
+            return Optional.empty();
+        }
+        // A target stored before targets kept a session name has none.
+        String sessionName = target.getRoleSessionName() != null
+                ? target.getRoleSessionName() : ServiceRoleSessions.hexName(32);
+        return serviceRoleSessions.open(EVENTS_PRINCIPAL, target.getRoleArn(),
+                AwsArnUtils.accountOrDefault(target.getRoleArn(), null), sessionName);
+    }
+
+    /** The RunTask request {@link #deliverToEcsRunTask} makes, with its members as the ECS API names them. */
+    private ObjectNode runTaskRequest(Target target, int count, String startedBy, JsonNode containerOverrides) {
+        EcsParameters ecs = target.getEcsParameters();
+        ObjectNode request = objectMapper.createObjectNode();
+        request.put("cluster", target.getArn());
+        request.put("taskDefinition", ecs.getTaskDefinitionArn());
+        request.put("count", count);
+        if (ecs.getLaunchType() != null && !ecs.getLaunchType().isBlank()) {
+            request.put("launchType", ecs.getLaunchType());
+        }
+        request.put("startedBy", startedBy);
+        ObjectNode overrides = request.putObject("overrides");
+        if (containerOverrides != null && containerOverrides.isArray() && !containerOverrides.isEmpty()) {
+            overrides.set("containerOverrides", containerOverrides);
+        }
+        NetworkConfiguration network = ecs.getNetworkConfiguration();
+        if (network != null && network.getAwsvpcConfiguration() != null) {
+            AwsVpcConfiguration vpc = network.getAwsvpcConfiguration();
+            ObjectNode awsvpc = request.putObject("networkConfiguration").putObject("awsvpcConfiguration");
+            if (vpc.getSubnets() != null) {
+                vpc.getSubnets().forEach(awsvpc.putArray("subnets")::add);
+            }
+            if (vpc.getSecurityGroups() != null) {
+                vpc.getSecurityGroups().forEach(awsvpc.putArray("securityGroups")::add);
+            }
+            if (vpc.getAssignPublicIp() != null) {
+                awsvpc.put("assignPublicIp", vpc.getAssignPublicIp());
+            }
+        }
+        return request;
     }
 
     private static LaunchType parseLaunchType(String launchType) {

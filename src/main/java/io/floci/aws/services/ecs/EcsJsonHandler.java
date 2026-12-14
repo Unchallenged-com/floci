@@ -396,27 +396,23 @@ public class EcsJsonHandler {
 
     private Response handleRunTask(JsonNode req, String region) {
         RunTaskRequest request = parseRunTaskRequest(req);
-        List<EcsTask> launched = service.runTask(request, region);
-
-        ObjectNode resp = objectMapper.createObjectNode();
-        ArrayNode arr = objectMapper.createArrayNode();
-        launched.forEach(t -> arr.add(writer.taskNode(t)));
-        resp.set("tasks", arr);
-        resp.set("failures", objectMapper.createArrayNode());
-        return Response.ok(resp).build();
+        return Response.ok(launchAnswer(service.runTask(request, region))).build();
     }
 
     private Response handleStartTask(JsonNode req, String region) {
         RunTaskRequest request = parseRunTaskRequest(req);
         request.setContainerInstances(jsonArrayToList(req.path("containerInstances")));
-        List<EcsTask> launched = service.startTask(request, region);
+        return Response.ok(launchAnswer(service.startTask(request, region))).build();
+    }
 
+    /** The answer of a RunTask or StartTask that launched {@code launched}. */
+    public ObjectNode launchAnswer(List<EcsTask> launched) {
         ObjectNode resp = objectMapper.createObjectNode();
         ArrayNode arr = objectMapper.createArrayNode();
         launched.forEach(t -> arr.add(writer.taskNode(t)));
         resp.set("tasks", arr);
         resp.set("failures", objectMapper.createArrayNode());
-        return Response.ok(resp).build();
+        return resp;
     }
 
     private RunTaskRequest parseRunTaskRequest(JsonNode req) {
