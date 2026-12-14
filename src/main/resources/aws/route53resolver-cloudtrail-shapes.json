@@ -1,0 +1,1520 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_route53resolver_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AssociateFirewallRuleGroup": "AssociateFirewallRuleGroupRequest",
+    "AssociateResolverQueryLogConfig": "AssociateResolverQueryLogConfigRequest",
+    "AssociateResolverRule": "AssociateResolverRuleRequest",
+    "CreateFirewallDomainList": "CreateFirewallDomainListRequest",
+    "CreateFirewallRule": "CreateFirewallRuleRequest",
+    "CreateFirewallRuleGroup": "CreateFirewallRuleGroupRequest",
+    "CreateResolverEndpoint": "CreateResolverEndpointRequest",
+    "CreateResolverQueryLogConfig": "CreateResolverQueryLogConfigRequest",
+    "CreateResolverRule": "CreateResolverRuleRequest",
+    "DeleteFirewallDomainList": "DeleteFirewallDomainListRequest",
+    "DeleteFirewallRule": "DeleteFirewallRuleRequest",
+    "DeleteFirewallRuleGroup": "DeleteFirewallRuleGroupRequest",
+    "DeleteResolverEndpoint": "DeleteResolverEndpointRequest",
+    "DeleteResolverQueryLogConfig": "DeleteResolverQueryLogConfigRequest",
+    "DeleteResolverRule": "DeleteResolverRuleRequest",
+    "DisassociateFirewallRuleGroup": "DisassociateFirewallRuleGroupRequest",
+    "DisassociateResolverQueryLogConfig": "DisassociateResolverQueryLogConfigRequest",
+    "DisassociateResolverRule": "DisassociateResolverRuleRequest",
+    "GetFirewallDomainList": "GetFirewallDomainListRequest",
+    "GetFirewallRuleGroup": "GetFirewallRuleGroupRequest",
+    "GetFirewallRuleGroupAssociation": "GetFirewallRuleGroupAssociationRequest",
+    "GetResolverDnssecConfig": "GetResolverDnssecConfigRequest",
+    "GetResolverEndpoint": "GetResolverEndpointRequest",
+    "GetResolverQueryLogConfig": "GetResolverQueryLogConfigRequest",
+    "GetResolverQueryLogConfigAssociation": "GetResolverQueryLogConfigAssociationRequest",
+    "GetResolverRule": "GetResolverRuleRequest",
+    "GetResolverRuleAssociation": "GetResolverRuleAssociationRequest",
+    "ListFirewallDomainLists": "ListFirewallDomainListsRequest",
+    "ListFirewallRuleGroupAssociations": "ListFirewallRuleGroupAssociationsRequest",
+    "ListFirewallRuleGroups": "ListFirewallRuleGroupsRequest",
+    "ListFirewallRules": "ListFirewallRulesRequest",
+    "ListResolverDnssecConfigs": "ListResolverDnssecConfigsRequest",
+    "ListResolverEndpointIpAddresses": "ListResolverEndpointIpAddressesRequest",
+    "ListResolverEndpoints": "ListResolverEndpointsRequest",
+    "ListResolverQueryLogConfigAssociations": "ListResolverQueryLogConfigAssociationsRequest",
+    "ListResolverQueryLogConfigs": "ListResolverQueryLogConfigsRequest",
+    "ListResolverRuleAssociations": "ListResolverRuleAssociationsRequest",
+    "ListResolverRules": "ListResolverRulesRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdateFirewallRule": "UpdateFirewallRuleRequest",
+    "UpdateFirewallRuleGroupAssociation": "UpdateFirewallRuleGroupAssociationRequest",
+    "UpdateResolverDnssecConfig": "UpdateResolverDnssecConfigRequest",
+    "UpdateResolverEndpoint": "UpdateResolverEndpointRequest",
+    "UpdateResolverRule": "UpdateResolverRuleRequest"
+  },
+  "results": {
+    "AssociateFirewallRuleGroup": {
+      "shape": "AssociateFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "AssociateResolverQueryLogConfig": {
+      "shape": "AssociateResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "AssociateResolverRule": {
+      "shape": "AssociateResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "CreateFirewallDomainList": {
+      "shape": "CreateFirewallDomainListResponse",
+      "resultWrapper": null
+    },
+    "CreateFirewallRule": {
+      "shape": "CreateFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "CreateFirewallRuleGroup": {
+      "shape": "CreateFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "CreateResolverEndpoint": {
+      "shape": "CreateResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "CreateResolverQueryLogConfig": {
+      "shape": "CreateResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "CreateResolverRule": {
+      "shape": "CreateResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "DeleteFirewallDomainList": {
+      "shape": "DeleteFirewallDomainListResponse",
+      "resultWrapper": null
+    },
+    "DeleteFirewallRule": {
+      "shape": "DeleteFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "DeleteFirewallRuleGroup": {
+      "shape": "DeleteFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "DeleteResolverEndpoint": {
+      "shape": "DeleteResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "DeleteResolverQueryLogConfig": {
+      "shape": "DeleteResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "DeleteResolverRule": {
+      "shape": "DeleteResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "DisassociateFirewallRuleGroup": {
+      "shape": "DisassociateFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "DisassociateResolverQueryLogConfig": {
+      "shape": "DisassociateResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "DisassociateResolverRule": {
+      "shape": "DisassociateResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "GetFirewallDomainList": {
+      "shape": "GetFirewallDomainListResponse",
+      "resultWrapper": null
+    },
+    "GetFirewallRuleGroup": {
+      "shape": "GetFirewallRuleGroupResponse",
+      "resultWrapper": null
+    },
+    "GetFirewallRuleGroupAssociation": {
+      "shape": "GetFirewallRuleGroupAssociationResponse",
+      "resultWrapper": null
+    },
+    "GetResolverDnssecConfig": {
+      "shape": "GetResolverDnssecConfigResponse",
+      "resultWrapper": null
+    },
+    "GetResolverEndpoint": {
+      "shape": "GetResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "GetResolverQueryLogConfig": {
+      "shape": "GetResolverQueryLogConfigResponse",
+      "resultWrapper": null
+    },
+    "GetResolverQueryLogConfigAssociation": {
+      "shape": "GetResolverQueryLogConfigAssociationResponse",
+      "resultWrapper": null
+    },
+    "GetResolverRule": {
+      "shape": "GetResolverRuleResponse",
+      "resultWrapper": null
+    },
+    "GetResolverRuleAssociation": {
+      "shape": "GetResolverRuleAssociationResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallDomainLists": {
+      "shape": "ListFirewallDomainListsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRuleGroupAssociations": {
+      "shape": "ListFirewallRuleGroupAssociationsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRuleGroups": {
+      "shape": "ListFirewallRuleGroupsResponse",
+      "resultWrapper": null
+    },
+    "ListFirewallRules": {
+      "shape": "ListFirewallRulesResponse",
+      "resultWrapper": null
+    },
+    "ListResolverDnssecConfigs": {
+      "shape": "ListResolverDnssecConfigsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverEndpointIpAddresses": {
+      "shape": "ListResolverEndpointIpAddressesResponse",
+      "resultWrapper": null
+    },
+    "ListResolverEndpoints": {
+      "shape": "ListResolverEndpointsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverQueryLogConfigAssociations": {
+      "shape": "ListResolverQueryLogConfigAssociationsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverQueryLogConfigs": {
+      "shape": "ListResolverQueryLogConfigsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverRuleAssociations": {
+      "shape": "ListResolverRuleAssociationsResponse",
+      "resultWrapper": null
+    },
+    "ListResolverRules": {
+      "shape": "ListResolverRulesResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    },
+    "UpdateFirewallRule": {
+      "shape": "UpdateFirewallRuleResponse",
+      "resultWrapper": null
+    },
+    "UpdateFirewallRuleGroupAssociation": {
+      "shape": "UpdateFirewallRuleGroupAssociationResponse",
+      "resultWrapper": null
+    },
+    "UpdateResolverDnssecConfig": {
+      "shape": "UpdateResolverDnssecConfigResponse",
+      "resultWrapper": null
+    },
+    "UpdateResolverEndpoint": {
+      "shape": "UpdateResolverEndpointResponse",
+      "resultWrapper": null
+    },
+    "UpdateResolverRule": {
+      "shape": "UpdateResolverRuleResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccountId": {
+      "type": "string"
+    },
+    "Action": {
+      "type": "string"
+    },
+    "Arn": {
+      "type": "string"
+    },
+    "AssociateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Priority": "Priority",
+        "Name": "Name",
+        "MutationProtection": "MutationProtectionStatus",
+        "Tags": "TagList"
+      }
+    },
+    "AssociateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "AssociateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId"
+      }
+    },
+    "AssociateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
+      }
+    },
+    "AssociateResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleId": "ResourceId",
+        "Name": "Name",
+        "VPCId": "ResourceId"
+      }
+    },
+    "AssociateResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleAssociation": "ResolverRuleAssociation"
+      }
+    },
+    "AutoAllowlistConfig": {
+      "type": "structure",
+      "members": {
+        "InitialDataTimeframeHours": "InitialDataTimeframeHours",
+        "ImportFromFirewallDomainListId": "ResourceId",
+        "AutoAllowlistFirewallDomainListId": "ResourceId"
+      }
+    },
+    "BlockOverrideDnsType": {
+      "type": "string"
+    },
+    "BlockOverrideDomain": {
+      "type": "string"
+    },
+    "BlockOverrideTtl": {
+      "type": "integer"
+    },
+    "BlockResponse": {
+      "type": "string"
+    },
+    "Category": {
+      "type": "string"
+    },
+    "ConfidenceThreshold": {
+      "type": "string"
+    },
+    "Count": {
+      "type": "integer"
+    },
+    "CreateFirewallDomainListRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "Name": "Name",
+        "Tags": "TagList"
+      }
+    },
+    "CreateFirewallDomainListResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallDomainList": "FirewallDomainList"
+      }
+    },
+    "CreateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "Name": "Name",
+        "Tags": "TagList"
+      }
+    },
+    "CreateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
+      }
+    },
+    "CreateFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "BlockOverrideTtl",
+        "Name": "Name",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType"
+      }
+    },
+    "CreateFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
+      }
+    },
+    "CreateResolverEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "Name": "Name",
+        "SecurityGroupIds": "SecurityGroupIds",
+        "Direction": "ResolverEndpointDirection",
+        "IpAddresses": "IpAddressesRequest",
+        "OutpostArn": "OutpostArn",
+        "PreferredInstanceType": "OutpostInstanceType",
+        "Tags": "TagList",
+        "ResolverEndpointType": "ResolverEndpointType",
+        "Protocols": "ProtocolList",
+        "RniEnhancedMetricsEnabled": "RniEnhancedMetricsEnabled",
+        "TargetNameServerMetricsEnabled": "TargetNameServerMetricsEnabled",
+        "Dns64Enabled": "Dns64Enabled",
+        "Ipv6InternetAccessEnabled": "Ipv6InternetAccessEnabled"
+      }
+    },
+    "CreateResolverEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "CreateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "Name": "ResolverQueryLogConfigName",
+        "DestinationArn": "DestinationArn",
+        "CreatorRequestId": "CreatorRequestId",
+        "Tags": "TagList"
+      }
+    },
+    "CreateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
+      }
+    },
+    "CreateResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "CreatorRequestId": "CreatorRequestId",
+        "Name": "Name",
+        "RuleType": "RuleTypeOption",
+        "DomainName": "DomainName",
+        "TargetIps": "TargetList",
+        "ResolverEndpointId": "ResourceId",
+        "Tags": "TagList",
+        "DelegationRecord": "DelegationRecord"
+      }
+    },
+    "CreateResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRule": "ResolverRule"
+      }
+    },
+    "CreatorRequestId": {
+      "type": "string"
+    },
+    "DelegationRecord": {
+      "type": "string"
+    },
+    "DeleteFirewallDomainListRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallDomainListId": "ResourceId"
+      }
+    },
+    "DeleteFirewallDomainListResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallDomainList": "FirewallDomainList"
+      }
+    },
+    "DeleteFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId"
+      }
+    },
+    "DeleteFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
+      }
+    },
+    "DeleteFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Qtype": "Qtype"
+      }
+    },
+    "DeleteFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
+      }
+    },
+    "DeleteResolverEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpointId": "ResourceId"
+      }
+    },
+    "DeleteResolverEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "DeleteResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId"
+      }
+    },
+    "DeleteResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
+      }
+    },
+    "DeleteResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleId": "ResourceId"
+      }
+    },
+    "DeleteResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRule": "ResolverRule"
+      }
+    },
+    "DestinationArn": {
+      "type": "string"
+    },
+    "DisassociateFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId"
+      }
+    },
+    "DisassociateFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "DisassociateResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId"
+      }
+    },
+    "DisassociateResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
+      }
+    },
+    "DisassociateResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "VPCId": "ResourceId",
+        "ResolverRuleId": "ResourceId"
+      }
+    },
+    "DisassociateResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleAssociation": "ResolverRuleAssociation"
+      }
+    },
+    "Dns64Enabled": {
+      "type": "boolean"
+    },
+    "DnsThreatProtection": {
+      "type": "string"
+    },
+    "DnsThreatProtectionRuleTypeConfig": {
+      "type": "structure",
+      "members": {
+        "Value": "DnsThreatProtectionRuleTypeValue",
+        "ConfidenceThreshold": "ConfidenceThreshold"
+      }
+    },
+    "DnsThreatProtectionRuleTypeValue": {
+      "type": "string"
+    },
+    "DomainListType": {
+      "type": "string"
+    },
+    "DomainName": {
+      "type": "string"
+    },
+    "Filter": {
+      "type": "structure",
+      "members": {
+        "Name": "FilterName",
+        "Values": "FilterValues"
+      }
+    },
+    "FilterName": {
+      "type": "string"
+    },
+    "FilterValue": {
+      "type": "string"
+    },
+    "FilterValues": {
+      "type": "list",
+      "member": "FilterValue"
+    },
+    "Filters": {
+      "type": "list",
+      "member": "Filter"
+    },
+    "FirewallAdvancedContentCategoryConfig": {
+      "type": "structure",
+      "members": {
+        "Category": "FirewallAdvancedContentCategoryValue"
+      }
+    },
+    "FirewallAdvancedContentCategoryValue": {
+      "type": "string"
+    },
+    "FirewallAdvancedThreatCategoryConfig": {
+      "type": "structure",
+      "members": {
+        "Category": "FirewallAdvancedThreatCategoryValue"
+      }
+    },
+    "FirewallAdvancedThreatCategoryValue": {
+      "type": "string"
+    },
+    "FirewallDomainList": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "DomainCount": "Unsigned",
+        "Status": "FirewallDomainListStatus",
+        "StatusMessage": "StatusMessage",
+        "ManagedOwnerName": "ServicePrinciple",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString",
+        "Category": "Category",
+        "ManagedListType": "DomainListType"
+      }
+    },
+    "FirewallDomainListMetadata": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "CreatorRequestId": "CreatorRequestId",
+        "ManagedOwnerName": "ServicePrinciple",
+        "ManagedListType": "DomainListType",
+        "Category": "Category",
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Status": "FirewallDomainListStatus"
+      }
+    },
+    "FirewallDomainListMetadataList": {
+      "type": "list",
+      "member": "FirewallDomainListMetadata"
+    },
+    "FirewallDomainListStatus": {
+      "type": "string"
+    },
+    "FirewallDomainRedirectionAction": {
+      "type": "string"
+    },
+    "FirewallRule": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Name": "Name",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "Unsigned",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType",
+        "Status": "FirewallRuleStatus",
+        "StatusMessage": "FirewallRuleStatusMessage"
+      }
+    },
+    "FirewallRuleGroup": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "RuleCount": "Unsigned",
+        "Status": "FirewallRuleGroupStatus",
+        "StatusMessage": "StatusMessage",
+        "OwnerId": "AccountId",
+        "CreatorRequestId": "CreatorRequestId",
+        "ShareStatus": "ShareStatus",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString"
+      }
+    },
+    "FirewallRuleGroupAssociation": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Name": "Name",
+        "Priority": "Priority",
+        "MutationProtection": "MutationProtectionStatus",
+        "ManagedOwnerName": "ServicePrinciple",
+        "Status": "FirewallRuleGroupAssociationStatus",
+        "StatusMessage": "StatusMessage",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString"
+      }
+    },
+    "FirewallRuleGroupAssociationStatus": {
+      "type": "string"
+    },
+    "FirewallRuleGroupAssociations": {
+      "type": "list",
+      "member": "FirewallRuleGroupAssociation"
+    },
+    "FirewallRuleGroupMetadata": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "OwnerId": "AccountId",
+        "CreatorRequestId": "CreatorRequestId",
+        "ShareStatus": "ShareStatus"
+      }
+    },
+    "FirewallRuleGroupMetadataList": {
+      "type": "list",
+      "member": "FirewallRuleGroupMetadata"
+    },
+    "FirewallRuleGroupStatus": {
+      "type": "string"
+    },
+    "FirewallRuleStatus": {
+      "type": "string"
+    },
+    "FirewallRuleStatusMessage": {
+      "type": "string"
+    },
+    "FirewallRuleType": {
+      "type": "structure",
+      "members": {
+        "PartnerThreatProtection": "PartnerThreatProtectionConfig",
+        "FirewallAdvancedContentCategory": "FirewallAdvancedContentCategoryConfig",
+        "FirewallAdvancedThreatCategory": "FirewallAdvancedThreatCategoryConfig",
+        "DnsThreatProtection": "DnsThreatProtectionRuleTypeConfig",
+        "AutoAllowlist": "AutoAllowlistConfig"
+      }
+    },
+    "FirewallRules": {
+      "type": "list",
+      "member": "FirewallRule"
+    },
+    "GetFirewallDomainListRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallDomainListId": "ResourceId"
+      }
+    },
+    "GetFirewallDomainListResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallDomainList": "FirewallDomainList",
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "GetFirewallRuleGroupRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId"
+      }
+    },
+    "GetFirewallRuleGroupResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroup": "FirewallRuleGroup"
+      }
+    },
+    "GetResolverDnssecConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceId": "ResourceId"
+      }
+    },
+    "GetResolverDnssecConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverDNSSECConfig": "ResolverDnssecConfig"
+      }
+    },
+    "GetResolverEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpointId": "ResourceId"
+      }
+    },
+    "GetResolverEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "GetResolverQueryLogConfigAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociationId": "ResourceId"
+      }
+    },
+    "GetResolverQueryLogConfigAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigAssociation": "ResolverQueryLogConfigAssociation"
+      }
+    },
+    "GetResolverQueryLogConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfigId": "ResourceId"
+      }
+    },
+    "GetResolverQueryLogConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverQueryLogConfig": "ResolverQueryLogConfig"
+      }
+    },
+    "GetResolverRuleAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleAssociationId": "ResourceId"
+      }
+    },
+    "GetResolverRuleAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleAssociation": "ResolverRuleAssociation"
+      }
+    },
+    "GetResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleId": "ResourceId"
+      }
+    },
+    "GetResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRule": "ResolverRule"
+      }
+    },
+    "InitialDataTimeframeHours": {
+      "type": "integer"
+    },
+    "Ip": {
+      "type": "string"
+    },
+    "IpAddressCount": {
+      "type": "integer"
+    },
+    "IpAddressRequest": {
+      "type": "structure",
+      "members": {
+        "SubnetId": "SubnetId",
+        "Ip": "Ip",
+        "Ipv6": "Ipv6"
+      }
+    },
+    "IpAddressResponse": {
+      "type": "structure",
+      "members": {
+        "IpId": "ResourceId",
+        "SubnetId": "SubnetId",
+        "Ip": "Ip",
+        "Ipv6": "Ipv6",
+        "Status": "IpAddressStatus",
+        "StatusMessage": "StatusMessage",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString"
+      }
+    },
+    "IpAddressStatus": {
+      "type": "string"
+    },
+    "IpAddressesRequest": {
+      "type": "list",
+      "member": "IpAddressRequest"
+    },
+    "IpAddressesResponse": {
+      "type": "list",
+      "member": "IpAddressResponse"
+    },
+    "Ipv6": {
+      "type": "string"
+    },
+    "Ipv6InternetAccessEnabled": {
+      "type": "boolean"
+    },
+    "ListFirewallDomainListsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallDomainListsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallDomainLists": "FirewallDomainListMetadataList"
+      }
+    },
+    "ListFirewallRuleGroupAssociationsRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "VpcId": "ResourceId",
+        "Priority": "Priority",
+        "Status": "FirewallRuleGroupAssociationStatus",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRuleGroupAssociationsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRuleGroupAssociations": "FirewallRuleGroupAssociations"
+      }
+    },
+    "ListFirewallRuleGroupsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRuleGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRuleGroups": "FirewallRuleGroupMetadataList"
+      }
+    },
+    "ListFirewallRulesRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListFirewallRulesResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "FirewallRules": "FirewallRules"
+      }
+    },
+    "ListResolverDnssecConfigsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters"
+      }
+    },
+    "ListResolverDnssecConfigsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "ResolverDnssecConfigs": "ResolverDnssecConfigList"
+      }
+    },
+    "ListResolverEndpointIpAddressesRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpointId": "ResourceId",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListResolverEndpointIpAddressesResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "IpAddresses": "IpAddressesResponse"
+      }
+    },
+    "ListResolverEndpointsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters"
+      }
+    },
+    "ListResolverEndpointsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "ResolverEndpoints": "ResolverEndpoints"
+      }
+    },
+    "ListResolverQueryLogConfigAssociationsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters",
+        "SortBy": "SortByKey",
+        "SortOrder": "SortOrder"
+      }
+    },
+    "ListResolverQueryLogConfigAssociationsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "TotalCount": "Count",
+        "TotalFilteredCount": "Count",
+        "ResolverQueryLogConfigAssociations": "ResolverQueryLogConfigAssociationList"
+      }
+    },
+    "ListResolverQueryLogConfigsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters",
+        "SortBy": "SortByKey",
+        "SortOrder": "SortOrder"
+      }
+    },
+    "ListResolverQueryLogConfigsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "TotalCount": "Count",
+        "TotalFilteredCount": "Count",
+        "ResolverQueryLogConfigs": "ResolverQueryLogConfigList"
+      }
+    },
+    "ListResolverRuleAssociationsRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters"
+      }
+    },
+    "ListResolverRuleAssociationsResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "ResolverRuleAssociations": "ResolverRuleAssociations"
+      }
+    },
+    "ListResolverRulesRequest": {
+      "type": "structure",
+      "members": {
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken",
+        "Filters": "Filters"
+      }
+    },
+    "ListResolverRulesResponse": {
+      "type": "structure",
+      "members": {
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults",
+        "ResolverRules": "ResolverRules"
+      }
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "Arn",
+        "MaxResults": "MaxResults",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagList",
+        "NextToken": "NextToken"
+      }
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "MutationProtectionStatus": {
+      "type": "string"
+    },
+    "Name": {
+      "type": "string"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "OutpostArn": {
+      "type": "string"
+    },
+    "OutpostInstanceType": {
+      "type": "string"
+    },
+    "PartnerThreatProtectionConfig": {
+      "type": "structure",
+      "members": {
+        "Partner": "PartnerValue"
+      }
+    },
+    "PartnerValue": {
+      "type": "string"
+    },
+    "Port": {
+      "type": "integer"
+    },
+    "Priority": {
+      "type": "integer"
+    },
+    "Protocol": {
+      "type": "string"
+    },
+    "ProtocolList": {
+      "type": "list",
+      "member": "Protocol"
+    },
+    "Qtype": {
+      "type": "string"
+    },
+    "ResolverDNSSECValidationStatus": {
+      "type": "string"
+    },
+    "ResolverDnssecConfig": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "OwnerId": "AccountId",
+        "ResourceId": "ResourceId",
+        "ValidationStatus": "ResolverDNSSECValidationStatus"
+      }
+    },
+    "ResolverDnssecConfigList": {
+      "type": "list",
+      "member": "ResolverDnssecConfig"
+    },
+    "ResolverEndpoint": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "CreatorRequestId": "CreatorRequestId",
+        "Arn": "Arn",
+        "Name": "Name",
+        "SecurityGroupIds": "SecurityGroupIds",
+        "Direction": "ResolverEndpointDirection",
+        "IpAddressCount": "IpAddressCount",
+        "HostVPCId": "ResourceId",
+        "Status": "ResolverEndpointStatus",
+        "StatusMessage": "StatusMessage",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString",
+        "OutpostArn": "OutpostArn",
+        "PreferredInstanceType": "OutpostInstanceType",
+        "ResolverEndpointType": "ResolverEndpointType",
+        "Protocols": "ProtocolList",
+        "RniEnhancedMetricsEnabled": "RniEnhancedMetricsEnabled",
+        "TargetNameServerMetricsEnabled": "TargetNameServerMetricsEnabled",
+        "Dns64Enabled": "Dns64Enabled",
+        "Ipv6InternetAccessEnabled": "Ipv6InternetAccessEnabled"
+      }
+    },
+    "ResolverEndpointDirection": {
+      "type": "string"
+    },
+    "ResolverEndpointStatus": {
+      "type": "string"
+    },
+    "ResolverEndpointType": {
+      "type": "string"
+    },
+    "ResolverEndpoints": {
+      "type": "list",
+      "member": "ResolverEndpoint"
+    },
+    "ResolverQueryLogConfig": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "OwnerId": "AccountId",
+        "Status": "ResolverQueryLogConfigStatus",
+        "ShareStatus": "ShareStatus",
+        "AssociationCount": "Count",
+        "Arn": "Arn",
+        "Name": "ResolverQueryLogConfigName",
+        "DestinationArn": "DestinationArn",
+        "CreatorRequestId": "CreatorRequestId",
+        "CreationTime": "Rfc3339TimeString"
+      }
+    },
+    "ResolverQueryLogConfigAssociation": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "ResolverQueryLogConfigId": "ResourceId",
+        "ResourceId": "ResourceId",
+        "Status": "ResolverQueryLogConfigAssociationStatus",
+        "Error": "ResolverQueryLogConfigAssociationError",
+        "ErrorMessage": "ResolverQueryLogConfigAssociationErrorMessage",
+        "CreationTime": "Rfc3339TimeString"
+      }
+    },
+    "ResolverQueryLogConfigAssociationError": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigAssociationErrorMessage": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigAssociationList": {
+      "type": "list",
+      "member": "ResolverQueryLogConfigAssociation"
+    },
+    "ResolverQueryLogConfigAssociationStatus": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigList": {
+      "type": "list",
+      "member": "ResolverQueryLogConfig"
+    },
+    "ResolverQueryLogConfigName": {
+      "type": "string"
+    },
+    "ResolverQueryLogConfigStatus": {
+      "type": "string"
+    },
+    "ResolverRule": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "CreatorRequestId": "CreatorRequestId",
+        "Arn": "Arn",
+        "DomainName": "DomainName",
+        "Status": "ResolverRuleStatus",
+        "StatusMessage": "StatusMessage",
+        "RuleType": "RuleTypeOption",
+        "Name": "Name",
+        "TargetIps": "TargetList",
+        "ResolverEndpointId": "ResourceId",
+        "OwnerId": "AccountId",
+        "ShareStatus": "ShareStatus",
+        "CreationTime": "Rfc3339TimeString",
+        "ModificationTime": "Rfc3339TimeString",
+        "DelegationRecord": "DelegationRecord"
+      }
+    },
+    "ResolverRuleAssociation": {
+      "type": "structure",
+      "members": {
+        "Id": "ResourceId",
+        "ResolverRuleId": "ResourceId",
+        "Name": "Name",
+        "VPCId": "ResourceId",
+        "Status": "ResolverRuleAssociationStatus",
+        "StatusMessage": "StatusMessage"
+      }
+    },
+    "ResolverRuleAssociationStatus": {
+      "type": "string"
+    },
+    "ResolverRuleAssociations": {
+      "type": "list",
+      "member": "ResolverRuleAssociation"
+    },
+    "ResolverRuleConfig": {
+      "type": "structure",
+      "members": {
+        "Name": "Name",
+        "TargetIps": "TargetList",
+        "ResolverEndpointId": "ResourceId"
+      }
+    },
+    "ResolverRuleStatus": {
+      "type": "string"
+    },
+    "ResolverRules": {
+      "type": "list",
+      "member": "ResolverRule"
+    },
+    "ResourceId": {
+      "type": "string"
+    },
+    "Rfc3339TimeString": {
+      "type": "string"
+    },
+    "RniEnhancedMetricsEnabled": {
+      "type": "boolean"
+    },
+    "RuleTypeOption": {
+      "type": "string"
+    },
+    "SecurityGroupIds": {
+      "type": "list",
+      "member": "ResourceId"
+    },
+    "ServerNameIndication": {
+      "type": "string"
+    },
+    "ServicePrinciple": {
+      "type": "string"
+    },
+    "ShareStatus": {
+      "type": "string"
+    },
+    "SortByKey": {
+      "type": "string"
+    },
+    "SortOrder": {
+      "type": "string"
+    },
+    "StatusMessage": {
+      "type": "string"
+    },
+    "SubnetId": {
+      "type": "string"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "Arn",
+        "Tags": "TagList"
+      }
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TargetAddress": {
+      "type": "structure",
+      "members": {
+        "Ip": "Ip",
+        "Port": "Port",
+        "Ipv6": "Ipv6",
+        "Protocol": "Protocol",
+        "ServerNameIndication": "ServerNameIndication"
+      }
+    },
+    "TargetList": {
+      "type": "list",
+      "member": "TargetAddress"
+    },
+    "TargetNameServerMetricsEnabled": {
+      "type": "boolean"
+    },
+    "Unsigned": {
+      "type": "integer"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "Arn",
+        "TagKeys": "TagKeyList"
+      }
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateFirewallRuleGroupAssociationRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociationId": "ResourceId",
+        "Priority": "Priority",
+        "MutationProtection": "MutationProtectionStatus",
+        "Name": "Name"
+      }
+    },
+    "UpdateFirewallRuleGroupAssociationResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupAssociation": "FirewallRuleGroupAssociation"
+      }
+    },
+    "UpdateFirewallRuleRequest": {
+      "type": "structure",
+      "members": {
+        "FirewallRuleGroupId": "ResourceId",
+        "FirewallDomainListId": "ResourceId",
+        "FirewallThreatProtectionId": "ResourceId",
+        "Priority": "Priority",
+        "Action": "Action",
+        "BlockResponse": "BlockResponse",
+        "BlockOverrideDomain": "BlockOverrideDomain",
+        "BlockOverrideDnsType": "BlockOverrideDnsType",
+        "BlockOverrideTtl": "BlockOverrideTtl",
+        "Name": "Name",
+        "FirewallDomainRedirectionAction": "FirewallDomainRedirectionAction",
+        "Qtype": "Qtype",
+        "DnsThreatProtection": "DnsThreatProtection",
+        "ConfidenceThreshold": "ConfidenceThreshold",
+        "FirewallRuleType": "FirewallRuleType"
+      }
+    },
+    "UpdateFirewallRuleResponse": {
+      "type": "structure",
+      "members": {
+        "FirewallRule": "FirewallRule"
+      }
+    },
+    "UpdateIpAddress": {
+      "type": "structure",
+      "members": {
+        "IpId": "ResourceId",
+        "Ipv6": "Ipv6"
+      }
+    },
+    "UpdateIpAddresses": {
+      "type": "list",
+      "member": "UpdateIpAddress"
+    },
+    "UpdateResolverDnssecConfigRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceId": "ResourceId",
+        "Validation": "Validation"
+      }
+    },
+    "UpdateResolverDnssecConfigResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverDNSSECConfig": "ResolverDnssecConfig"
+      }
+    },
+    "UpdateResolverEndpointRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpointId": "ResourceId",
+        "Name": "Name",
+        "ResolverEndpointType": "ResolverEndpointType",
+        "UpdateIpAddresses": "UpdateIpAddresses",
+        "Protocols": "ProtocolList",
+        "RniEnhancedMetricsEnabled": "RniEnhancedMetricsEnabled",
+        "TargetNameServerMetricsEnabled": "TargetNameServerMetricsEnabled",
+        "Dns64Enabled": "Dns64Enabled",
+        "Ipv6InternetAccessEnabled": "Ipv6InternetAccessEnabled"
+      }
+    },
+    "UpdateResolverEndpointResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverEndpoint": "ResolverEndpoint"
+      }
+    },
+    "UpdateResolverRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ResolverRuleId": "ResourceId",
+        "Config": "ResolverRuleConfig"
+      }
+    },
+    "UpdateResolverRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ResolverRule": "ResolverRule"
+      }
+    },
+    "Validation": {
+      "type": "string"
+    }
+  }
+}
