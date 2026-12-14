@@ -9,9 +9,9 @@ import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -67,7 +67,7 @@ import java.util.Set;
  * the Query protocol's member names, so a Query request cannot be read as the model's members.
  */
 @ApplicationScoped
-public class SqsCloudTrailEvents implements ManagementEventSource {
+public class SqsCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SqsCloudTrailEvents.class);
     private static final String EVENT_SOURCE = ServicePrincipals.of("sqs");
