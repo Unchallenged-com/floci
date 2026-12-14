@@ -1672,10 +1672,13 @@ Validation matches AWS behavior:
 
 | Action | Description |
 |--------|-------------|
-| DescribeSnapshots | Lists or returns stored snapshots, filterable by id and owner. `DryRun=true` is answered with `DryRunOperation` before any ID or filter is checked, as AWS answers it. |
+| DescribeSnapshots | Lists or returns the snapshots available to the caller: its own, those another account shares with it, and public ones, but for those of an owner whose block public access for snapshots is in `block-all-sharing`, filterable by id, owner (`Owner`) and the accounts that may restore them (`RestorableBy`: an account id for the caller's own snapshots, `self`, or `all`). A shared snapshot shows its owner's account as `ownerId`. `DryRun=true` is answered with `DryRunOperation` before any ID or filter is checked, as AWS answers it. |
 | CreateSnapshot | Snapshots a volume. The snapshot takes the volume's size and encryption, is owned by the caller and accepts `snapshot` tags from `TagSpecification`. |
 | DeleteSnapshot | Deletes a snapshot and its tags. A snapshot a registered AMI still uses fails with `InvalidSnapshot.InUse`. |
 | CopySnapshot | Copies a snapshot from `SourceRegion` into the request's region as a new snapshot the caller owns. |
+| ModifySnapshotAttribute | Adds or removes accounts (`UserId`) and the group `all` in the snapshot's `createVolumePermission`, from `CreateVolumePermission.Add.N` and `CreateVolumePermission.Remove.N`, or from `OperationType` with `UserId.N` and `UserGroup.N`. Only the owner may change it. Encrypted snapshots can still be made public, where AWS refuses it, and the group `all` is still added while block public access for snapshots is on. |
+| DescribeSnapshotAttribute | Answers the snapshot's `createVolumePermission` or its `productCodes`, which are always empty. |
+| ResetSnapshotAttribute | Clears the snapshot's `createVolumePermission`, making it private again. |
 
 `CreateSnapshot` answers `pending`, as AWS does, and the copy completes within the call, so `DescribeSnapshots` reports the snapshot `completed` on the first poll. Snapshots hold no volume data: a volume created from one gets its size and encryption, not its contents. A copy reports `vol-ffffffff` as its volume, stays encrypted when its source is, and is encrypted when `Encrypted=true` or the destination region's encryption by default says so. The source's tags are not copied. All three actions honor `DryRun`: a request the real call would refuse keeps that error, and one that would succeed returns `DryRunOperation` and changes nothing.
 
@@ -1820,7 +1823,7 @@ All three actions support `DryRun`. A successful dry run returns `DryRunOperatio
 
 This is an account-level setting scoped per region, not a resource, so there is no id and nothing to tag. A region that was never configured reads back `unblocked`. `EnableSnapshotBlockPublicAccess` accepts only `block-all-sharing` and `block-new-sharing`, and rejects `unblocked` with `InvalidParameterValue` the way AWS does: disabling goes through `DisableSnapshotBlockPublicAccess`, which returns the resulting `unblocked` rather than the prior state. A missing `State` is rejected with `MissingParameter`.
 
-Only `GetSnapshotBlockPublicAccessState` returns `managedBy`, and it always reports `account` because Floci has no declarative-policy layer that could take the setting over. Nothing here changes snapshot permissions: no snapshot's `createVolumePermission` is rewritten when the block goes on or off.
+Only `GetSnapshotBlockPublicAccessState` returns `managedBy`, and it always reports `account` because Floci has no declarative-policy layer that could take the setting over. Nothing here changes snapshot permissions: no snapshot's `createVolumePermission` is rewritten when the block goes on or off. In `block-all-sharing`, the account's public snapshots in the region are treated as private: other accounts no longer see them in `DescribeSnapshots`, unless the snapshot is shared with them by account, while `DescribeSnapshotAttribute` still answers the group `all`. They are public again in `block-new-sharing` or once the block is disabled.
 
 All three actions honor `DryRun`. A request that would otherwise succeed returns `DryRunOperation` with HTTP 412 and leaves the stored state untouched. `EnableSnapshotBlockPublicAccess` validates `State` first, so an invalid or missing `State` is still rejected on its own error even when `DryRun=true` is set.
 
