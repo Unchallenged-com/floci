@@ -36,11 +36,28 @@ public class CloudTrailJsonHandler {
 
     private final CloudTrailService service;
     private final ObjectMapper mapper;
+    private final CloudTrailApiEvents events;
 
     @Inject
-    public CloudTrailJsonHandler(CloudTrailService service, ObjectMapper mapper) {
+    public CloudTrailJsonHandler(CloudTrailService service, ObjectMapper mapper, CloudTrailApiEvents events) {
         this.service = service;
         this.mapper = mapper;
+        this.events = events;
+    }
+
+    /** Runs the call and records it in the trails that select it, as answered or as failed. */
+    public Response handle(String action, JsonNode request, String region, String authorization) throws Exception {
+        long occurredAt = System.currentTimeMillis();
+        Response response;
+        try {
+            response = handle(action, request, region);
+        } catch (AwsException e) {
+            events.record(action, request, region, authorization, occurredAt, null, e.getErrorCode(),
+                    e.getMessage());
+            throw e;
+        }
+        events.record(action, request, region, authorization, occurredAt, response, null, null);
+        return response;
     }
 
     public Response handle(String action, JsonNode request, String region) throws Exception {
@@ -82,6 +99,9 @@ public class CloudTrailJsonHandler {
                 includeGlobal, isMultiRegion, enableLogFileValidation, isOrganizationTrail, tags,
                 textOrNull(req, "KmsKeyId"), textOrNull(req, "CloudWatchLogsLogGroupArn"),
                 textOrNull(req, "CloudWatchLogsRoleArn"));
+        if (req.hasNonNull("RecursiveLogging")) {
+            trail = service.setRecursiveLogging(region, name, JsonNodes.asBoolean(req.path("RecursiveLogging"), false));
+        }
 
         ObjectNode resp = mapper.createObjectNode();
         resp.put("Name", trail.name());
@@ -96,6 +116,7 @@ public class CloudTrailJsonHandler {
         resp.put("TrailARN", trail.trailArn());
         resp.put("LogFileValidationEnabled", trail.logFileValidationEnabled());
         resp.put("IsOrganizationTrail", trail.isOrganizationTrail());
+        resp.put("RecursiveLogging", trail.recursiveLogging());
         putIfSet(resp, "KmsKeyId", trail.kmsKeyId());
         putIfSet(resp, "CloudWatchLogsLogGroupArn", trail.cloudWatchLogsLogGroupArn());
         putIfSet(resp, "CloudWatchLogsRoleArn", trail.cloudWatchLogsRoleArn());
@@ -138,6 +159,9 @@ public class CloudTrailJsonHandler {
                 includeGlobal, isMultiRegion, enableLogFileValidation, isOrganizationTrail,
                 textOrNull(req, "KmsKeyId"), textOrNull(req, "CloudWatchLogsLogGroupArn"),
                 textOrNull(req, "CloudWatchLogsRoleArn"));
+        if (req.hasNonNull("RecursiveLogging")) {
+            trail = service.setRecursiveLogging(region, name, JsonNodes.asBoolean(req.path("RecursiveLogging"), false));
+        }
 
         ObjectNode resp = mapper.createObjectNode();
         resp.put("Name", trail.name());
@@ -152,6 +176,7 @@ public class CloudTrailJsonHandler {
         resp.put("TrailARN", trail.trailArn());
         resp.put("LogFileValidationEnabled", trail.logFileValidationEnabled());
         resp.put("IsOrganizationTrail", trail.isOrganizationTrail());
+        resp.put("RecursiveLogging", trail.recursiveLogging());
         putIfSet(resp, "KmsKeyId", trail.kmsKeyId());
         putIfSet(resp, "CloudWatchLogsLogGroupArn", trail.cloudWatchLogsLogGroupArn());
         putIfSet(resp, "CloudWatchLogsRoleArn", trail.cloudWatchLogsRoleArn());

@@ -1,6 +1,7 @@
 package io.floci.aws.services.cloudtrail;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsEndpoints;
@@ -32,6 +33,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -60,6 +62,18 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     /** The global key a session's source identity is carried as ({@link IamService.CallerArns#carriedKeys}). */
     private static final String SOURCE_IDENTITY_KEY = "aws:SourceIdentity";
     static final int MAX_PENDING_RECORDS_PER_TRAIL = 1024;
+
+    /**
+     * How long a trail keeps recording after {@code StopLogging}: on AWS, logging stops shortly
+     * after the call, and events in the following couple of minutes may still be delivered.
+     */
+    static final Duration STOP_LOGGING_DELAY = Duration.ofMinutes(2);
+
+    /**
+     * How long after {@code StartLogging} a trail begins recording: on AWS, the first events a
+     * trail delivers are those of a minute or so after it is started.
+     */
+    static final Duration START_LOGGING_DELAY = Duration.ofSeconds(50);
     static final long MAX_PENDING_BYTES_PER_TRAIL = 4L * 1024L * 1024L;
 
     private final StorageBackend<String, CloudTrailEntry> store;
@@ -83,7 +97,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     private final CloudTrailEventHistory eventHistory = new CloudTrailEventHistory();
 
+    private volatile Duration stopLoggingDelay = STOP_LOGGING_DELAY;
+    private volatile Duration startLoggingDelay = START_LOGGING_DELAY;
+
     @Inject
+    public CloudTrailService(StorageFactory storageFactory, RegionResolver regionResolver,
+                             IamService iamService, ObjectMapper mapper, CloudTrailEventBridgeDelivery eventBridge,
+                             EmulatorConfig config) {
+        this(storageFactory, regionResolver, iamService, mapper, eventBridge);
+        this.startLoggingDelay = Duration.ofSeconds(config.services().cloudtrail().startLoggingDelaySeconds());
+        this.stopLoggingDelay = Duration.ofSeconds(config.services().cloudtrail().stopLoggingDelaySeconds());
+    }
+
+    /** A service that records from the moment a trail starts until the moment it stops. */
     public CloudTrailService(StorageFactory storageFactory, RegionResolver regionResolver,
                              IamService iamService, ObjectMapper mapper, CloudTrailEventBridgeDelivery eventBridge) {
         this.store = storageFactory.create("cloudtrail", "cloudtrail-trails.json",
@@ -92,6 +118,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         this.iamService = iamService;
         this.mapper = mapper;
         this.eventBridge = eventBridge;
+        this.startLoggingDelay = Duration.ZERO;
+        this.stopLoggingDelay = Duration.ZERO;
     }
 
     // --- Control plane ---
@@ -224,8 +252,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         Trail resolved = findTrailOrThrow(region, trailNameOrArn);
         String key = regionKey(resolved.homeRegion(), resolved.name());
         return withTrailLock(key, () -> {
-            CloudTrailEntry entry = store.get(key).orElseThrow(() -> new AwsException(
-                    "TrailNotFoundException", "Unknown trail: " + trailNameOrArn, 400));
+            CloudTrailEntry entry = store.get(key).orElseThrow(() -> trailNotFound(region, trailNameOrArn));
             Trail updated = change.apply(entry.trail());
             store.put(key, entry.withTrail(updated));
             return updated;
@@ -258,7 +285,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 kmsKeyId != null ? blankToNull(kmsKeyId) : existing.kmsKeyId(),
                 cloudWatchLogsLogGroupArn != null
                         ? blankToNull(cloudWatchLogsLogGroupArn) : existing.cloudWatchLogsLogGroupArn(),
-                cloudWatchLogsRoleArn != null ? blankToNull(cloudWatchLogsRoleArn) : existing.cloudWatchLogsRoleArn());
+                cloudWatchLogsRoleArn != null ? blankToNull(cloudWatchLogsRoleArn) : existing.cloudWatchLogsRoleArn(),
+                existing.recursiveLogging());
+    }
+
+    /**
+     * Sets whether CloudTrail records the events its own log delivery generates. Floci's delivery
+     * generates none, so the setting is recorded and reported back only.
+     */
+    public Trail setRecursiveLogging(String region, String trailNameOrArn, boolean recursiveLogging) {
+        return rewriteTrail(region, trailNameOrArn, existing -> existing.withRecursiveLogging(recursiveLogging));
     }
 
     public List<Trail> describeTrails(String region, List<String> trailNameOrArnList) {
@@ -668,6 +704,18 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if (unserved(in)) {
             return Optional.empty();
         }
+        return emitManagementEvent(in, null);
+    }
+
+    /**
+     * Records a call that occurred at {@code occurredAt} (epoch milliseconds), before it changed
+     * the trails: a trail receives it when its logging had started before the call and had not
+     * stopped before it, so a {@code StopLogging} reaches the trail it stops and a
+     * {@code StartLogging} not the trail it starts. "After you turn off logging for a trail, the
+     * trail can still receive events that occurred before logging was turned off"
+     * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-turning-off-logging.html).
+     */
+    public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Long occurredAt) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -734,9 +782,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 record.set("serviceEventDetails", serviceEventDetails.deepCopy());
             }
             eventHistory.record(regionResolver.getAccountId(), region, eventTime, record);
-            List<MatchedTrail> matched = trailsMatching(region, entry ->
-                    (!in.globalService() || entry.trail().includeGlobalServiceEvents())
-                            && matchesManagementEvent(entry, record));
+            Predicate<CloudTrailEntry> selects = entry -> (!in.globalService() || entry.trail().includeGlobalServiceEvents())
+                    && matchesManagementEvent(entry, record);
+            List<MatchedTrail> matched = occurredAt == null
+                    ? trailsMatching(region, selects)
+                    : trailsMatching(region, selects, occurredAt);
             if (matched.isEmpty()) {
                 return Optional.empty();
             }
@@ -1083,6 +1133,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     private List<MatchedTrail> trailsMatching(String region, Predicate<CloudTrailEntry> matches) {
+        return trailsMatching(region, matches, null);
+    }
+
+    /** The trails that select an event, among those logging when it occurred, or now when that is null. */
+    private List<MatchedTrail> trailsMatching(String region, Predicate<CloudTrailEntry> matches, Long occurredAt) {
         List<MatchedTrail> result = new ArrayList<>();
         for (String k : store.keys()) {
             String trailRegion = regionFromKey(k);
@@ -1098,7 +1153,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (!regionResolver.partitionForRegion(region).equals(regionResolver.partitionForRegion(trail.homeRegion()))) {
                 continue;
             }
-            if (!entry.logging()) {
+            if (!recordingAt(entry, occurredAt == null ? System.currentTimeMillis() : occurredAt, occurredAt != null)) {
                 continue;
             }
             if (matches.test(entry)) {
@@ -1106,6 +1161,35 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             }
         }
         return result;
+    }
+
+    /**
+     * Whether the trail records an event that occurred at {@code at} (epoch milliseconds): from
+     * {@link #startLoggingDelay} after a {@code StartLogging}, while it is logging, and for
+     * {@link #stopLoggingDelay} after a {@code StopLogging}, as recording begins and ends a little
+     * after those calls on AWS. A call to CloudTrail itself ({@code beforeChange}) occurred before
+     * it changed the trail, so the {@code StartLogging} that starts a trail is never recorded there.
+     */
+    private boolean recordingAt(CloudTrailEntry entry, long at, boolean beforeChange) {
+        if (entry.startLoggingTime() == null) {
+            return false;
+        }
+        long recordingFrom = entry.startLoggingTime() + startLoggingDelay.toMillis();
+        if (beforeChange ? recordingFrom >= at : recordingFrom > at) {
+            return false;
+        }
+        return entry.logging()
+                || (entry.stopLoggingTime() != null && at <= entry.stopLoggingTime() + stopLoggingDelay.toMillis());
+    }
+
+    /** Sets how long a trail keeps recording after {@code StopLogging}; for tests. */
+    void stopLoggingDelay(Duration delay) {
+        this.stopLoggingDelay = delay;
+    }
+
+    /** Sets how long after {@code StartLogging} a trail begins recording; for tests. */
+    void startLoggingDelay(Duration delay) {
+        this.startLoggingDelay = delay;
     }
 
     private boolean matchesManagementEvent(CloudTrailEntry entry, ObjectNode record) {
@@ -1575,11 +1659,22 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 .orElse(null);
     }
 
+    /**
+     * CloudTrail names the trail by its ARN and the caller by its account: "Unknown trail:
+     * arn:aws:cloudtrail:us-east-1:111122223333:trail/myTrail2 for the user: 111122223333"
+     * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
+     */
+    private AwsException trailNotFound(String region, String nameOrArn) {
+        String accountId = regionResolver.getAccountId();
+        String arn = AwsArnUtils.isArn(nameOrArn) ? nameOrArn
+                : AwsArnUtils.Arn.of("cloudtrail", region, accountId, "trail/" + nameOrArn).toString();
+        return new AwsException("TrailNotFoundException", "Unknown trail: " + arn + " for the user: " + accountId, 400);
+    }
+
     private Trail findTrailOrThrow(String region, String nameOrArn) {
         Trail t = findTrail(region, nameOrArn);
         if (t == null) {
-            throw new AwsException("TrailNotFoundException",
-                    "Unknown trail: " + nameOrArn, 400);
+            throw trailNotFound(region, nameOrArn);
         }
         return t;
     }

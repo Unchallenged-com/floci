@@ -162,6 +162,12 @@ EventBridge's `AssumeRole` of each session is recorded in the role's account, be
 Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
 recorded.
 
+## Recursive logging
+
+`CreateTrail` and `UpdateTrail` accept `RecursiveLogging`, which defaults to `true`, and `CreateTrail`,
+`UpdateTrail` and `DescribeTrails` report it. Floci's own log delivery generates no events, so the setting changes
+nothing else.
+
 ## Encryption and CloudWatch Logs settings
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. Log files are not encrypted, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused); the log group and the topic receive what the trail delivers ([CloudWatch Logs and SNS delivery](#cloudwatch-logs-and-sns-delivery)).
@@ -1130,6 +1136,8 @@ returns an empty page; any other category is refused with `InvalidEventCategoryE
 |---|---|---|
 | `FLOCI_SERVICES_CLOUDTRAIL_ENABLED` | `true` | Enable or disable the service |
 | `FLOCI_SERVICES_CLOUDTRAIL_FLUSH_INTERVAL_SECONDS` | `60` | How often the writer flushes buffered records into the destination bucket. Real CloudTrail delivers with ~5 minute latency; the local default is shorter for fast feedback loops. |
+| `FLOCI_SERVICES_CLOUDTRAIL_START_LOGGING_DELAY_SECONDS` | `50` | How long after `StartLogging` a trail begins recording. |
+| `FLOCI_SERVICES_CLOUDTRAIL_STOP_LOGGING_DELAY_SECONDS` | `120` | How long a trail keeps recording after `StopLogging`. |
 
 ## Example
 
