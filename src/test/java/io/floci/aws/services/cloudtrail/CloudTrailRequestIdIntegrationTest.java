@@ -156,8 +156,7 @@ class CloudTrailRequestIdIntegrationTest {
         assertThat(requestId(lookup(account, "CreateUser")), equalTo(createdId));
 
         String missingId = missing.header("x-amzn-RequestId");
-        assertThat(XmlPath.from(missing.asString()).getString("**.find { it.name() == 'RequestId' }"),
-                equalTo(missingId));
+        assertThat(XmlPath.from(missing.asString()).getString("ErrorResponse.RequestId"), equalTo(missingId));
         JsonNode record = record(lookup(account, "GetUser"));
         assertThat(record.path("errorCode").asString(), equalTo("NoSuchEntityException"));
         assertThat(record.path("requestID").asString(), equalTo(missingId));

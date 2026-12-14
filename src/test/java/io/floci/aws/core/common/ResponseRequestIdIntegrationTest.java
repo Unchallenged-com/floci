@@ -12,13 +12,16 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static io.floci.aws.testing.Ec2Requests.ec2;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
@@ -100,6 +103,34 @@ class ResponseRequestIdIntegrationTest {
                 .get("/2020-05-31/distribution/E000000000000");
         distribution.then().statusCode(404);
         assertThat(distribution.xmlPath().getString("ErrorResponse.RequestId"), equalTo(requestId(distribution)));
+    }
+
+    /**
+     * A Query error carries its request ID beside {@code Error}, not in a {@code ResponseMetadata}: "This element
+     * contains an Error element and a RequestId element" (the SQS Developer Guide's Query error response), where
+     * botocore's QueryParser reads it.
+     */
+    @Test
+    void aQueryErrorNamesTheRequestIdBesideTheError() {
+        List<Response> errors = List.of(
+                QueryRequests.request(ACCOUNT, "iam", "GetUser").formParam("Version", "2010-05-08")
+                        .formParam("UserName", "missing-" + UUID.randomUUID()).post("/"),
+                QueryRequests.request(ACCOUNT, "cloudformation", "DescribeStacks").formParam("Version", "2010-05-15")
+                        .formParam("StackName", "missing-stack").post("/"),
+                QueryRequests.request(ACCOUNT, "elasticloadbalancing", "DescribeLoadBalancers")
+                        .formParam("Version", "2015-12-01").formParam("Names.member.1", "missing-lb").post("/"),
+                QueryRequests.request(ACCOUNT, "elasticloadbalancing", "DescribeLoadBalancers")
+                        .formParam("Version", "2012-06-01").formParam("LoadBalancerNames.member.1", "missing-lb")
+                        .post("/"),
+                QueryRequests.request(ACCOUNT, "autoscaling", "DeleteAutoScalingGroup")
+                        .formParam("Version", "2011-01-01").formParam("AutoScalingGroupName", "missing-group")
+                        .post("/"));
+        for (Response error : errors) {
+            assertThat(error.asString(), error.statusCode(), greaterThanOrEqualTo(400));
+            XmlPath body = error.xmlPath();
+            assertThat(error.asString(), body.getString("ErrorResponse.RequestId"), equalTo(requestId(error)));
+            assertThat(error.asString(), not(containsString("ResponseMetadata")));
+        }
     }
 
     /**
