@@ -6,6 +6,7 @@ import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -123,6 +124,15 @@ public class SqsCloudTrailEvents implements CloudTrailEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    /**
+     * Records {@code action}, which a service made in process with {@code request} for the current scope's caller,
+     * such as the role session an EventBridge rule sends a message with ({@link RequestScopes#runOnBehalf}), which
+     * CloudTrail renders it as: answered with {@code answer}, or failed with {@code error} when it is set.
+     */
+    public void recordInProcess(String action, JsonNode request, String region, JsonNode answer, AwsException error) {
+        record(action, request, region, error == null ? Response.ok(answer).build() : null, error);
     }
 
     private void recordData(String action, JsonNode request, String region, Response response,
