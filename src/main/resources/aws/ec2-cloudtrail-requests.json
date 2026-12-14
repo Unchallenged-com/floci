@@ -1,0 +1,4662 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_ec2_cloudtrail_requests.py",
+    "botocore": "botocore 1.44.18 (installed package)",
+    "wsdl": "https://s3.amazonaws.com/ec2-downloads/ec2.wsdl",
+    "note": "Each Query member of an EC2 call the WSDL defines, with the path and type a CloudTrail record writes it under; the lists a record writes {} when the request leaves them out; the members it leaves out."
+  },
+  "operations": {
+    "AcceptVpcPeeringConnection": {
+      "members": {
+        "VpcPeeringConnectionId": {
+          "path": "vpcPeeringConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "AllocateAddress": {
+      "members": {
+        "Address": {
+          "path": "address",
+          "type": "string"
+        },
+        "CustomerOwnedIpv4Pool": {
+          "path": "customerOwnedIpv4Pool",
+          "type": "string"
+        },
+        "Domain": {
+          "path": "domain",
+          "type": "string"
+        },
+        "IpamPoolId": {
+          "path": "ipamPoolId",
+          "type": "string"
+        },
+        "NetworkBorderGroup": {
+          "path": "networkBorderGroup",
+          "type": "string"
+        },
+        "PublicIpv4Pool": {
+          "path": "publicIpv4Pool",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "AssignPrivateIpAddresses": {
+      "members": {
+        "AllowReassignment": {
+          "path": "allowReassignment",
+          "type": "boolean"
+        },
+        "Ipv4PrefixCount": {
+          "path": "ipv4PrefixCount",
+          "type": "number"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "PrivateIpAddress.#": {
+          "path": "privateIpAddressesSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "SecondaryPrivateIpAddressCount": {
+          "path": "secondaryPrivateIpAddressCount",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "Ipv4Prefix.#"
+      ]
+    },
+    "AssociateAddress": {
+      "members": {
+        "AllocationId": {
+          "path": "allocationId",
+          "type": "string"
+        },
+        "AllowReassociation": {
+          "path": "allowReassociation",
+          "type": "boolean"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "PrivateIpAddress": {
+          "path": "privateIpAddress",
+          "type": "string"
+        },
+        "PublicIp": {
+          "path": "publicIp",
+          "type": "string"
+        }
+      }
+    },
+    "AssociateDhcpOptions": {
+      "members": {
+        "DhcpOptionsId": {
+          "path": "dhcpOptionsId",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "AssociateRouteTable": {
+      "members": {
+        "GatewayId": {
+          "path": "gatewayId",
+          "type": "string"
+        },
+        "PublicIpv4Pool": {
+          "path": "publicIpv4Pool",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        },
+        "SubnetId": {
+          "path": "subnetId",
+          "type": "string"
+        }
+      }
+    },
+    "AttachInternetGateway": {
+      "members": {
+        "InternetGatewayId": {
+          "path": "internetGatewayId",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "AttachNetworkInterface": {
+      "members": {
+        "DeviceIndex": {
+          "path": "deviceIndex",
+          "type": "number"
+        },
+        "EnaQueueCount": {
+          "path": "enaQueueCount",
+          "type": "number"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "NetworkCardIndex": {
+          "path": "networkCardIndex",
+          "type": "number"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "EnaSrdSpecification"
+      ]
+    },
+    "AttachVolume": {
+      "members": {
+        "Device": {
+          "path": "device",
+          "type": "string"
+        },
+        "EbsCardIndex": {
+          "path": "ebsCardIndex",
+          "type": "number"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "AttachVpnGateway": {
+      "members": {
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        },
+        "VpnGatewayId": {
+          "path": "vpnGatewayId",
+          "type": "string"
+        }
+      }
+    },
+    "AuthorizeSecurityGroupEgress": {
+      "members": {
+        "CidrIp": {
+          "path": "cidrIp",
+          "type": "string"
+        },
+        "FromPort": {
+          "path": "fromPort",
+          "type": "number"
+        },
+        "GroupId": {
+          "path": "groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.FromPort": {
+          "path": "ipPermissions.items.#.fromPort",
+          "type": "number"
+        },
+        "IpPermissions.#.Groups.#.Description": {
+          "path": "ipPermissions.items.#.groups.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupId": {
+          "path": "ipPermissions.items.#.groups.items.#.groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupName": {
+          "path": "ipPermissions.items.#.groups.items.#.groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.PeeringStatus": {
+          "path": "ipPermissions.items.#.groups.items.#.peeringStatus",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.UserId": {
+          "path": "ipPermissions.items.#.groups.items.#.userId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcPeeringConnectionId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcPeeringConnectionId",
+          "type": "string"
+        },
+        "IpPermissions.#.IpProtocol": {
+          "path": "ipPermissions.items.#.ipProtocol",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.CidrIp": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.cidrIp",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.Description": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.ToPort": {
+          "path": "ipPermissions.items.#.toPort",
+          "type": "number"
+        },
+        "IpProtocol": {
+          "path": "ipProtocol",
+          "type": "string"
+        },
+        "SourceSecurityGroupName": {
+          "path": "sourceSecurityGroupName",
+          "type": "string"
+        },
+        "SourceSecurityGroupOwnerId": {
+          "path": "sourceSecurityGroupOwnerId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "ToPort": {
+          "path": "toPort",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "IpPermissions.#.Ipv6Ranges.#",
+        "IpPermissions.#.PrefixListIds.#"
+      ]
+    },
+    "AuthorizeSecurityGroupIngress": {
+      "members": {
+        "CidrIp": {
+          "path": "cidrIp",
+          "type": "string"
+        },
+        "FromPort": {
+          "path": "fromPort",
+          "type": "number"
+        },
+        "GroupId": {
+          "path": "groupId",
+          "type": "string"
+        },
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.FromPort": {
+          "path": "ipPermissions.items.#.fromPort",
+          "type": "number"
+        },
+        "IpPermissions.#.Groups.#.Description": {
+          "path": "ipPermissions.items.#.groups.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupId": {
+          "path": "ipPermissions.items.#.groups.items.#.groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupName": {
+          "path": "ipPermissions.items.#.groups.items.#.groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.PeeringStatus": {
+          "path": "ipPermissions.items.#.groups.items.#.peeringStatus",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.UserId": {
+          "path": "ipPermissions.items.#.groups.items.#.userId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcPeeringConnectionId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcPeeringConnectionId",
+          "type": "string"
+        },
+        "IpPermissions.#.IpProtocol": {
+          "path": "ipPermissions.items.#.ipProtocol",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.CidrIp": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.cidrIp",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.Description": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.ToPort": {
+          "path": "ipPermissions.items.#.toPort",
+          "type": "number"
+        },
+        "IpProtocol": {
+          "path": "ipProtocol",
+          "type": "string"
+        },
+        "SourceSecurityGroupName": {
+          "path": "sourceSecurityGroupName",
+          "type": "string"
+        },
+        "SourceSecurityGroupOwnerId": {
+          "path": "sourceSecurityGroupOwnerId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "ToPort": {
+          "path": "toPort",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "IpPermissions.#.Ipv6Ranges.#",
+        "IpPermissions.#.PrefixListIds.#"
+      ]
+    },
+    "BundleInstance": {
+      "members": {
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "Storage.S3.AWSAccessKeyId": {
+          "path": "storage.S3.awsAccessKeyId",
+          "type": "string"
+        },
+        "Storage.S3.Bucket": {
+          "path": "storage.S3.bucket",
+          "type": "string"
+        },
+        "Storage.S3.Prefix": {
+          "path": "storage.S3.prefix",
+          "type": "string"
+        },
+        "Storage.S3.UploadPolicy": {
+          "path": "storage.S3.uploadPolicy",
+          "type": "sensitive"
+        },
+        "Storage.S3.UploadPolicySignature": {
+          "path": "storage.S3.uploadPolicySignature",
+          "type": "sensitive"
+        }
+      }
+    },
+    "CancelBundleTask": {
+      "members": {
+        "BundleId": {
+          "path": "bundleId",
+          "type": "string"
+        }
+      }
+    },
+    "CancelConversionTask": {
+      "members": {
+        "ConversionTaskId": {
+          "path": "conversionTaskId",
+          "type": "string"
+        },
+        "ReasonMessage": {
+          "path": "reasonMessage",
+          "type": "string"
+        }
+      }
+    },
+    "CancelExportTask": {
+      "members": {
+        "ExportTaskId": {
+          "path": "exportTaskId",
+          "type": "string"
+        }
+      }
+    },
+    "CancelReservedInstancesListing": {
+      "members": {
+        "ReservedInstancesListingId": {
+          "path": "reservedInstancesListingId",
+          "type": "string"
+        }
+      }
+    },
+    "CancelSpotInstanceRequests": {
+      "members": {
+        "SpotInstanceRequestId.#": {
+          "path": "spotInstanceRequestIdSet.items.#.spotInstanceRequestId",
+          "type": "string"
+        }
+      }
+    },
+    "ConfirmProductInstance": {
+      "members": {
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "ProductCode": {
+          "path": "productCode",
+          "type": "string"
+        }
+      }
+    },
+    "CopyImage": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "CopyImageTags": {
+          "path": "copyImageTags",
+          "type": "boolean"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "DestinationAvailabilityZone": {
+          "path": "destinationAvailabilityZone",
+          "type": "string"
+        },
+        "DestinationAvailabilityZoneId": {
+          "path": "destinationAvailabilityZoneId",
+          "type": "string"
+        },
+        "DestinationOutpostArn": {
+          "path": "destinationOutpostArn",
+          "type": "string"
+        },
+        "Encrypted": {
+          "path": "encrypted",
+          "type": "boolean"
+        },
+        "KmsKeyId": {
+          "path": "kmsKeyId",
+          "type": "string"
+        },
+        "Name": {
+          "path": "name",
+          "type": "string"
+        },
+        "SnapshotCopyCompletionDurationMinutes": {
+          "path": "snapshotCopyCompletionDurationMinutes",
+          "type": "number"
+        },
+        "SourceImageId": {
+          "path": "sourceImageId",
+          "type": "string"
+        },
+        "SourceRegion": {
+          "path": "sourceRegion",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CopySnapshot": {
+      "members": {
+        "CompletionDurationMinutes": {
+          "path": "completionDurationMinutes",
+          "type": "number"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "DestinationAvailabilityZone": {
+          "path": "destinationAvailabilityZone",
+          "type": "string"
+        },
+        "DestinationOutpostArn": {
+          "path": "destinationOutpostArn",
+          "type": "string"
+        },
+        "DestinationRegion": {
+          "path": "destinationRegion",
+          "type": "string"
+        },
+        "Encrypted": {
+          "path": "encrypted",
+          "type": "boolean"
+        },
+        "KmsKeyId": {
+          "path": "kmsKeyId",
+          "type": "string"
+        },
+        "PresignedUrl": {
+          "path": "presignedUrl",
+          "type": "sensitive"
+        },
+        "SourceRegion": {
+          "path": "sourceRegion",
+          "type": "string"
+        },
+        "SourceSnapshotId": {
+          "path": "sourceSnapshotId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CreateCustomerGateway": {
+      "members": {
+        "BgpAsn": {
+          "path": "bgpAsn",
+          "type": "number"
+        },
+        "BgpAsnExtended": {
+          "path": "bgpAsnExtended",
+          "type": "number"
+        },
+        "CertificateArn": {
+          "path": "certificateArn",
+          "type": "string"
+        },
+        "DeviceName": {
+          "path": "deviceName",
+          "type": "string"
+        },
+        "IpAddress": {
+          "path": "ipAddress",
+          "type": "string"
+        },
+        "PublicIp": {
+          "path": "publicIp",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "Type": {
+          "path": "type",
+          "type": "string"
+        }
+      }
+    },
+    "CreateDhcpOptions": {
+      "members": {
+        "DhcpConfiguration.#.Key": {
+          "path": "dhcpConfigurationSet.items.#.key",
+          "type": "string"
+        },
+        "DhcpConfiguration.#.Value.#": {
+          "path": "dhcpConfigurationSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CreateImage": {
+      "members": {
+        "BlockDeviceMapping.#.DeviceName": {
+          "path": "blockDeviceMapping.items.#.deviceName",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZone": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZone",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZoneId": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZoneId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.DeleteOnTermination": {
+          "path": "blockDeviceMapping.items.#.ebs.deleteOnTermination",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.EbsCardIndex": {
+          "path": "blockDeviceMapping.items.#.ebs.ebsCardIndex",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.Encrypted": {
+          "path": "blockDeviceMapping.items.#.ebs.encrypted",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.Iops": {
+          "path": "blockDeviceMapping.items.#.ebs.iops",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.KmsKeyId": {
+          "path": "blockDeviceMapping.items.#.ebs.kmsKeyId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.OutpostArn": {
+          "path": "blockDeviceMapping.items.#.ebs.outpostArn",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.SnapshotId": {
+          "path": "blockDeviceMapping.items.#.ebs.snapshotId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.Throughput": {
+          "path": "blockDeviceMapping.items.#.ebs.throughput",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeInitializationRate": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeInitializationRate",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeSize": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeSize",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeType": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeType",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.NoDevice": {
+          "path": "blockDeviceMapping.items.#.noDevice",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.VirtualName": {
+          "path": "blockDeviceMapping.items.#.virtualName",
+          "type": "string"
+        },
+        "BootModeOverride": {
+          "path": "bootModeOverride",
+          "type": "string"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "Name": {
+          "path": "name",
+          "type": "string"
+        },
+        "NoReboot": {
+          "path": "noReboot",
+          "type": "boolean"
+        },
+        "SnapshotLocation": {
+          "path": "snapshotLocation",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "BlockDeviceMapping.#.Ebs.MultiAvailabilityZoneConfiguration"
+      ]
+    },
+    "CreateInstanceExportTask": {
+      "members": {
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "ExportToS3.ContainerFormat": {
+          "path": "exportToS3.containerFormat",
+          "type": "string"
+        },
+        "ExportToS3.DiskImageFormat": {
+          "path": "exportToS3.diskImageFormat",
+          "type": "string"
+        },
+        "ExportToS3.S3Bucket": {
+          "path": "exportToS3.s3Bucket",
+          "type": "string"
+        },
+        "ExportToS3.S3Prefix": {
+          "path": "exportToS3.s3Prefix",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "TargetEnvironment": {
+          "path": "targetEnvironment",
+          "type": "string"
+        }
+      }
+    },
+    "CreateInternetGateway": {
+      "members": {
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CreateKeyPair": {
+      "members": {
+        "KeyFormat": {
+          "path": "keyFormat",
+          "type": "string"
+        },
+        "KeyName": {
+          "path": "keyName",
+          "type": "string"
+        },
+        "KeyType": {
+          "path": "keyType",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CreateNetworkAcl": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateNetworkAclEntry": {
+      "members": {
+        "CidrBlock": {
+          "path": "cidrBlock",
+          "type": "string"
+        },
+        "Egress": {
+          "path": "egress",
+          "type": "boolean"
+        },
+        "Ipv6CidrBlock": {
+          "path": "ipv6CidrBlock",
+          "type": "string"
+        },
+        "NetworkAclId": {
+          "path": "networkAclId",
+          "type": "string"
+        },
+        "PortRange.From": {
+          "path": "portRange.from",
+          "type": "number"
+        },
+        "PortRange.To": {
+          "path": "portRange.to",
+          "type": "number"
+        },
+        "Protocol": {
+          "path": "protocol",
+          "type": "string"
+        },
+        "RuleAction": {
+          "path": "ruleAction",
+          "type": "string"
+        },
+        "RuleNumber": {
+          "path": "ruleNumber",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "Icmp"
+      ]
+    },
+    "CreateNetworkInterface": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "EnablePrimaryIpv6": {
+          "path": "enablePrimaryIpv6",
+          "type": "boolean"
+        },
+        "InterfaceType": {
+          "path": "interfaceType",
+          "type": "string"
+        },
+        "Ipv4PrefixCount": {
+          "path": "ipv4PrefixCount",
+          "type": "number"
+        },
+        "Ipv6AddressCount": {
+          "path": "ipv6AddressCount",
+          "type": "number"
+        },
+        "Ipv6PrefixCount": {
+          "path": "ipv6PrefixCount",
+          "type": "number"
+        },
+        "PrivateIpAddress": {
+          "path": "privateIpAddress",
+          "type": "string"
+        },
+        "PrivateIpAddresses.#.Primary": {
+          "path": "privateIpAddressesSet.items.#.primary",
+          "type": "boolean"
+        },
+        "PrivateIpAddresses.#.PrivateIpAddress": {
+          "path": "privateIpAddressesSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "SecondaryPrivateIpAddressCount": {
+          "path": "secondaryPrivateIpAddressCount",
+          "type": "number"
+        },
+        "SubnetId": {
+          "path": "subnetId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "ConnectionTrackingSpecification",
+        "Ipv4Prefix.#",
+        "Ipv6Addresses.#",
+        "Ipv6Prefix.#",
+        "Operator",
+        "SecurityGroupId.#"
+      ]
+    },
+    "CreatePlacementGroup": {
+      "members": {
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        },
+        "LinkedGroupId": {
+          "path": "linkedGroupId",
+          "type": "string"
+        },
+        "ParentGroupId": {
+          "path": "parentGroupId",
+          "type": "string"
+        },
+        "PartitionCount": {
+          "path": "partitionCount",
+          "type": "number"
+        },
+        "SpreadLevel": {
+          "path": "spreadLevel",
+          "type": "string"
+        },
+        "Strategy": {
+          "path": "strategy",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "Operator"
+      ]
+    },
+    "CreateReservedInstancesListing": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "InstanceCount": {
+          "path": "instanceCount",
+          "type": "number"
+        },
+        "PriceSchedules.#.CurrencyCode": {
+          "path": "priceSchedules.items.#.currencyCode",
+          "type": "string"
+        },
+        "PriceSchedules.#.Price": {
+          "path": "priceSchedules.items.#.price",
+          "type": "number"
+        },
+        "PriceSchedules.#.Term": {
+          "path": "priceSchedules.items.#.term",
+          "type": "number"
+        },
+        "ReservedInstancesId": {
+          "path": "reservedInstancesId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateRoute": {
+      "members": {
+        "CarrierGatewayId": {
+          "path": "carrierGatewayId",
+          "type": "string"
+        },
+        "CoreNetworkArn": {
+          "path": "coreNetworkArn",
+          "type": "string"
+        },
+        "DestinationCidrBlock": {
+          "path": "destinationCidrBlock",
+          "type": "string"
+        },
+        "DestinationIpv6CidrBlock": {
+          "path": "destinationIpv6CidrBlock",
+          "type": "string"
+        },
+        "DestinationPrefixListId": {
+          "path": "destinationPrefixListId",
+          "type": "string"
+        },
+        "EgressOnlyInternetGatewayId": {
+          "path": "egressOnlyInternetGatewayId",
+          "type": "string"
+        },
+        "GatewayId": {
+          "path": "gatewayId",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "LocalGatewayId": {
+          "path": "localGatewayId",
+          "type": "string"
+        },
+        "NatGatewayId": {
+          "path": "natGatewayId",
+          "type": "string"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "OdbNetworkArn": {
+          "path": "odbNetworkArn",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        },
+        "TransitGatewayId": {
+          "path": "transitGatewayId",
+          "type": "string"
+        },
+        "VpcEndpointId": {
+          "path": "vpcEndpointId",
+          "type": "string"
+        },
+        "VpcPeeringConnectionId": {
+          "path": "vpcPeeringConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateRouteTable": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateSecurityGroup": {
+      "members": {
+        "GroupDescription": {
+          "path": "groupDescription",
+          "type": "string"
+        },
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateSnapshot": {
+      "members": {
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "Location": {
+          "path": "location",
+          "type": "string"
+        },
+        "OutpostArn": {
+          "path": "outpostArn",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateSpotDatafeedSubscription": {
+      "members": {
+        "Bucket": {
+          "path": "bucket",
+          "type": "string"
+        },
+        "Prefix": {
+          "path": "prefix",
+          "type": "string"
+        }
+      }
+    },
+    "CreateSubnet": {
+      "members": {
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "AvailabilityZoneId": {
+          "path": "availabilityZoneId",
+          "type": "string"
+        },
+        "CidrBlock": {
+          "path": "cidrBlock",
+          "type": "string"
+        },
+        "Ipv4IpamPoolId": {
+          "path": "ipv4IpamPoolId",
+          "type": "string"
+        },
+        "Ipv4NetmaskLength": {
+          "path": "ipv4NetmaskLength",
+          "type": "number"
+        },
+        "Ipv6CidrBlock": {
+          "path": "ipv6CidrBlock",
+          "type": "string"
+        },
+        "Ipv6IpamPoolId": {
+          "path": "ipv6IpamPoolId",
+          "type": "string"
+        },
+        "Ipv6Native": {
+          "path": "ipv6Native",
+          "type": "boolean"
+        },
+        "Ipv6NetmaskLength": {
+          "path": "ipv6NetmaskLength",
+          "type": "number"
+        },
+        "OutpostArn": {
+          "path": "outpostArn",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateTags": {
+      "members": {
+        "ResourceId.#": {
+          "path": "resourcesSet.items.#.resourceId",
+          "type": "string"
+        },
+        "Tag.#.Key": {
+          "path": "tagSet.items.#.key",
+          "type": "string"
+        },
+        "Tag.#.Value": {
+          "path": "tagSet.items.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "CreateVolume": {
+      "members": {
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "AvailabilityZoneId": {
+          "path": "availabilityZoneId",
+          "type": "string"
+        },
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "Encrypted": {
+          "path": "encrypted",
+          "type": "boolean"
+        },
+        "Iops": {
+          "path": "iops",
+          "type": "number"
+        },
+        "KmsKeyId": {
+          "path": "kmsKeyId",
+          "type": "string"
+        },
+        "MultiAttachEnabled": {
+          "path": "multiAttachEnabled",
+          "type": "boolean"
+        },
+        "OutpostArn": {
+          "path": "outpostArn",
+          "type": "string"
+        },
+        "Size": {
+          "path": "size",
+          "type": "string"
+        },
+        "SnapshotId": {
+          "path": "snapshotId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "Throughput": {
+          "path": "throughput",
+          "type": "number"
+        },
+        "TrimOnAttach": {
+          "path": "trimOnAttach",
+          "type": "string"
+        },
+        "VolumeInitializationRate": {
+          "path": "volumeInitializationRate",
+          "type": "number"
+        },
+        "VolumeType": {
+          "path": "volumeType",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "MultiAvailabilityZoneConfiguration",
+        "Operator"
+      ]
+    },
+    "CreateVpc": {
+      "members": {
+        "AmazonProvidedIpv6CidrBlock": {
+          "path": "amazonProvidedIpv6CidrBlock",
+          "type": "boolean"
+        },
+        "CidrBlock": {
+          "path": "cidrBlock",
+          "type": "string"
+        },
+        "InstanceTenancy": {
+          "path": "instanceTenancy",
+          "type": "string"
+        },
+        "Ipv4IpamPoolId": {
+          "path": "ipv4IpamPoolId",
+          "type": "string"
+        },
+        "Ipv4NetmaskLength": {
+          "path": "ipv4NetmaskLength",
+          "type": "number"
+        },
+        "Ipv6CidrBlock": {
+          "path": "ipv6CidrBlock",
+          "type": "string"
+        },
+        "Ipv6CidrBlockNetworkBorderGroup": {
+          "path": "ipv6CidrBlockNetworkBorderGroup",
+          "type": "string"
+        },
+        "Ipv6IpamPoolId": {
+          "path": "ipv6IpamPoolId",
+          "type": "string"
+        },
+        "Ipv6NetmaskLength": {
+          "path": "ipv6NetmaskLength",
+          "type": "number"
+        },
+        "Ipv6Pool": {
+          "path": "ipv6Pool",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "VpcEncryptionControl"
+      ]
+    },
+    "CreateVpcPeeringConnection": {
+      "members": {
+        "PeerOwnerId": {
+          "path": "peerOwnerId",
+          "type": "string"
+        },
+        "PeerRegion": {
+          "path": "peerRegion",
+          "type": "string"
+        },
+        "PeerVpcId": {
+          "path": "peerVpcId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "RequesterPeeringConnectionOptions"
+      ]
+    },
+    "CreateVpnConnection": {
+      "members": {
+        "CustomerGatewayId": {
+          "path": "customerGatewayId",
+          "type": "string"
+        },
+        "Options.EnableAcceleration": {
+          "path": "options.enableAcceleration",
+          "type": "boolean"
+        },
+        "Options.LocalIpv4NetworkCidr": {
+          "path": "options.localIpv4NetworkCidr",
+          "type": "string"
+        },
+        "Options.LocalIpv6NetworkCidr": {
+          "path": "options.localIpv6NetworkCidr",
+          "type": "string"
+        },
+        "Options.OutsideIpAddressType": {
+          "path": "options.outsideIpAddressType",
+          "type": "string"
+        },
+        "Options.RemoteIpv4NetworkCidr": {
+          "path": "options.remoteIpv4NetworkCidr",
+          "type": "string"
+        },
+        "Options.RemoteIpv6NetworkCidr": {
+          "path": "options.remoteIpv6NetworkCidr",
+          "type": "string"
+        },
+        "Options.StaticRoutesOnly": {
+          "path": "options.staticRoutesOnly",
+          "type": "boolean"
+        },
+        "Options.TransportTransitGatewayAttachmentId": {
+          "path": "options.transportTransitGatewayAttachmentId",
+          "type": "string"
+        },
+        "Options.TunnelBandwidth": {
+          "path": "options.tunnelBandwidth",
+          "type": "string"
+        },
+        "Options.TunnelInsideIpVersion": {
+          "path": "options.tunnelInsideIpVersion",
+          "type": "string"
+        },
+        "PreSharedKeyStorage": {
+          "path": "preSharedKeyStorage",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "TransitGatewayId": {
+          "path": "transitGatewayId",
+          "type": "string"
+        },
+        "Type": {
+          "path": "type",
+          "type": "string"
+        },
+        "VpnConcentratorId": {
+          "path": "vpnConcentratorId",
+          "type": "string"
+        },
+        "VpnGatewayId": {
+          "path": "vpnGatewayId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "Options.TunnelOptions.#"
+      ]
+    },
+    "CreateVpnConnectionRoute": {
+      "members": {
+        "DestinationCidrBlock": {
+          "path": "destinationCidrBlock",
+          "type": "string"
+        },
+        "VpnConnectionId": {
+          "path": "vpnConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "CreateVpnGateway": {
+      "members": {
+        "AmazonSideAsn": {
+          "path": "amazonSideAsn",
+          "type": "number"
+        },
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "Type": {
+          "path": "type",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteCustomerGateway": {
+      "members": {
+        "CustomerGatewayId": {
+          "path": "customerGatewayId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteDhcpOptions": {
+      "members": {
+        "DhcpOptionsId": {
+          "path": "dhcpOptionsId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteInternetGateway": {
+      "members": {
+        "InternetGatewayId": {
+          "path": "internetGatewayId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteKeyPair": {
+      "members": {
+        "KeyName": {
+          "path": "keyName",
+          "type": "string"
+        },
+        "KeyPairId": {
+          "path": "keyPairId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteNetworkAcl": {
+      "members": {
+        "NetworkAclId": {
+          "path": "networkAclId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteNetworkAclEntry": {
+      "members": {
+        "Egress": {
+          "path": "egress",
+          "type": "boolean"
+        },
+        "NetworkAclId": {
+          "path": "networkAclId",
+          "type": "string"
+        },
+        "RuleNumber": {
+          "path": "ruleNumber",
+          "type": "number"
+        }
+      }
+    },
+    "DeleteNetworkInterface": {
+      "members": {
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        }
+      }
+    },
+    "DeletePlacementGroup": {
+      "members": {
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteRoute": {
+      "members": {
+        "DestinationCidrBlock": {
+          "path": "destinationCidrBlock",
+          "type": "string"
+        },
+        "DestinationIpv6CidrBlock": {
+          "path": "destinationIpv6CidrBlock",
+          "type": "string"
+        },
+        "DestinationPrefixListId": {
+          "path": "destinationPrefixListId",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteRouteTable": {
+      "members": {
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteSecurityGroup": {
+      "members": {
+        "GroupId": {
+          "path": "groupId",
+          "type": "string"
+        },
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteSnapshot": {
+      "members": {
+        "SnapshotId": {
+          "path": "snapshotId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteSpotDatafeedSubscription": {
+      "members": {}
+    },
+    "DeleteSubnet": {
+      "members": {
+        "SubnetId": {
+          "path": "subnetId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteTags": {
+      "members": {
+        "ResourceId.#": {
+          "path": "resourcesSet.items.#.resourceId",
+          "type": "string"
+        },
+        "Tag.#.Key": {
+          "path": "tagSet.items.#.key",
+          "type": "string"
+        },
+        "Tag.#.Value": {
+          "path": "tagSet.items.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVolume": {
+      "members": {
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVpc": {
+      "members": {
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVpcPeeringConnection": {
+      "members": {
+        "VpcPeeringConnectionId": {
+          "path": "vpcPeeringConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVpnConnection": {
+      "members": {
+        "VpnConnectionId": {
+          "path": "vpnConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVpnConnectionRoute": {
+      "members": {
+        "DestinationCidrBlock": {
+          "path": "destinationCidrBlock",
+          "type": "string"
+        },
+        "VpnConnectionId": {
+          "path": "vpnConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "DeleteVpnGateway": {
+      "members": {
+        "VpnGatewayId": {
+          "path": "vpnGatewayId",
+          "type": "string"
+        }
+      }
+    },
+    "DeregisterImage": {
+      "members": {
+        "DeleteAssociatedSnapshots": {
+          "path": "deleteAssociatedSnapshots",
+          "type": "boolean"
+        },
+        "ImageId": {
+          "path": "imageId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeAccountAttributes": {
+      "members": {
+        "AttributeName.#": {
+          "path": "accountAttributeNameSet.items.#.attributeName",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "accountAttributeNameSet": "AttributeName",
+        "filterSet": null
+      }
+    },
+    "DescribeAddresses": {
+      "members": {
+        "AllocationId.#": {
+          "path": "allocationIdsSet.items.#.allocationId",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "PublicIp.#": {
+          "path": "publicIpsSet.items.#.publicIp",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "allocationIdsSet": "AllocationId",
+        "filterSet": "Filter",
+        "publicIpsSet": "PublicIp"
+      }
+    },
+    "DescribeAvailabilityZones": {
+      "members": {
+        "AllAvailabilityZones": {
+          "path": "allAvailabilityZones",
+          "type": "boolean"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "ZoneName.#": {
+          "path": "availabilityZoneSet.items.#.zoneName",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "availabilityZoneIdSet": "ZoneId",
+        "availabilityZoneSet": "ZoneName"
+      },
+      "unrecorded": [
+        "ZoneId.#"
+      ]
+    },
+    "DescribeBundleTasks": {
+      "members": {
+        "BundleId.#": {
+          "path": "bundlesSet.items.#.bundleId",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeConversionTasks": {
+      "members": {
+        "ConversionTaskId.#": {
+          "path": "conversionTaskIdSet.items.#.conversionTaskId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeCustomerGateways": {
+      "members": {
+        "CustomerGatewayId.#": {
+          "path": "customerGatewaySet.items.#.customerGatewayId",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "customerGatewaySet": "CustomerGatewayId",
+        "filterSet": "Filter"
+      }
+    },
+    "DescribeDhcpOptions": {
+      "members": {
+        "DhcpOptionsId.#": {
+          "path": "dhcpOptionsSet.items.#.dhcpOptionsId",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "dhcpOptionsSet": "DhcpOptionsId",
+        "filterSet": "Filter"
+      }
+    },
+    "DescribeExportTasks": {
+      "members": {
+        "ExportTaskId.#": {
+          "path": "exportTaskIdSet.items.#.exportTaskId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "Filter.#"
+      ]
+    },
+    "DescribeImageAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "ImageId": {
+          "path": "imageId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeImages": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "ImageId.#": {
+          "path": "imagesSet.items.#.imageId",
+          "type": "string"
+        },
+        "IncludeDeprecated": {
+          "path": "includeDeprecated",
+          "type": "boolean"
+        },
+        "IncludeDisabled": {
+          "path": "includeDisabled",
+          "type": "boolean"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "Owner.#": {
+          "path": "ownersSet.items.#.owner",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "executableBySet": "ExecutableBy",
+        "filterSet": "Filter",
+        "imagesSet": "ImageId",
+        "ownersSet": "Owner"
+      },
+      "unrecorded": [
+        "ExecutableBy.#"
+      ]
+    },
+    "DescribeInstanceAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeInstanceStatus": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeAllInstances": {
+          "path": "includeAllInstances",
+          "type": "boolean"
+        },
+        "IncludeManagedResources": {
+          "path": "includeManagedResources",
+          "type": "boolean"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "instancesSet": "InstanceId"
+      }
+    },
+    "DescribeInstances": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeManagedResources": {
+          "path": "includeManagedResources",
+          "type": "boolean"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "instancesSet": "InstanceId"
+      }
+    },
+    "DescribeInternetGateways": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "InternetGatewayId.#": {
+          "path": "internetGatewayIdSet.items.#.internetGatewayId",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "internetGatewayIdSet": "InternetGatewayId"
+      }
+    },
+    "DescribeKeyPairs": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludePublicKey": {
+          "path": "includePublicKey",
+          "type": "boolean"
+        },
+        "KeyName.#": {
+          "path": "keySet.items.#.keyName",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "keyPairIdSet": "KeyPairId",
+        "keySet": "KeyName"
+      },
+      "unrecorded": [
+        "KeyPairId.#"
+      ]
+    },
+    "DescribeNetworkAcls": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NetworkAclId.#": {
+          "path": "networkAclIdSet.items.#.networkAclId",
+          "type": "string"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "networkAclIdSet": "NetworkAclId"
+      }
+    },
+    "DescribeNetworkInterfaceAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeNetworkInterfaces": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeManagedResources": {
+          "path": "includeManagedResources",
+          "type": "boolean"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NetworkInterfaceId.#": {
+          "path": "networkInterfaceIdSet.items.#.networkInterfaceId",
+          "type": "string"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "networkInterfaceIdSet": "NetworkInterfaceId"
+      }
+    },
+    "DescribePlacementGroups": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "GroupName.#": {
+          "path": "placementGroupSet.items.#.groupName",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "placementGroupIdSet": "GroupId",
+        "placementGroupSet": "GroupName"
+      },
+      "unrecorded": [
+        "GroupId.#"
+      ]
+    },
+    "DescribeRegions": {
+      "members": {
+        "AllRegions": {
+          "path": "allRegions",
+          "type": "boolean"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "RegionName.#": {
+          "path": "regionSet.items.#.regionName",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "regionSet": "RegionName"
+      }
+    },
+    "DescribeReservedInstances": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "OfferingClass": {
+          "path": "offeringClass",
+          "type": "string"
+        },
+        "OfferingType": {
+          "path": "offeringType",
+          "type": "string"
+        },
+        "ReservedInstancesId.#": {
+          "path": "reservedInstancesSet.items.#.reservedInstancesId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "reservedInstancesSet": "ReservedInstancesId"
+      }
+    },
+    "DescribeReservedInstancesListings": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "ReservedInstancesId": {
+          "path": "reservedInstancesId",
+          "type": "string"
+        },
+        "ReservedInstancesListingId": {
+          "path": "reservedInstancesListingId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeReservedInstancesModifications": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "ReservedInstancesModificationId.#": {
+          "path": "reservedInstancesModificationSet.items.#.reservedInstancesModificationId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeReservedInstancesOfferings": {
+      "members": {
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "AvailabilityZoneId": {
+          "path": "availabilityZoneId",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeMarketplace": {
+          "path": "includeMarketplace",
+          "type": "boolean"
+        },
+        "InstanceTenancy": {
+          "path": "instanceTenancy",
+          "type": "string"
+        },
+        "InstanceType": {
+          "path": "instanceType",
+          "type": "string"
+        },
+        "MaxDuration": {
+          "path": "maxDuration",
+          "type": "number"
+        },
+        "MaxInstanceCount": {
+          "path": "maxInstanceCount",
+          "type": "number"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "MinDuration": {
+          "path": "minDuration",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "OfferingClass": {
+          "path": "offeringClass",
+          "type": "string"
+        },
+        "OfferingType": {
+          "path": "offeringType",
+          "type": "string"
+        },
+        "ProductDescription": {
+          "path": "productDescription",
+          "type": "string"
+        },
+        "ReservedInstancesOfferingId.#": {
+          "path": "reservedInstancesOfferingsSet.items.#.reservedInstancesOfferingId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeRouteTables": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "RouteTableId.#": {
+          "path": "routeTableIdSet.items.#.routeTableId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "routeTableIdSet": "RouteTableId"
+      }
+    },
+    "DescribeSecurityGroups": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "GroupId.#": {
+          "path": "securityGroupIdSet.items.#.groupId",
+          "type": "string"
+        },
+        "GroupName.#": {
+          "path": "securityGroupSet.items.#.groupName",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "securityGroupIdSet": "GroupId",
+        "securityGroupSet": "GroupName"
+      }
+    },
+    "DescribeSnapshotAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "SnapshotId": {
+          "path": "snapshotId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeSnapshots": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "Owner.#": {
+          "path": "ownersSet.items.#.owner",
+          "type": "string"
+        },
+        "SnapshotId.#": {
+          "path": "snapshotSet.items.#.snapshotId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "sharedUsersSet": "RestorableBy",
+        "snapshotSet": "SnapshotId"
+      },
+      "unrecorded": [
+        "RestorableBy.#"
+      ]
+    },
+    "DescribeSpotDatafeedSubscription": {
+      "members": {}
+    },
+    "DescribeSpotInstanceRequests": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "SpotInstanceRequestId.#": {
+          "path": "spotInstanceRequestIdSet.items.#.spotInstanceRequestId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "spotInstanceRequestIdSet": "SpotInstanceRequestId"
+      }
+    },
+    "DescribeSpotPriceHistory": {
+      "members": {
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "AvailabilityZoneId": {
+          "path": "availabilityZoneId",
+          "type": "string"
+        },
+        "EndTime": {
+          "path": "endTime",
+          "type": "string"
+        },
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "InstanceType.#": {
+          "path": "instanceTypeSet.items.#.instanceType",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "ProductDescription.#": {
+          "path": "productDescriptionSet.items.#.productDescription",
+          "type": "string"
+        },
+        "StartTime": {
+          "path": "startTime",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeSubnets": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "SubnetId.#": {
+          "path": "subnetSet.items.#.subnetId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "subnetSet": "SubnetId"
+      }
+    },
+    "DescribeTags": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter"
+      }
+    },
+    "DescribeVolumeAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeVolumeStatus": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeManagedResources": {
+          "path": "includeManagedResources",
+          "type": "boolean"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "VolumeId.#": {
+          "path": "volumeSet.items.#.volumeId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "volumeSet": "VolumeId"
+      }
+    },
+    "DescribeVolumes": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "IncludeManagedResources": {
+          "path": "includeManagedResources",
+          "type": "boolean"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "VolumeId.#": {
+          "path": "volumeSet.items.#.volumeId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "volumeSet": "VolumeId"
+      }
+    },
+    "DescribeVpcAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "DescribeVpcPeeringConnections": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "VpcPeeringConnectionId.#": {
+          "path": "vpcPeeringConnectionIdSet.items.#.vpcPeeringConnectionId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "vpcPeeringConnectionIdSet": "VpcPeeringConnectionId"
+      }
+    },
+    "DescribeVpcs": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "MaxResults": {
+          "path": "maxResults",
+          "type": "number"
+        },
+        "NextToken": {
+          "path": "nextToken",
+          "type": "string"
+        },
+        "VpcId.#": {
+          "path": "vpcSet.items.#.vpcId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "vpcSet": "VpcId"
+      }
+    },
+    "DescribeVpnConnections": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "VpnConnectionId.#": {
+          "path": "vpnConnectionSet.items.#.vpnConnectionId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "vpnConnectionSet": "VpnConnectionId"
+      }
+    },
+    "DescribeVpnGateways": {
+      "members": {
+        "Filter.#.Name": {
+          "path": "filterSet.items.#.name",
+          "type": "string"
+        },
+        "Filter.#.Value.#": {
+          "path": "filterSet.items.#.valueSet.items.#.value",
+          "type": "string"
+        },
+        "VpnGatewayId.#": {
+          "path": "vpnGatewaySet.items.#.vpnGatewayId",
+          "type": "string"
+        }
+      },
+      "emptyLists": {
+        "filterSet": "Filter",
+        "vpnGatewaySet": "VpnGatewayId"
+      }
+    },
+    "DetachInternetGateway": {
+      "members": {
+        "InternetGatewayId": {
+          "path": "internetGatewayId",
+          "type": "string"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      }
+    },
+    "DetachNetworkInterface": {
+      "members": {
+        "AttachmentId": {
+          "path": "attachmentId",
+          "type": "string"
+        },
+        "Force": {
+          "path": "force",
+          "type": "boolean"
+        }
+      }
+    },
+    "DetachVolume": {
+      "members": {
+        "Device": {
+          "path": "device",
+          "type": "string"
+        },
+        "Force": {
+          "path": "force",
+          "type": "boolean"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "DetachVpnGateway": {
+      "members": {
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        },
+        "VpnGatewayId": {
+          "path": "vpnGatewayId",
+          "type": "string"
+        }
+      }
+    },
+    "DisableVgwRoutePropagation": {
+      "members": {
+        "GatewayId": {
+          "path": "gatewayId",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        }
+      }
+    },
+    "DisassociateAddress": {
+      "members": {
+        "AssociationId": {
+          "path": "associationId",
+          "type": "string"
+        },
+        "PublicIp": {
+          "path": "publicIp",
+          "type": "string"
+        }
+      }
+    },
+    "DisassociateRouteTable": {
+      "members": {
+        "AssociationId": {
+          "path": "associationId",
+          "type": "string"
+        }
+      }
+    },
+    "EnableVgwRoutePropagation": {
+      "members": {
+        "GatewayId": {
+          "path": "gatewayId",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        }
+      }
+    },
+    "EnableVolumeIO": {
+      "members": {
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "GetConsoleOutput": {
+      "members": {
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "Latest": {
+          "path": "latest",
+          "type": "boolean"
+        }
+      }
+    },
+    "GetPasswordData": {
+      "members": {
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        }
+      }
+    },
+    "ImportInstance": {
+      "members": {
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "DiskImage.#.Description": {
+          "path": "diskImageSet.items.#.description",
+          "type": "string"
+        },
+        "DiskImage.#.Image.Bytes": {
+          "path": "diskImageSet.items.#.image.bytes",
+          "type": "number"
+        },
+        "DiskImage.#.Image.Format": {
+          "path": "diskImageSet.items.#.image.format",
+          "type": "string"
+        },
+        "DiskImage.#.Image.ImportManifestUrl": {
+          "path": "diskImageSet.items.#.image.importManifestUrl",
+          "type": "sensitive"
+        },
+        "DiskImage.#.Volume.Size": {
+          "path": "diskImageSet.items.#.volume.size",
+          "type": "number"
+        },
+        "LaunchSpecification.AdditionalInfo": {
+          "path": "launchSpecification.additionalInfo",
+          "type": "string"
+        },
+        "LaunchSpecification.Architecture": {
+          "path": "launchSpecification.architecture",
+          "type": "string"
+        },
+        "LaunchSpecification.InstanceInitiatedShutdownBehavior": {
+          "path": "launchSpecification.instanceInitiatedShutdownBehavior",
+          "type": "string"
+        },
+        "LaunchSpecification.InstanceType": {
+          "path": "launchSpecification.instanceType",
+          "type": "string"
+        },
+        "LaunchSpecification.Monitoring": {
+          "path": "launchSpecification.monitoring",
+          "type": "boolean"
+        },
+        "LaunchSpecification.Placement.Affinity": {
+          "path": "launchSpecification.placement.affinity",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.AvailabilityZone": {
+          "path": "launchSpecification.placement.availabilityZone",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.AvailabilityZoneId": {
+          "path": "launchSpecification.placement.availabilityZoneId",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.GroupId": {
+          "path": "launchSpecification.placement.groupId",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.GroupName": {
+          "path": "launchSpecification.placement.groupName",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.HostId": {
+          "path": "launchSpecification.placement.hostId",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.HostResourceGroupArn": {
+          "path": "launchSpecification.placement.hostResourceGroupArn",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.PartitionNumber": {
+          "path": "launchSpecification.placement.partitionNumber",
+          "type": "number"
+        },
+        "LaunchSpecification.Placement.SpreadDomain": {
+          "path": "launchSpecification.placement.spreadDomain",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.Tenancy": {
+          "path": "launchSpecification.placement.tenancy",
+          "type": "string"
+        },
+        "LaunchSpecification.PrivateIpAddress": {
+          "path": "launchSpecification.privateIpAddress",
+          "type": "string"
+        },
+        "LaunchSpecification.SubnetId": {
+          "path": "launchSpecification.subnetId",
+          "type": "string"
+        },
+        "LaunchSpecification.UserData.Data": {
+          "path": "launchSpecification.userData.data",
+          "type": "string"
+        },
+        "Platform": {
+          "path": "platform",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "LaunchSpecification.GroupId.#",
+        "LaunchSpecification.GroupName.#"
+      ]
+    },
+    "ImportKeyPair": {
+      "members": {
+        "KeyName": {
+          "path": "keyName",
+          "type": "string"
+        },
+        "PublicKeyMaterial": {
+          "path": "publicKeyMaterial",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        }
+      }
+    },
+    "ImportVolume": {
+      "members": {
+        "AvailabilityZone": {
+          "path": "availabilityZone",
+          "type": "string"
+        },
+        "AvailabilityZoneId": {
+          "path": "availabilityZoneId",
+          "type": "string"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "Image.Bytes": {
+          "path": "image.bytes",
+          "type": "number"
+        },
+        "Image.Format": {
+          "path": "image.format",
+          "type": "string"
+        },
+        "Image.ImportManifestUrl": {
+          "path": "image.importManifestUrl",
+          "type": "sensitive"
+        },
+        "Volume.Size": {
+          "path": "volume.size",
+          "type": "number"
+        }
+      }
+    },
+    "ModifyImageAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "Description.Value": {
+          "path": "description.value",
+          "type": "string"
+        },
+        "ImageId": {
+          "path": "imageId",
+          "type": "string"
+        },
+        "LaunchPermission.Add.#.Group": {
+          "path": "launchPermission.add.items.#.group",
+          "type": "string"
+        },
+        "LaunchPermission.Add.#.OrganizationArn": {
+          "path": "launchPermission.add.items.#.organizationArn",
+          "type": "string"
+        },
+        "LaunchPermission.Add.#.OrganizationalUnitArn": {
+          "path": "launchPermission.add.items.#.organizationalUnitArn",
+          "type": "string"
+        },
+        "LaunchPermission.Add.#.UserId": {
+          "path": "launchPermission.add.items.#.userId",
+          "type": "string"
+        },
+        "LaunchPermission.Remove.#.Group": {
+          "path": "launchPermission.remove.items.#.group",
+          "type": "string"
+        },
+        "LaunchPermission.Remove.#.OrganizationArn": {
+          "path": "launchPermission.remove.items.#.organizationArn",
+          "type": "string"
+        },
+        "LaunchPermission.Remove.#.OrganizationalUnitArn": {
+          "path": "launchPermission.remove.items.#.organizationalUnitArn",
+          "type": "string"
+        },
+        "LaunchPermission.Remove.#.UserId": {
+          "path": "launchPermission.remove.items.#.userId",
+          "type": "string"
+        },
+        "OperationType": {
+          "path": "operationType",
+          "type": "string"
+        },
+        "ProductCode.#": {
+          "path": "productCodes.items.#.productCode",
+          "type": "string"
+        },
+        "Value": {
+          "path": "value",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "ImdsSupport",
+        "OrganizationArn.#",
+        "OrganizationalUnitArn.#",
+        "UserGroup.#",
+        "UserId.#"
+      ]
+    },
+    "ModifyInstanceAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.DeviceName": {
+          "path": "blockDeviceMapping.items.#.deviceName",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.DeleteOnTermination": {
+          "path": "blockDeviceMapping.items.#.ebs.deleteOnTermination",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeId": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.NoDevice": {
+          "path": "blockDeviceMapping.items.#.noDevice",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.VirtualName": {
+          "path": "blockDeviceMapping.items.#.virtualName",
+          "type": "string"
+        },
+        "DisableApiTermination.Value": {
+          "path": "disableApiTermination.value",
+          "type": "boolean"
+        },
+        "EbsOptimized.Value": {
+          "path": "ebsOptimized.value",
+          "type": "boolean"
+        },
+        "GroupId.#": {
+          "path": "groupSet.items.#.groupId",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "InstanceInitiatedShutdownBehavior.Value": {
+          "path": "instanceInitiatedShutdownBehavior.value",
+          "type": "string"
+        },
+        "InstanceType.Value": {
+          "path": "instanceType.value",
+          "type": "string"
+        },
+        "Kernel.Value": {
+          "path": "kernel.value",
+          "type": "string"
+        },
+        "Ramdisk.Value": {
+          "path": "ramdisk.value",
+          "type": "string"
+        },
+        "SourceDestCheck.Value": {
+          "path": "sourceDestCheck.value",
+          "type": "boolean"
+        },
+        "SriovNetSupport.Value": {
+          "path": "sriovNetSupport.value",
+          "type": "string"
+        },
+        "UserData.Value": {
+          "path": "userData.value",
+          "type": "sensitive"
+        },
+        "Value": {
+          "path": "value",
+          "type": "sensitive"
+        }
+      },
+      "unrecorded": [
+        "DisableApiStop",
+        "EnaSupport",
+        "EnclaveOptions"
+      ]
+    },
+    "ModifyNetworkInterfaceAttribute": {
+      "members": {
+        "AssociatePublicIpAddress": {
+          "path": "associatePublicIpAddress",
+          "type": "boolean"
+        },
+        "Attachment.AttachmentId": {
+          "path": "attachment.attachmentId",
+          "type": "string"
+        },
+        "Attachment.DefaultEnaQueueCount": {
+          "path": "attachment.defaultEnaQueueCount",
+          "type": "boolean"
+        },
+        "Attachment.DeleteOnTermination": {
+          "path": "attachment.deleteOnTermination",
+          "type": "boolean"
+        },
+        "Attachment.EnaQueueCount": {
+          "path": "attachment.enaQueueCount",
+          "type": "number"
+        },
+        "Description.Value": {
+          "path": "description.value",
+          "type": "string"
+        },
+        "EnablePrimaryIpv6": {
+          "path": "enablePrimaryIpv6",
+          "type": "boolean"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "SourceDestCheck.Value": {
+          "path": "sourceDestCheck.value",
+          "type": "boolean"
+        }
+      },
+      "unrecorded": [
+        "AssociatedSubnetId.#",
+        "ConnectionTrackingSpecification",
+        "EnaSrdSpecification",
+        "SecurityGroupId.#"
+      ]
+    },
+    "ModifyReservedInstances": {
+      "members": {
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "ReservedInstancesId.#": {
+          "path": "reservedInstancesSet.items.#.reservedInstancesId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "ReservedInstancesConfigurationSetItemType.#"
+      ]
+    },
+    "ModifySnapshotAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "CreateVolumePermission.Add.#.Group": {
+          "path": "createVolumePermission.add.items.#.group",
+          "type": "string"
+        },
+        "CreateVolumePermission.Add.#.UserId": {
+          "path": "createVolumePermission.add.items.#.userId",
+          "type": "string"
+        },
+        "CreateVolumePermission.Remove.#.Group": {
+          "path": "createVolumePermission.remove.items.#.group",
+          "type": "string"
+        },
+        "CreateVolumePermission.Remove.#.UserId": {
+          "path": "createVolumePermission.remove.items.#.userId",
+          "type": "string"
+        },
+        "OperationType": {
+          "path": "operationType",
+          "type": "string"
+        },
+        "SnapshotId": {
+          "path": "snapshotId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "UserGroup.#",
+        "UserId.#"
+      ]
+    },
+    "ModifyVolumeAttribute": {
+      "members": {
+        "AutoEnableIO.Value": {
+          "path": "autoEnableIO.value",
+          "type": "boolean"
+        },
+        "VolumeId": {
+          "path": "volumeId",
+          "type": "string"
+        }
+      }
+    },
+    "ModifyVpcAttribute": {
+      "members": {
+        "EnableDnsHostnames.Value": {
+          "path": "enableDnsHostnames.value",
+          "type": "boolean"
+        },
+        "EnableDnsSupport.Value": {
+          "path": "enableDnsSupport.value",
+          "type": "boolean"
+        },
+        "VpcId": {
+          "path": "vpcId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "EnableNetworkAddressUsageMetrics"
+      ]
+    },
+    "MonitorInstances": {
+      "members": {
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "MetricCategoryId.#"
+      ]
+    },
+    "PurchaseReservedInstancesOffering": {
+      "members": {
+        "InstanceCount": {
+          "path": "instanceCount",
+          "type": "number"
+        },
+        "LimitPrice.Amount": {
+          "path": "limitPrice.amount",
+          "type": "number"
+        },
+        "LimitPrice.CurrencyCode": {
+          "path": "limitPrice.currencyCode",
+          "type": "string"
+        },
+        "PurchaseTime": {
+          "path": "purchaseTime",
+          "type": "string"
+        },
+        "ReservedInstancesOfferingId": {
+          "path": "reservedInstancesOfferingId",
+          "type": "string"
+        }
+      }
+    },
+    "RebootInstances": {
+      "members": {
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        }
+      }
+    },
+    "RegisterImage": {
+      "members": {
+        "Architecture": {
+          "path": "architecture",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.DeviceName": {
+          "path": "blockDeviceMapping.items.#.deviceName",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZone": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZone",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZoneId": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZoneId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.DeleteOnTermination": {
+          "path": "blockDeviceMapping.items.#.ebs.deleteOnTermination",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.EbsCardIndex": {
+          "path": "blockDeviceMapping.items.#.ebs.ebsCardIndex",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.Encrypted": {
+          "path": "blockDeviceMapping.items.#.ebs.encrypted",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.Iops": {
+          "path": "blockDeviceMapping.items.#.ebs.iops",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.KmsKeyId": {
+          "path": "blockDeviceMapping.items.#.ebs.kmsKeyId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.OutpostArn": {
+          "path": "blockDeviceMapping.items.#.ebs.outpostArn",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.SnapshotId": {
+          "path": "blockDeviceMapping.items.#.ebs.snapshotId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.Throughput": {
+          "path": "blockDeviceMapping.items.#.ebs.throughput",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeInitializationRate": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeInitializationRate",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeSize": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeSize",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeType": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeType",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.NoDevice": {
+          "path": "blockDeviceMapping.items.#.noDevice",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.VirtualName": {
+          "path": "blockDeviceMapping.items.#.virtualName",
+          "type": "string"
+        },
+        "BootMode": {
+          "path": "bootMode",
+          "type": "string"
+        },
+        "Description": {
+          "path": "description",
+          "type": "string"
+        },
+        "EnaSupport": {
+          "path": "enaSupport",
+          "type": "boolean"
+        },
+        "ImageLocation": {
+          "path": "imageLocation",
+          "type": "string"
+        },
+        "ImdsSupport": {
+          "path": "imdsSupport",
+          "type": "string"
+        },
+        "KernelId": {
+          "path": "kernelId",
+          "type": "string"
+        },
+        "Name": {
+          "path": "name",
+          "type": "string"
+        },
+        "RamdiskId": {
+          "path": "ramdiskId",
+          "type": "string"
+        },
+        "RootDeviceName": {
+          "path": "rootDeviceName",
+          "type": "string"
+        },
+        "SriovNetSupport": {
+          "path": "sriovNetSupport",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "TpmSupport": {
+          "path": "tpmSupport",
+          "type": "string"
+        },
+        "UefiData": {
+          "path": "uefiData",
+          "type": "sensitive"
+        },
+        "VirtualizationType": {
+          "path": "virtualizationType",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "BillingProduct.#",
+        "BlockDeviceMapping.#.Ebs.MultiAvailabilityZoneConfiguration"
+      ]
+    },
+    "RejectVpcPeeringConnection": {
+      "members": {
+        "VpcPeeringConnectionId": {
+          "path": "vpcPeeringConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "ReleaseAddress": {
+      "members": {
+        "AllocationId": {
+          "path": "allocationId",
+          "type": "string"
+        },
+        "NetworkBorderGroup": {
+          "path": "networkBorderGroup",
+          "type": "string"
+        },
+        "PublicIp": {
+          "path": "publicIp",
+          "type": "string"
+        }
+      }
+    },
+    "ReplaceNetworkAclAssociation": {
+      "members": {
+        "AssociationId": {
+          "path": "associationId",
+          "type": "string"
+        },
+        "NetworkAclId": {
+          "path": "networkAclId",
+          "type": "string"
+        }
+      }
+    },
+    "ReplaceNetworkAclEntry": {
+      "members": {
+        "CidrBlock": {
+          "path": "cidrBlock",
+          "type": "string"
+        },
+        "Egress": {
+          "path": "egress",
+          "type": "boolean"
+        },
+        "Ipv6CidrBlock": {
+          "path": "ipv6CidrBlock",
+          "type": "string"
+        },
+        "NetworkAclId": {
+          "path": "networkAclId",
+          "type": "string"
+        },
+        "PortRange.From": {
+          "path": "portRange.from",
+          "type": "number"
+        },
+        "PortRange.To": {
+          "path": "portRange.to",
+          "type": "number"
+        },
+        "Protocol": {
+          "path": "protocol",
+          "type": "string"
+        },
+        "RuleAction": {
+          "path": "ruleAction",
+          "type": "string"
+        },
+        "RuleNumber": {
+          "path": "ruleNumber",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "Icmp"
+      ]
+    },
+    "ReplaceRoute": {
+      "members": {
+        "CarrierGatewayId": {
+          "path": "carrierGatewayId",
+          "type": "string"
+        },
+        "CoreNetworkArn": {
+          "path": "coreNetworkArn",
+          "type": "string"
+        },
+        "DestinationCidrBlock": {
+          "path": "destinationCidrBlock",
+          "type": "string"
+        },
+        "DestinationIpv6CidrBlock": {
+          "path": "destinationIpv6CidrBlock",
+          "type": "string"
+        },
+        "DestinationPrefixListId": {
+          "path": "destinationPrefixListId",
+          "type": "string"
+        },
+        "EgressOnlyInternetGatewayId": {
+          "path": "egressOnlyInternetGatewayId",
+          "type": "string"
+        },
+        "GatewayId": {
+          "path": "gatewayId",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        },
+        "LocalGatewayId": {
+          "path": "localGatewayId",
+          "type": "string"
+        },
+        "LocalTarget": {
+          "path": "localTarget",
+          "type": "boolean"
+        },
+        "NatGatewayId": {
+          "path": "natGatewayId",
+          "type": "string"
+        },
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "OdbNetworkArn": {
+          "path": "odbNetworkArn",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        },
+        "TransitGatewayId": {
+          "path": "transitGatewayId",
+          "type": "string"
+        },
+        "VpcEndpointId": {
+          "path": "vpcEndpointId",
+          "type": "string"
+        },
+        "VpcPeeringConnectionId": {
+          "path": "vpcPeeringConnectionId",
+          "type": "string"
+        }
+      }
+    },
+    "ReplaceRouteTableAssociation": {
+      "members": {
+        "AssociationId": {
+          "path": "associationId",
+          "type": "string"
+        },
+        "RouteTableId": {
+          "path": "routeTableId",
+          "type": "string"
+        }
+      }
+    },
+    "ReportInstanceStatus": {
+      "members": {
+        "Description": {
+          "path": "description",
+          "type": "sensitive"
+        },
+        "EndTime": {
+          "path": "endTime",
+          "type": "string"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        },
+        "ReasonCode.#": {
+          "path": "reasonCodesSet.items.#.reasonCode",
+          "type": "string"
+        },
+        "StartTime": {
+          "path": "startTime",
+          "type": "string"
+        },
+        "Status": {
+          "path": "status",
+          "type": "string"
+        }
+      }
+    },
+    "RequestSpotInstances": {
+      "members": {
+        "AvailabilityZoneGroup": {
+          "path": "availabilityZoneGroup",
+          "type": "string"
+        },
+        "BlockDurationMinutes": {
+          "path": "blockDurationMinutes",
+          "type": "number"
+        },
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "InstanceCount": {
+          "path": "instanceCount",
+          "type": "number"
+        },
+        "InstanceInterruptionBehavior": {
+          "path": "instanceInterruptionBehavior",
+          "type": "string"
+        },
+        "LaunchGroup": {
+          "path": "launchGroup",
+          "type": "string"
+        },
+        "LaunchSpecification.AddressingType": {
+          "path": "launchSpecification.addressingType",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.DeviceName": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.deviceName",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.AvailabilityZone": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.availabilityZone",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.AvailabilityZoneId": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.availabilityZoneId",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.DeleteOnTermination": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.deleteOnTermination",
+          "type": "boolean"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.EbsCardIndex": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.ebsCardIndex",
+          "type": "number"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.Encrypted": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.encrypted",
+          "type": "boolean"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.Iops": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.iops",
+          "type": "number"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.KmsKeyId": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.kmsKeyId",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.OutpostArn": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.outpostArn",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.SnapshotId": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.snapshotId",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.Throughput": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.throughput",
+          "type": "number"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.VolumeInitializationRate": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.volumeInitializationRate",
+          "type": "number"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.VolumeSize": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.volumeSize",
+          "type": "number"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.VolumeType": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.ebs.volumeType",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.NoDevice": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.noDevice",
+          "type": "string"
+        },
+        "LaunchSpecification.BlockDeviceMapping.#.VirtualName": {
+          "path": "launchSpecification.blockDeviceMapping.items.#.virtualName",
+          "type": "string"
+        },
+        "LaunchSpecification.EbsOptimized": {
+          "path": "launchSpecification.ebsOptimized",
+          "type": "boolean"
+        },
+        "LaunchSpecification.IamInstanceProfile.Arn": {
+          "path": "launchSpecification.iamInstanceProfile.arn",
+          "type": "string"
+        },
+        "LaunchSpecification.IamInstanceProfile.Name": {
+          "path": "launchSpecification.iamInstanceProfile.name",
+          "type": "string"
+        },
+        "LaunchSpecification.ImageId": {
+          "path": "launchSpecification.imageId",
+          "type": "string"
+        },
+        "LaunchSpecification.InstanceType": {
+          "path": "launchSpecification.instanceType",
+          "type": "string"
+        },
+        "LaunchSpecification.KernelId": {
+          "path": "launchSpecification.kernelId",
+          "type": "string"
+        },
+        "LaunchSpecification.KeyName": {
+          "path": "launchSpecification.keyName",
+          "type": "string"
+        },
+        "LaunchSpecification.Monitoring.Enabled": {
+          "path": "launchSpecification.monitoring.enabled",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.AssociateCarrierIpAddress": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.associateCarrierIpAddress",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.AssociatePublicIpAddress": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.associatePublicIpAddress",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.DeleteOnTermination": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.deleteOnTermination",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.Description": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.description",
+          "type": "string"
+        },
+        "LaunchSpecification.NetworkInterface.#.DeviceIndex": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.deviceIndex",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.EnaQueueCount": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.enaQueueCount",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.InterfaceType": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.interfaceType",
+          "type": "string"
+        },
+        "LaunchSpecification.NetworkInterface.#.Ipv4PrefixCount": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.ipv4PrefixCount",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.Ipv6AddressCount": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.ipv6AddressCount",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.Ipv6PrefixCount": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.ipv6PrefixCount",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.NetworkCardIndex": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.networkCardIndex",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.NetworkInterfaceId": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.networkInterfaceId",
+          "type": "string"
+        },
+        "LaunchSpecification.NetworkInterface.#.PrimaryIpv6": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.primaryIpv6",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.PrivateIpAddress": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "LaunchSpecification.NetworkInterface.#.PrivateIpAddresses.#.Primary": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.privateIpAddressesSet.items.#.primary",
+          "type": "boolean"
+        },
+        "LaunchSpecification.NetworkInterface.#.PrivateIpAddresses.#.PrivateIpAddress": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.privateIpAddressesSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "LaunchSpecification.NetworkInterface.#.SecondaryPrivateIpAddressCount": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.secondaryPrivateIpAddressCount",
+          "type": "number"
+        },
+        "LaunchSpecification.NetworkInterface.#.SubnetId": {
+          "path": "launchSpecification.networkInterfaceSet.items.#.subnetId",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.AvailabilityZone": {
+          "path": "launchSpecification.placement.availabilityZone",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.AvailabilityZoneId": {
+          "path": "launchSpecification.placement.availabilityZoneId",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.GroupName": {
+          "path": "launchSpecification.placement.groupName",
+          "type": "string"
+        },
+        "LaunchSpecification.Placement.Tenancy": {
+          "path": "launchSpecification.placement.tenancy",
+          "type": "string"
+        },
+        "LaunchSpecification.RamdiskId": {
+          "path": "launchSpecification.ramdiskId",
+          "type": "string"
+        },
+        "LaunchSpecification.SubnetId": {
+          "path": "launchSpecification.subnetId",
+          "type": "string"
+        },
+        "LaunchSpecification.UserData": {
+          "path": "launchSpecification.userData",
+          "type": "sensitive"
+        },
+        "SpotPrice": {
+          "path": "spotPrice",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "Type": {
+          "path": "type",
+          "type": "string"
+        },
+        "ValidFrom": {
+          "path": "validFrom",
+          "type": "string"
+        },
+        "ValidUntil": {
+          "path": "validUntil",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "LaunchSpecification.BlockDeviceMapping.#.Ebs.MultiAvailabilityZoneConfiguration",
+        "LaunchSpecification.Monitoring.MetricCategoryId.#",
+        "LaunchSpecification.NetworkInterface.#.ConnectionTrackingSpecification",
+        "LaunchSpecification.NetworkInterface.#.EnaSrdSpecification",
+        "LaunchSpecification.NetworkInterface.#.Ipv4Prefix.#",
+        "LaunchSpecification.NetworkInterface.#.Ipv6Addresses.#",
+        "LaunchSpecification.NetworkInterface.#.Ipv6Prefix.#",
+        "LaunchSpecification.NetworkInterface.#.SecurityGroupId.#",
+        "LaunchSpecification.SecurityGroup.#",
+        "LaunchSpecification.SecurityGroupId.#"
+      ]
+    },
+    "ResetImageAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "ImageId": {
+          "path": "imageId",
+          "type": "string"
+        }
+      }
+    },
+    "ResetInstanceAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "InstanceId": {
+          "path": "instanceId",
+          "type": "string"
+        }
+      }
+    },
+    "ResetNetworkInterfaceAttribute": {
+      "members": {
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "SourceDestCheck": {
+          "path": "sourceDestCheck",
+          "type": "string"
+        }
+      }
+    },
+    "ResetSnapshotAttribute": {
+      "members": {
+        "Attribute": {
+          "path": "attribute",
+          "type": "string"
+        },
+        "SnapshotId": {
+          "path": "snapshotId",
+          "type": "string"
+        }
+      }
+    },
+    "RevokeSecurityGroupEgress": {
+      "members": {
+        "CidrIp": {
+          "path": "cidrIp",
+          "type": "string"
+        },
+        "FromPort": {
+          "path": "fromPort",
+          "type": "number"
+        },
+        "GroupId": {
+          "path": "groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.FromPort": {
+          "path": "ipPermissions.items.#.fromPort",
+          "type": "number"
+        },
+        "IpPermissions.#.Groups.#.Description": {
+          "path": "ipPermissions.items.#.groups.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupId": {
+          "path": "ipPermissions.items.#.groups.items.#.groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupName": {
+          "path": "ipPermissions.items.#.groups.items.#.groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.PeeringStatus": {
+          "path": "ipPermissions.items.#.groups.items.#.peeringStatus",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.UserId": {
+          "path": "ipPermissions.items.#.groups.items.#.userId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcPeeringConnectionId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcPeeringConnectionId",
+          "type": "string"
+        },
+        "IpPermissions.#.IpProtocol": {
+          "path": "ipPermissions.items.#.ipProtocol",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.CidrIp": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.cidrIp",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.Description": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.ToPort": {
+          "path": "ipPermissions.items.#.toPort",
+          "type": "number"
+        },
+        "IpProtocol": {
+          "path": "ipProtocol",
+          "type": "string"
+        },
+        "SourceSecurityGroupName": {
+          "path": "sourceSecurityGroupName",
+          "type": "string"
+        },
+        "SourceSecurityGroupOwnerId": {
+          "path": "sourceSecurityGroupOwnerId",
+          "type": "string"
+        },
+        "ToPort": {
+          "path": "toPort",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "IpPermissions.#.Ipv6Ranges.#",
+        "IpPermissions.#.PrefixListIds.#",
+        "SecurityGroupRuleId.#"
+      ]
+    },
+    "RevokeSecurityGroupIngress": {
+      "members": {
+        "CidrIp": {
+          "path": "cidrIp",
+          "type": "string"
+        },
+        "FromPort": {
+          "path": "fromPort",
+          "type": "number"
+        },
+        "GroupId": {
+          "path": "groupId",
+          "type": "string"
+        },
+        "GroupName": {
+          "path": "groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.FromPort": {
+          "path": "ipPermissions.items.#.fromPort",
+          "type": "number"
+        },
+        "IpPermissions.#.Groups.#.Description": {
+          "path": "ipPermissions.items.#.groups.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupId": {
+          "path": "ipPermissions.items.#.groups.items.#.groupId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.GroupName": {
+          "path": "ipPermissions.items.#.groups.items.#.groupName",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.PeeringStatus": {
+          "path": "ipPermissions.items.#.groups.items.#.peeringStatus",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.UserId": {
+          "path": "ipPermissions.items.#.groups.items.#.userId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcId",
+          "type": "string"
+        },
+        "IpPermissions.#.Groups.#.VpcPeeringConnectionId": {
+          "path": "ipPermissions.items.#.groups.items.#.vpcPeeringConnectionId",
+          "type": "string"
+        },
+        "IpPermissions.#.IpProtocol": {
+          "path": "ipPermissions.items.#.ipProtocol",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.CidrIp": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.cidrIp",
+          "type": "string"
+        },
+        "IpPermissions.#.IpRanges.#.Description": {
+          "path": "ipPermissions.items.#.ipRanges.items.#.description",
+          "type": "string"
+        },
+        "IpPermissions.#.ToPort": {
+          "path": "ipPermissions.items.#.toPort",
+          "type": "number"
+        },
+        "IpProtocol": {
+          "path": "ipProtocol",
+          "type": "string"
+        },
+        "SourceSecurityGroupName": {
+          "path": "sourceSecurityGroupName",
+          "type": "string"
+        },
+        "SourceSecurityGroupOwnerId": {
+          "path": "sourceSecurityGroupOwnerId",
+          "type": "string"
+        },
+        "ToPort": {
+          "path": "toPort",
+          "type": "number"
+        }
+      },
+      "unrecorded": [
+        "IpPermissions.#.Ipv6Ranges.#",
+        "IpPermissions.#.PrefixListIds.#",
+        "SecurityGroupRuleId.#"
+      ]
+    },
+    "RunInstances": {
+      "members": {
+        "AdditionalInfo": {
+          "path": "additionalInfo",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.DeviceName": {
+          "path": "blockDeviceMapping.items.#.deviceName",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZone": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZone",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.AvailabilityZoneId": {
+          "path": "blockDeviceMapping.items.#.ebs.availabilityZoneId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.DeleteOnTermination": {
+          "path": "blockDeviceMapping.items.#.ebs.deleteOnTermination",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.EbsCardIndex": {
+          "path": "blockDeviceMapping.items.#.ebs.ebsCardIndex",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.Encrypted": {
+          "path": "blockDeviceMapping.items.#.ebs.encrypted",
+          "type": "boolean"
+        },
+        "BlockDeviceMapping.#.Ebs.Iops": {
+          "path": "blockDeviceMapping.items.#.ebs.iops",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.KmsKeyId": {
+          "path": "blockDeviceMapping.items.#.ebs.kmsKeyId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.OutpostArn": {
+          "path": "blockDeviceMapping.items.#.ebs.outpostArn",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.SnapshotId": {
+          "path": "blockDeviceMapping.items.#.ebs.snapshotId",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.Ebs.Throughput": {
+          "path": "blockDeviceMapping.items.#.ebs.throughput",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeInitializationRate": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeInitializationRate",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeSize": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeSize",
+          "type": "number"
+        },
+        "BlockDeviceMapping.#.Ebs.VolumeType": {
+          "path": "blockDeviceMapping.items.#.ebs.volumeType",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.NoDevice": {
+          "path": "blockDeviceMapping.items.#.noDevice",
+          "type": "string"
+        },
+        "BlockDeviceMapping.#.VirtualName": {
+          "path": "blockDeviceMapping.items.#.virtualName",
+          "type": "string"
+        },
+        "ClientToken": {
+          "path": "clientToken",
+          "type": "string"
+        },
+        "DisableApiStop": {
+          "path": "disableApiStop",
+          "type": "boolean"
+        },
+        "DisableApiTermination": {
+          "path": "disableApiTermination",
+          "type": "boolean"
+        },
+        "EbsOptimized": {
+          "path": "ebsOptimized",
+          "type": "boolean"
+        },
+        "EnablePrimaryIpv6": {
+          "path": "enablePrimaryIpv6",
+          "type": "boolean"
+        },
+        "IamInstanceProfile.Arn": {
+          "path": "iamInstanceProfile.arn",
+          "type": "string"
+        },
+        "IamInstanceProfile.Name": {
+          "path": "iamInstanceProfile.name",
+          "type": "string"
+        },
+        "ImageId": {
+          "path": "imageId",
+          "type": "string"
+        },
+        "InstanceInitiatedShutdownBehavior": {
+          "path": "instanceInitiatedShutdownBehavior",
+          "type": "string"
+        },
+        "InstanceType": {
+          "path": "instanceType",
+          "type": "string"
+        },
+        "Ipv6AddressCount": {
+          "path": "ipv6AddressCount",
+          "type": "number"
+        },
+        "KernelId": {
+          "path": "kernelId",
+          "type": "string"
+        },
+        "KeyName": {
+          "path": "keyName",
+          "type": "string"
+        },
+        "MaxCount": {
+          "path": "maxCount",
+          "type": "number"
+        },
+        "MinCount": {
+          "path": "minCount",
+          "type": "number"
+        },
+        "Monitoring.Enabled": {
+          "path": "monitoring.enabled",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.AssociateCarrierIpAddress": {
+          "path": "networkInterfaceSet.items.#.associateCarrierIpAddress",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.AssociatePublicIpAddress": {
+          "path": "networkInterfaceSet.items.#.associatePublicIpAddress",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.DeleteOnTermination": {
+          "path": "networkInterfaceSet.items.#.deleteOnTermination",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.Description": {
+          "path": "networkInterfaceSet.items.#.description",
+          "type": "string"
+        },
+        "NetworkInterface.#.DeviceIndex": {
+          "path": "networkInterfaceSet.items.#.deviceIndex",
+          "type": "number"
+        },
+        "NetworkInterface.#.EnaQueueCount": {
+          "path": "networkInterfaceSet.items.#.enaQueueCount",
+          "type": "number"
+        },
+        "NetworkInterface.#.InterfaceType": {
+          "path": "networkInterfaceSet.items.#.interfaceType",
+          "type": "string"
+        },
+        "NetworkInterface.#.Ipv4PrefixCount": {
+          "path": "networkInterfaceSet.items.#.ipv4PrefixCount",
+          "type": "number"
+        },
+        "NetworkInterface.#.Ipv6AddressCount": {
+          "path": "networkInterfaceSet.items.#.ipv6AddressCount",
+          "type": "number"
+        },
+        "NetworkInterface.#.Ipv6PrefixCount": {
+          "path": "networkInterfaceSet.items.#.ipv6PrefixCount",
+          "type": "number"
+        },
+        "NetworkInterface.#.NetworkCardIndex": {
+          "path": "networkInterfaceSet.items.#.networkCardIndex",
+          "type": "number"
+        },
+        "NetworkInterface.#.NetworkInterfaceId": {
+          "path": "networkInterfaceSet.items.#.networkInterfaceId",
+          "type": "string"
+        },
+        "NetworkInterface.#.PrimaryIpv6": {
+          "path": "networkInterfaceSet.items.#.primaryIpv6",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.PrivateIpAddress": {
+          "path": "networkInterfaceSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "NetworkInterface.#.PrivateIpAddresses.#.Primary": {
+          "path": "networkInterfaceSet.items.#.privateIpAddressesSet.items.#.primary",
+          "type": "boolean"
+        },
+        "NetworkInterface.#.PrivateIpAddresses.#.PrivateIpAddress": {
+          "path": "networkInterfaceSet.items.#.privateIpAddressesSet.items.#.privateIpAddress",
+          "type": "string"
+        },
+        "NetworkInterface.#.SecondaryPrivateIpAddressCount": {
+          "path": "networkInterfaceSet.items.#.secondaryPrivateIpAddressCount",
+          "type": "number"
+        },
+        "NetworkInterface.#.SubnetId": {
+          "path": "networkInterfaceSet.items.#.subnetId",
+          "type": "string"
+        },
+        "Placement.Affinity": {
+          "path": "placement.affinity",
+          "type": "string"
+        },
+        "Placement.AvailabilityZone": {
+          "path": "placement.availabilityZone",
+          "type": "string"
+        },
+        "Placement.AvailabilityZoneId": {
+          "path": "placement.availabilityZoneId",
+          "type": "string"
+        },
+        "Placement.GroupId": {
+          "path": "placement.groupId",
+          "type": "string"
+        },
+        "Placement.GroupName": {
+          "path": "placement.groupName",
+          "type": "string"
+        },
+        "Placement.HostId": {
+          "path": "placement.hostId",
+          "type": "string"
+        },
+        "Placement.HostResourceGroupArn": {
+          "path": "placement.hostResourceGroupArn",
+          "type": "string"
+        },
+        "Placement.PartitionNumber": {
+          "path": "placement.partitionNumber",
+          "type": "number"
+        },
+        "Placement.SpreadDomain": {
+          "path": "placement.spreadDomain",
+          "type": "string"
+        },
+        "Placement.Tenancy": {
+          "path": "placement.tenancy",
+          "type": "string"
+        },
+        "PrivateIpAddress": {
+          "path": "privateIpAddress",
+          "type": "string"
+        },
+        "RamdiskId": {
+          "path": "ramdiskId",
+          "type": "string"
+        },
+        "SubnetId": {
+          "path": "subnetId",
+          "type": "string"
+        },
+        "TagSpecification.#.ResourceType": {
+          "path": "tagSpecificationSet.items.#.resourceType",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Key": {
+          "path": "tagSpecificationSet.items.#.tags.#.key",
+          "type": "string"
+        },
+        "TagSpecification.#.Tag.#.Value": {
+          "path": "tagSpecificationSet.items.#.tags.#.value",
+          "type": "string"
+        },
+        "UserData": {
+          "path": "userData",
+          "type": "sensitive"
+        }
+      },
+      "unrecorded": [
+        "BlockDeviceMapping.#.Ebs.MultiAvailabilityZoneConfiguration",
+        "CapacityReservationSpecification",
+        "CpuOptions",
+        "CreditSpecification",
+        "ElasticGpuSpecification.#",
+        "ElasticInferenceAccelerator.#",
+        "EnclaveOptions",
+        "HibernationOptions",
+        "InstanceMarketOptions",
+        "Ipv6Address.#",
+        "LaunchTemplate",
+        "LicenseSpecification.#",
+        "MaintenanceOptions",
+        "MetadataOptions",
+        "Monitoring.MetricCategoryId.#",
+        "NetworkInterface.#.ConnectionTrackingSpecification",
+        "NetworkInterface.#.EnaSrdSpecification",
+        "NetworkInterface.#.Ipv4Prefix.#",
+        "NetworkInterface.#.Ipv6Addresses.#",
+        "NetworkInterface.#.Ipv6Prefix.#",
+        "NetworkInterface.#.SecurityGroupId.#",
+        "NetworkPerformanceOptions",
+        "Operator",
+        "PrivateDnsNameOptions",
+        "SecondaryInterface.#",
+        "SecurityGroup.#",
+        "SecurityGroupId.#"
+      ]
+    },
+    "StartInstances": {
+      "members": {
+        "AdditionalInfo": {
+          "path": "additionalInfo",
+          "type": "string"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        }
+      }
+    },
+    "StopInstances": {
+      "members": {
+        "Force": {
+          "path": "force",
+          "type": "boolean"
+        },
+        "Hibernate": {
+          "path": "hibernate",
+          "type": "boolean"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        },
+        "SkipOsShutdown": {
+          "path": "skipOsShutdown",
+          "type": "boolean"
+        }
+      }
+    },
+    "TerminateInstances": {
+      "members": {
+        "Force": {
+          "path": "force",
+          "type": "boolean"
+        },
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        },
+        "SkipOsShutdown": {
+          "path": "skipOsShutdown",
+          "type": "boolean"
+        }
+      }
+    },
+    "UnassignPrivateIpAddresses": {
+      "members": {
+        "NetworkInterfaceId": {
+          "path": "networkInterfaceId",
+          "type": "string"
+        },
+        "PrivateIpAddress.#": {
+          "path": "privateIpAddressesSet.items.#.privateIpAddress",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "Ipv4Prefix.#"
+      ]
+    },
+    "UnmonitorInstances": {
+      "members": {
+        "InstanceId.#": {
+          "path": "instancesSet.items.#.instanceId",
+          "type": "string"
+        }
+      },
+      "unrecorded": [
+        "MetricCategoryId.#"
+      ]
+    }
+  }
+}

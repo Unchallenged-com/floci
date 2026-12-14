@@ -429,6 +429,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_secretsmanager_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_kms_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_logs_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_ec2_cloudtrail_requests.py
 	$(PYTHON) tools/aws/regen_ec2_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_lambda_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_organizations_cloudtrail_shapes.py
@@ -743,6 +744,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 	@$(PYTHON) tools/aws/regen_logs_cloudtrail_shapes.py --check || { \
 		echo ""; \
 		echo "error: src/main/resources/aws/logs-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
+	@$(PYTHON) tools/aws/regen_ec2_cloudtrail_requests.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/ec2-cloudtrail-requests.json is out of date."; \
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
