@@ -166,8 +166,7 @@ named the same way, as AWS's sample events and EventBridge schema for S3's Cloud
 Every S3 record, data or management event, also carries what records captured from S3 in 2024 and since carry:
 
 - `userAgent` is the caller's `User-Agent` in brackets (`[aws-cli/2.43.7 ...]`), as S3 writes it and no other
-  service does; a write Floci makes itself, such as a trail's delivery, names its service principal as it is
-  (`cloudtrail.amazonaws.com`).
+  service does.
 - `ListObjects`, `ListObjectVersions`, `HeadBucket` and `DeleteObjects` name the objects they cover after the
   bucket in `resources`, as `{"type": "AWS::S3::Object", "ARNPrefix": "arn:aws:s3:::<bucket>/<prefix>"}`: the
   listing's `prefix`, or none.
@@ -315,8 +314,14 @@ User Guide's query for anonymous requests reads it (`userIdentity.accountId = 'a
 [Identifying Amazon S3 requests using CloudTrail](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html)).
 Its record, a data or a management event (a bucket's configuration read), answered or refused (`NoSuchKey`,
 `AccessDenied`), carries a `sharedEventID`, and its `additionalEventData` no `SignatureVersion` or
-`AuthenticationMethod`, since the request carries no signature. A write Floci makes itself, such as a trail's
-delivery, is not unauthenticated.
+`AuthenticationMethod`, since the request carries no signature.
+
+A trail's delivery of its log files, which a trail logging data events for its own bucket records as a `PutObject`
+([Logging data events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html)),
+is recorded as the service that wrote it, as S3 records the calls CloudTrail makes to a trail's bucket:
+`"userIdentity": {"type": "AWSService", "invokedBy": "cloudtrail.amazonaws.com"}`, with `cloudtrail.amazonaws.com` as
+`sourceIPAddress` and `userAgent`, a `sharedEventID`, and
+`"SignatureVersion": "SigV4"` and `"AuthenticationMethod": "AuthHeader"`.
 
 ## Management Write Coverage
 
