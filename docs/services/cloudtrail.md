@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs, Lambda and Auto Scaling API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda, Auto Scaling and Application Auto Scaling API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -388,7 +388,29 @@ Scaling logs all Auto Scaling control plane operations as management events"
   detected: ...") is recorded with `"requestParameters": null`, as is a call IAM enforcement refuses, recorded as
   `AccessDenied` with the message its refusal answers with.
 - A launch configuration's `userData` is left out of the record: no record shows how CloudTrail writes it.
-- Application Auto Scaling, whose records share the event source, is not recorded here.
+- Application Auto Scaling's records share the event source
+  ([Application Auto Scaling Coverage](#application-auto-scaling-coverage)).
+
+## Application Auto Scaling Coverage
+
+Floci records the Application Auto Scaling calls it serves (`application-autoscaling-cloudtrail-events.json`):
+"Application Auto Scaling logs all Application Auto Scaling control plane operations as management events"
+([Application Auto Scaling guide](https://docs.aws.amazon.com/autoscaling/application/userguide/logging-using-cloudtrail.html)).
+
+- `eventSource` is `autoscaling.amazonaws.com`, Amazon EC2 Auto Scaling's, and every record of a call
+  Application Auto Scaling runs carries `"additionalEventData": {"service": "application-autoscaling"}`, as in the
+  guide's `DescribeScalableTargets` example; no `apiVersion` and no `resources`. `readOnly` is `true` for the
+  calls AWS's service reference
+  ([`application-autoscaling.json`](https://servicereference.us-east-1.amazonaws.com/v1/application-autoscaling/application-autoscaling.json))
+  gives no mutating access level (`Describe*`, `ListTagsForResource`).
+- `requestParameters` and `responseElements` hold the members as botocore's Application Auto Scaling model names
+  and types them (`application-autoscaling-cloudtrail-shapes.json`): `"serviceNamespace"`, `"minCapacity": 2`,
+  `"scalableTargetARN"`, a `PutScalingPolicy`'s `"policyARN"` and `"alarms"`.
+- `responseElements` is `null` for a read-only call, for a call that answers nothing (`DeregisterScalableTarget`,
+  `DeleteScalingPolicy`) and for a failed one. A failed call keeps its members and `additionalEventData`, under its
+  error's name (`ObjectNotFoundException`, `ValidationException`). A call IAM enforcement refuses is recorded as
+  `AccessDenied` with the message its refusal answers with, `"requestParameters": null` and no
+  `additionalEventData`.
 
 ## EventBridge delivery
 

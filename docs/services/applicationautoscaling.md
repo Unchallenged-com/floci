@@ -216,6 +216,11 @@ AWS shape, since the provider treats the attribute as computed:
 arn:aws:iam::<account>:role/aws-service-role/<namespace>.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_<Suffix>
 ```
 
+## CloudTrail
+
+The Application Auto Scaling calls Floci serves, the ones IAM enforcement refuses included, are recorded in
+CloudTrail ([CloudTrail, Application Auto Scaling Coverage](cloudtrail.md#application-auto-scaling-coverage)).
+
 ## Limitations
 
 - **Only `ecs:service:DesiredCount` is driven by the control loop above.** Every other
