@@ -23,6 +23,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -221,12 +222,24 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
             case "ModifySnapshotAttribute" -> {
                 ObjectNode permission = permissionChange(p, "CreateVolumePermission");
                 String attribute = p.get("Attribute");
-                text(read, "attributeType", "createVolumePermission".equals(attribute) || attribute == null && permission != null
-                        ? "CREATE_VOLUME_PERMISSION" : attribute);
+                text(read, "attributeType", attribute == null && permission != null
+                        ? "CREATE_VOLUME_PERMISSION" : snapshotAttributeType(attribute));
                 if (permission != null) {
                     read.set("createVolumePermission", permission);
                 }
                 text(read, "snapshotId", p.get("SnapshotId"));
+            }
+            // DescribeSnapshotAttribute and ResetSnapshotAttribute, 2026-09-25: the attribute written
+            // in upper snake case (CREATE_VOLUME_PERMISSION, PRODUCT_CODES), as ModifySnapshotAttribute's.
+            case "DescribeSnapshotAttribute", "ResetSnapshotAttribute" -> {
+                text(read, "attributeType", snapshotAttributeType(p.get("Attribute")));
+                text(read, "snapshotId", p.get("SnapshotId"));
+            }
+            // DescribeImageAttribute, 2026-09-25: the attribute as sent (launchPermission, description,
+            // bootMode, ...).
+            case "DescribeImageAttribute" -> {
+                text(read, "attributeType", p.get("Attribute"));
+                text(read, "imageId", p.get("ImageId"));
             }
             // DeleteNetworkAcl and DeleteNetworkAclEntry, 2024-10-14.
             case "DeleteNetworkAcl" -> text(read, "networkAclId", p.get("NetworkAclId"));
@@ -379,6 +392,15 @@ public class Ec2CloudTrailEvents implements ManagementEventSource {
                     "Description", "description"));
         }
         return items(rules);
+    }
+
+    /**
+     * A snapshot attribute as its record names it, in upper snake case ({@code createVolumePermission} as
+     * {@code CREATE_VOLUME_PERMISSION}, {@code productCodes} as {@code PRODUCT_CODES}, 2026-09-25).
+     */
+    private static String snapshotAttributeType(String attribute) {
+        return attribute == null ? null
+                : attribute.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT);
     }
 
     /**
