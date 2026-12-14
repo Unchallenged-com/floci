@@ -23,6 +23,7 @@ import java.util.zip.GZIPInputStream;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -52,6 +53,13 @@ class CloudTrailSelfDeliveryTest {
         assertFalse(selfDeliveries.isEmpty(),
                 "Expected a PutObject record for the trail's own CloudTrail log delivery "
                         + "(self-referential / circular-logging reproduction) but found none");
+
+        // Floci writes it, not an unauthenticated request.
+        for (JsonNode record : selfDeliveries) {
+            assertNotEquals("anonymous", record.path("userIdentity").path("accountId").asString(), record.toString());
+            assertNotEquals("ANONYMOUS_PRINCIPAL", record.path("userIdentity").path("accountId").asString(),
+                    record.toString());
+        }
     }
 
     /**

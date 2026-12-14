@@ -238,7 +238,7 @@ public class S3Controller {
             return;
         }
         try {
-            String authHeader = null;
+            S3RequestAuthentication authentication = S3RequestAuthentication.header(null);
             String userAgent = null;
             String sourceIp = null;
             Map<String, List<String>> queryParameters = new HashMap<>();
@@ -250,7 +250,8 @@ public class S3Controller {
                 if (current != null) {
                     var req = current.request();
                     if (req != null) {
-                        authHeader = req.getHeader("Authorization");
+                        authentication = S3RequestAuthentication.of(req.getHeader("Authorization"),
+                                req::getParam, accountResolver);
                         userAgent = S3CloudTrailEvents.recordedUserAgent(req.getHeader("User-Agent"));
                         sourceIp = RequestSourceAddress.of(req);
                         for (String name : req.params().names()) {
@@ -263,8 +264,6 @@ public class S3Controller {
             } catch (Exception e) {
                 LOG.tracev(e, "CloudTrail: could not extract request context for S3 event {0}/{1}", bucket, key);
             }
-            String akid = config.services().iam().enforcementEnabled()
-                    ? accountResolver.extractAccessKeyId(authHeader) : accountResolver.extractS3AccessKeyId(authHeader);
             String region = requestContext.getRegion() != null
                     ? requestContext.getRegion() : regionResolver.getDefaultRegion();
             Map<String, String> query = S3CloudTrailEvents.recordedQueryParameters(queryParameters);
@@ -273,7 +272,7 @@ public class S3Controller {
                     .eventName(eventName)
                     .bucketName(bucket)
                     .key(key)
-                    .accessKeyId(akid)
+                    .authentication(authentication)
                     .sourceIp(sourceIp)
                     .userAgent(userAgent)
                     .bytesIn(bytesIn)
