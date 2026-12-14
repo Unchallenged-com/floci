@@ -54,13 +54,12 @@ public final class CloudTrailShapes {
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
-     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}, with a comma after
-     * the year, as the STS events of the IAM User Guide's CloudTrail page do
-     * ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
-     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
+     * A timestamp as CloudTrail writes one in an STS record's {@code responseElements}: ISO 8601 to the
+     * second, as records of eventVersion 1.11 captured in 2026 write a credential's expiration
+     * ({@code "expiration": "2026-09-15T21:18:26Z"}), whoever the caller.
      */
     private static final DateTimeFormatter STS_RECORD_TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
 
     private static final Map<String, CloudTrailShapes> LOADED = new ConcurrentHashMap<>();
 
