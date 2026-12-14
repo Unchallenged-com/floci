@@ -17,7 +17,7 @@ Floci supports Application Load Balancers (ALB) and Network Load Balancers (NLB)
 | CreateLoadBalancer | Creates an ALB or NLB in active state with persisted attributes and tags. |
 | DescribeLoadBalancers | Lists or returns stored load balancers. |
 | DeleteLoadBalancer | Deletes a load balancer and stops its listener sockets. |
-| ModifyLoadBalancerAttributes | Updates persisted load balancer attributes. |
+| ModifyLoadBalancerAttributes | Updates persisted load balancer attributes and answers every attribute of the load balancer, as `DescribeLoadBalancerAttributes` reports them. |
 | DescribeLoadBalancerAttributes | Returns attributes stored for a load balancer. |
 | DescribeCapacityReservation | Returns the stored capacity reservation fields for a load balancer. |
 | SetSecurityGroups | Replaces the security groups associated with a load balancer. |
@@ -32,7 +32,7 @@ Floci supports Application Load Balancers (ALB) and Network Load Balancers (NLB)
 | DescribeTargetGroups | Lists or returns stored target groups. |
 | ModifyTargetGroup | Updates mutable target group settings. |
 | DeleteTargetGroup | Deletes an unused target group. |
-| ModifyTargetGroupAttributes | Updates persisted target group attributes. |
+| ModifyTargetGroupAttributes | Updates persisted target group attributes and answers every attribute of the target group, as `DescribeTargetGroupAttributes` reports them. |
 | DescribeTargetGroupAttributes | Returns attributes stored for a target group. |
 
 ### Targets

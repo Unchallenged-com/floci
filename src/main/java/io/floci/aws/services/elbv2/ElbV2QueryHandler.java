@@ -182,8 +182,7 @@ public class ElbV2QueryHandler {
 
     private Response handleModifyLoadBalancerAttributes(MultivaluedMap<String, String> p, String region) {
         String arn = p.getFirst("LoadBalancerArn");
-        Map<String, String> attrs = parseAttributes(p, "Attributes");
-        service.modifyLoadBalancerAttributes(region, arn, attrs);
+        Map<String, String> attrs = service.modifyLoadBalancerAttributes(region, arn, parseAttributes(p, "Attributes"));
 
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyLoadBalancerAttributesResponse", AwsNamespaces.ELB_V2)
@@ -383,8 +382,7 @@ public class ElbV2QueryHandler {
 
     private Response handleModifyTargetGroupAttributes(MultivaluedMap<String, String> p, String region) {
         String arn = p.getFirst("TargetGroupArn");
-        Map<String, String> attrs = parseAttributes(p, "Attributes");
-        service.modifyTargetGroupAttributes(region, arn, attrs);
+        Map<String, String> attrs = service.modifyTargetGroupAttributes(region, arn, parseAttributes(p, "Attributes"));
 
         XmlBuilder xml = new XmlBuilder()
                 .start("ModifyTargetGroupAttributesResponse", AwsNamespaces.ELB_V2)

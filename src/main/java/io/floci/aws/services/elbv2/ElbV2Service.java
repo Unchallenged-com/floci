@@ -616,7 +616,13 @@ public class ElbV2Service implements ResourceProvider, ServerCertificateReferenc
         return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forLoadBalancer(lb), lb.getAttributes());
     }
 
-    public void modifyLoadBalancerAttributes(String region, String arn, Map<String, String> newAttrs) {
+    /**
+     * ModifyLoadBalancerAttributes. Answers every attribute of the load balancer once changed, as
+     * DescribeLoadBalancerAttributes reports them, not only those the request sent.
+     *
+     * @see <a href="https://docs.aws.amazon.com/cli/latest/reference/elbv2/modify-load-balancer-attributes.html">modify-load-balancer-attributes</a>
+     */
+    public Map<String, String> modifyLoadBalancerAttributes(String region, String arn, Map<String, String> newAttrs) {
         LoadBalancer lb = requireLoadBalancer(region, arn);
         requireValidAttributeValue(newAttrs, ElbV2ForwardedHeaders.XFF_MODE_ATTRIBUTE, ElbV2ForwardedHeaders.XFF_MODES);
         requireBooleanAttribute(newAttrs, ElbV2ForwardedHeaders.XFF_CLIENT_PORT_ATTRIBUTE);
@@ -624,6 +630,7 @@ public class ElbV2Service implements ResourceProvider, ServerCertificateReferenc
         requireDeliverableAccessLogs(region, lb, newAttrs);
         lb.getAttributes().putAll(newAttrs);
         persistRegion(loadBalancers, region);
+        return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forLoadBalancer(lb), lb.getAttributes());
     }
 
     /**
@@ -1058,10 +1065,17 @@ public class ElbV2Service implements ResourceProvider, ServerCertificateReferenc
         return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forTargetGroup(tg), tg.getAttributes());
     }
 
-    public void modifyTargetGroupAttributes(String region, String arn, Map<String, String> newAttrs) {
+    /**
+     * ModifyTargetGroupAttributes. Answers every attribute of the target group once changed, as
+     * DescribeTargetGroupAttributes reports them, not only those the request sent.
+     *
+     * @see <a href="https://docs.aws.amazon.com/cli/latest/reference/elbv2/modify-target-group-attributes.html">modify-target-group-attributes</a>
+     */
+    public Map<String, String> modifyTargetGroupAttributes(String region, String arn, Map<String, String> newAttrs) {
         TargetGroup tg = requireTargetGroup(region, arn);
         tg.getAttributes().putAll(newAttrs);
         persistRegion(targetGroups, region);
+        return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forTargetGroup(tg), tg.getAttributes());
     }
 
     // ── Listeners ─────────────────────────────────────────────────────────────
