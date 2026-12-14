@@ -1,0 +1,2400 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_autoscaling_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AttachInstances": "AttachInstancesQuery",
+    "AttachLoadBalancerTargetGroups": "AttachLoadBalancerTargetGroupsType",
+    "AttachLoadBalancers": "AttachLoadBalancersType",
+    "AttachTrafficSources": "AttachTrafficSourcesType",
+    "CompleteLifecycleAction": "CompleteLifecycleActionType",
+    "CreateAutoScalingGroup": "CreateAutoScalingGroupType",
+    "CreateLaunchConfiguration": "CreateLaunchConfigurationType",
+    "CreateOrUpdateTags": "CreateOrUpdateTagsType",
+    "DeleteAutoScalingGroup": "DeleteAutoScalingGroupType",
+    "DeleteLaunchConfiguration": "LaunchConfigurationNameType",
+    "DeleteLifecycleHook": "DeleteLifecycleHookType",
+    "DeletePolicy": "DeletePolicyType",
+    "DeleteScheduledAction": "DeleteScheduledActionType",
+    "DeleteTags": "DeleteTagsType",
+    "DeleteWarmPool": "DeleteWarmPoolType",
+    "DescribeAutoScalingGroups": "AutoScalingGroupNamesType",
+    "DescribeAutoScalingInstances": "DescribeAutoScalingInstancesType",
+    "DescribeInstanceRefreshes": "DescribeInstanceRefreshesType",
+    "DescribeLaunchConfigurations": "LaunchConfigurationNamesType",
+    "DescribeLifecycleHooks": "DescribeLifecycleHooksType",
+    "DescribeLoadBalancerTargetGroups": "DescribeLoadBalancerTargetGroupsRequest",
+    "DescribeLoadBalancers": "DescribeLoadBalancersRequest",
+    "DescribePolicies": "DescribePoliciesType",
+    "DescribeScalingActivities": "DescribeScalingActivitiesType",
+    "DescribeScheduledActions": "DescribeScheduledActionsType",
+    "DescribeTags": "DescribeTagsType",
+    "DescribeTrafficSources": "DescribeTrafficSourcesRequest",
+    "DescribeWarmPool": "DescribeWarmPoolType",
+    "DetachInstances": "DetachInstancesQuery",
+    "DetachLoadBalancerTargetGroups": "DetachLoadBalancerTargetGroupsType",
+    "DetachLoadBalancers": "DetachLoadBalancersType",
+    "DetachTrafficSources": "DetachTrafficSourcesType",
+    "DisableMetricsCollection": "DisableMetricsCollectionQuery",
+    "EnableMetricsCollection": "EnableMetricsCollectionQuery",
+    "EnterStandby": "EnterStandbyQuery",
+    "ExitStandby": "ExitStandbyQuery",
+    "PutLifecycleHook": "PutLifecycleHookType",
+    "PutScalingPolicy": "PutScalingPolicyType",
+    "PutScheduledUpdateGroupAction": "PutScheduledUpdateGroupActionType",
+    "PutWarmPool": "PutWarmPoolType",
+    "RecordLifecycleActionHeartbeat": "RecordLifecycleActionHeartbeatType",
+    "ResumeProcesses": "ScalingProcessQuery",
+    "SetDesiredCapacity": "SetDesiredCapacityType",
+    "SetInstanceHealth": "SetInstanceHealthQuery",
+    "SetInstanceProtection": "SetInstanceProtectionQuery",
+    "StartInstanceRefresh": "StartInstanceRefreshType",
+    "SuspendProcesses": "ScalingProcessQuery",
+    "TerminateInstanceInAutoScalingGroup": "TerminateInstanceInAutoScalingGroupType",
+    "UpdateAutoScalingGroup": "UpdateAutoScalingGroupType"
+  },
+  "results": {
+    "AttachLoadBalancerTargetGroups": {
+      "shape": "AttachLoadBalancerTargetGroupsResultType",
+      "resultWrapper": "AttachLoadBalancerTargetGroupsResult"
+    },
+    "AttachLoadBalancers": {
+      "shape": "AttachLoadBalancersResultType",
+      "resultWrapper": "AttachLoadBalancersResult"
+    },
+    "AttachTrafficSources": {
+      "shape": "AttachTrafficSourcesResultType",
+      "resultWrapper": "AttachTrafficSourcesResult"
+    },
+    "CompleteLifecycleAction": {
+      "shape": "CompleteLifecycleActionAnswer",
+      "resultWrapper": "CompleteLifecycleActionResult"
+    },
+    "DeleteLifecycleHook": {
+      "shape": "DeleteLifecycleHookAnswer",
+      "resultWrapper": "DeleteLifecycleHookResult"
+    },
+    "DeleteWarmPool": {
+      "shape": "DeleteWarmPoolAnswer",
+      "resultWrapper": "DeleteWarmPoolResult"
+    },
+    "DescribeAccountLimits": {
+      "shape": "DescribeAccountLimitsAnswer",
+      "resultWrapper": "DescribeAccountLimitsResult"
+    },
+    "DescribeAdjustmentTypes": {
+      "shape": "DescribeAdjustmentTypesAnswer",
+      "resultWrapper": "DescribeAdjustmentTypesResult"
+    },
+    "DescribeAutoScalingGroups": {
+      "shape": "AutoScalingGroupsType",
+      "resultWrapper": "DescribeAutoScalingGroupsResult"
+    },
+    "DescribeAutoScalingInstances": {
+      "shape": "AutoScalingInstancesType",
+      "resultWrapper": "DescribeAutoScalingInstancesResult"
+    },
+    "DescribeAutoScalingNotificationTypes": {
+      "shape": "DescribeAutoScalingNotificationTypesAnswer",
+      "resultWrapper": "DescribeAutoScalingNotificationTypesResult"
+    },
+    "DescribeInstanceRefreshes": {
+      "shape": "DescribeInstanceRefreshesAnswer",
+      "resultWrapper": "DescribeInstanceRefreshesResult"
+    },
+    "DescribeLaunchConfigurations": {
+      "shape": "LaunchConfigurationsType",
+      "resultWrapper": "DescribeLaunchConfigurationsResult"
+    },
+    "DescribeLifecycleHookTypes": {
+      "shape": "DescribeLifecycleHookTypesAnswer",
+      "resultWrapper": "DescribeLifecycleHookTypesResult"
+    },
+    "DescribeLifecycleHooks": {
+      "shape": "DescribeLifecycleHooksAnswer",
+      "resultWrapper": "DescribeLifecycleHooksResult"
+    },
+    "DescribeLoadBalancerTargetGroups": {
+      "shape": "DescribeLoadBalancerTargetGroupsResponse",
+      "resultWrapper": "DescribeLoadBalancerTargetGroupsResult"
+    },
+    "DescribeLoadBalancers": {
+      "shape": "DescribeLoadBalancersResponse",
+      "resultWrapper": "DescribeLoadBalancersResult"
+    },
+    "DescribeMetricCollectionTypes": {
+      "shape": "DescribeMetricCollectionTypesAnswer",
+      "resultWrapper": "DescribeMetricCollectionTypesResult"
+    },
+    "DescribePolicies": {
+      "shape": "PoliciesType",
+      "resultWrapper": "DescribePoliciesResult"
+    },
+    "DescribeScalingActivities": {
+      "shape": "ActivitiesType",
+      "resultWrapper": "DescribeScalingActivitiesResult"
+    },
+    "DescribeScheduledActions": {
+      "shape": "ScheduledActionsType",
+      "resultWrapper": "DescribeScheduledActionsResult"
+    },
+    "DescribeTags": {
+      "shape": "TagsType",
+      "resultWrapper": "DescribeTagsResult"
+    },
+    "DescribeTerminationPolicyTypes": {
+      "shape": "DescribeTerminationPolicyTypesAnswer",
+      "resultWrapper": "DescribeTerminationPolicyTypesResult"
+    },
+    "DescribeTrafficSources": {
+      "shape": "DescribeTrafficSourcesResponse",
+      "resultWrapper": "DescribeTrafficSourcesResult"
+    },
+    "DescribeWarmPool": {
+      "shape": "DescribeWarmPoolAnswer",
+      "resultWrapper": "DescribeWarmPoolResult"
+    },
+    "DetachInstances": {
+      "shape": "DetachInstancesAnswer",
+      "resultWrapper": "DetachInstancesResult"
+    },
+    "DetachLoadBalancerTargetGroups": {
+      "shape": "DetachLoadBalancerTargetGroupsResultType",
+      "resultWrapper": "DetachLoadBalancerTargetGroupsResult"
+    },
+    "DetachLoadBalancers": {
+      "shape": "DetachLoadBalancersResultType",
+      "resultWrapper": "DetachLoadBalancersResult"
+    },
+    "DetachTrafficSources": {
+      "shape": "DetachTrafficSourcesResultType",
+      "resultWrapper": "DetachTrafficSourcesResult"
+    },
+    "EnterStandby": {
+      "shape": "EnterStandbyAnswer",
+      "resultWrapper": "EnterStandbyResult"
+    },
+    "ExitStandby": {
+      "shape": "ExitStandbyAnswer",
+      "resultWrapper": "ExitStandbyResult"
+    },
+    "PutLifecycleHook": {
+      "shape": "PutLifecycleHookAnswer",
+      "resultWrapper": "PutLifecycleHookResult"
+    },
+    "PutScalingPolicy": {
+      "shape": "PolicyARNType",
+      "resultWrapper": "PutScalingPolicyResult"
+    },
+    "PutWarmPool": {
+      "shape": "PutWarmPoolAnswer",
+      "resultWrapper": "PutWarmPoolResult"
+    },
+    "RecordLifecycleActionHeartbeat": {
+      "shape": "RecordLifecycleActionHeartbeatAnswer",
+      "resultWrapper": "RecordLifecycleActionHeartbeatResult"
+    },
+    "SetInstanceProtection": {
+      "shape": "SetInstanceProtectionAnswer",
+      "resultWrapper": "SetInstanceProtectionResult"
+    },
+    "StartInstanceRefresh": {
+      "shape": "StartInstanceRefreshAnswer",
+      "resultWrapper": "StartInstanceRefreshResult"
+    },
+    "TerminateInstanceInAutoScalingGroup": {
+      "shape": "ActivityType",
+      "resultWrapper": "TerminateInstanceInAutoScalingGroupResult"
+    }
+  },
+  "shapes": {
+    "AcceleratorCountRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "AcceleratorManufacturer": {
+      "type": "string"
+    },
+    "AcceleratorManufacturers": {
+      "type": "list",
+      "member": "AcceleratorManufacturer"
+    },
+    "AcceleratorName": {
+      "type": "string"
+    },
+    "AcceleratorNames": {
+      "type": "list",
+      "member": "AcceleratorName"
+    },
+    "AcceleratorTotalMemoryMiBRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "AcceleratorType": {
+      "type": "string"
+    },
+    "AcceleratorTypes": {
+      "type": "list",
+      "member": "AcceleratorType"
+    },
+    "Activities": {
+      "type": "list",
+      "member": "Activity"
+    },
+    "ActivitiesType": {
+      "type": "structure",
+      "members": {
+        "Activities": "Activities",
+        "NextToken": "XmlString"
+      }
+    },
+    "Activity": {
+      "type": "structure",
+      "members": {
+        "ActivityId": "XmlString",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "Description": "XmlString",
+        "Cause": "XmlStringMaxLen1023",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "StatusCode": "ScalingActivityStatusCode",
+        "StatusMessage": "XmlStringMaxLen255",
+        "Progress": "Progress",
+        "Details": "XmlString",
+        "AutoScalingGroupState": "AutoScalingGroupState",
+        "AutoScalingGroupARN": "ResourceName"
+      }
+    },
+    "ActivityIds": {
+      "type": "list",
+      "member": "XmlString"
+    },
+    "ActivityType": {
+      "type": "structure",
+      "members": {
+        "Activity": "Activity",
+        "Activities": "Activities"
+      }
+    },
+    "AdjustmentType": {
+      "type": "structure",
+      "members": {
+        "AdjustmentType": "XmlStringMaxLen255"
+      }
+    },
+    "AdjustmentTypes": {
+      "type": "list",
+      "member": "AdjustmentType"
+    },
+    "Alarm": {
+      "type": "structure",
+      "members": {
+        "AlarmName": "XmlStringMaxLen255",
+        "AlarmARN": "ResourceName"
+      }
+    },
+    "AlarmList": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "AlarmSpecification": {
+      "type": "structure",
+      "members": {
+        "Alarms": "AlarmList"
+      }
+    },
+    "Alarms": {
+      "type": "list",
+      "member": "Alarm"
+    },
+    "AllowedInstanceType": {
+      "type": "string"
+    },
+    "AllowedInstanceTypes": {
+      "type": "list",
+      "member": "AllowedInstanceType"
+    },
+    "AnyPrintableAsciiStringMaxLen4000": {
+      "type": "string"
+    },
+    "AsciiStringMaxLen255": {
+      "type": "string"
+    },
+    "AssociatePublicIpAddress": {
+      "type": "boolean"
+    },
+    "AttachInstancesQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255"
+      }
+    },
+    "AttachLoadBalancerTargetGroupsResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "AttachLoadBalancerTargetGroupsType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "TargetGroupARNs": "TargetGroupARNs"
+      }
+    },
+    "AttachLoadBalancersResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "AttachLoadBalancersType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LoadBalancerNames": "LoadBalancerNames"
+      }
+    },
+    "AttachTrafficSourcesResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "AttachTrafficSourcesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "TrafficSources": "TrafficSources",
+        "SkipZonalShiftValidation": "SkipZonalShiftValidation"
+      }
+    },
+    "AutoRollback": {
+      "type": "boolean"
+    },
+    "AutoScalingGroup": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "AutoScalingGroupARN": "ResourceName",
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "MixedInstancesPolicy": "MixedInstancesPolicy",
+        "MinSize": "AutoScalingGroupMinSize",
+        "MaxSize": "AutoScalingGroupMaxSize",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "PredictedCapacity": "AutoScalingGroupPredictedCapacity",
+        "DefaultCooldown": "Cooldown",
+        "AvailabilityZones": "AvailabilityZones",
+        "AvailabilityZoneIds": "AvailabilityZoneIds",
+        "LoadBalancerNames": "LoadBalancerNames",
+        "TargetGroupARNs": "TargetGroupARNs",
+        "HealthCheckType": "XmlStringMaxLen32",
+        "HealthCheckGracePeriod": "HealthCheckGracePeriod",
+        "Instances": "Instances",
+        "CreatedTime": "TimestampType",
+        "SuspendedProcesses": "SuspendedProcesses",
+        "PlacementGroup": "XmlStringMaxLen255",
+        "VPCZoneIdentifier": "XmlStringMaxLen5000",
+        "EnabledMetrics": "EnabledMetrics",
+        "Status": "XmlStringMaxLen255",
+        "Tags": "TagDescriptionList",
+        "TerminationPolicies": "TerminationPolicies",
+        "NewInstancesProtectedFromScaleIn": "InstanceProtected",
+        "ServiceLinkedRoleARN": "ResourceName",
+        "MaxInstanceLifetime": "MaxInstanceLifetime",
+        "CapacityRebalance": "CapacityRebalanceEnabled",
+        "WarmPoolConfiguration": "WarmPoolConfiguration",
+        "WarmPoolSize": "WarmPoolSize",
+        "Context": "Context",
+        "DesiredCapacityType": "XmlStringMaxLen255",
+        "DefaultInstanceWarmup": "DefaultInstanceWarmup",
+        "TrafficSources": "TrafficSources",
+        "InstanceMaintenancePolicy": "InstanceMaintenancePolicy",
+        "DeletionProtection": "DeletionProtection",
+        "AvailabilityZoneDistribution": "AvailabilityZoneDistribution",
+        "AvailabilityZoneImpairmentPolicy": "AvailabilityZoneImpairmentPolicy",
+        "CapacityReservationSpecification": "CapacityReservationSpecification",
+        "InstanceLifecyclePolicy": "InstanceLifecyclePolicy",
+        "Operator": "Operator"
+      }
+    },
+    "AutoScalingGroupDesiredCapacity": {
+      "type": "integer"
+    },
+    "AutoScalingGroupMaxSize": {
+      "type": "integer"
+    },
+    "AutoScalingGroupMinSize": {
+      "type": "integer"
+    },
+    "AutoScalingGroupNames": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "AutoScalingGroupNamesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupNames": "AutoScalingGroupNames",
+        "IncludeInstances": "IncludeInstances",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords",
+        "Filters": "Filters"
+      }
+    },
+    "AutoScalingGroupPredictedCapacity": {
+      "type": "integer"
+    },
+    "AutoScalingGroupState": {
+      "type": "string"
+    },
+    "AutoScalingGroups": {
+      "type": "list",
+      "member": "AutoScalingGroup"
+    },
+    "AutoScalingGroupsType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroups": "AutoScalingGroups",
+        "NextToken": "XmlString"
+      }
+    },
+    "AutoScalingInstanceDetails": {
+      "type": "structure",
+      "members": {
+        "InstanceId": "XmlStringMaxLen19",
+        "InstanceType": "XmlStringMaxLen255",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "AvailabilityZone": "XmlStringMaxLen255",
+        "AvailabilityZoneId": "XmlStringMaxLen255",
+        "LifecycleState": "XmlStringMaxLen32",
+        "HealthStatus": "XmlStringMaxLen32",
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "ImageId": "XmlStringMaxLen255",
+        "ProtectedFromScaleIn": "InstanceProtected",
+        "WeightedCapacity": "XmlStringMaxLen32"
+      }
+    },
+    "AutoScalingInstances": {
+      "type": "list",
+      "member": "AutoScalingInstanceDetails"
+    },
+    "AutoScalingInstancesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingInstances": "AutoScalingInstances",
+        "NextToken": "XmlString"
+      }
+    },
+    "AutoScalingNotificationTypes": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "AvailabilityZoneDistribution": {
+      "type": "structure",
+      "members": {
+        "CapacityDistributionStrategy": "CapacityDistributionStrategy"
+      }
+    },
+    "AvailabilityZoneIds": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "AvailabilityZoneImpairmentPolicy": {
+      "type": "structure",
+      "members": {
+        "ZonalShiftEnabled": "ZonalShiftEnabled",
+        "ImpairedZoneHealthCheckBehavior": "ImpairedZoneHealthCheckBehavior"
+      }
+    },
+    "AvailabilityZones": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "BakeTime": {
+      "type": "integer"
+    },
+    "BareMetal": {
+      "type": "string"
+    },
+    "BaselineEbsBandwidthMbpsRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "BaselinePerformanceFactorsRequest": {
+      "type": "structure",
+      "members": {
+        "Cpu": "CpuPerformanceFactorRequest"
+      }
+    },
+    "BlockDeviceEbsDeleteOnTermination": {
+      "type": "boolean"
+    },
+    "BlockDeviceEbsEncrypted": {
+      "type": "boolean"
+    },
+    "BlockDeviceEbsIops": {
+      "type": "integer"
+    },
+    "BlockDeviceEbsThroughput": {
+      "type": "integer"
+    },
+    "BlockDeviceEbsVolumeSize": {
+      "type": "integer"
+    },
+    "BlockDeviceEbsVolumeType": {
+      "type": "string"
+    },
+    "BlockDeviceMapping": {
+      "type": "structure",
+      "members": {
+        "VirtualName": "XmlStringMaxLen255",
+        "DeviceName": "XmlStringMaxLen255",
+        "Ebs": "Ebs",
+        "NoDevice": "NoDevice"
+      }
+    },
+    "BlockDeviceMappings": {
+      "type": "list",
+      "member": "BlockDeviceMapping"
+    },
+    "BurstablePerformance": {
+      "type": "string"
+    },
+    "CapacityDistributionStrategy": {
+      "type": "string"
+    },
+    "CapacityRebalanceEnabled": {
+      "type": "boolean"
+    },
+    "CapacityReservationIds": {
+      "type": "list",
+      "member": "AsciiStringMaxLen255"
+    },
+    "CapacityReservationPreference": {
+      "type": "string"
+    },
+    "CapacityReservationResourceGroupArns": {
+      "type": "list",
+      "member": "ResourceName"
+    },
+    "CapacityReservationSpecification": {
+      "type": "structure",
+      "members": {
+        "CapacityReservationPreference": "CapacityReservationPreference",
+        "CapacityReservationTarget": "CapacityReservationTarget"
+      }
+    },
+    "CapacityReservationTarget": {
+      "type": "structure",
+      "members": {
+        "CapacityReservationIds": "CapacityReservationIds",
+        "CapacityReservationResourceGroupArns": "CapacityReservationResourceGroupArns"
+      }
+    },
+    "CheckpointDelay": {
+      "type": "integer"
+    },
+    "CheckpointPercentages": {
+      "type": "list",
+      "member": "NonZeroIntPercent"
+    },
+    "ClassicLinkVPCSecurityGroups": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "CompleteLifecycleActionAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "CompleteLifecycleActionType": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "AutoScalingGroupName": "ResourceName",
+        "LifecycleActionToken": "LifecycleActionToken",
+        "LifecycleActionResult": "LifecycleActionResult",
+        "InstanceId": "XmlStringMaxLen19"
+      }
+    },
+    "Context": {
+      "type": "string"
+    },
+    "Cooldown": {
+      "type": "integer"
+    },
+    "CpuManufacturer": {
+      "type": "string"
+    },
+    "CpuManufacturers": {
+      "type": "list",
+      "member": "CpuManufacturer"
+    },
+    "CpuPerformanceFactorRequest": {
+      "type": "structure",
+      "members": {
+        "References": "PerformanceFactorReferenceSetRequest"
+      }
+    },
+    "CreateAutoScalingGroupType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "MixedInstancesPolicy": "MixedInstancesPolicy",
+        "InstanceId": "XmlStringMaxLen19",
+        "MinSize": "AutoScalingGroupMinSize",
+        "MaxSize": "AutoScalingGroupMaxSize",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "DefaultCooldown": "Cooldown",
+        "AvailabilityZones": "AvailabilityZones",
+        "AvailabilityZoneIds": "AvailabilityZoneIds",
+        "LoadBalancerNames": "LoadBalancerNames",
+        "TargetGroupARNs": "TargetGroupARNs",
+        "HealthCheckType": "XmlStringMaxLen32",
+        "HealthCheckGracePeriod": "HealthCheckGracePeriod",
+        "PlacementGroup": "XmlStringMaxLen255",
+        "VPCZoneIdentifier": "XmlStringMaxLen5000",
+        "TerminationPolicies": "TerminationPolicies",
+        "NewInstancesProtectedFromScaleIn": "InstanceProtected",
+        "CapacityRebalance": "CapacityRebalanceEnabled",
+        "LifecycleHookSpecificationList": "LifecycleHookSpecifications",
+        "DeletionProtection": "DeletionProtection",
+        "Tags": "Tags",
+        "ServiceLinkedRoleARN": "ResourceName",
+        "MaxInstanceLifetime": "MaxInstanceLifetime",
+        "Context": "Context",
+        "DesiredCapacityType": "XmlStringMaxLen255",
+        "DefaultInstanceWarmup": "DefaultInstanceWarmup",
+        "TrafficSources": "TrafficSources",
+        "InstanceMaintenancePolicy": "InstanceMaintenancePolicy",
+        "AvailabilityZoneDistribution": "AvailabilityZoneDistribution",
+        "AvailabilityZoneImpairmentPolicy": "AvailabilityZoneImpairmentPolicy",
+        "SkipZonalShiftValidation": "SkipZonalShiftValidation",
+        "CapacityReservationSpecification": "CapacityReservationSpecification",
+        "InstanceLifecyclePolicy": "InstanceLifecyclePolicy",
+        "Operator": "Operator"
+      }
+    },
+    "CreateLaunchConfigurationType": {
+      "type": "structure",
+      "members": {
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "ImageId": "XmlStringMaxLen255",
+        "KeyName": "XmlStringMaxLen255",
+        "SecurityGroups": "SecurityGroups",
+        "ClassicLinkVPCId": "XmlStringMaxLen255",
+        "ClassicLinkVPCSecurityGroups": "ClassicLinkVPCSecurityGroups",
+        "UserData": "XmlStringUserData",
+        "InstanceId": "XmlStringMaxLen19",
+        "InstanceType": "XmlStringMaxLen255",
+        "KernelId": "XmlStringMaxLen255",
+        "RamdiskId": "XmlStringMaxLen255",
+        "BlockDeviceMappings": "BlockDeviceMappings",
+        "InstanceMonitoring": "InstanceMonitoring",
+        "SpotPrice": "SpotPrice",
+        "IamInstanceProfile": "XmlStringMaxLen1600",
+        "EbsOptimized": "EbsOptimized",
+        "AssociatePublicIpAddress": "AssociatePublicIpAddress",
+        "PlacementTenancy": "XmlStringMaxLen64",
+        "MetadataOptions": "InstanceMetadataOptions"
+      }
+    },
+    "CreateOrUpdateTagsType": {
+      "type": "structure",
+      "members": {
+        "Tags": "Tags"
+      }
+    },
+    "CustomizedMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "MetricName": "MetricName",
+        "Namespace": "MetricNamespace",
+        "Dimensions": "MetricDimensions",
+        "Statistic": "MetricStatistic",
+        "Unit": "MetricUnit",
+        "Period": "MetricGranularityInSeconds",
+        "Metrics": "TargetTrackingMetricDataQueries"
+      }
+    },
+    "DefaultInstanceWarmup": {
+      "type": "integer"
+    },
+    "DeleteAutoScalingGroupType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ForceDelete": "ForceDelete"
+      }
+    },
+    "DeleteLifecycleHookAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteLifecycleHookType": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "AutoScalingGroupName": "XmlStringMaxLen255"
+      }
+    },
+    "DeletePolicyType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "PolicyName": "ResourceName"
+      }
+    },
+    "DeleteScheduledActionType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ScheduledActionName": "XmlStringMaxLen255"
+      }
+    },
+    "DeleteTagsType": {
+      "type": "structure",
+      "members": {
+        "Tags": "Tags"
+      }
+    },
+    "DeleteWarmPoolAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteWarmPoolType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ForceDelete": "ForceDelete"
+      }
+    },
+    "DeletionProtection": {
+      "type": "string"
+    },
+    "DescribeAccountLimitsAnswer": {
+      "type": "structure",
+      "members": {
+        "MaxNumberOfAutoScalingGroups": "MaxNumberOfAutoScalingGroups",
+        "MaxNumberOfLaunchConfigurations": "MaxNumberOfLaunchConfigurations",
+        "NumberOfAutoScalingGroups": "NumberOfAutoScalingGroups",
+        "NumberOfLaunchConfigurations": "NumberOfLaunchConfigurations"
+      }
+    },
+    "DescribeAdjustmentTypesAnswer": {
+      "type": "structure",
+      "members": {
+        "AdjustmentTypes": "AdjustmentTypes"
+      }
+    },
+    "DescribeAutoScalingInstancesType": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "MaxRecords": "MaxRecords",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeAutoScalingNotificationTypesAnswer": {
+      "type": "structure",
+      "members": {
+        "AutoScalingNotificationTypes": "AutoScalingNotificationTypes"
+      }
+    },
+    "DescribeInstanceRefreshesAnswer": {
+      "type": "structure",
+      "members": {
+        "InstanceRefreshes": "InstanceRefreshes",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeInstanceRefreshesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "InstanceRefreshIds": "InstanceRefreshIds",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeLifecycleHookTypesAnswer": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookTypes": "AutoScalingNotificationTypes"
+      }
+    },
+    "DescribeLifecycleHooksAnswer": {
+      "type": "structure",
+      "members": {
+        "LifecycleHooks": "LifecycleHooks"
+      }
+    },
+    "DescribeLifecycleHooksType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LifecycleHookNames": "LifecycleHookNames"
+      }
+    },
+    "DescribeLoadBalancerTargetGroupsRequest": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeLoadBalancerTargetGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerTargetGroups": "LoadBalancerTargetGroupStates",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeLoadBalancersRequest": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeLoadBalancersResponse": {
+      "type": "structure",
+      "members": {
+        "LoadBalancers": "LoadBalancerStates",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeMetricCollectionTypesAnswer": {
+      "type": "structure",
+      "members": {
+        "Metrics": "MetricCollectionTypes",
+        "Granularities": "MetricGranularityTypes"
+      }
+    },
+    "DescribePoliciesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "PolicyNames": "PolicyNames",
+        "PolicyTypes": "PolicyTypes",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeScalingActivitiesType": {
+      "type": "structure",
+      "members": {
+        "ActivityIds": "ActivityIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "IncludeDeletedGroups": "IncludeDeletedGroups",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "MaxRecords": "MaxRecords",
+        "NextToken": "XmlString",
+        "Filters": "Filters"
+      }
+    },
+    "DescribeScheduledActionsType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ScheduledActionNames": "ScheduledActionNames",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeTagsType": {
+      "type": "structure",
+      "members": {
+        "Filters": "Filters",
+        "IncludeManagedResources": "IncludeManagedResources",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeTerminationPolicyTypesAnswer": {
+      "type": "structure",
+      "members": {
+        "TerminationPolicyTypes": "TerminationPolicies"
+      }
+    },
+    "DescribeTrafficSourcesRequest": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "TrafficSourceType": "XmlStringMaxLen255",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "DescribeTrafficSourcesResponse": {
+      "type": "structure",
+      "members": {
+        "TrafficSources": "TrafficSourceStates",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeWarmPoolAnswer": {
+      "type": "structure",
+      "members": {
+        "WarmPoolConfiguration": "WarmPoolConfiguration",
+        "Instances": "Instances",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeWarmPoolType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "MaxRecords": "MaxRecords",
+        "NextToken": "XmlString"
+      }
+    },
+    "DesiredConfiguration": {
+      "type": "structure",
+      "members": {
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "MixedInstancesPolicy": "MixedInstancesPolicy"
+      }
+    },
+    "DetachInstancesAnswer": {
+      "type": "structure",
+      "members": {
+        "Activities": "Activities"
+      }
+    },
+    "DetachInstancesQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ShouldDecrementDesiredCapacity": "ShouldDecrementDesiredCapacity"
+      }
+    },
+    "DetachLoadBalancerTargetGroupsResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "DetachLoadBalancerTargetGroupsType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "TargetGroupARNs": "TargetGroupARNs"
+      }
+    },
+    "DetachLoadBalancersResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "DetachLoadBalancersType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LoadBalancerNames": "LoadBalancerNames"
+      }
+    },
+    "DetachTrafficSourcesResultType": {
+      "type": "structure",
+      "members": {}
+    },
+    "DetachTrafficSourcesType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "TrafficSources": "TrafficSources"
+      }
+    },
+    "DisableMetricsCollectionQuery": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "Metrics": "Metrics"
+      }
+    },
+    "DisableScaleIn": {
+      "type": "boolean"
+    },
+    "DistributionSegment": {
+      "type": "structure",
+      "members": {
+        "TargetCapacityTypes": "TargetCapacityTypes"
+      }
+    },
+    "DistributionSegments": {
+      "type": "list",
+      "member": "DistributionSegment"
+    },
+    "Ebs": {
+      "type": "structure",
+      "members": {
+        "SnapshotId": "XmlStringMaxLen255",
+        "VolumeSize": "BlockDeviceEbsVolumeSize",
+        "VolumeType": "BlockDeviceEbsVolumeType",
+        "DeleteOnTermination": "BlockDeviceEbsDeleteOnTermination",
+        "Iops": "BlockDeviceEbsIops",
+        "Encrypted": "BlockDeviceEbsEncrypted",
+        "Throughput": "BlockDeviceEbsThroughput"
+      }
+    },
+    "EbsOptimized": {
+      "type": "boolean"
+    },
+    "EnableMetricsCollectionQuery": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "Metrics": "Metrics",
+        "Granularity": "XmlStringMaxLen255"
+      }
+    },
+    "EnabledMetric": {
+      "type": "structure",
+      "members": {
+        "Metric": "XmlStringMaxLen255",
+        "Granularity": "XmlStringMaxLen255"
+      }
+    },
+    "EnabledMetrics": {
+      "type": "list",
+      "member": "EnabledMetric"
+    },
+    "EnterStandbyAnswer": {
+      "type": "structure",
+      "members": {
+        "Activities": "Activities"
+      }
+    },
+    "EnterStandbyQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ShouldDecrementDesiredCapacity": "ShouldDecrementDesiredCapacity"
+      }
+    },
+    "EstimatedInstanceWarmup": {
+      "type": "integer"
+    },
+    "ExcludedInstance": {
+      "type": "string"
+    },
+    "ExcludedInstanceTypes": {
+      "type": "list",
+      "member": "ExcludedInstance"
+    },
+    "ExitStandbyAnswer": {
+      "type": "structure",
+      "members": {
+        "Activities": "Activities"
+      }
+    },
+    "ExitStandbyQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255"
+      }
+    },
+    "Filter": {
+      "type": "structure",
+      "members": {
+        "Name": "XmlString",
+        "Values": "Values"
+      }
+    },
+    "Filters": {
+      "type": "list",
+      "member": "Filter"
+    },
+    "ForceDelete": {
+      "type": "boolean"
+    },
+    "GlobalTimeout": {
+      "type": "integer"
+    },
+    "HealthCheckGracePeriod": {
+      "type": "integer"
+    },
+    "HeartbeatTimeout": {
+      "type": "integer"
+    },
+    "HonorCooldown": {
+      "type": "boolean"
+    },
+    "ImageId": {
+      "type": "string"
+    },
+    "ImpairedZoneHealthCheckBehavior": {
+      "type": "string"
+    },
+    "IncludeDeletedGroups": {
+      "type": "boolean"
+    },
+    "IncludeInstances": {
+      "type": "boolean"
+    },
+    "IncludeManagedResources": {
+      "type": "boolean"
+    },
+    "Instance": {
+      "type": "structure",
+      "members": {
+        "InstanceId": "XmlStringMaxLen19",
+        "InstanceType": "XmlStringMaxLen255",
+        "AvailabilityZone": "XmlStringMaxLen255",
+        "AvailabilityZoneId": "XmlStringMaxLen255",
+        "LifecycleState": "LifecycleState",
+        "HealthStatus": "XmlStringMaxLen32",
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "ImageId": "XmlStringMaxLen255",
+        "ProtectedFromScaleIn": "InstanceProtected",
+        "WeightedCapacity": "XmlStringMaxLen32"
+      }
+    },
+    "InstanceGeneration": {
+      "type": "string"
+    },
+    "InstanceGenerations": {
+      "type": "list",
+      "member": "InstanceGeneration"
+    },
+    "InstanceIds": {
+      "type": "list",
+      "member": "XmlStringMaxLen19"
+    },
+    "InstanceLifecyclePolicy": {
+      "type": "structure",
+      "members": {
+        "RetentionTriggers": "RetentionTriggers"
+      }
+    },
+    "InstanceMaintenancePolicy": {
+      "type": "structure",
+      "members": {
+        "MinHealthyPercentage": "IntPercentResettable",
+        "MaxHealthyPercentage": "IntPercent100To200Resettable"
+      }
+    },
+    "InstanceMetadataEndpointState": {
+      "type": "string"
+    },
+    "InstanceMetadataHttpPutResponseHopLimit": {
+      "type": "integer"
+    },
+    "InstanceMetadataHttpTokensState": {
+      "type": "string"
+    },
+    "InstanceMetadataOptions": {
+      "type": "structure",
+      "members": {
+        "HttpTokens": "InstanceMetadataHttpTokensState",
+        "HttpPutResponseHopLimit": "InstanceMetadataHttpPutResponseHopLimit",
+        "HttpEndpoint": "InstanceMetadataEndpointState"
+      }
+    },
+    "InstanceMonitoring": {
+      "type": "structure",
+      "members": {
+        "Enabled": "MonitoringEnabled"
+      }
+    },
+    "InstanceProtected": {
+      "type": "boolean"
+    },
+    "InstanceRefresh": {
+      "type": "structure",
+      "members": {
+        "InstanceRefreshId": "XmlStringMaxLen255",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "Status": "InstanceRefreshStatus",
+        "StatusReason": "XmlStringMaxLen1023",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "PercentageComplete": "IntPercent",
+        "InstancesToUpdate": "InstancesToUpdate",
+        "ProgressDetails": "InstanceRefreshProgressDetails",
+        "Preferences": "RefreshPreferences",
+        "DesiredConfiguration": "DesiredConfiguration",
+        "RollbackDetails": "RollbackDetails",
+        "Strategy": "RefreshStrategy"
+      }
+    },
+    "InstanceRefreshIds": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "InstanceRefreshLivePoolProgress": {
+      "type": "structure",
+      "members": {
+        "PercentageComplete": "IntPercent",
+        "InstancesToUpdate": "InstancesToUpdate"
+      }
+    },
+    "InstanceRefreshProgressDetails": {
+      "type": "structure",
+      "members": {
+        "LivePoolProgress": "InstanceRefreshLivePoolProgress",
+        "WarmPoolProgress": "InstanceRefreshWarmPoolProgress"
+      }
+    },
+    "InstanceRefreshStatus": {
+      "type": "string"
+    },
+    "InstanceRefreshWarmPoolProgress": {
+      "type": "structure",
+      "members": {
+        "PercentageComplete": "IntPercent",
+        "InstancesToUpdate": "InstancesToUpdate"
+      }
+    },
+    "InstanceRefreshes": {
+      "type": "list",
+      "member": "InstanceRefresh"
+    },
+    "InstanceRequirements": {
+      "type": "structure",
+      "members": {
+        "VCpuCount": "VCpuCountRequest",
+        "MemoryMiB": "MemoryMiBRequest",
+        "CpuManufacturers": "CpuManufacturers",
+        "MemoryGiBPerVCpu": "MemoryGiBPerVCpuRequest",
+        "ExcludedInstanceTypes": "ExcludedInstanceTypes",
+        "InstanceGenerations": "InstanceGenerations",
+        "SpotMaxPricePercentageOverLowestPrice": "NullablePositiveInteger",
+        "MaxSpotPriceAsPercentageOfOptimalOnDemandPrice": "NullablePositiveInteger",
+        "OnDemandMaxPricePercentageOverLowestPrice": "NullablePositiveInteger",
+        "BareMetal": "BareMetal",
+        "BurstablePerformance": "BurstablePerformance",
+        "RequireHibernateSupport": "NullableBoolean",
+        "NetworkInterfaceCount": "NetworkInterfaceCountRequest",
+        "LocalStorage": "LocalStorage",
+        "LocalStorageTypes": "LocalStorageTypes",
+        "TotalLocalStorageGB": "TotalLocalStorageGBRequest",
+        "BaselineEbsBandwidthMbps": "BaselineEbsBandwidthMbpsRequest",
+        "AcceleratorTypes": "AcceleratorTypes",
+        "AcceleratorCount": "AcceleratorCountRequest",
+        "AcceleratorManufacturers": "AcceleratorManufacturers",
+        "AcceleratorNames": "AcceleratorNames",
+        "AcceleratorTotalMemoryMiB": "AcceleratorTotalMemoryMiBRequest",
+        "NetworkBandwidthGbps": "NetworkBandwidthGbpsRequest",
+        "AllowedInstanceTypes": "AllowedInstanceTypes",
+        "BaselinePerformanceFactors": "BaselinePerformanceFactorsRequest"
+      }
+    },
+    "InstanceReusePolicy": {
+      "type": "structure",
+      "members": {
+        "ReuseOnScaleIn": "ReuseOnScaleIn"
+      }
+    },
+    "Instances": {
+      "type": "list",
+      "member": "Instance"
+    },
+    "InstancesDistribution": {
+      "type": "structure",
+      "members": {
+        "OnDemandAllocationStrategy": "XmlString",
+        "OnDemandBaseCapacity": "OnDemandBaseCapacity",
+        "OnDemandPercentageAboveBaseCapacity": "OnDemandPercentageAboveBaseCapacity",
+        "SpotAllocationStrategy": "XmlString",
+        "SpotInstancePools": "SpotInstancePools",
+        "SpotMaxPrice": "MixedInstanceSpotPrice",
+        "DistributionSegments": "DistributionSegments"
+      }
+    },
+    "InstancesToUpdate": {
+      "type": "integer"
+    },
+    "IntPercent": {
+      "type": "integer"
+    },
+    "IntPercent100To200": {
+      "type": "integer"
+    },
+    "IntPercent100To200Resettable": {
+      "type": "integer"
+    },
+    "IntPercentResettable": {
+      "type": "integer"
+    },
+    "LaunchConfiguration": {
+      "type": "structure",
+      "members": {
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchConfigurationARN": "ResourceName",
+        "ImageId": "XmlStringMaxLen255",
+        "KeyName": "XmlStringMaxLen255",
+        "SecurityGroups": "SecurityGroups",
+        "ClassicLinkVPCId": "XmlStringMaxLen255",
+        "ClassicLinkVPCSecurityGroups": "ClassicLinkVPCSecurityGroups",
+        "UserData": "XmlStringUserData",
+        "InstanceType": "XmlStringMaxLen255",
+        "KernelId": "XmlStringMaxLen255",
+        "RamdiskId": "XmlStringMaxLen255",
+        "BlockDeviceMappings": "BlockDeviceMappings",
+        "InstanceMonitoring": "InstanceMonitoring",
+        "SpotPrice": "SpotPrice",
+        "IamInstanceProfile": "XmlStringMaxLen1600",
+        "CreatedTime": "TimestampType",
+        "EbsOptimized": "EbsOptimized",
+        "AssociatePublicIpAddress": "AssociatePublicIpAddress",
+        "PlacementTenancy": "XmlStringMaxLen64",
+        "MetadataOptions": "InstanceMetadataOptions"
+      }
+    },
+    "LaunchConfigurationNameType": {
+      "type": "structure",
+      "members": {
+        "LaunchConfigurationName": "XmlStringMaxLen255"
+      }
+    },
+    "LaunchConfigurationNames": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "LaunchConfigurationNamesType": {
+      "type": "structure",
+      "members": {
+        "LaunchConfigurationNames": "LaunchConfigurationNames",
+        "NextToken": "XmlString",
+        "MaxRecords": "MaxRecords"
+      }
+    },
+    "LaunchConfigurations": {
+      "type": "list",
+      "member": "LaunchConfiguration"
+    },
+    "LaunchConfigurationsType": {
+      "type": "structure",
+      "members": {
+        "LaunchConfigurations": "LaunchConfigurations",
+        "NextToken": "XmlString"
+      }
+    },
+    "LaunchTemplate": {
+      "type": "structure",
+      "members": {
+        "LaunchTemplateSpecification": "LaunchTemplateSpecification",
+        "Overrides": "Overrides"
+      }
+    },
+    "LaunchTemplateName": {
+      "type": "string"
+    },
+    "LaunchTemplateOverrides": {
+      "type": "structure",
+      "members": {
+        "InstanceType": "XmlStringMaxLen255",
+        "WeightedCapacity": "XmlStringMaxLen32",
+        "LaunchTemplateSpecification": "LaunchTemplateSpecification",
+        "InstanceRequirements": "InstanceRequirements",
+        "ImageId": "ImageId"
+      }
+    },
+    "LaunchTemplateSpecification": {
+      "type": "structure",
+      "members": {
+        "LaunchTemplateId": "XmlStringMaxLen255",
+        "LaunchTemplateName": "LaunchTemplateName",
+        "Version": "XmlStringMaxLen255"
+      }
+    },
+    "LifecycleActionResult": {
+      "type": "string"
+    },
+    "LifecycleActionToken": {
+      "type": "string"
+    },
+    "LifecycleHook": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LifecycleTransition": "LifecycleTransition",
+        "NotificationTargetARN": "NotificationTargetResourceName",
+        "RoleARN": "XmlStringMaxLen255",
+        "NotificationMetadata": "AnyPrintableAsciiStringMaxLen4000",
+        "HeartbeatTimeout": "HeartbeatTimeout",
+        "GlobalTimeout": "GlobalTimeout",
+        "DefaultResult": "LifecycleActionResult"
+      }
+    },
+    "LifecycleHookNames": {
+      "type": "list",
+      "member": "AsciiStringMaxLen255"
+    },
+    "LifecycleHookSpecification": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "LifecycleTransition": "LifecycleTransition",
+        "NotificationMetadata": "AnyPrintableAsciiStringMaxLen4000",
+        "HeartbeatTimeout": "HeartbeatTimeout",
+        "DefaultResult": "LifecycleActionResult",
+        "NotificationTargetARN": "NotificationTargetResourceName",
+        "RoleARN": "XmlStringMaxLen255"
+      }
+    },
+    "LifecycleHookSpecifications": {
+      "type": "list",
+      "member": "LifecycleHookSpecification"
+    },
+    "LifecycleHooks": {
+      "type": "list",
+      "member": "LifecycleHook"
+    },
+    "LifecycleState": {
+      "type": "string"
+    },
+    "LifecycleTransition": {
+      "type": "string"
+    },
+    "LoadBalancerNames": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "LoadBalancerState": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerName": "XmlStringMaxLen255",
+        "State": "XmlStringMaxLen255"
+      }
+    },
+    "LoadBalancerStates": {
+      "type": "list",
+      "member": "LoadBalancerState"
+    },
+    "LoadBalancerTargetGroupState": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerTargetGroupARN": "XmlStringMaxLen511",
+        "State": "XmlStringMaxLen255"
+      }
+    },
+    "LoadBalancerTargetGroupStates": {
+      "type": "list",
+      "member": "LoadBalancerTargetGroupState"
+    },
+    "LocalStorage": {
+      "type": "string"
+    },
+    "LocalStorageType": {
+      "type": "string"
+    },
+    "LocalStorageTypes": {
+      "type": "list",
+      "member": "LocalStorageType"
+    },
+    "ManagerIdentifier": {
+      "type": "string"
+    },
+    "MaxGroupPreparedCapacity": {
+      "type": "integer"
+    },
+    "MaxInstanceLifetime": {
+      "type": "integer"
+    },
+    "MaxNumberOfAutoScalingGroups": {
+      "type": "integer"
+    },
+    "MaxNumberOfLaunchConfigurations": {
+      "type": "integer"
+    },
+    "MaxRecords": {
+      "type": "integer"
+    },
+    "MemoryGiBPerVCpuRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveDouble",
+        "Max": "NullablePositiveDouble"
+      }
+    },
+    "MemoryMiBRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "Metric": {
+      "type": "structure",
+      "members": {
+        "Namespace": "MetricNamespace",
+        "MetricName": "MetricName",
+        "Dimensions": "MetricDimensions"
+      }
+    },
+    "MetricCollectionType": {
+      "type": "structure",
+      "members": {
+        "Metric": "XmlStringMaxLen255"
+      }
+    },
+    "MetricCollectionTypes": {
+      "type": "list",
+      "member": "MetricCollectionType"
+    },
+    "MetricDataQueries": {
+      "type": "list",
+      "member": "MetricDataQuery"
+    },
+    "MetricDataQuery": {
+      "type": "structure",
+      "members": {
+        "Id": "XmlStringMaxLen255",
+        "Expression": "XmlStringMaxLen1023",
+        "MetricStat": "MetricStat",
+        "Label": "XmlStringMetricLabel",
+        "ReturnData": "ReturnData"
+      }
+    },
+    "MetricDimension": {
+      "type": "structure",
+      "members": {
+        "Name": "MetricDimensionName",
+        "Value": "MetricDimensionValue"
+      }
+    },
+    "MetricDimensionName": {
+      "type": "string"
+    },
+    "MetricDimensionValue": {
+      "type": "string"
+    },
+    "MetricDimensions": {
+      "type": "list",
+      "member": "MetricDimension"
+    },
+    "MetricGranularityInSeconds": {
+      "type": "integer"
+    },
+    "MetricGranularityType": {
+      "type": "structure",
+      "members": {
+        "Granularity": "XmlStringMaxLen255"
+      }
+    },
+    "MetricGranularityTypes": {
+      "type": "list",
+      "member": "MetricGranularityType"
+    },
+    "MetricName": {
+      "type": "string"
+    },
+    "MetricNamespace": {
+      "type": "string"
+    },
+    "MetricScale": {
+      "type": "double"
+    },
+    "MetricStat": {
+      "type": "structure",
+      "members": {
+        "Metric": "Metric",
+        "Stat": "XmlStringMetricStat",
+        "Unit": "MetricUnit"
+      }
+    },
+    "MetricStatistic": {
+      "type": "string"
+    },
+    "MetricType": {
+      "type": "string"
+    },
+    "MetricUnit": {
+      "type": "string"
+    },
+    "Metrics": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "MinAdjustmentMagnitude": {
+      "type": "integer"
+    },
+    "MinAdjustmentStep": {
+      "type": "integer"
+    },
+    "MixedInstanceSpotPrice": {
+      "type": "string"
+    },
+    "MixedInstancesPolicy": {
+      "type": "structure",
+      "members": {
+        "LaunchTemplate": "LaunchTemplate",
+        "InstancesDistribution": "InstancesDistribution"
+      }
+    },
+    "MonitoringEnabled": {
+      "type": "boolean"
+    },
+    "NetworkBandwidthGbpsRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveDouble",
+        "Max": "NullablePositiveDouble"
+      }
+    },
+    "NetworkInterfaceCountRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "NoDevice": {
+      "type": "boolean"
+    },
+    "NonZeroIntPercent": {
+      "type": "integer"
+    },
+    "NotificationTargetResourceName": {
+      "type": "string"
+    },
+    "NullableBoolean": {
+      "type": "boolean"
+    },
+    "NullablePositiveDouble": {
+      "type": "double"
+    },
+    "NullablePositiveInteger": {
+      "type": "integer"
+    },
+    "NumberOfAutoScalingGroups": {
+      "type": "integer"
+    },
+    "NumberOfLaunchConfigurations": {
+      "type": "integer"
+    },
+    "OnDemandBaseCapacity": {
+      "type": "integer"
+    },
+    "OnDemandPercentageAboveBaseCapacity": {
+      "type": "integer"
+    },
+    "Operator": {
+      "type": "structure",
+      "members": {
+        "Principal": "ManagerIdentifier"
+      }
+    },
+    "Overrides": {
+      "type": "list",
+      "member": "LaunchTemplateOverrides"
+    },
+    "PerformanceFactorReferenceRequest": {
+      "type": "structure",
+      "members": {
+        "InstanceFamily": "String"
+      }
+    },
+    "PerformanceFactorReferenceSetRequest": {
+      "type": "list",
+      "member": "PerformanceFactorReferenceRequest"
+    },
+    "PoliciesType": {
+      "type": "structure",
+      "members": {
+        "ScalingPolicies": "ScalingPolicies",
+        "NextToken": "XmlString"
+      }
+    },
+    "PolicyARNType": {
+      "type": "structure",
+      "members": {
+        "PolicyARN": "ResourceName",
+        "Alarms": "Alarms"
+      }
+    },
+    "PolicyIncrement": {
+      "type": "integer"
+    },
+    "PolicyNames": {
+      "type": "list",
+      "member": "ResourceName"
+    },
+    "PolicyTypes": {
+      "type": "list",
+      "member": "XmlStringMaxLen64"
+    },
+    "PredefinedLoadMetricType": {
+      "type": "string"
+    },
+    "PredefinedMetricPairType": {
+      "type": "string"
+    },
+    "PredefinedMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "MetricType",
+        "ResourceLabel": "XmlStringMaxLen1023"
+      }
+    },
+    "PredefinedScalingMetricType": {
+      "type": "string"
+    },
+    "PredictiveScalingConfiguration": {
+      "type": "structure",
+      "members": {
+        "MetricSpecifications": "PredictiveScalingMetricSpecifications",
+        "Mode": "PredictiveScalingMode",
+        "SchedulingBufferTime": "PredictiveScalingSchedulingBufferTime",
+        "MaxCapacityBreachBehavior": "PredictiveScalingMaxCapacityBreachBehavior",
+        "MaxCapacityBuffer": "PredictiveScalingMaxCapacityBuffer"
+      }
+    },
+    "PredictiveScalingCustomizedCapacityMetric": {
+      "type": "structure",
+      "members": {
+        "MetricDataQueries": "MetricDataQueries"
+      }
+    },
+    "PredictiveScalingCustomizedLoadMetric": {
+      "type": "structure",
+      "members": {
+        "MetricDataQueries": "MetricDataQueries"
+      }
+    },
+    "PredictiveScalingCustomizedScalingMetric": {
+      "type": "structure",
+      "members": {
+        "MetricDataQueries": "MetricDataQueries"
+      }
+    },
+    "PredictiveScalingMaxCapacityBreachBehavior": {
+      "type": "string"
+    },
+    "PredictiveScalingMaxCapacityBuffer": {
+      "type": "integer"
+    },
+    "PredictiveScalingMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "TargetValue": "MetricScale",
+        "PredefinedMetricPairSpecification": "PredictiveScalingPredefinedMetricPair",
+        "PredefinedScalingMetricSpecification": "PredictiveScalingPredefinedScalingMetric",
+        "PredefinedLoadMetricSpecification": "PredictiveScalingPredefinedLoadMetric",
+        "CustomizedScalingMetricSpecification": "PredictiveScalingCustomizedScalingMetric",
+        "CustomizedLoadMetricSpecification": "PredictiveScalingCustomizedLoadMetric",
+        "CustomizedCapacityMetricSpecification": "PredictiveScalingCustomizedCapacityMetric"
+      }
+    },
+    "PredictiveScalingMetricSpecifications": {
+      "type": "list",
+      "member": "PredictiveScalingMetricSpecification"
+    },
+    "PredictiveScalingMode": {
+      "type": "string"
+    },
+    "PredictiveScalingPredefinedLoadMetric": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredefinedLoadMetricType",
+        "ResourceLabel": "XmlStringMaxLen1023"
+      }
+    },
+    "PredictiveScalingPredefinedMetricPair": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredefinedMetricPairType",
+        "ResourceLabel": "XmlStringMaxLen1023"
+      }
+    },
+    "PredictiveScalingPredefinedScalingMetric": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredefinedScalingMetricType",
+        "ResourceLabel": "XmlStringMaxLen1023"
+      }
+    },
+    "PredictiveScalingSchedulingBufferTime": {
+      "type": "integer"
+    },
+    "ProcessNames": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "Progress": {
+      "type": "integer"
+    },
+    "PropagateAtLaunch": {
+      "type": "boolean"
+    },
+    "ProtectedFromScaleIn": {
+      "type": "boolean"
+    },
+    "PutLifecycleHookAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "PutLifecycleHookType": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LifecycleTransition": "LifecycleTransition",
+        "RoleARN": "XmlStringMaxLen255",
+        "NotificationTargetARN": "NotificationTargetResourceName",
+        "NotificationMetadata": "AnyPrintableAsciiStringMaxLen4000",
+        "HeartbeatTimeout": "HeartbeatTimeout",
+        "DefaultResult": "LifecycleActionResult"
+      }
+    },
+    "PutScalingPolicyType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "PolicyName": "XmlStringMaxLen255",
+        "PolicyType": "XmlStringMaxLen64",
+        "AdjustmentType": "XmlStringMaxLen255",
+        "MinAdjustmentStep": "MinAdjustmentStep",
+        "MinAdjustmentMagnitude": "MinAdjustmentMagnitude",
+        "ScalingAdjustment": "PolicyIncrement",
+        "Cooldown": "Cooldown",
+        "MetricAggregationType": "XmlStringMaxLen32",
+        "StepAdjustments": "StepAdjustments",
+        "EstimatedInstanceWarmup": "EstimatedInstanceWarmup",
+        "TargetTrackingConfiguration": "TargetTrackingConfiguration",
+        "Enabled": "ScalingPolicyEnabled",
+        "PredictiveScalingConfiguration": "PredictiveScalingConfiguration"
+      }
+    },
+    "PutScheduledUpdateGroupActionType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ScheduledActionName": "XmlStringMaxLen255",
+        "Time": "TimestampType",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "Recurrence": "XmlStringMaxLen255",
+        "MinSize": "AutoScalingGroupMinSize",
+        "MaxSize": "AutoScalingGroupMaxSize",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "TimeZone": "XmlStringMaxLen255"
+      }
+    },
+    "PutWarmPoolAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "PutWarmPoolType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "MaxGroupPreparedCapacity": "MaxGroupPreparedCapacity",
+        "MinSize": "WarmPoolMinSize",
+        "PoolState": "WarmPoolState",
+        "InstanceReusePolicy": "InstanceReusePolicy"
+      }
+    },
+    "RecordLifecycleActionHeartbeatAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "RecordLifecycleActionHeartbeatType": {
+      "type": "structure",
+      "members": {
+        "LifecycleHookName": "AsciiStringMaxLen255",
+        "AutoScalingGroupName": "ResourceName",
+        "LifecycleActionToken": "LifecycleActionToken",
+        "InstanceId": "XmlStringMaxLen19"
+      }
+    },
+    "RefreshInstanceWarmup": {
+      "type": "integer"
+    },
+    "RefreshPreferences": {
+      "type": "structure",
+      "members": {
+        "MinHealthyPercentage": "IntPercent",
+        "InstanceWarmup": "RefreshInstanceWarmup",
+        "CheckpointPercentages": "CheckpointPercentages",
+        "CheckpointDelay": "CheckpointDelay",
+        "SkipMatching": "SkipMatching",
+        "AutoRollback": "AutoRollback",
+        "ScaleInProtectedInstances": "ScaleInProtectedInstances",
+        "StandbyInstances": "StandbyInstances",
+        "AlarmSpecification": "AlarmSpecification",
+        "MaxHealthyPercentage": "IntPercent100To200",
+        "BakeTime": "BakeTime"
+      }
+    },
+    "RefreshStrategy": {
+      "type": "string"
+    },
+    "ResourceName": {
+      "type": "string"
+    },
+    "RetentionAction": {
+      "type": "string"
+    },
+    "RetentionTriggers": {
+      "type": "structure",
+      "members": {
+        "TerminateHookAbandon": "RetentionAction"
+      }
+    },
+    "ReturnData": {
+      "type": "boolean"
+    },
+    "ReuseOnScaleIn": {
+      "type": "boolean"
+    },
+    "RollbackDetails": {
+      "type": "structure",
+      "members": {
+        "RollbackReason": "XmlStringMaxLen1023",
+        "RollbackStartTime": "TimestampType",
+        "PercentageCompleteOnRollback": "IntPercent",
+        "InstancesToUpdateOnRollback": "InstancesToUpdate",
+        "ProgressDetailsOnRollback": "InstanceRefreshProgressDetails"
+      }
+    },
+    "ScaleInProtectedInstances": {
+      "type": "string"
+    },
+    "ScalingActivityStatusCode": {
+      "type": "string"
+    },
+    "ScalingPolicies": {
+      "type": "list",
+      "member": "ScalingPolicy"
+    },
+    "ScalingPolicy": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "PolicyName": "XmlStringMaxLen255",
+        "PolicyARN": "ResourceName",
+        "PolicyType": "XmlStringMaxLen64",
+        "AdjustmentType": "XmlStringMaxLen255",
+        "MinAdjustmentStep": "MinAdjustmentStep",
+        "MinAdjustmentMagnitude": "MinAdjustmentMagnitude",
+        "ScalingAdjustment": "PolicyIncrement",
+        "Cooldown": "Cooldown",
+        "StepAdjustments": "StepAdjustments",
+        "MetricAggregationType": "XmlStringMaxLen32",
+        "EstimatedInstanceWarmup": "EstimatedInstanceWarmup",
+        "Alarms": "Alarms",
+        "TargetTrackingConfiguration": "TargetTrackingConfiguration",
+        "Enabled": "ScalingPolicyEnabled",
+        "PredictiveScalingConfiguration": "PredictiveScalingConfiguration"
+      }
+    },
+    "ScalingPolicyEnabled": {
+      "type": "boolean"
+    },
+    "ScalingProcessQuery": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ScalingProcesses": "ProcessNames"
+      }
+    },
+    "ScheduledActionNames": {
+      "type": "list",
+      "member": "XmlStringMaxLen255"
+    },
+    "ScheduledActionsType": {
+      "type": "structure",
+      "members": {
+        "ScheduledUpdateGroupActions": "ScheduledUpdateGroupActions",
+        "NextToken": "XmlString"
+      }
+    },
+    "ScheduledUpdateGroupAction": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ScheduledActionName": "XmlStringMaxLen255",
+        "ScheduledActionARN": "ResourceName",
+        "Time": "TimestampType",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "Recurrence": "XmlStringMaxLen255",
+        "MinSize": "AutoScalingGroupMinSize",
+        "MaxSize": "AutoScalingGroupMaxSize",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "TimeZone": "XmlStringMaxLen255"
+      }
+    },
+    "ScheduledUpdateGroupActions": {
+      "type": "list",
+      "member": "ScheduledUpdateGroupAction"
+    },
+    "SecurityGroups": {
+      "type": "list",
+      "member": "XmlString"
+    },
+    "SetDesiredCapacityType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "HonorCooldown": "HonorCooldown"
+      }
+    },
+    "SetInstanceHealthQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceId": "XmlStringMaxLen19",
+        "HealthStatus": "XmlStringMaxLen32",
+        "ShouldRespectGracePeriod": "ShouldRespectGracePeriod"
+      }
+    },
+    "SetInstanceProtectionAnswer": {
+      "type": "structure",
+      "members": {}
+    },
+    "SetInstanceProtectionQuery": {
+      "type": "structure",
+      "members": {
+        "InstanceIds": "InstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ProtectedFromScaleIn": "ProtectedFromScaleIn"
+      }
+    },
+    "ShouldDecrementDesiredCapacity": {
+      "type": "boolean"
+    },
+    "ShouldRespectGracePeriod": {
+      "type": "boolean"
+    },
+    "SkipMatching": {
+      "type": "boolean"
+    },
+    "SkipZonalShiftValidation": {
+      "type": "boolean"
+    },
+    "SpotInstancePools": {
+      "type": "integer"
+    },
+    "SpotPrice": {
+      "type": "string"
+    },
+    "StandbyInstances": {
+      "type": "string"
+    },
+    "StartInstanceRefreshAnswer": {
+      "type": "structure",
+      "members": {
+        "InstanceRefreshId": "XmlStringMaxLen255"
+      }
+    },
+    "StartInstanceRefreshType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "Strategy": "RefreshStrategy",
+        "DesiredConfiguration": "DesiredConfiguration",
+        "Preferences": "RefreshPreferences"
+      }
+    },
+    "StepAdjustment": {
+      "type": "structure",
+      "members": {
+        "MetricIntervalLowerBound": "MetricScale",
+        "MetricIntervalUpperBound": "MetricScale",
+        "ScalingAdjustment": "PolicyIncrement"
+      }
+    },
+    "StepAdjustments": {
+      "type": "list",
+      "member": "StepAdjustment"
+    },
+    "String": {
+      "type": "string"
+    },
+    "SuspendedProcess": {
+      "type": "structure",
+      "members": {
+        "ProcessName": "XmlStringMaxLen255",
+        "SuspensionReason": "XmlStringMaxLen255"
+      }
+    },
+    "SuspendedProcesses": {
+      "type": "list",
+      "member": "SuspendedProcess"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "ResourceId": "XmlString",
+        "ResourceType": "XmlString",
+        "Key": "TagKey",
+        "Value": "TagValue",
+        "PropagateAtLaunch": "PropagateAtLaunch"
+      }
+    },
+    "TagDescription": {
+      "type": "structure",
+      "members": {
+        "ResourceId": "XmlString",
+        "ResourceType": "XmlString",
+        "Key": "TagKey",
+        "Value": "TagValue",
+        "PropagateAtLaunch": "PropagateAtLaunch"
+      }
+    },
+    "TagDescriptionList": {
+      "type": "list",
+      "member": "TagDescription"
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "Tags": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagsType": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagDescriptionList",
+        "NextToken": "XmlString"
+      }
+    },
+    "TargetCapacityType": {
+      "type": "string"
+    },
+    "TargetCapacityTypes": {
+      "type": "list",
+      "member": "TargetCapacityType"
+    },
+    "TargetGroupARNs": {
+      "type": "list",
+      "member": "XmlStringMaxLen511"
+    },
+    "TargetTrackingConfiguration": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricSpecification": "PredefinedMetricSpecification",
+        "CustomizedMetricSpecification": "CustomizedMetricSpecification",
+        "TargetValue": "MetricScale",
+        "DisableScaleIn": "DisableScaleIn"
+      }
+    },
+    "TargetTrackingMetricDataQueries": {
+      "type": "list",
+      "member": "TargetTrackingMetricDataQuery"
+    },
+    "TargetTrackingMetricDataQuery": {
+      "type": "structure",
+      "members": {
+        "Id": "XmlStringMaxLen64",
+        "Expression": "XmlStringMaxLen2047",
+        "MetricStat": "TargetTrackingMetricStat",
+        "Label": "XmlStringMetricLabel",
+        "Period": "MetricGranularityInSeconds",
+        "ReturnData": "ReturnData"
+      }
+    },
+    "TargetTrackingMetricStat": {
+      "type": "structure",
+      "members": {
+        "Metric": "Metric",
+        "Stat": "XmlStringMetricStat",
+        "Unit": "MetricUnit",
+        "Period": "MetricGranularityInSeconds"
+      }
+    },
+    "TerminateInstanceInAutoScalingGroupType": {
+      "type": "structure",
+      "members": {
+        "InstanceId": "XmlStringMaxLen19",
+        "InstanceIds": "TerminationInstanceIds",
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "ShouldDecrementDesiredCapacity": "ShouldDecrementDesiredCapacity"
+      }
+    },
+    "TerminationInstanceIds": {
+      "type": "list",
+      "member": "XmlStringMaxLen19"
+    },
+    "TerminationPolicies": {
+      "type": "list",
+      "member": "XmlStringMaxLen1600"
+    },
+    "TimestampType": {
+      "type": "timestamp"
+    },
+    "TotalLocalStorageGBRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveDouble",
+        "Max": "NullablePositiveDouble"
+      }
+    },
+    "TrafficSourceIdentifier": {
+      "type": "structure",
+      "members": {
+        "Identifier": "XmlStringMaxLen511",
+        "Type": "XmlStringMaxLen511"
+      }
+    },
+    "TrafficSourceState": {
+      "type": "structure",
+      "members": {
+        "TrafficSource": "XmlStringMaxLen511",
+        "State": "XmlStringMaxLen255",
+        "Identifier": "XmlStringMaxLen511",
+        "Type": "XmlStringMaxLen511"
+      }
+    },
+    "TrafficSourceStates": {
+      "type": "list",
+      "member": "TrafficSourceState"
+    },
+    "TrafficSources": {
+      "type": "list",
+      "member": "TrafficSourceIdentifier"
+    },
+    "UpdateAutoScalingGroupType": {
+      "type": "structure",
+      "members": {
+        "AutoScalingGroupName": "XmlStringMaxLen255",
+        "LaunchConfigurationName": "XmlStringMaxLen255",
+        "LaunchTemplate": "LaunchTemplateSpecification",
+        "MixedInstancesPolicy": "MixedInstancesPolicy",
+        "MinSize": "AutoScalingGroupMinSize",
+        "MaxSize": "AutoScalingGroupMaxSize",
+        "DesiredCapacity": "AutoScalingGroupDesiredCapacity",
+        "DefaultCooldown": "Cooldown",
+        "AvailabilityZones": "AvailabilityZones",
+        "AvailabilityZoneIds": "AvailabilityZoneIds",
+        "HealthCheckType": "XmlStringMaxLen32",
+        "HealthCheckGracePeriod": "HealthCheckGracePeriod",
+        "PlacementGroup": "UpdatePlacementGroupParam",
+        "VPCZoneIdentifier": "XmlStringMaxLen5000",
+        "TerminationPolicies": "TerminationPolicies",
+        "NewInstancesProtectedFromScaleIn": "InstanceProtected",
+        "ServiceLinkedRoleARN": "ResourceName",
+        "MaxInstanceLifetime": "MaxInstanceLifetime",
+        "CapacityRebalance": "CapacityRebalanceEnabled",
+        "Context": "Context",
+        "DesiredCapacityType": "XmlStringMaxLen255",
+        "DefaultInstanceWarmup": "DefaultInstanceWarmup",
+        "InstanceMaintenancePolicy": "InstanceMaintenancePolicy",
+        "AvailabilityZoneDistribution": "AvailabilityZoneDistribution",
+        "AvailabilityZoneImpairmentPolicy": "AvailabilityZoneImpairmentPolicy",
+        "SkipZonalShiftValidation": "SkipZonalShiftValidation",
+        "CapacityReservationSpecification": "CapacityReservationSpecification",
+        "InstanceLifecyclePolicy": "InstanceLifecyclePolicy",
+        "DeletionProtection": "DeletionProtection"
+      }
+    },
+    "UpdatePlacementGroupParam": {
+      "type": "string"
+    },
+    "VCpuCountRequest": {
+      "type": "structure",
+      "members": {
+        "Min": "NullablePositiveInteger",
+        "Max": "NullablePositiveInteger"
+      }
+    },
+    "Values": {
+      "type": "list",
+      "member": "XmlString"
+    },
+    "WarmPoolConfiguration": {
+      "type": "structure",
+      "members": {
+        "MaxGroupPreparedCapacity": "MaxGroupPreparedCapacity",
+        "MinSize": "WarmPoolMinSize",
+        "PoolState": "WarmPoolState",
+        "Status": "WarmPoolStatus",
+        "InstanceReusePolicy": "InstanceReusePolicy"
+      }
+    },
+    "WarmPoolMinSize": {
+      "type": "integer"
+    },
+    "WarmPoolSize": {
+      "type": "integer"
+    },
+    "WarmPoolState": {
+      "type": "string"
+    },
+    "WarmPoolStatus": {
+      "type": "string"
+    },
+    "XmlString": {
+      "type": "string"
+    },
+    "XmlStringMaxLen1023": {
+      "type": "string"
+    },
+    "XmlStringMaxLen1600": {
+      "type": "string"
+    },
+    "XmlStringMaxLen19": {
+      "type": "string"
+    },
+    "XmlStringMaxLen2047": {
+      "type": "string"
+    },
+    "XmlStringMaxLen255": {
+      "type": "string"
+    },
+    "XmlStringMaxLen32": {
+      "type": "string"
+    },
+    "XmlStringMaxLen5000": {
+      "type": "string"
+    },
+    "XmlStringMaxLen511": {
+      "type": "string"
+    },
+    "XmlStringMaxLen64": {
+      "type": "string"
+    },
+    "XmlStringMetricLabel": {
+      "type": "string"
+    },
+    "XmlStringMetricStat": {
+      "type": "string"
+    },
+    "XmlStringUserData": {
+      "type": "string"
+    },
+    "ZonalShiftEnabled": {
+      "type": "boolean"
+    }
+  },
+  "errors": {
+    "ActiveInstanceRefreshNotFound": "ActiveInstanceRefreshNotFoundFault",
+    "AlreadyExists": "AlreadyExistsFault",
+    "IdempotentCallInProgress": "IdempotentCallInProgressFault",
+    "IdempotentParameterMismatch": "IdempotentParameterMismatchError",
+    "InstanceRefreshInProgress": "InstanceRefreshInProgressFault",
+    "InvalidNextToken": "InvalidNextToken",
+    "IrreversibleInstanceRefresh": "IrreversibleInstanceRefreshFault",
+    "LimitExceeded": "LimitExceededFault",
+    "ResourceContention": "ResourceContentionFault",
+    "ResourceInUse": "ResourceInUseFault",
+    "ScalingActivityInProgress": "ScalingActivityInProgressFault",
+    "ServiceLinkedRoleFailure": "ServiceLinkedRoleFailure"
+  }
+}

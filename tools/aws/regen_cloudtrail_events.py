@@ -26,6 +26,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- Amazon EC2 Auto Scaling (https://docs.aws.amazon.com/autoscaling/ec2/userguide/logging-using-cloudtrail.html):
+  "Amazon EC2 Auto Scaling logs all Auto Scaling control plane operations as management events"; the file
+  lists the ones Floci serves, which regen_autoscaling_cloudtrail_shapes.py vendors the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -143,6 +146,29 @@ SERVICES: dict[str, Service] = {
         # "kms:ReEncryptTo permission on the destination KMS key"
         # (https://docs.aws.amazon.com/kms/latest/APIReference/API_ReEncrypt.html).
         reference_actions={"ReEncrypt": ("ReEncryptFrom", "ReEncryptTo")},
+    ),
+    "autoscaling": Service(
+        guide="https://docs.aws.amazon.com/autoscaling/ec2/userguide/logging-using-cloudtrail.html",
+        # Every control plane operation, of which those Floci serves.
+        management_events=(
+            "AttachInstances", "AttachLoadBalancerTargetGroups", "AttachLoadBalancers", "AttachTrafficSources",
+            "CompleteLifecycleAction", "CreateAutoScalingGroup", "CreateLaunchConfiguration", "CreateOrUpdateTags",
+            "DeleteAutoScalingGroup", "DeleteLaunchConfiguration", "DeleteLifecycleHook", "DeletePolicy",
+            "DeleteScheduledAction", "DeleteTags", "DeleteWarmPool", "DescribeAccountLimits",
+            "DescribeAdjustmentTypes", "DescribeAutoScalingGroups", "DescribeAutoScalingInstances",
+            "DescribeAutoScalingNotificationTypes", "DescribeInstanceRefreshes", "DescribeLaunchConfigurations",
+            "DescribeLifecycleHookTypes", "DescribeLifecycleHooks", "DescribeLoadBalancerTargetGroups",
+            "DescribeLoadBalancers", "DescribeMetricCollectionTypes", "DescribePolicies",
+            "DescribeScalingActivities", "DescribeScheduledActions", "DescribeTags", "DescribeTerminationPolicyTypes",
+            "DescribeTrafficSources", "DescribeWarmPool", "DetachInstances", "DetachLoadBalancerTargetGroups",
+            "DetachLoadBalancers", "DetachTrafficSources", "DisableMetricsCollection", "EnableMetricsCollection",
+            "EnterStandby", "ExitStandby", "PutLifecycleHook", "PutScalingPolicy", "PutScheduledUpdateGroupAction",
+            "PutWarmPool", "RecordLifecycleActionHeartbeat", "ResumeProcesses", "SetDesiredCapacity",
+            "SetInstanceHealth", "SetInstanceProtection", "StartInstanceRefresh", "SuspendProcesses",
+            "TerminateInstanceInAutoScalingGroup", "UpdateAutoScalingGroup",
+        ),
+        read_only_anchors={"DescribeAutoScalingGroups": True, "DescribeWarmPool": True,
+                           "CreateAutoScalingGroup": False, "SetDesiredCapacity": False},
     ),
     "lambda": Service(
         guide="https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html",
