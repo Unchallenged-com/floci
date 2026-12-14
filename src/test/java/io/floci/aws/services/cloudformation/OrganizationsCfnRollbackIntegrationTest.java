@@ -13,7 +13,6 @@ import java.util.List;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -25,7 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * missing either one strands the account: a physical id, and the
  * {@code CfnRollback.ROLLBACK_OWNED_ATTR} marker. {@code CloudFormationService} only deletes a
  * CREATE_FAILED resource when it has both, so without them rollback silently walks past the
- * account, then fails to delete the organization it still belongs to and reports ROLLBACK_FAILED.
+ * account and leaves it active.
+ *
+ * <p>The account sets {@code DeletionPolicy: Delete}, since the type's default, {@code Retain},
+ * keeps it on rollback too. Deleting it closes it, and a closed account stays in its organization,
+ * so the organization comes from the API rather than from the stack, whose rollback could not
+ * delete it.
  *
  * <p>Runs as its own management account so it never contends for an organization with the other
  * Organizations suites.
@@ -45,13 +49,9 @@ class OrganizationsCfnRollbackIntegrationTest {
     private static final String TEMPLATE = """
         {
           "Resources": {
-            "Org": {
-              "Type": "AWS::Organizations::Organization",
-              "Properties": { "FeatureSet": "ALL" }
-            },
             "Stranded": {
               "Type": "AWS::Organizations::Account",
-              "DependsOn": "Org",
+              "DeletionPolicy": "Delete",
               "Properties": {
                 "AccountName": "stranded",
                 "Email": "stranded@example.com",
@@ -90,11 +90,11 @@ class OrganizationsCfnRollbackIntegrationTest {
 
     @Test
     void anAccountThatCannotBeMovedIsDeletedByRollbackRatherThanStranded() {
+        organizations("CreateOrganization", "{\"FeatureSet\":\"ALL\"}").then().statusCode(200);
         cloudFormation("CreateStack", "StackName", STACK_NAME, "TemplateBody", TEMPLATE)
                 .then().statusCode(200);
 
         CfnStackWaits.StackState terminal = CfnStackWaits.awaitTerminal(STACK_NAME, CLOUDFORMATION_AUTHORIZATION);
-        // ROLLBACK_FAILED means the account survived and kept its organization alive.
         assertEquals("ROLLBACK_COMPLETE", terminal.status(), terminal.reason());
 
         Response events = cloudFormation("DescribeStackEvents", "StackName", STACK_NAME);
@@ -112,9 +112,10 @@ class OrganizationsCfnRollbackIntegrationTest {
         assertTrue(strandedStatuses.contains("DELETE_COMPLETE"),
                 "rollback never deleted the created account; events were " + strandedStatuses);
 
-        // Nothing survives the unwind: no member account, and so the organization deletes cleanly.
-        assertEquals("AWSOrganizationsNotInUseException",
-                organizations("DescribeOrganization", "{}").jsonPath().getString("__type"));
-        assertNull(organizations("ListAccounts", "{}").jsonPath().getString("Accounts"));
+        // Rollback closed it, as the resource handler's delete does.
+        String accountId = strandedIds.stream().filter(id -> id != null && id.matches("\\d{12}")).findFirst()
+                .orElseThrow();
+        assertEquals("CLOSED", organizations("DescribeAccount", "{\"AccountId\":\"" + accountId + "\"}")
+                .jsonPath().getString("Account.State"));
     }
 }
