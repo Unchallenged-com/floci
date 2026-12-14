@@ -286,7 +286,8 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
 `SignatureVersion` and `AuthenticationMethod` say how the request authenticated, as S3's server access log does
 ([Amazon S3 server access log format](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html)):
 `AuthHeader` for a signature in the `Authorization` header, `QueryString` for one in the query string (a presigned
-URL), whose signer is the caller; `SigV4`, or `SigV2` for a header or query of that version.
+URL), whose signer is the caller; `SigV4`, or `SigV2` for a header or query of that version. A request IAM
+enforcement refuses is recorded with the same two fields.
 
 An S3 request with neither an `Authorization` header nor a credential in its query is unauthenticated, whether or not
 Floci checks credentials, and is recorded with the caller CloudTrail names for it,
