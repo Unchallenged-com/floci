@@ -638,6 +638,8 @@ floci:
                            # policy document, standing in for the permissions boundaries AWS
                            # registers for a delegation partner by email. Unset registers nothing:
                            # a request reports no restriction and a delegated role is uncapped.
+    signin:
+      enabled: true                        # AWS Sign-In (aws login); off, its endpoints answer as a disabled service. Off with IAM too
     msk:
       enabled: true
       mock: false

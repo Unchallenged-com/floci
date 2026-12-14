@@ -828,6 +828,7 @@ public interface EmulatorConfig {
         LambdaServiceConfig lambda();
         ApiGatewayServiceConfig apigateway();
         IamServiceConfig iam();
+        SigninServiceConfig signin();
         MskServiceConfig msk();
         AmazonMqServiceConfig amazonmq();
         KinesisAnalyticsServiceConfig kinesisAnalytics();
@@ -1904,6 +1905,12 @@ public interface EmulatorConfig {
          *  Env: FLOCI_SERVICES_APIGATEWAY_VTL_TIMEOUT_MILLIS */
         @WithDefault("5000")
         long vtlTimeoutMillis();
+    }
+
+    /** AWS Sign-In, the {@code aws login} endpoints. It runs only while IAM does. */
+    interface SigninServiceConfig {
+        @WithDefault("true")
+        boolean enabled();
     }
 
     interface IamServiceConfig {

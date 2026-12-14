@@ -42,6 +42,8 @@ import java.util.Map;
  *   EMR nightly checks rely on them.</li>
  *   <li>{@code floci.services.cloudfront.enabled=false} turns CloudFront off.
  *   {@code CloudFrontDisabledServingTest} relies on it.</li>
+ *   <li>{@code floci.services.signin.enabled=false} turns the AWS Sign-In endpoints off.
+ *   {@code SigninDisabledIntegrationTest} relies on it.</li>
  *   <li>{@code floci.storage.services.dynamodb.mode=persistent}, with its items in the
  *   {@code per-table} layout split into four shards, keeps DynamoDB on disk under
  *   {@code floci.storage.persistent-path}, set here to {@value #DYNAMODB_PARTITIONED_STORAGE_DIR}.
@@ -65,7 +67,7 @@ import java.util.Map;
  *
  * <p>Each override is inert for the other classes: each is read by a single service, CloudFormation,
  * the Timestream for InfluxDB data plane, an EKS cluster's container start, the EMR, EMR
- * Serverless and EMR on EKS runners, CloudFront, DynamoDB, SageMaker training, ECS, Kinesis and RDS, and no other
+ * Serverless and EMR on EKS runners, CloudFront, AWS Sign-In, DynamoDB, SageMaker training, ECS, Kinesis and RDS, and no other
  * class here calls that service. Boot-time reconciliation only acts on containers a previous run
  * left, which this application never adopts. The persistent path is the one setting every class sees: it moves where this
  * application writes what services keep on disk whatever their storage mode, Timestream backups and
@@ -103,6 +105,7 @@ public class CloudFormationSettingsProfile implements QuarkusTestProfile {
                 Map.entry("floci.services.emrserverless.executor-containers", "2"),
                 Map.entry("floci.services.emrcontainers.runner-mode", "docker"),
                 Map.entry("floci.services.cloudfront.enabled", "false"),
+                Map.entry("floci.services.signin.enabled", "false"),
                 Map.entry("floci.storage.services.dynamodb.mode", "persistent"),
                 Map.entry("floci.storage.services.dynamodb.item-layout", "per-table"),
                 Map.entry("floci.storage.services.dynamodb.item-shards", "4"),
