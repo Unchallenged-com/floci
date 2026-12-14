@@ -41,6 +41,8 @@ class ChannelAuthenticationTest {
     private static final String KEY = "ASIAINSTANCE";
     private static final String SECRET = "instance-secret";
     private static final String TOKEN = "agent+session/token=";
+    private static final String USER_KEY = "AKIACHANNELCLIENT01";
+    private static final String USER_SECRET = "client-secret";
     private static final String GATEWAY = "ssmmessages";
     private static final String CREATE = "ssmmessages:CreateControlChannel";
     private static final String SESSION_ARN = "arn:aws:ssm:eu-west-1:111122223333:session/example-session";
@@ -131,6 +133,31 @@ class ChannelAuthenticationTest {
     }
 
     @Test
+    void theTestCredentialTurnedOffCannotOpenAClientChannelWhileARealKeyStillCan() throws Exception {
+        when(iam.isTestCredential("test")).thenReturn(false);
+        when(iam.resolveAccountId(USER_KEY)).thenReturn(Optional.of(ACCOUNT));
+        when(iam.findSecretKey(USER_KEY, null)).thenReturn(Optional.of(USER_SECRET));
+        HttpServerRequest signedAsTest = clientRequest("test", "test");
+        HttpServerRequest signedAsUser = clientRequest(USER_KEY, USER_SECRET);
+
+        assertThrows(AwsException.class,
+                () -> authentication.authorizeClient(signedAsTest, ACCOUNT, REGION, SESSION_ARN));
+        assertEquals(Optional.of(USER_KEY),
+                authentication.authorizeClient(signedAsUser, ACCOUNT, REGION, SESSION_ARN));
+    }
+
+    @Test
+    void theTestCredentialEnabledOpensAClientChannelAsTheDefaultAccount() throws Exception {
+        when(iam.isTestCredential("test")).thenReturn(true);
+        HttpServerRequest signedAsTest = clientRequest("test", "test");
+
+        assertEquals(Optional.of("test"),
+                authentication.authorizeClient(signedAsTest, ACCOUNT, REGION, SESSION_ARN));
+        verify(iamEnforcement).authorizeRequestParameters(anyString(), eq("ssmmessages:OpenDataChannel"),
+                eq(SESSION_ARN), any());
+    }
+
+    @Test
     void aPartialSigningClaimIsRefused() {
         URI partial = URI.create(DATA + "?X-Amz-Signature=invalid");
         HttpServerRequest request = request(HttpMethod.GET, partial, Map.of());
@@ -149,6 +176,10 @@ class ChannelAuthenticationTest {
                 Map.of("x-amz-security-token", TOKEN), body);
         headers.put("X-Amz-Security-Token", TOKEN);
         return request(method, uri, headers);
+    }
+
+    private static HttpServerRequest clientRequest(String key, String secret) throws Exception {
+        return request(HttpMethod.GET, DATA, signer(key, secret, GATEWAY).headersFor("GET", DATA, Map.of(), EMPTY));
     }
 
     private static HttpServerRequest http2AgentPost(String authorityHost) throws Exception {

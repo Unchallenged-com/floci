@@ -71,8 +71,6 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 /**
  * JAX-RS filter that enforces IAM policies on every incoming request when
  * {@code floci.services.iam.enforcement-enabled = true}
@@ -81,7 +79,8 @@ import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_
  * <p>Bypass rules (request is always allowed through):
  * <ul>
  *   <li>Enforcement is disabled (default)</li>
- *   <li>Access key is {@code "test"} (root/admin stand-in)</li>
+ *   <li>Access key is {@code "test"} (root/admin stand-in), unless
+ *       {@code floci.auth.test-credential-enabled} is off</li>
  *   <li>Access key is a real credential this filter cannot map to policies, such as a session
  *       carrying no role ARN. An access key that exists nowhere or is inactive, an expired
  *       session, and an {@code Authorization} header with no readable credential are rejected,
@@ -350,7 +349,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         BedrockApiKeys.ApiKey apiKey = ctx.getProperty(BedrockApiKeys.PROPERTY) instanceof BedrockApiKeys.ApiKey key
                 && apiKeyRoute(ctx) != null ? key : null;
         String akid = apiKey != null ? apiKey.accessKeyId() : accountResolver.extractAccessKeyId(auth);
-        if (LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (akid != null && iamService.isTestCredential(akid)) {
             return; // root bypass
         }
 
@@ -1620,7 +1619,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             throw new AwsException("InvalidSignatureException",
                     "Credential should be scoped to correct service: '" + credentialScope + "'.", 403);
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (iamService.isTestCredential(akid)) {
             return Optional.empty();
         }
         String accountId = resolveCredentialAccountId(akid, signedCredential);
@@ -1646,7 +1645,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         if (akid == null) {
             return Optional.empty();
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (iamService.isTestCredential(akid)) {
             return Optional.of(TokenCreator.unchecked());
         }
         String accountId = resolveCredentialAccountId(akid, signedCredential);
@@ -1988,7 +1987,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             return Optional.empty();
         }
         String akid = accountResolver.extractAccessKeyId(authorizationHeader);
-        if (akid == null || LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (akid == null || iamService.isTestCredential(akid)) {
             return Optional.empty();
         }
         if (extractCredentialScope(authorizationHeader) == null) {
@@ -2086,7 +2085,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     public Optional<String> statementRefusal(String operation, String statement, Map<String, String> names,
                                              boolean partitioned) {
         String akid = requestContext.getAccessKeyId();
-        if (!config.services().iam().enforcementEnabled() || akid == null || LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (!config.services().iam().enforcementEnabled() || akid == null || iamService.isTestCredential(akid)) {
             return Optional.empty();
         }
         String accountId = requestContext.getAccountId();
@@ -2143,7 +2142,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         String invokedBy = requestContext.getInvokedBy();
         String akid = requestContext.getAccessKeyId();
         if (!config.services().iam().enforcementEnabled() || invokedBy == null || akid == null
-                || LEGACY_ACCESS_KEY_ID.equals(akid)) {
+                || iamService.isTestCredential(akid)) {
             return;
         }
         String accountId = requestContext.getAccountId();

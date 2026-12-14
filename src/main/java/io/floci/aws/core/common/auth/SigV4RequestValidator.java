@@ -50,7 +50,8 @@ public final class SigV4RequestValidator {
      * Well-known local-dev credential pair used pervasively by default AWS SDK clients
      * (AwsBasicCredentials.create("test", "test")) against this emulator. Every site that honors it
      * reads it from here. Deliberately not a fallback for any other unregistered access key, only
-     * this exact, already-public pair is honored.
+     * this exact, already-public pair is honored, and only while
+     * {@code floci.auth.test-credential-enabled} is on: {@link IamService#isTestCredential} decides.
      */
     public static final String LEGACY_ACCESS_KEY_ID = "test";
     public static final String LEGACY_SECRET_KEY = "test";
@@ -161,7 +162,7 @@ public final class SigV4RequestValidator {
             String service = credParts[3];
 
             String secretKey;
-            if (LEGACY_ACCESS_KEY_ID.equals(accessKeyId)) {
+            if (iamService.isTestCredential(accessKeyId)) {
                 secretKey = LEGACY_SECRET_KEY;
             } else {
                 Optional<String> registeredSecretKey = registeredSecretKey(
@@ -248,7 +249,7 @@ public final class SigV4RequestValidator {
                 return Optional.empty();
             }
             String sessionToken = findParam(parameters, "X-Amz-Security-Token");
-            Optional<IamService.OwnedSecretKey> key = LEGACY_ACCESS_KEY_ID.equals(scope[0])
+            Optional<IamService.OwnedSecretKey> key = iamService.isTestCredential(scope[0])
                     ? Optional.of(new IamService.OwnedSecretKey(LEGACY_SECRET_KEY, null))
                     : iamService.findSecretKeyInAnyAccount(scope[0], sessionToken);
             if (key.isEmpty()) {
