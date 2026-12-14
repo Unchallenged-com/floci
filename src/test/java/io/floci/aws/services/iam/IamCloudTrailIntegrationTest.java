@@ -88,7 +88,7 @@ class IamCloudTrailIntegrationTest {
         assertThat(createUser.path("requestParameters").path("tags").get(0).path("value").asString(), equalTo("it"));
         assertThat(createUser.path("responseElements").path("user").path("userName").asString(), equalTo(user));
         assertThat(createUser.path("responseElements").path("user").path("createDate").asString(),
-                matchesPattern("[A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2}:\\d{2} [AP]M"));
+                matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
 
         JsonNode createKey = only(records, "CreateAccessKey", ACCOUNT);
         JsonNode created = createKey.path("responseElements").path("accessKey");

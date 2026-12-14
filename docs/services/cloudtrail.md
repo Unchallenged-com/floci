@@ -192,8 +192,10 @@ refused.
 - `responseElements` is `null` for a failed call and for a read-only one, as CloudTrail
   "redacts the responseElements information" of a read-only event. Otherwise it holds the call's result
   (`{"accessKey": {...}}` for `CreateAccessKey`), numbers, booleans and timestamps typed as the model types them,
-  timestamps written as CloudTrail writes them (`Oct 29, 2024 2:43:20 PM`), and without the members the model marks
-  sensitive (`secretAccessKey`, a service-specific credential's password or secret, a virtual MFA device's seed).
+  timestamps written in ISO 8601 to the second (`"createDate": "2026-09-27T00:14:38Z"`), as records of
+  `eventVersion` 1.11 write them (the guide's examples, `Jul 19, 2023 9:25:09 PM`, show an earlier format), and
+  without the members the model marks sensitive (`secretAccessKey`, a service-specific credential's password or
+  secret, a virtual MFA device's seed).
 - An error IAM models is recorded under its error shape's name: `NoSuchEntity` as `NoSuchEntityException`,
   `DeleteConflict` as `DeleteConflictException`, with IAM's message. A call IAM enforcement refuses, on its
   policies or because a `GetSessionToken` session without MFA cannot make it, is recorded as
