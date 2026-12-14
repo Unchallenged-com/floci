@@ -127,11 +127,11 @@ call is recorded as that session's, made through the service:
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask` |
-| Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
+| Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
 `Credentials` runs as before. The `AssumeRole` record of each session, and the calls a `.sync` task makes while it
-waits, are not recorded.
+waits (such as `DescribeTasks`), are not recorded.
 
 ## Encryption and CloudWatch Logs settings
 
@@ -556,9 +556,11 @@ lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floc
   a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
   refusal answers with.
 - No record carries `resources`.
-- The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task is recorded as the call of
-  the role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
-  with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded.
+- The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task, the `StopTask` of a
+  `.sync` task's task when the task is aborted, and the call of an `aws-sdk:ecs:*` task are recorded as the call of the
+  role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
+  with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded: an EventBridge
+  Scheduler ECS target's `RunTask`, and the `DescribeTasks` a `.sync` task polls with.
 
 ## EventBridge delivery
 
