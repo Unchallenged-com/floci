@@ -282,8 +282,8 @@ class AccountContextFilterTest {
         assertEquals(400, aborted.getValue().getStatus());
         String body = aborted.getValue().getEntity().toString();
         assertTrue(body.contains("<Code>AuthorizationHeaderMalformed</Code>"), body);
-        // XmlBuilder escapes the quotes around the label, as S3's own error document does.
-        assertTrue(body.contains("the region &apos;polygondwanaland-west-1&apos; is wrong"), body);
+        // S3's error documents leave the quotes around the label as they are.
+        assertTrue(body.contains("the region 'polygondwanaland-west-1' is wrong"), body);
     }
 
     @Test

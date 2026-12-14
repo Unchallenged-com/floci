@@ -1,7 +1,6 @@
 package io.floci.aws.services.s3;
 
 import io.floci.aws.core.common.ResteasyRequests;
-import io.floci.aws.core.common.XmlBuilder;
 import io.floci.aws.core.common.auth.SigV4Canonicalization;
 import io.floci.aws.core.common.auth.SigV4RequestValidator;
 import io.floci.aws.core.common.auth.SigV4SignedRequest;
@@ -15,7 +14,6 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
@@ -467,25 +465,13 @@ public class PreSignedUrlFilter implements ContainerRequestFilter {
 
     /** S3's XML error document; also the shape the ingress filter uses to refuse an S3-signed request. */
     public static Response errorResponse(int status, String code, String message) {
-        String xml = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                  .elem("Code", code)
-                  .elem("Message", message)
-                .end("Error")
-                .build();
-        return Response.status(status).entity(xml).type(MediaType.APPLICATION_XML).build();
+        return S3ErrorDocument.of(code, message).response(status).build();
     }
 
     private static Response headersNotSignedResponse(List<String> headerNames) {
-        String xml = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                  .elem("Code", "AccessDenied")
-                  .elem("Message", "There were headers present in the request which were not signed")
-                  .elem("HeadersNotSigned", String.join(",", headerNames))
-                .end("Error")
+        return S3ErrorDocument.of("AccessDenied", "There were headers present in the request which were not signed")
+                .detail("HeadersNotSigned", String.join(",", headerNames))
+                .response(403)
                 .build();
-        return Response.status(403).entity(xml).type(MediaType.APPLICATION_XML).build();
     }
 }

@@ -59,7 +59,21 @@ public final class XmlBuilder {
             return this;
         }
         sb.append('<').append(name).append('>');
-        appendEscaped(sb, value, 0);
+        appendEscaped(sb, value, 0, true);
+        sb.append("</").append(name).append('>');
+        return this;
+    }
+
+    /**
+     * {@link #elem(String, String)} escaping only what element content requires, {@code & < >} and a carriage return,
+     * and leaving quotes and apostrophes as they are, as S3 writes its error documents.
+     */
+    public XmlBuilder contentElem(String name, String value) {
+        if (value == null) {
+            return this;
+        }
+        sb.append('<').append(name).append('>');
+        appendEscaped(sb, value, 0, false);
         sb.append("</").append(name).append('>');
         return this;
     }
@@ -103,10 +117,10 @@ public final class XmlBuilder {
         }
         int len = s.length();
         for (int i = 0; i < len; i++) {
-            if (replacement(s.charAt(i)) != null) {
+            if (replacement(s.charAt(i), true) != null) {
                 StringBuilder out = new StringBuilder(len + 16);
                 out.append(s, 0, i);
-                appendEscaped(out, s, i);
+                appendEscaped(out, s, i, true);
                 return out.toString();
             }
         }
@@ -152,12 +166,15 @@ public final class XmlBuilder {
         return (c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == '\uFFFE' || c == '\uFFFF';
     }
 
-    /** Appends {@code s} from {@code from} with the XML special characters replaced, in runs. */
-    private static void appendEscaped(StringBuilder out, String s, int from) {
+    /**
+     * Appends {@code s} from {@code from} with the XML special characters replaced, in runs, quotes and apostrophes
+     * only when {@code quotes} is set.
+     */
+    private static void appendEscaped(StringBuilder out, String s, int from, boolean quotes) {
         int len = s.length();
         int runStart = from;
         for (int i = from; i < len; i++) {
-            String replacement = replacement(s.charAt(i));
+            String replacement = replacement(s.charAt(i), quotes);
             if (replacement != null) {
                 out.append(s, runStart, i).append(replacement);
                 runStart = i + 1;
@@ -166,13 +183,13 @@ public final class XmlBuilder {
         out.append(s, runStart, len);
     }
 
-    private static String replacement(char c) {
+    private static String replacement(char c, boolean quotes) {
         return switch (c) {
             case '&'  -> "&amp;";
             case '<'  -> "&lt;";
             case '>'  -> "&gt;";
-            case '"'  -> "&quot;";
-            case '\'' -> "&apos;";
+            case '"'  -> quotes ? "&quot;" : null;
+            case '\'' -> quotes ? "&apos;" : null;
             case '\r' -> "&#13;";
             default   -> null;
         };

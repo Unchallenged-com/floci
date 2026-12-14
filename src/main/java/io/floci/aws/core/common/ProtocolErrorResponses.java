@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.s3.S3ErrorDocument;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -54,17 +55,10 @@ public final class ProtocolErrorResponses {
 
     /** S3's bare {@code <Error>} body, naming the bucket or object in {@code Resource} when given one. */
     public static Response s3Xml(String code, String message, String resourcePath, int status) {
-        XmlBuilder xml = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                  .elem("Code", code)
-                  .elem("Message", message);
-        if (resourcePath != null && !resourcePath.isBlank()) {
-            xml.elem("Resource", resourcePath);
-        }
-        xml.elem("RequestId", AwsRequestIds.s3())
-           .end("Error");
-        return Response.status(status).type(MediaType.APPLICATION_XML).entity(xml.build()).build();
+        return S3ErrorDocument.of(code, message)
+                .detail("Resource", resourcePath == null || resourcePath.isBlank() ? null : resourcePath)
+                .response(status)
+                .build();
     }
 
     /**

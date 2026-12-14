@@ -7,7 +7,6 @@ import io.floci.aws.core.common.AwsCanonicalUserId;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
 import io.floci.aws.core.common.AwsRegions;
-import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.ClosedAccountLookup;
 import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.IamEnforcementFilter;
@@ -114,7 +113,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -1486,36 +1484,21 @@ public class S3Controller {
     }
 
     private Response invalidRangeResponse(String rangeHeader, long totalSize) {
-        String xml = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                .elem("Code", "InvalidRange")
-                .elem("Message", ByteRange.NOT_SATISFIABLE_MESSAGE)
-                .elem("RangeRequested", rangeHeader)
-                .elem("ActualObjectSize", totalSize)
-                .elem("RequestId", AwsRequestIds.s3())
-                .end("Error")
-                .build();
-        return Response.status(416)
-                .entity(xml)
-                .type(MediaType.APPLICATION_XML)
+        return S3ErrorDocument.of("InvalidRange", ByteRange.NOT_SATISFIABLE_MESSAGE)
+                .detail("RangeRequested", rangeHeader)
+                .detail("ActualObjectSize", totalSize)
+                .response(416)
                 .header("Content-Range", ByteRange.unsatisfiedContentRange(totalSize))
                 .build();
     }
 
     /** S3's 416 for a part the object does not have, naming the part asked for and how many it has. */
     private static Response invalidPartNumberResponse(BigInteger partNumber, int actualPartCount) {
-        String xml = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                .elem("Code", "InvalidPartNumber")
-                .elem("Message", PartRange.NOT_SATISFIABLE_MESSAGE)
-                .elem("PartNumberRequested", partNumber.toString())
-                .elem("ActualPartCount", actualPartCount)
-                .elem("RequestId", AwsRequestIds.s3())
-                .end("Error")
+        return S3ErrorDocument.of("InvalidPartNumber", PartRange.NOT_SATISFIABLE_MESSAGE)
+                .detail("PartNumberRequested", partNumber)
+                .detail("ActualPartCount", actualPartCount)
+                .response(416)
                 .build();
-        return Response.status(416).entity(xml).type(MediaType.APPLICATION_XML).build();
     }
 
     @HEAD
@@ -1653,17 +1636,7 @@ public class S3Controller {
                 s3Service.evaluateCors(bucket, origin, requestMethod, requestHeaders);
 
         if (evalResult.isEmpty()) {
-            String body = new XmlBuilder()
-                    .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                    .start("Error")
-                    .elem("Code", "CORSResponse")
-                    .elem("Message", "This CORS request is not allowed.")
-                    .end("Error")
-                    .build();
-            return Response.status(403)
-                    .entity(body)
-                    .type(MediaType.APPLICATION_XML)
-                    .build();
+            return S3ErrorDocument.of("CORSResponse", "This CORS request is not allowed.").response(403).build();
         }
 
         S3Service.CorsEvalResult cors = evalResult.get();
@@ -4176,65 +4149,36 @@ public class S3Controller {
         if (e.getMessage() == null) {
             return Response.status(e.getHttpStatus()).build();
         }
-        XmlBuilder xmlBuilder = new XmlBuilder()
-                .raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .start("Error")
-                .elem("Code", e.getErrorCode())
-                .elem("Message", e.getMessage());
+        S3ErrorDocument document = S3ErrorDocument.of(e.getErrorCode(), e.getMessage());
         if (bucketName != null && BUCKET_NAME_ERROR_CODES.contains(e.getErrorCode())) {
-            xmlBuilder.elem("BucketName", bucketName);
+            document.detail("BucketName", bucketName);
         }
-        if (condition != null) {
-            xmlBuilder.elem("Condition", condition);
-        }
+        document.detail("Condition", condition);
         // S3 InvalidArgument responses carry ArgumentName and ArgumentValue so the SDK can
         // surface which input was rejected, and EntityTooSmall and EntityTooLarge the proposed and
         // allowed sizes. Multipart size errors also identify the rejected part, MethodNotAllowed
         // the method and the kind of resource that refused it, NoSuchKey and NoSuchVersion
         // the key and version that are missing, and InvalidObjectState the storage class.
         // They travel through AwsException.extendedData.
-        if (e.getExtendedData() != null) {
+        Map<String, Object> extended = e.getExtendedData();
+        if (extended != null) {
             for (String field : List.of("StorageClass", "Key", "VersionId", "Method", "ResourceType", "ProposedSize",
-                    "MinSizeAllowed", "MaxSizeAllowed", "PartNumber", "ETag")) {
-                Object value = e.getExtendedData().get(field);
-                if (value != null) {
-                    xmlBuilder.elem(field, value.toString());
-                }
-            }
-            Object resource = e.getExtendedData().get("Resource");
-            if (resource != null) {
-                xmlBuilder.elem("Resource", resource.toString());
-            }
-            Object argumentName = e.getExtendedData().get("ArgumentName");
-            Object argumentValue = e.getExtendedData().get("ArgumentValue");
-            if (argumentName != null) {
-                xmlBuilder.elem("ArgumentName", argumentName.toString());
-            }
-            if (argumentValue != null) {
-                xmlBuilder.elem("ArgumentValue", argumentValue.toString());
+                    "MinSizeAllowed", "MaxSizeAllowed", "PartNumber", "ETag", "Resource", "ArgumentName",
+                    "ArgumentValue")) {
+                document.detail(field, extended.get(field));
             }
             for (int index = 1; ; index++) {
-                Object numberedName = e.getExtendedData().get("ArgumentName" + index);
-                Object numberedValue = e.getExtendedData().get("ArgumentValue" + index);
+                Object numberedName = extended.get("ArgumentName" + index);
+                Object numberedValue = extended.get("ArgumentValue" + index);
                 if (numberedName == null && numberedValue == null) {
                     break;
                 }
-                if (numberedName != null) {
-                    xmlBuilder.elem("ArgumentName" + index, numberedName.toString());
-                }
-                if (numberedValue != null) {
-                    xmlBuilder.elem("ArgumentValue" + index, numberedValue.toString());
-                }
+                document.detail("ArgumentName" + index, numberedName).detail("ArgumentValue" + index, numberedValue);
             }
         }
-        String xml = xmlBuilder
-                .elem("RequestId", AwsRequestIds.s3())
-                .end("Error")
-                .build();
-        Response.ResponseBuilder response = Response.status(e.getHttpStatus())
-                .entity(xml).type(MediaType.APPLICATION_XML);
+        Response.ResponseBuilder response = document.response(e.getHttpStatus());
         // A request refused because it reached a delete marker says so in x-amz-delete-marker.
-        if (e.getExtendedData() != null && "DeleteMarker".equals(e.getExtendedData().get("ResourceType"))) {
+        if (extended != null && "DeleteMarker".equals(extended.get("ResourceType"))) {
             response.header("x-amz-delete-marker", "true");
         }
         return response.build();
