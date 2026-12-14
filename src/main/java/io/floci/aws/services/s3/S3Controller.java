@@ -228,13 +228,14 @@ public class S3Controller {
             String sourceIp = null;
             Map<String, List<String>> queryParameters = new HashMap<>();
             ObjectNode requestHeaders = null;
+            RoutingContext current = null;
             try {
-                var ctx = currentVertxRequest.getCurrent();
-                if (ctx != null) {
-                    var req = ctx.request();
+                current = currentVertxRequest.getCurrent();
+                if (current != null) {
+                    var req = current.request();
                     if (req != null) {
                         authHeader = req.getHeader("Authorization");
-                        userAgent = req.getHeader("User-Agent");
+                        userAgent = S3CloudTrailEvents.recordedUserAgent(req.getHeader("User-Agent"));
                         sourceIp = RequestSourceAddress.of(req);
                         for (String name : req.params().names()) {
                             queryParameters.put(name, req.params().getAll(name));
@@ -250,7 +251,7 @@ public class S3Controller {
             String region = requestContext.getRegion() != null
                     ? requestContext.getRegion() : regionResolver.getDefaultRegion();
             Map<String, String> query = S3CloudTrailEvents.recordedQueryParameters(queryParameters);
-            cloudTrailService.emitS3DataEvent(CloudTrailService.S3EventInput.builder()
+            S3CloudTrailFilter.recordOnResponse(cloudTrailService, current, CloudTrailService.S3EventInput.builder()
                     .region(region)
                     .eventName(eventName)
                     .bucketName(bucket)
@@ -266,8 +267,7 @@ public class S3Controller {
                     .queryParameters(query)
                     .requestHeaders(requestHeaders)
                     .responseElements(response == null ? null
-                            : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query))
-                    .build());
+                            : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query)));
         } catch (Exception e) {
             LOG.tracev(e, "CloudTrail event emission failed for {0} {1}/{2}", eventName, bucket, key);
         }

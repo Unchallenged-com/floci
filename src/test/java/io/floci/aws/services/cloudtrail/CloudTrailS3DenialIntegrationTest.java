@@ -70,11 +70,12 @@ class CloudTrailS3DenialIntegrationTest {
         given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
                 .body("<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>")
                 .when().put("/" + bucket + "?versioning").then().statusCode(403);
-        given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
-                .when().head("/" + bucket).then().statusCode(403);
-        given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
+        String headHostId = given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
+                .header("User-Agent", "aws-cli/2.43.7 md/command#s3api.head-bucket")
+                .when().head("/" + bucket).then().statusCode(403).extract().header("x-amz-id-2");
+        String putHostId = given().port(baseUri.getPort()).header("Authorization", auth(key, "s3"))
                 .header("x-amz-server-side-encryption", "AES256").header("x-amz-tagging", "k=v").body("x")
-                .when().put("/" + bucket + "/refused.txt").then().statusCode(403);
+                .when().put("/" + bucket + "/refused.txt").then().statusCode(403).extract().header("x-amz-id-2");
 
         writer.flushNow();
         List<JsonNode> records = CloudTrailLogFiles.records(logs, auth(ACCOUNT, "s3")).stream()
@@ -93,5 +94,12 @@ class CloudTrailS3DenialIntegrationTest {
         assertThat(records.get(2).path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(put.path("x-amz-server-side-encryption").asString(), equalTo("AES256"));
         assertThat(put.has("x-amz-tagging"), equalTo(false));
+        assertThat(records.get(1).path("userAgent").asString(),
+                equalTo("[aws-cli/2.43.7 md/command#s3api.head-bucket]"));
+        for (JsonNode refused : records) {
+            assertThat(refused.path("additionalEventData").path("httpStatusCode").asInt(), equalTo(403));
+        }
+        assertThat(records.get(1).path("additionalEventData").path("x-amz-id-2").asString(), equalTo(headHostId));
+        assertThat(records.get(2).path("additionalEventData").path("x-amz-id-2").asString(), equalTo(putHostId));
     }
 }

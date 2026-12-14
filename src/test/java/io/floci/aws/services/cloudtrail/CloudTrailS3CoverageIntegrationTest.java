@@ -493,6 +493,124 @@ class CloudTrailS3CoverageIntegrationTest {
         assertThat(records.get(6).path("requestParameters").has("If-Match"), equalTo(false));
     }
 
+    @Test
+    void recordsWriteTheCallersUserAgentInBrackets() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-agent-" + suffix;
+        String logs = startTrail(suffix, bucket);
+        String agent = "aws-cli/2.43.7 md/awscrt#0.38.1 ua/2.1 os/linux#6.12 md/prompt#off md/command#s3.ls";
+        given().header("User-Agent", agent).when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        given().header("User-Agent", agent).body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200);
+        given().header("User-Agent", agent).when().head("/" + bucket).then().statusCode(200);
+        given().header("User-Agent", agent).when().get("/" + bucket + "?list-type=2").then().statusCode(200);
+        given().header("User-Agent", agent).when().get("/" + bucket + "/missing.txt").then().statusCode(404);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("CreateBucket", "PutObject", "HeadBucket", "ListObjects", "GetObject"));
+        for (JsonNode record : records) {
+            assertThat(record.path("userAgent").asString(), equalTo("[" + agent + "]"));
+        }
+    }
+
+    @Test
+    void listingsAndBucketWideCallsNameTheObjectPrefixTheyCover() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-prefix-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        given().body("x").when().put("/" + bucket + "/data/a.txt").then().statusCode(200);
+        given().when().get("/" + bucket + "?list-type=2&prefix=data/&delimiter=/&encoding-type=url")
+                .then().statusCode(200);
+        given().when().get("/" + bucket + "?list-type=2").then().statusCode(200);
+        given().when().get("/" + bucket + "?versions&prefix=data/a").then().statusCode(200);
+        given().when().head("/" + bucket).then().statusCode(200);
+        given().body("<Delete><Quiet>true</Quiet><Object><Key>data/a.txt</Key></Object></Delete>")
+                .when().post("/" + bucket + "?delete").then().statusCode(200);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("PutObject", "ListObjects", "ListObjects", "ListObjectVersions",
+                "HeadBucket", "DeleteObjects", "DeleteObject"));
+        JsonNode listed = records.get(1).path("requestParameters");
+        assertThat(listed.path("list-type").asString(), equalTo("2"));
+        assertThat(listed.path("prefix").asString(), equalTo("data/"));
+        assertThat(listed.path("delimiter").asString(), equalTo("/"));
+        assertThat(listed.path("encoding-type").asString(), equalTo("url"));
+        String bucketArn = "arn:aws:s3:::" + bucket;
+        assertThat(objectPrefix(records.get(1)), equalTo(bucketArn + "/data/"));
+        assertThat(objectPrefix(records.get(2)), equalTo(bucketArn + "/"));
+        assertThat(objectPrefix(records.get(3)), equalTo(bucketArn + "/data/a"));
+        assertThat(objectPrefix(records.get(4)), equalTo(bucketArn + "/"));
+        assertThat(objectPrefix(records.get(5)), equalTo(bucketArn + "/"));
+        for (JsonNode record : records.subList(1, 6)) {
+            JsonNode resources = record.path("resources");
+            assertThat(resources.size(), equalTo(2));
+            assertThat(resources.get(0).path("type").asString(), equalTo("AWS::S3::Bucket"));
+            assertThat(resources.get(0).path("ARN").asString(), equalTo(bucketArn));
+            assertThat(resources.get(1).has("accountId") || resources.get(1).has("ARN"), equalTo(false));
+        }
+        assertThat(records.get(0).path("resources").get(1).path("ARN").asString(), equalTo(bucketArn + "/data/a.txt"));
+        assertThat(records.get(6).path("resources").get(1).path("ARN").asString(), equalTo(bucketArn + "/data/a.txt"));
+    }
+
+    @Test
+    void recordsCarryTheTimesStatusAndExtendedRequestIdOfTheCall() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-timing-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        long before = System.currentTimeMillis();
+        List<String> hostIds = List.of(
+                given().body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200)
+                        .extract().header("x-amz-id-2"),
+                given().when().get("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
+                given().when().head("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
+                given().when().get("/" + bucket + "/missing.txt").then().statusCode(404)
+                        .extract().header("x-amz-id-2"),
+                given().when().get("/" + bucket + "?list-type=2").then().statusCode(200)
+                        .extract().header("x-amz-id-2"),
+                given().when().delete("/" + bucket + "/a.txt").then().statusCode(204)
+                        .extract().header("x-amz-id-2"),
+                given().when().get("/" + bucket + "?versioning").then().statusCode(200)
+                        .extract().header("x-amz-id-2"),
+                given().when().get("/" + bucket + "?policy").then().statusCode(404).extract().header("x-amz-id-2"));
+        long after = System.currentTimeMillis();
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("PutObject", "GetObject", "HeadObject", "GetObject", "ListObjects",
+                "DeleteObject", "GetBucketVersioning", "GetBucketPolicy"));
+        List<Integer> statuses = List.of(200, 200, 200, 404, 200, 204, 200, 404);
+        List<Boolean> turnAround = List.of(true, true, false, false, true, false, false, false);
+        for (int i = 0; i < records.size(); i++) {
+            JsonNode data = records.get(i).path("additionalEventData");
+            assertThat(data.path("x-amz-id-2").asString(), equalTo(hostIds.get(i)));
+            assertThat(data.path("x-amz-id-2").asString().matches("[A-Za-z0-9+/]{96}"), equalTo(true));
+            assertThat(data.path("httpStatusCode").asInt(), equalTo(statuses.get(i)));
+            long start = data.path("startTime").asLong();
+            long end = data.path("endTime").asLong();
+            assertThat(before <= start && start <= end && end <= after, equalTo(true));
+            assertThat(data.has("turnAroundTime"), equalTo(turnAround.get(i)));
+            if (turnAround.get(i)) {
+                assertThat(data.path("turnAroundTime").asLong(), equalTo(end - start));
+            }
+        }
+        assertThat(records.get(7).path("errorCode").asString(), equalTo("NoSuchBucketPolicy"));
+        assertThat(String.join(",", records.get(0).path("additionalEventData").propertyNames()),
+                equalTo("SignatureVersion,CipherSuite,bytesTransferredIn,startTime,AuthenticationMethod,endTime,"
+                        + "x-amz-id-2,turnAroundTime,httpStatusCode,bytesTransferredOut"));
+    }
+
+    private static String objectPrefix(JsonNode record) {
+        for (JsonNode resource : record.path("resources")) {
+            if ("AWS::S3::Object".equals(resource.path("type").asString())) {
+                return resource.path("ARNPrefix").asString(null);
+            }
+        }
+        return null;
+    }
+
     private String startTrail(String suffix, String bucket) {
         String logs = "ct-s3-logs-" + suffix;
         given().when().put("/" + logs).then().statusCode(200);
