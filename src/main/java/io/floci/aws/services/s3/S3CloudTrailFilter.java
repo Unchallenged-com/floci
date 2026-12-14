@@ -257,7 +257,8 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             }
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
                     region, authentication.accessKeyId(), parameters, null, event.readOnly(), sourceIp, userAgent,
-                    AwsRequestIds.s3(), errorCode, errorMessage, false, null,
+                    AwsRequestIds.s3(), errorCode, errorMessage, false,
+                    authentication.anonymous() ? cloudTrail.anonymousS3ManagementCaller() : null,
                     cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, authentication, bytesIn,
                             bytesOut, exchange, details),
                     resources));

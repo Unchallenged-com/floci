@@ -31,6 +31,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -60,6 +61,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private static final Logger LOG = Logger.getLogger(CloudTrailService.class);
 
     private static final String EVENT_VERSION = "1.11";
+    /** The account CloudTrail names an unauthenticated S3 caller by. */
+    private static final String ANONYMOUS_ACCOUNT = "anonymous";
     private static final String S3_EVENT_SOURCE = ServicePrincipals.of("s3");
     /** What a trail's ARN resource starts with, its name following. */
     private static final String TRAIL_RESOURCE = "trail/";
@@ -605,6 +608,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             }
             record.set("userIdentity", in.userIdentity() != null
                     ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId()));
+            if (anonymousCaller(record.path("userIdentity"))) {
+                record.put("sharedEventID", UUID.randomUUID().toString());
+            }
             if (in.sourceIp() != null) {
                 record.put("sourceIPAddress", in.sourceIp());
             }
@@ -1310,8 +1316,23 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         ObjectNode identity = mapper.createObjectNode();
         identity.put("type", "AWSAccount");
         identity.put("principalId", "");
-        identity.put("accountId", failed ? "ANONYMOUS_PRINCIPAL" : "anonymous");
+        identity.put("accountId", failed ? "ANONYMOUS_PRINCIPAL" : ANONYMOUS_ACCOUNT);
         return identity;
+    }
+
+    /**
+     * The caller of an unauthenticated S3 call recorded as a management event, such as a bucket's configuration
+     * read. Records of such calls S3 refused, captured in 2026, name it as a data event's, {@code {"type":
+     * "AWSAccount", "principalId": "", "accountId": "anonymous"}}, refused as they were, and carry a
+     * {@code sharedEventID}, which {@link #emitManagementEvent} adds for it.
+     */
+    public ObjectNode anonymousS3ManagementCaller() {
+        return anonymousS3Identity(false);
+    }
+
+    private static boolean anonymousCaller(JsonNode identity) {
+        return "AWSAccount".equals(identity.path("type").asString(null))
+                && ANONYMOUS_ACCOUNT.equals(identity.path("accountId").asString(null));
     }
 
     /**

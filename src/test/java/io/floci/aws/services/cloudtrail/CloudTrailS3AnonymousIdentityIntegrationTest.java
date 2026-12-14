@@ -118,6 +118,31 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
     }
 
     @Test
+    void anUnsignedBucketCallIsRecordedAsTheAnonymousAccount() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceBucket = "anon-mgmt-source-" + suffix;
+        String destBucket = "anon-mgmt-dest-" + suffix;
+        startTrail("anon-mgmt-" + suffix, destBucket, sourceBucket);
+
+        given().when().get("/" + sourceBucket + "?versioning").then().statusCode(200);
+        given().when().get("/" + sourceBucket + "?policy").then().statusCode(404);
+        writer.flushNow();
+
+        List<JsonNode> records = records(destBucket, sourceBucket);
+        for (JsonNode call : List.of(only(records, "GetBucketVersioning", false),
+                only(records, "GetBucketPolicy", true))) {
+            JsonNode identity = call.path("userIdentity");
+            assertEquals("AWSAccount", identity.path("type").asString(), call.toString());
+            assertEquals("", identity.path("principalId").asString(null), call.toString());
+            assertEquals("anonymous", identity.path("accountId").asString(), call.toString());
+            assertFalse(identity.has("arn"), call.toString());
+            assertTrue(call.hasNonNull("sharedEventID"), call.toString());
+            assertFalse(call.path("additionalEventData").has("SignatureVersion"), call.toString());
+            assertFalse(call.path("additionalEventData").has("AuthenticationMethod"), call.toString());
+        }
+    }
+
+    @Test
     void aPresignedRequestIsRecordedAsItsSignerAuthenticatedByItsQueryString() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String sourceBucket = "presigned-source-" + suffix;
