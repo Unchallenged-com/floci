@@ -8,9 +8,9 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -64,7 +64,7 @@ import java.util.Set;
  * none, as {@code CreateSecret}, {@code ListSecrets} and {@code BatchGetSecretValue} records do not.
  */
 @ApplicationScoped
-public class SecretsManagerCloudTrailEvents implements ManagementEventSource {
+public class SecretsManagerCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SecretsManagerCloudTrailEvents.class);
     private static final String SERVICE = "secretsmanager";

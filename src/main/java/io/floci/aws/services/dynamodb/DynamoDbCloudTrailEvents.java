@@ -8,9 +8,9 @@ import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.floci.aws.services.dynamodb.model.TableDefinition;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -72,7 +72,7 @@ import java.util.concurrent.Callable;
  * <p>Only calls made over DynamoDB's JSON protocol are recorded, under its current API version.
  */
 @ApplicationScoped
-public class DynamoDbCloudTrailEvents implements ManagementEventSource {
+public class DynamoDbCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(DynamoDbCloudTrailEvents.class);
     private static final String SERVICE = "dynamodb";
