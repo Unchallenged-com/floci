@@ -3,10 +3,12 @@ package io.floci.aws.services.organizations;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.EpochSeconds;
+import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.JsonErrorResponseUtils;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.Pagination;
+import io.floci.aws.core.common.WireProtocol;
 import io.floci.aws.services.organizations.OrganizationsService.OrganizationPaths;
 import io.floci.aws.services.organizations.model.CreateAccountStatus;
 import io.floci.aws.services.organizations.model.Handshake;
@@ -57,13 +59,16 @@ public class OrganizationsJsonHandler {
     private final OrganizationsService service;
     private final ObjectMapper objectMapper;
     private final OrganizationsCloudTrailEvents cloudTrailEvents;
+    private final IamEnforcementFilter iamEnforcement;
 
     @Inject
     public OrganizationsJsonHandler(OrganizationsService service, ObjectMapper objectMapper,
-                                    OrganizationsCloudTrailEvents cloudTrailEvents) {
+                                    OrganizationsCloudTrailEvents cloudTrailEvents,
+                                    IamEnforcementFilter iamEnforcement) {
         this.service = service;
         this.objectMapper = objectMapper;
         this.cloudTrailEvents = cloudTrailEvents;
+        this.iamEnforcement = iamEnforcement;
     }
 
     /**
@@ -80,9 +85,12 @@ public class OrganizationsJsonHandler {
      * Makes the call {@code action} for a caller in process, as a client's call signed for {@code region} is made and
      * recorded ({@link #handleApiCall}), and returns its answer; a failed call throws its error. A service making
      * Organizations calls for a caller, as CloudFormation's {@code AWS::Organizations::*} resource handlers do, goes
-     * through here, so each call is checked, answered and recorded as the same call from a client.
+     * through here, so each call is authorized as the caller's ({@link IamEnforcementFilter#authorizeForwarded}),
+     * checked, answered and recorded as the same call from a client.
      */
     public JsonNode call(String action, JsonNode request, String region, String callerAccountId) {
+        iamEnforcement.authorizeForwarded("organizations", WireProtocol.AWS_JSON_1_1, "organizations:" + action,
+                request);
         Response response = handleApiCall(action, request, region, callerAccountId);
         Object entity = response.getEntity();
         if (response.getStatus() < 400) {
