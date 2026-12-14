@@ -2,28 +2,18 @@ package io.floci.aws.services.lambda.launcher;
 
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.services.iam.IamService;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.iam.model.IamRole;
 import io.floci.aws.services.iam.model.SessionCreds;
 import io.floci.aws.services.lambda.model.LambdaFunction;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import java.security.SecureRandom;
 import java.util.Optional;
 
 /** Mints and revokes the IAM sessions used by Lambda execution environments. */
 @ApplicationScoped
 public class LambdaExecutionRoleCredentials {
-
-    private static final String UPPER_ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    private static final String SECRET_CHARACTERS =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-    /**
-     * These values are what {@code IamEnforcementFilter} authorizes a caller against, so they are
-     * minted from a CSPRNG rather than a predictable generator.
-     */
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final IamService iamService;
 
@@ -93,7 +83,7 @@ public class LambdaExecutionRoleCredentials {
             return Optional.empty();
         }
 
-        SessionCreds credentials = mint();
+        SessionCreds credentials = ServiceRoleSessions.mint();
         String assumedRoleId = role.get().getRoleId() != null ? role.get().getRoleId() + ":" + functionName : null;
         iamService.registerLambdaExecutionRoleSession(
                 functionAccountId, credentials.accessKeyId(), credentials.secretAccessKey(),
@@ -108,28 +98,13 @@ public class LambdaExecutionRoleCredentials {
      * Revoked with {@link #unregister}, or by the startup sweep when the process stopped before revoking it.
      */
     public SessionCreds forAccount(String accountId) {
-        SessionCreds credentials = mint();
+        SessionCreds credentials = ServiceRoleSessions.mint();
         iamService.registerWorkloadAccountSession(accountId, credentials.accessKeyId(),
                 credentials.secretAccessKey(), credentials.sessionToken());
         return credentials;
     }
 
-    private static SessionCreds mint() {
-        return new SessionCreds(
-                "ASIA" + random(UPPER_ALPHANUMERIC, 16),
-                random(SECRET_CHARACTERS, 40),
-                random(SECRET_CHARACTERS, 200));
-    }
-
     public void unregister(String accountId, String accessKeyId) {
         iamService.unregisterSession(accountId, accessKeyId);
-    }
-
-    private static String random(String characters, int length) {
-        StringBuilder value = new StringBuilder(length);
-        for (int i = 0; i < length; i++) {
-            value.append(characters.charAt(SECURE_RANDOM.nextInt(characters.length())));
-        }
-        return value.toString();
     }
 }

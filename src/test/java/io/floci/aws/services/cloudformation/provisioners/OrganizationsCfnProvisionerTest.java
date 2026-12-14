@@ -5,8 +5,11 @@ import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.services.cloudformation.CloudFormationTemplateEngine;
 import io.floci.aws.services.cloudformation.model.StackResource;
+import io.floci.aws.services.organizations.OrganizationsCloudTrailEvents;
+import io.floci.aws.services.organizations.OrganizationsJsonHandler;
 import io.floci.aws.services.organizations.OrganizationsService;
 import io.floci.aws.services.organizations.model.CreateAccountStatus;
+import io.floci.aws.services.organizations.model.Handshake;
 import io.floci.aws.services.organizations.model.Organization;
 import io.floci.aws.services.organizations.model.OrganizationAccount;
 import io.floci.aws.services.organizations.model.OrganizationPolicy;
@@ -41,7 +44,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The Organizations CFN provisioner in isolation, with only {@link OrganizationsService} mocked.
+ * The Organizations CFN provisioner in isolation, with only {@link OrganizationsService} mocked: its writes go
+ * through Organizations' own handler, as a client's calls do, and its reads to the service.
  *
  * <p>The assertions name the exact {@code Fn::GetAtt} keys rather than just checking that
  * provisioning succeeded: an unmapped attribute silently resolves to the literal
@@ -56,7 +60,9 @@ class OrganizationsCfnProvisionerTest {
     private static final String ACCOUNT_PATH = ORG_ID + "/" + ROOT_ID + "/123456789012/";
 
     private final OrganizationsService organizations = mock(OrganizationsService.class);
-    private final OrganizationsCfnProvisioner provisioner = new OrganizationsCfnProvisioner(organizations);
+    private final OrganizationsCfnProvisioner provisioner = new OrganizationsCfnProvisioner(organizations,
+            new OrganizationsJsonHandler(organizations, JacksonConfig.jsonMapper(),
+                    mock(OrganizationsCloudTrailEvents.class)));
     private final ObjectMapper mapper = JacksonConfig.jsonMapper();
 
     private ProvisionContext ctx() {
@@ -108,6 +114,7 @@ class OrganizationsCfnProvisionerTest {
     @Test
     void organizationSetsPhysicalIdAndEveryGetAttAttribute() {
         when(organizations.createOrganization(ACCOUNT, "ALL")).thenReturn(organization("ALL"));
+        when(organizations.describeOrganization(ACCOUNT)).thenReturn(organization("ALL"));
         StackResource r = resource("AWS::Organizations::Organization", "Org");
 
         provisioner.provision(r, mapper.createObjectNode().put("FeatureSet", "ALL"), ctx());
@@ -127,6 +134,7 @@ class OrganizationsCfnProvisionerTest {
     void organizationUpdateUpgradesConsolidatedBillingToAllFeatures() {
         when(organizations.describeOrganization(ACCOUNT))
                 .thenReturn(organization("CONSOLIDATED_BILLING"), organization("ALL"));
+        when(organizations.enableAllFeatures(ACCOUNT)).thenReturn(new Handshake());
         StackResource r = resource("AWS::Organizations::Organization", "Org");
         r.setPhysicalId(ACCOUNT);
 
@@ -158,6 +166,7 @@ class OrganizationsCfnProvisionerTest {
         unit.setName("Workloads");
         when(organizations.createOrganizationalUnit(eq(ACCOUNT), eq(ROOT_ID), eq("Workloads"), any()))
                 .thenReturn(unit);
+        when(organizations.describeOrganizationalUnit(ACCOUNT, "ou-ab12-abcd1234")).thenReturn(unit);
         when(organizations.organizationPath(ACCOUNT, "ou-ab12-abcd1234")).thenReturn(OU_PATH);
 
         StackResource r = resource("AWS::Organizations::OrganizationalUnit", "Ou");
@@ -178,7 +187,9 @@ class OrganizationsCfnProvisionerTest {
         unit.setId("ou-ab12-abcd1234");
         when(organizations.createOrganizationalUnit(eq(ACCOUNT), eq(ROOT_ID), eq("Workloads"), any()))
                 .thenReturn(unit);
-        when(organizations.organizationPath(ACCOUNT, "ou-ab12-abcd1234"))
+        when(organizations.describeOrganizationalUnit(ACCOUNT, "ou-ab12-abcd1234")).thenReturn(unit);
+        // The call's own answer names the path; the provisioner's lookup after it fails.
+        when(organizations.organizationPath(ACCOUNT, "ou-ab12-abcd1234")).thenReturn(OU_PATH)
                 .thenThrow(new AwsException("AWSOrganizationsNotInUseException", "gone", 400));
 
         StackResource r = resource("AWS::Organizations::OrganizationalUnit", "Ou");
@@ -199,6 +210,7 @@ class OrganizationsCfnProvisionerTest {
         unit.setArn("arn:aws:organizations::" + ACCOUNT + ":ou/" + ORG_ID + "/ou-ab12-abcd1234");
         unit.setName("Renamed");
         when(organizations.updateOrganizationalUnit(ACCOUNT, "ou-ab12-abcd1234", "Renamed")).thenReturn(unit);
+        when(organizations.describeOrganizationalUnit(ACCOUNT, "ou-ab12-abcd1234")).thenReturn(unit);
 
         StackResource r = resource("AWS::Organizations::OrganizationalUnit", "Ou");
         r.setPhysicalId("ou-ab12-abcd1234");
@@ -232,7 +244,7 @@ class OrganizationsCfnProvisionerTest {
         status.setId("car-abcd1234");
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), eq("dev@example.com"), eq("Dev"), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), eq("dev@example.com"), eq("Dev"), any(), isNull(), eq(false)))
                 .thenReturn(status);
         when(organizations.describeAccount(ACCOUNT, "123456789012")).thenReturn(account(ROOT_ID));
         when(organizations.organizationPath(ACCOUNT, "123456789012")).thenReturn(ACCOUNT_PATH);
@@ -259,7 +271,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), eq("dev@example.com"), eq("Dev"), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), eq("dev@example.com"), eq("Dev"), any(), isNull(), eq(false)))
                 .thenReturn(status);
         OrganizationAccount closed = account(ROOT_ID);
         closed.setStatus("SUSPENDED");
@@ -278,7 +290,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), isNull(), eq(false)))
                 .thenReturn(status);
         when(organizations.describeAccount(ACCOUNT, "123456789012"))
                 .thenReturn(account(ROOT_ID), account("ou-ab12-abcd1234"));
@@ -304,7 +316,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), isNull(), eq(false)))
                 .thenReturn(status);
         when(organizations.describeAccount(ACCOUNT, "123456789012"))
                 .thenReturn(account(ROOT_ID), account("ou-ab12-abcd1234"));
@@ -324,7 +336,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), isNull(), eq(false)))
                 .thenReturn(status);
         when(organizations.describeAccount(ACCOUNT, "123456789012")).thenReturn(account("ou-ab12-abcd1234"));
 
@@ -343,7 +355,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("SUCCEEDED");
         status.setAccountId("123456789012");
-        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), isNull(), eq(false)))
                 .thenReturn(status);
         when(organizations.describeAccount(ACCOUNT, "123456789012")).thenReturn(account(ROOT_ID));
         // A ParentIds entry pointing at an OU that isn't there — a broken Ref or a stale literal.
@@ -367,6 +379,7 @@ class OrganizationsCfnProvisionerTest {
     void aPolicyThatFailsToAttachStillCarriesItsPhysicalIdForRollback() {
         when(organizations.createPolicy(eq(ACCOUNT), anyString(), any(), anyString(), anyString(), any()))
                 .thenReturn(policy());
+        when(organizations.describePolicy(ACCOUNT, "p-abcd1234")).thenReturn(policy());
         doThrow(new AwsException("TargetNotFoundException", "no such target", 400))
                 .when(organizations).attachPolicy(anyString(), anyString(), anyString());
 
@@ -385,7 +398,7 @@ class OrganizationsCfnProvisionerTest {
         CreateAccountStatus status = new CreateAccountStatus();
         status.setState("FAILED");
         status.setFailureReason("EMAIL_ALREADY_EXISTS");
-        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), eq(false)))
+        when(organizations.createAccount(eq(ACCOUNT), anyString(), anyString(), any(), isNull(), eq(false)))
                 .thenReturn(status);
 
         StackResource r = resource("AWS::Organizations::Account", "Dev");
@@ -413,6 +426,7 @@ class OrganizationsCfnProvisionerTest {
     void policySetsPhysicalIdAndGetAttAttributesAndAttachesTargets() {
         when(organizations.createPolicy(eq(ACCOUNT), anyString(), any(), eq("DenyEc2"),
                 eq("SERVICE_CONTROL_POLICY"), any())).thenReturn(policy());
+        when(organizations.describePolicy(ACCOUNT, "p-abcd1234")).thenReturn(policy());
 
         StackResource r = resource("AWS::Organizations::Policy", "Scp");
         ObjectNode props = mapper.createObjectNode()
@@ -434,6 +448,7 @@ class OrganizationsCfnProvisionerTest {
     void policyContentGivenAsAnInlineObjectIsSerializedForTheService() {
         when(organizations.createPolicy(eq(ACCOUNT), eq("{\"Version\":\"2012-10-17\"}"), any(),
                 anyString(), anyString(), any())).thenReturn(policy());
+        when(organizations.describePolicy(ACCOUNT, "p-abcd1234")).thenReturn(policy());
 
         StackResource r = resource("AWS::Organizations::Policy", "Scp");
         ObjectNode props = mapper.createObjectNode()
@@ -450,6 +465,7 @@ class OrganizationsCfnProvisionerTest {
     void policyUpdateAttachesNewTargetsAndDetachesDroppedOnes() {
         when(organizations.updatePolicy(eq(ACCOUNT), eq("p-abcd1234"), anyString(), any(), anyString()))
                 .thenReturn(policy(ROOT_ID, "ou-ab12-stale111"));
+        when(organizations.describePolicy(ACCOUNT, "p-abcd1234")).thenReturn(policy(ROOT_ID, "ou-ab12-stale111"));
         when(organizations.listTagsForResource(ACCOUNT, "p-abcd1234")).thenReturn(Map.of());
 
         StackResource r = resource("AWS::Organizations::Policy", "Scp");
@@ -469,10 +485,10 @@ class OrganizationsCfnProvisionerTest {
     // ──────────────────────────── Resource policy ────────────────────────────
 
     private void stubPutResourcePolicy() {
-        when(organizations.putResourcePolicy(eq(ACCOUNT), anyString(), any()))
-                .thenReturn(new OrganizationsService.ResourcePolicyView("rp-abcd1234",
-                        "arn:aws:organizations::" + ACCOUNT + ":resourcepolicy/" + ORG_ID + "/rp-abcd1234",
-                        "{}", Map.of()));
+        OrganizationsService.ResourcePolicyView view = new OrganizationsService.ResourcePolicyView("rp-abcd1234",
+                "arn:aws:organizations::" + ACCOUNT + ":resourcepolicy/" + ORG_ID + "/rp-abcd1234", "{}", Map.of());
+        when(organizations.putResourcePolicy(eq(ACCOUNT), anyString(), any())).thenReturn(view);
+        when(organizations.describeResourcePolicy(ACCOUNT)).thenReturn(view);
     }
 
     @Test
