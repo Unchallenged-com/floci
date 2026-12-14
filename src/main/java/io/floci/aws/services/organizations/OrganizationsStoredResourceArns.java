@@ -15,8 +15,9 @@ import java.util.Optional;
  * of its organization ({@code account/o-<organization>/<account>}), found as the caller's handler finds it, in the
  * caller's organization or, for a handshake, where the caller sent or receives it; and the tags it keeps on an
  * account, root, OU, policy or resource policy, which the table's resource-tag keys for the type take as their values
- * ({@code aws:ResourceTag/<key>}). Organizations' ARNs carry no Region, so the Region a request gives finds nothing
- * else.
+ * ({@code aws:ResourceTag/<key>}); and the account, root, OU, policy or resource policy an id of several kinds names
+ * (a target, a parent, a child or a tagged resource), the kind its prefix gives. Organizations' ARNs carry no Region,
+ * so the Region a request gives finds nothing else.
  */
 @ApplicationScoped
 public class OrganizationsStoredResourceArns implements StoredResourceArns {
@@ -50,6 +51,17 @@ public class OrganizationsStoredResourceArns implements StoredResourceArns {
             case "handshake" -> organizations.findHandshakeArn(caller, id);
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * The resource an id of several kinds names, in the caller's organization: an {@code AttachPolicy} or
+     * {@code ListPoliciesForTarget}'s {@code TargetId}, a {@code ListChildren}' {@code ParentId}, a
+     * {@code ListParents}' {@code ChildId}, a {@code TagResource}'s {@code ResourceId}; none for an id naming nothing
+     * there, which the handler refuses.
+     */
+    @Override
+    public List<String> through(String member, String value, String region) {
+        return organizations.findResourceArn(regionResolver.getAccountId(), value).stream().toList();
     }
 
     @Override
