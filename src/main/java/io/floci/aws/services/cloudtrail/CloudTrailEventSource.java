@@ -4,15 +4,17 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.XmlParser;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
 /**
  * A service whose API calls CloudTrail records as management events, asked for the record of a
- * call IAM enforcement refused before the service ran it. Each such service has one, so the
- * enforcement filter records a refusal without knowing which service's calls are recorded, or how.
+ * call IAM enforcement refused before the service ran it, and of a data plane call when it records
+ * those as data events. Each such service has one, so the enforcement filter records a refusal without
+ * knowing which service's calls are recorded, or how.
  */
-public interface ManagementEventSource {
+public interface CloudTrailEventSource {
 
     /** The credential scope of the service whose calls this records ({@code iam}, {@code sqs}). */
     String credentialScope();
@@ -34,6 +36,17 @@ public interface ManagementEventSource {
                                                            RoutingContext routingContext, Response refusal,
                                                            Map<String, String> formParameters) {
         return refused(operation, accessKeyId, region, routingContext, refusal);
+    }
+
+    /**
+     * The data event of {@code operation}, which IAM enforcement refused with {@code refusal}, read from
+     * {@code request}, the request's JSON body, and carrying the message the refusal answers with; null for an
+     * operation CloudTrail does not record as a data event, and for a request without a JSON body.
+     */
+    default CloudTrailService.DataEventInput refusedDataEvent(String operation, String accessKeyId, String region,
+                                                              RoutingContext routingContext, Response refusal,
+                                                              JsonNode request) {
+        return null;
     }
 
     /**
