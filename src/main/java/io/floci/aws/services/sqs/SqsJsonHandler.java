@@ -273,16 +273,21 @@ public class SqsJsonHandler {
                 messageGroupId, messageDeduplicationId, messageAttributes, awsTraceHeader,
                 sqsService.resolveCallerSenderId(queueUrl), region);
 
-        ObjectNode response = objectMapper.createObjectNode();
-        response.put("MessageId", msg.getMessageId());
-        response.put("MD5OfMessageBody", msg.getMd5OfBody());
-        if (msg.getMd5OfMessageAttributes() != null) {
-            response.put("MD5OfMessageAttributes", msg.getMd5OfMessageAttributes());
+        return Response.ok(sendMessageAnswer(objectMapper, msg)).build();
+    }
+
+    /** What SQS answers a {@code SendMessage} that sent {@code message} with, as its JSON protocol names it. */
+    public static ObjectNode sendMessageAnswer(ObjectMapper mapper, Message message) {
+        ObjectNode answer = mapper.createObjectNode();
+        answer.put("MessageId", message.getMessageId());
+        answer.put("MD5OfMessageBody", message.getMd5OfBody());
+        if (message.getMd5OfMessageAttributes() != null) {
+            answer.put("MD5OfMessageAttributes", message.getMd5OfMessageAttributes());
         }
-        if (msg.getSequenceNumber() > 0) {
-            response.put("SequenceNumber", String.valueOf(msg.getSequenceNumber()));
+        if (message.getSequenceNumber() > 0) {
+            answer.put("SequenceNumber", String.valueOf(message.getSequenceNumber()));
         }
-        return Response.ok(response).build();
+        return answer;
     }
 
     private Integer getOptionalIntField(JsonNode request, String field) {

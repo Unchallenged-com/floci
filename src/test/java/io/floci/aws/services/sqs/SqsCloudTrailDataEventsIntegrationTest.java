@@ -30,6 +30,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
 /**
@@ -163,6 +164,113 @@ class SqsCloudTrailDataEventsIntegrationTest {
     }
 
     @Test
+    void aRuleSendMessageIsRecordedAsTheTargetRoleSessionInvokedByEventBridge() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-rule-" + suffix;
+        String logs = "ct-sqse-logs-" + suffix;
+        String queueUrl = createQueue(account, name);
+        String queueArn = "arn:aws:sqs:" + REGION + ":" + account + ":" + name;
+        startTrail(account, "ct-sqse-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String role = "ct-rule-role-" + suffix;
+        String roleArn = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/", role, """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                  "Principal":{"Service":"events.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
+        String rule = "ct-rule-" + suffix;
+        events(account, "PutRule", """
+                {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.invoked\\"]}"}""".formatted(rule));
+        cleanup.register(() -> events(account, "DeleteRule", "{\"Name\":\"" + rule + "\"}"));
+        events(account, "PutTargets", """
+                {"Rule":"%s","Targets":[{"Id":"queue","Arn":"%s","RoleArn":"%s"}]}"""
+                .formatted(rule, queueArn, roleArn));
+        cleanup.register(() -> events(account, "RemoveTargets", "{\"Rule\":\"" + rule + "\",\"Ids\":[\"queue\"]}"));
+
+        events(account, "PutEvents", """
+                {"Entries":[{"Source":"local.invoked","DetailType":"t","Detail":"{\\"secret\\":\\"%s\\"}"}]}"""
+                .formatted(suffix));
+
+        // As 2026 records of a rule's SendMessage to a target with a role: the role's session, named by 32
+        // hexadecimal digits, invoked by EventBridge, which is also the source address and the user agent.
+        JsonNode sent = only(sqsRecords(account, logs), "SendMessage");
+        JsonNode identity = sent.path("userIdentity");
+        assertThat(sent.toString(), identity.path("type").asString(), equalTo("AssumedRole"));
+        assertThat(identity.path("arn").asString(),
+                matchesPattern("arn:aws:sts::" + account + ":assumed-role/" + role + "/[0-9a-f]{32}"));
+        assertThat(identity.path("accessKeyId").asString(), matchesPattern("ASIA[A-Z0-9]{16}"));
+        assertThat(identity.path("sessionContext").path("sessionIssuer").path("arn").asString(), equalTo(roleArn));
+        assertThat(identity.path("invokedBy").asString(), equalTo("events.amazonaws.com"));
+        assertThat(sent.path("sourceIPAddress").asString(), equalTo("events.amazonaws.com"));
+        assertThat(sent.path("userAgent").asString(), equalTo("events.amazonaws.com"));
+        assertThat(sent.has("tlsDetails"), equalTo(false));
+        assertThat(sent.path("eventCategory").asString(), equalTo("Data"));
+        assertThat(sent.path("requestParameters").toString(), equalTo("""
+                {"queueUrl":"%s","messageBody":"%s"}""".formatted(queueUrl, HIDDEN)));
+        assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+    }
+
+    @Test
+    void aRuleTargetKeepsItsSessionNameAcrossDeliveriesWithFreshCredentials() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sqsn2-logs-" + suffix;
+        String firstArn = "arn:aws:sqs:" + REGION + ":" + account + ":ct-first-" + suffix;
+        String secondArn = "arn:aws:sqs:" + REGION + ":" + account + ":ct-second-" + suffix;
+        createQueue(account, "ct-first-" + suffix);
+        createQueue(account, "ct-second-" + suffix);
+        startTrail(account, "ct-sqsn2-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String roleArn = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/",
+                "ct-names-role-" + suffix, """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                  "Principal":{"Service":"events.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
+        String rule = "ct-names-" + suffix;
+        events(account, "PutRule", """
+                {"Name":"%s","EventPattern":"{\\"source\\":[\\"local.named\\"]}"}""".formatted(rule));
+        cleanup.register(() -> events(account, "DeleteRule", "{\"Name\":\"" + rule + "\"}"));
+        events(account, "PutTargets", """
+                {"Rule":"%s","Targets":[{"Id":"first","Arn":"%s","RoleArn":"%s"},
+                  {"Id":"second","Arn":"%s","RoleArn":"%s"}]}""".formatted(rule, firstArn, roleArn, secondArn, roleArn));
+        cleanup.register(() -> events(account, "RemoveTargets",
+                "{\"Rule\":\"" + rule + "\",\"Ids\":[\"first\",\"second\"]}"));
+
+        String entry = "{\"Entries\":[{\"Source\":\"local.named\",\"DetailType\":\"t\",\"Detail\":\"{}\"}]}";
+        events(account, "PutEvents", entry);
+        events(account, "PutEvents", entry);
+
+        // 2026 records of two deliveries of one rule to two targets with the same role: each target's session keeps
+        // its 32-hexadecimal-digit name from one delivery to the next, assumed afresh each time, and the two targets'
+        // names differ.
+        List<JsonNode> sent = named(sqsRecords(account, logs), "SendMessage");
+        assertThat(sent, hasSize(4));
+        List<JsonNode> first = sent.stream()
+                .filter(r -> firstArn.equals(r.path("resources").get(0).path("ARN").asString())).toList();
+        List<JsonNode> second = sent.stream()
+                .filter(r -> secondArn.equals(r.path("resources").get(0).path("ARN").asString())).toList();
+        assertThat(first, hasSize(2));
+        assertThat(second, hasSize(2));
+        assertThat(sessionName(first.get(0)), matchesPattern("[0-9a-f]{32}"));
+        assertThat(sessionName(first.get(1)), equalTo(sessionName(first.get(0))));
+        assertThat(sessionName(second.get(1)), equalTo(sessionName(second.get(0))));
+        assertThat(sessionName(second.get(0)), not(equalTo(sessionName(first.get(0)))));
+        assertThat(first.get(1).path("userIdentity").path("accessKeyId").asString(),
+                not(equalTo(first.get(0).path("userIdentity").path("accessKeyId").asString())));
+    }
+
+    private static String sessionName(JsonNode record) {
+        String arn = record.path("userIdentity").path("arn").asString();
+        return arn.substring(arn.lastIndexOf('/') + 1);
+    }
+
+    @Test
     void aCallIamEnforcementRefusesIsRecordedWithoutItsParameters() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -285,6 +393,16 @@ class SqsCloudTrailDataEventsIntegrationTest {
 
     private static void cloudTrail(String account, String action, String body) {
         CloudTrailRequests.invokeCloudTrail(auth(account, "cloudtrail"), action, body).then().statusCode(200);
+    }
+
+    private ValidatableResponse events(String account, String action, String body) {
+        return given().port(baseUri.getPort())
+                .header("Authorization", auth(account, REGION, "events"))
+                .header("X-Amz-Target", "AWSEvents." + action)
+                .contentType("application/x-amz-json-1.1")
+                .body(body)
+                .when().post("/")
+                .then().statusCode(200);
     }
 
     private ValidatableResponse sqs(String accessKeyId, String action, String body) {
