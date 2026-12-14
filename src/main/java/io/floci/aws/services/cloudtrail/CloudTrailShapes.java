@@ -47,19 +47,18 @@ public final class CloudTrailShapes {
     private static final Pattern INTEGER = Pattern.compile("[+-]?\\d+");
 
     /**
-     * A timestamp as CloudTrail writes one in an IAM record's {@code responseElements}, as the IAM
-     * events of the CloudTrail log file examples do ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
-     * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
+     * A timestamp as CloudTrail writes one in an IAM or STS record's {@code responseElements}: ISO 8601
+     * to the second, as records of eventVersion 1.11, the version Floci writes, do
+     * ({@code "createDate": "2026-09-27T00:14:38Z"}). The CloudTrail and IAM guides' examples
+     * ({@code "Jul 19, 2023 9:25:09 PM"}, {@code "Feb 12, 2025, 11:16:48 PM"}) show earlier versions' forms.
      */
     private static final DateTimeFormatter RECORD_TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
      * A timestamp as CloudTrail writes one in the {@code responseElements} of most JSON services' records, with a
      * comma after the year, as the KMS guide's examples do ({@code "creationDate": "Aug 10, 2022, 10:38:27 PM"},
-     * https://docs.aws.amazon.com/kms/latest/developerguide/ct-createkey.html), and STS's, as the STS events of the
-     * IAM User Guide's CloudTrail page do ({@code "expiration": "Feb 12, 2025, 11:16:48 PM"},
-     * https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
+     * https://docs.aws.amazon.com/kms/latest/developerguide/ct-createkey.html).
      */
     public static final DateTimeFormatter RECORD_TIMESTAMP_WITH_COMMA =
             DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
@@ -92,8 +91,7 @@ public final class CloudTrailShapes {
         return LOADED.computeIfAbsent(service, name -> {
             String resourceName = "aws/" + name + "-cloudtrail-shapes.json";
             return VendoredResources.read(resourceName, name + " CloudTrail shapes",
-                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in),
-                            "sts".equals(name) ? RECORD_TIMESTAMP_WITH_COMMA : RECORD_TIMESTAMP));
+                    in -> new CloudTrailShapes(resourceName, MAPPER.readTree(in), RECORD_TIMESTAMP));
         });
     }
 
