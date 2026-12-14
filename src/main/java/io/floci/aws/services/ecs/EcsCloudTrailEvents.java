@@ -9,7 +9,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * {@code "requestParameters": null}, as records of 2024 to 2026 write them.
  */
 @ApplicationScoped
-public class EcsCloudTrailEvents implements ManagementEventSource {
+public class EcsCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(EcsCloudTrailEvents.class);
     private static final String SERVICE = "ecs";

@@ -11,7 +11,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -56,7 +56,7 @@ import java.util.function.Supplier;
  * whether the call succeeds, fails or is refused.
  */
 @ApplicationScoped
-public class EcrCloudTrailEvents implements ManagementEventSource {
+public class EcrCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(EcrCloudTrailEvents.class);
     private static final String SERVICE = "ecr";

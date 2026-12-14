@@ -8,8 +8,8 @@ import io.floci.aws.core.common.auth.SigV4AuthorizationHeader;
 import io.floci.aws.core.common.auth.SigV4RequestValidator;
 import io.floci.aws.core.common.auth.SigV4aSignature;
 import io.floci.aws.services.cloudtrail.CloudTrailApiEvents;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.floci.aws.services.cloudtrail.S3DataEvents;
 import io.floci.aws.services.cloudwatch.metrics.OtlpMetricsController;
 import io.floci.aws.services.cloudwatch.metrics.PromQlController;
@@ -176,7 +176,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     private final Clock clock;
     private final ResourceInfo resourceInfo;
     private final Instance<S3Service> s3ServiceProvider;
-    private final Instance<ManagementEventSource> managementEventSources;
+    private final Instance<CloudTrailEventSource> cloudTrailEventSources;
     private final RequestOperationResolver operationResolver;
 
     @Inject
@@ -199,7 +199,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                 Clock clock,
                                 @Context ResourceInfo resourceInfo,
                                 Instance<S3Service> s3ServiceProvider,
-                                Instance<ManagementEventSource> managementEventSources) {
+                                Instance<CloudTrailEventSource> cloudTrailEventSources) {
         this.config = config;
         this.accountResolver = accountResolver;
         this.iamService = iamService;
@@ -219,7 +219,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         this.clock = clock;
         this.resourceInfo = resourceInfo;
         this.s3ServiceProvider = s3ServiceProvider;
-        this.managementEventSources = managementEventSources;
+        this.cloudTrailEventSources = cloudTrailEventSources;
         this.operationResolver =
                 new RequestOperationResolver(actionRegistry, queryServiceResolver, arnBuilder, catalog);
     }
@@ -2184,15 +2184,15 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
 
     /**
      * Records {@code operation}, refused with {@code refusal} outside an HTTP request, as the service's
-     * {@link ManagementEventSource} records the same call refused directly.
+     * {@link CloudTrailEventSource} records the same call refused directly.
      */
     private void recordRefusal(String credentialScope, String operation, String akid, String region,
                                Response refusal) {
-        if (managementEventSources == null) {
+        if (cloudTrailEventSources == null) {
             return;
         }
         try {
-            for (ManagementEventSource source : managementEventSources) {
+            for (CloudTrailEventSource source : cloudTrailEventSources) {
                 if (!source.credentialScope().equals(credentialScope)) {
                     continue;
                 }
@@ -2435,17 +2435,17 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     }
 
     /**
-     * Refuses the request with {@code refusal}, recording the call as the CloudTrail management event its
+     * Refuses the request with {@code refusal}, recording the call as the CloudTrail management or data event its
      * service records for the calls it runs, with the code, message and request ID the refusal answers with.
      * The operation is the one the request names, in its {@code X-Amz-Target} or its Query {@code Action},
-     * an RPC v2 CBOR request's path, or a REST request's route; the service's {@link ManagementEventSource}
+     * an RPC v2 CBOR request's path, or a REST request's route; the service's {@link CloudTrailEventSource}
      * says whether, and how, it is recorded. A CloudTrail API call is recorded as CloudTrail records its own.
      */
     private void abortRecorded(ContainerRequestContext ctx, Response refusal, String akid, String action,
                                String credentialScope, String region) {
-        if (managementEventSources != null) {
+        if (cloudTrailEventSources != null) {
             try {
-                for (ManagementEventSource source : managementEventSources) {
+                for (CloudTrailEventSource source : cloudTrailEventSources) {
                     if (!source.credentialScope().equals(credentialScope)) {
                         continue;
                     }
@@ -2467,6 +2467,15 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                             jsonBody(ctx));
                     if (event != null) {
                         cloudTrailService.emitManagementEvent(event);
+                        continue;
+                    }
+                    // Only a JSON call, which names its operation in its X-Amz-Target, is recorded as a data event
+                    // from its body; S3's are recorded by emitS3DenialIfApplicable.
+                    JsonNode body = IamActionRegistry.targetOperation(ctx) == null ? null : PassedRoles.jsonBody(ctx);
+                    CloudTrailService.DataEventInput dataEvent = source.refusedDataEvent(operation, akid, region,
+                            currentVertxRequest.getCurrent(), refusal, body);
+                    if (dataEvent != null) {
+                        cloudTrailService.emitDataEvent(dataEvent);
                     }
                 }
             } catch (RuntimeException e) {

@@ -8,7 +8,7 @@ import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -49,7 +49,7 @@ import java.util.function.Supplier;
  * </ul>
  */
 @ApplicationScoped
-public class RdsCloudTrailEvents implements ManagementEventSource {
+public class RdsCloudTrailEvents implements CloudTrailEventSource {
 
     /** The Query scopes whose calls are RDS API calls: RDS's own, Neptune's and DocumentDB's. */
     public static final Set<String> SCOPES = Set.of("rds", "neptune", "docdb");

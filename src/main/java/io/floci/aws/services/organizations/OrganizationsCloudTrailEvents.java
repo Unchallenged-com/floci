@@ -12,7 +12,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.organizations.model.CreateAccountStatus;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -100,7 +100,7 @@ import java.util.Optional;
  * not reach, so closing an account records no membership event.
  */
 @ApplicationScoped
-public class OrganizationsCloudTrailEvents implements ManagementEventSource, AccountMembershipListener,
+public class OrganizationsCloudTrailEvents implements CloudTrailEventSource, AccountMembershipListener,
         AccountRequestListener {
 
     private static final Logger LOG = Logger.getLogger(OrganizationsCloudTrailEvents.class);

@@ -11,7 +11,7 @@ import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -67,7 +67,7 @@ import java.util.Optional;
 @Provider
 @Priority(Priorities.USER - 100)
 public class Route53CloudTrailEvents implements ContainerRequestFilter, ContainerResponseFilter,
-        ManagementEventSource {
+        CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(Route53CloudTrailEvents.class);
     private static final String SERVICE = "route53";

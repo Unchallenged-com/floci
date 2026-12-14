@@ -7,7 +7,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -43,7 +43,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Every call is recorded, a trail or not, since event history keeps every management event.
  */
 @ApplicationScoped
-public class Route53ResolverCloudTrailEvents implements ManagementEventSource {
+public class Route53ResolverCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(Route53ResolverCloudTrailEvents.class);
     private static final String SERVICE = "route53resolver";

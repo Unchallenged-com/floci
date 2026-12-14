@@ -10,7 +10,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -65,7 +65,7 @@ import java.util.Set;
 @Provider
 @Priority(Priorities.USER + 100)
 public class SchedulerCloudTrailEvents implements ContainerRequestFilter, ContainerResponseFilter,
-        ManagementEventSource {
+        CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SchedulerCloudTrailEvents.class);
     private static final String SERVICE = "scheduler";

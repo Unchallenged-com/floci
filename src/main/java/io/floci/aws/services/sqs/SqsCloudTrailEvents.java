@@ -9,9 +9,9 @@ import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -24,6 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.List;
+import java.util.Set;
+
 
 /**
  * Records SQS's control plane calls as CloudTrail management events, as the SQS Developer Guide
@@ -32,8 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
  * (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html).
  * Which calls those are, and which of them are read-only, is the vendored
  * {@code aws/sqs-cloudtrail-events.json} ({@link CloudTrailEventCatalog}): the guide's list, and AWS's
- * Service Reference's access level ({@code ListMessageMoveTasks} is the only read-only one). Every other SQS call is a data
- * event, which this does not record.
+ * Service Reference's access level ({@code ListMessageMoveTasks} is the only read-only one).
  *
  * <p>A call is recorded whether it succeeds, fails, or is refused by IAM enforcement, a trail or not,
  * since event history keeps every management event. The record
@@ -51,15 +53,26 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code [{"accountId", "type": "AWS::SQS::Queue", "ARN"}]}, as a 2025 record of that call does. No
  * other record names one: no record of the other calls shows {@code resources}.
  *
+ * <p>Its data plane calls, the guide's "Data APIs logged to CloudTrail", are recorded as data events
+ * ({@link CloudTrailService#emitDataEvent}), which a trail logs only when an advanced event selector selects
+ * the {@code AWS::SQS::Queue} resource type, read-only as the Service Reference's access level gives them
+ * ({@code ReceiveMessage} is one, as 2026 records show it). Their record follows the guide's
+ * {@code SendMessage} example and records of 2026: it names the queue in {@code resources}, {@code ListQueues}
+ * every queue of the account ("the ARN field doesn't include a queue name and uses a wildcard (*) instead"),
+ * a message's body is {@code HIDDEN_DUE_TO_SECURITY_REASONS} and its attributes {@code {}}, a receive's
+ * {@code messageAttributeNames} are hidden each, and the result is recorded as for a management event, a batch's
+ * failed entries in it. A data plane call IAM enforcement refuses is recorded too ({@link #refusedDataEvent}).
+ *
  * <p>Only calls made over SQS's JSON protocol are recorded: botocore's SQS model no longer carries
  * the Query protocol's member names, so a Query request cannot be read as the model's members.
  */
 @ApplicationScoped
-public class SqsCloudTrailEvents implements ManagementEventSource {
+public class SqsCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SqsCloudTrailEvents.class);
     private static final String EVENT_SOURCE = ServicePrincipals.of("sqs");
     private static final String QUEUE_TYPE = "AWS::SQS::Queue";
+    private static final Set<String> MESSAGE_SENDS = Set.of("SendMessage", "SendMessageBatch");
 
     private final CloudTrailService cloudTrail;
     private final RequestContext requestContext;
@@ -90,6 +103,10 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
      * set, as the caller the request was signed by.
      */
     void record(String action, JsonNode request, String region, Response response, AwsException error) {
+        if (CloudTrailEventCatalog.of("sqs").isDataEvent(action)) {
+            recordData(action, request, region, response, error);
+            return;
+        }
         if (!isManagementEvent(action)) {
             return;
         }
@@ -106,6 +123,81 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    private void recordData(String action, JsonNode request, String region, Response response,
+                            AwsException error) {
+        try {
+            CloudTrailShapes shapes = CloudTrailShapes.of("sqs");
+            boolean answered = error == null && response != null && response.getStatus() < 400;
+            ObjectNode result = answered && !isReadOnly(action) && response.getEntity() != null
+                    ? shapes.result(action, mapper.valueToTree(response.getEntity())) : null;
+            HttpServerRequest current = request(currentRequest.getCurrent());
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
+                    requestContext.getAccessKeyId(), hideMessages(action, shapes.requestParameters(action, request)),
+                    result, isReadOnly(action), current == null ? null : RequestSourceAddress.of(current),
+                    current == null ? null : current.getHeader("User-Agent"),
+                    error == null ? null : error.jsonType(), error == null ? null : error.getMessage(),
+                    List.of(queue(action, request, region)), null));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    /**
+     * {@code parameters} without what a message carries: the guide's {@code SendMessage} example records
+     * {@code "messageBody": "HIDDEN_DUE_TO_SECURITY_REASONS"}, and records of 2026 record a sent message's
+     * {@code messageAttributes} as {@code {}} and a receive's {@code "messageAttributeNames": ["All"]} as
+     * {@code ["HIDDEN_DUE_TO_SECURITY_REASONS"]}.
+     */
+    private static ObjectNode hideMessages(String action, ObjectNode parameters) {
+        if (parameters == null) {
+            return null;
+        }
+        if (MESSAGE_SENDS.contains(action)) {
+            hideMessage(parameters);
+            for (JsonNode entry : parameters.path("entries")) {
+                if (entry instanceof ObjectNode message) {
+                    hideMessage(message);
+                }
+            }
+        }
+        if ("ReceiveMessage".equals(action) && parameters.path("messageAttributeNames") instanceof ArrayNode names) {
+            for (int i = 0; i < names.size(); i++) {
+                names.set(i, CloudTrailShapes.HIDDEN);
+            }
+        }
+        return parameters;
+    }
+
+    private static void hideMessage(ObjectNode message) {
+        if (message.has("messageBody")) {
+            message.put("messageBody", CloudTrailShapes.HIDDEN);
+        }
+        if (message.has("messageAttributes")) {
+            message.putObject("messageAttributes");
+        }
+    }
+
+    /**
+     * The queue a data plane call acts on, by its {@code QueueUrl}, or by its {@code QueueName} and owner for
+     * {@code GetQueueUrl}; every queue of the account for {@code ListQueues}.
+     */
+    private CloudTrailService.DataEventResource queue(String action, JsonNode request, String region) {
+        String account = requestContext.getAccountId();
+        String partition = AwsRegions.partitionFor(region);
+        String arn;
+        if ("ListQueues".equals(action)) {
+            arn = new AwsArnUtils.Arn(partition, "sqs", region, account, "*").toString();
+        } else if ("GetQueueUrl".equals(action)) {
+            String owner = JsonNodes.asText(request.path("QueueOwnerAWSAccountId"), account);
+            arn = new AwsArnUtils.Arn(partition, "sqs", region, owner,
+                    JsonNodes.asText(request.path("QueueName"), "")).toString();
+        } else {
+            arn = SqsService.queueArn(JsonNodes.asText(request.path("QueueUrl"), ""), partition, region, account);
+        }
+        return new CloudTrailService.DataEventResource(AwsArnUtils.accountOrDefault(arn, account), QUEUE_TYPE, arn);
     }
 
     @Override
@@ -126,6 +218,27 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
         }
         return event(operation, null, accessKeyId, region, request(routingContext), null, REFUSED,
                 refusalMessage(refusal), null);
+    }
+
+    /**
+     * The data event of a call IAM enforcement refused with {@code refusal} before SQS ran it, carrying
+     * {@code AccessDenied}, the message the refusal answered with and {@code "requestParameters": null}, as SQS
+     * records a refused management call and as records since 2024 of other services' refused data calls do, and
+     * naming the queue the call was refused on, as those records name their resource; null for a call that is not
+     * a data event.
+     */
+    @Override
+    public CloudTrailService.DataEventInput refusedDataEvent(String operation, String accessKeyId, String region,
+                                                             RoutingContext routingContext, Response refusal,
+                                                             JsonNode request) {
+        if (request == null || !CloudTrailEventCatalog.of("sqs").isDataEvent(operation)) {
+            return null;
+        }
+        HttpServerRequest current = request(routingContext);
+        return new CloudTrailService.DataEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
+                isReadOnly(operation), current == null ? null : RequestSourceAddress.of(current),
+                current == null ? null : current.getHeader("User-Agent"), REFUSED, refusalMessage(refusal),
+                List.of(queue(operation, request, region)), null);
     }
 
     /** The queue a {@code CreateQueue} that {@code response} answered created; null for any other call. */

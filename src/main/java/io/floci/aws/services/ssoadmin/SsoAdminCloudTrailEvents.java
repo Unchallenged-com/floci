@@ -7,7 +7,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -54,7 +54,7 @@ import java.util.Locale;
  * management event.
  */
 @ApplicationScoped
-public class SsoAdminCloudTrailEvents implements ManagementEventSource {
+public class SsoAdminCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SsoAdminCloudTrailEvents.class);
     /** The credential scope SSO Admin is signed for, and the name of its event table. */

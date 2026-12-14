@@ -13,7 +13,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.iam.model.SessionCreds;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -81,7 +81,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * account for cross-account role assumptions".
  */
 @ApplicationScoped
-public class StsCloudTrailEvents implements ManagementEventSource {
+public class StsCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(StsCloudTrailEvents.class);
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();

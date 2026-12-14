@@ -8,7 +8,7 @@ import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -50,7 +50,7 @@ import java.util.function.Supplier;
  * A call Floci does not serve is not recorded, since its {@code UnsupportedOperation} answer is Floci's own.
  */
 @ApplicationScoped
-public class ElbV2CloudTrailEvents implements ManagementEventSource {
+public class ElbV2CloudTrailEvents implements CloudTrailEventSource {
 
     /** The API version a record names, which the requests of this API declare. */
     private static final String API_VERSION = "2015-12-01";

@@ -10,7 +10,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -61,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
  * ({@code SendCommand}'s {@code interactive}).
  */
 @ApplicationScoped
-public class SsmCloudTrailEvents implements ManagementEventSource {
+public class SsmCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(SsmCloudTrailEvents.class);
     private static final String SERVICE = "ssm";
