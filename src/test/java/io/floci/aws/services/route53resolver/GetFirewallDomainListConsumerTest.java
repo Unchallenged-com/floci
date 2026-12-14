@@ -62,11 +62,9 @@ class GetFirewallDomainListConsumerTest {
     void getFirewallDomainList_notFound_returns400() {
         Route53ResolverRequests.call("GetFirewallDomainList",
                 "{\"FirewallDomainListId\":\"rslvr-fdl-nonexistent\"}", AUTH_HEADER)
-            // 404, matching Floci's dominant convention for ResourceNotFoundException.
-            // The Botocore packet does not pin an httpStatusCode for this shape and no
-            // AWS doc quote was obtained, so the real AWS status is UNVERIFIED —
-            // recorded as a known ambiguity rather than asserted as parity.
-            .statusCode(404)
+            // GetFirewallDomainList lists ResourceNotFoundException with "HTTP Status Code: 400":
+            // https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_GetFirewallDomainList.html
+            .statusCode(400)
             .body("__type", equalTo("ResourceNotFoundException"));
     }
 }

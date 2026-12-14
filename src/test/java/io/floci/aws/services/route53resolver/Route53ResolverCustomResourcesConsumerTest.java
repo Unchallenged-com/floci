@@ -83,7 +83,8 @@ class Route53ResolverCustomResourcesConsumerTest {
 
         call("GetFirewallDomainList", "{\"FirewallDomainListId\":\"" + id + "\"}")
         .then()
-            .statusCode(404);
+            .statusCode(400)
+            .body("__type", equalTo("ResourceNotFoundException"));
     }
 
     @Test
