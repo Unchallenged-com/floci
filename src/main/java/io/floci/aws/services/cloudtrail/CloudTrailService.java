@@ -588,7 +588,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link RequestScopes#runOnBehalf}) is recorded as {@link #emit} renders it.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null, true, RequestScopes.invokedBy());
+        return emitManagementEvent(in, Instant.now(), null, "AwsApiCall", null, true, RequestScopes.invokedBy(),
+                RequestScopes.forwardAccessSession());
     }
 
     /**
@@ -598,7 +599,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      */
     public Optional<ObjectNode> emitServiceEvent(ManagementEventInput in, ObjectNode serviceEventDetails) {
         return emitManagementEvent(in, Instant.now(), null, "AwsServiceEvent", serviceEventDetails, true,
-                RequestScopes.invokedBy());
+                RequestScopes.invokedBy(), RequestScopes.forwardAccessSession());
     }
 
     /**
@@ -615,11 +616,12 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String sharedEventId = UUID.randomUUID().toString();
         String requestId = in.requestId() != null ? in.requestId() : AwsRequestIds.current();
         String invokedBy = RequestScopes.invokedBy();
+        boolean forwardAccessSession = RequestScopes.forwardAccessSession();
         emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId, "AwsApiCall",
-                null, true, invokedBy);
+                null, true, invokedBy, forwardAccessSession);
         RequestScopes.runAs(otherAccount, () ->
                 emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId,
-                        "AwsApiCall", null, true, invokedBy));
+                        "AwsApiCall", null, true, invokedBy, forwardAccessSession));
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -645,7 +647,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId());
         return emitManagementEvent(new ManagementEventInput(eventSource, eventName, region, null, null, null,
                 readOnly, null, null, null, null, null, globalService, identity, null, null), Instant.now(), null,
-                "AwsServiceEvent", serviceEventDetails, false, invokedBy);
+                "AwsServiceEvent", serviceEventDetails, false, invokedBy, false);
     }
 
     /**
@@ -656,13 +658,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * the {@code userAgent} ("if CloudTrail knows which AWS service made the call, this field is the event source of
      * the calling service"), whatever the recorder read, and the record has no {@code tlsDetails}, "not present if
      * the API call was made by an AWS service on your behalf" (CloudTrail record contents and userIdentity
-     * references). Its {@code userIdentity} has no {@code accessKeyId}, as a 2025 record of a call CloudFormation
-     * made for a role session shows it.
+     * references). Made with the caller's own credential ({@code forwardAccessSession}), its {@code userIdentity} has
+     * no {@code accessKeyId}, as a 2025 record of a call CloudFormation made for a role session shows it; made with
+     * the session of a role the service assumed, it is that session's, key included, as 2026 records of the calls an
+     * EventBridge rule and a Step Functions execution make show it. A call a service made in process, which carries
+     * no credential of its own, is the scope's caller's ({@link RequestScopes#onBehalfAccessKeyId}).
      */
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
                                                      String sharedEventId, String eventType,
                                                      ObjectNode serviceEventDetails, boolean requested,
-                                                     String invokedBy) {
+                                                     String invokedBy, boolean forwardAccessSession) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -687,12 +692,17 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (sharedEventId != null) {
                 record.put("sharedEventID", sharedEventId);
             }
+            // A service's call made in process names no credential of its own: it is the scope's caller's.
+            String accessKeyId = in.accessKeyId() == null && invokedBy != null
+                    ? RequestScopes.onBehalfAccessKeyId() : in.accessKeyId();
             ObjectNode identity = in.userIdentity() != null
-                    ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId());
+                    ? in.userIdentity().deepCopy() : buildUserIdentity(accessKeyId);
             String sourceIp = in.sourceIp();
             String userAgent = in.userAgent();
             if (invokedBy != null) {
-                identity.remove("accessKeyId");
+                if (forwardAccessSession) {
+                    identity.remove("accessKeyId");
+                }
                 identity.put("invokedBy", invokedBy);
                 sourceIp = invokedBy;
                 userAgent = invokedBy;
