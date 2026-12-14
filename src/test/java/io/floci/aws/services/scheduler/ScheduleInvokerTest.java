@@ -141,7 +141,8 @@ class ScheduleInvokerTest {
                 new EcsJsonHandler(ecsService, JacksonConfig.jsonMapper(), new HostVolumePolicy(config)),
                 stepFunctionsService, redshiftDataService, cloudWatchJson,
                 snsJson, batchTags, fisService, cloudFrontService,
-                JacksonConfig.jsonMapper(), config, regionResolver, serviceRegistry, executionRole);
+                JacksonConfig.jsonMapper(), config, regionResolver, serviceRegistry, executionRole,
+                null, null, null);
     }
 
     /** Delivers one occurrence of a schedule in {@code region} whose target is {@code target}. */
