@@ -47,6 +47,28 @@ class CloudTrailServiceTest {
         assertEquals(0, service.lookupEvents(REGION, null, null, null).size());
     }
 
+    /**
+     * AWS serves every operation a record names, so it never answers one with Floci's own answer to an operation
+     * Floci does not serve; a served call that fails with AWS's {@code UnsupportedOperation}, as EC2 answers it,
+     * is still recorded.
+     */
+    @Test
+    void aCallFlociDoesNotServeLeavesNoRecord() {
+        ObjectMapper mapper = JacksonConfig.jsonMapper();
+        service.emitManagementEvent(new CloudTrailService.ManagementEventInput("events.amazonaws.com",
+                "ListEndpoints", REGION, null, mapper.createObjectNode(), null, true, null, null, null,
+                "UnsupportedOperation", "Operation ListEndpoints is not supported."));
+        service.emitManagementEvent(new CloudTrailService.ManagementEventInput("monitoring.amazonaws.com",
+                "PutAnomalyDetector", REGION, null, mapper.createObjectNode(), null, false, null, null, null,
+                "UnsupportedOperation", "Operation PutAnomalyDetector is not supported by CloudWatch Query."));
+        assertEquals(0, service.lookupEvents(REGION, null, null, null).size());
+
+        service.emitManagementEvent(new CloudTrailService.ManagementEventInput("ec2.amazonaws.com",
+                "CreateNatGateway", REGION, null, mapper.createObjectNode(), null, false, null, null, null,
+                "UnsupportedOperation", "NAT gateways with AvailabilityMode regional are not supported."));
+        assertEquals(1, service.lookupEvents(REGION, null, null, null).size());
+    }
+
     @BeforeEach
     void setUp() {
         StorageFactory storageFactory = mock(StorageFactory.class);

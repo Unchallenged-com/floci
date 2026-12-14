@@ -572,7 +572,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * Records one management call in the account's event history and returns the event only when
      * a logging trail also selects it, putting it on EventBridge's default bus too
      * ({@link CloudTrailEventBridgeDelivery}). A call a service makes for its caller
-     * ({@link RequestScopes#runOnBehalf}) is recorded as {@link #emit} renders it.
+     * ({@link RequestScopes#runOnBehalf}) is recorded as {@link #emit} renders it. A call a service answered with
+     * Floci's own refusal of an operation it does not serve ({@link #UNSERVED}) is not recorded.
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
         return emit(in, "AwsApiCall", null, true, RequestScopes.invokedBy(), RequestScopes.forwardAccessSession(),
@@ -666,6 +667,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private Optional<ObjectNode> emit(ManagementEventInput in, String eventType, ObjectNode serviceEventDetails,
                                       boolean requested, String invokedBy, boolean forwardAccessSession,
                                       Instant eventTime, String sharedEventId) {
+        if (unserved(in)) {
+            return Optional.empty();
+        }
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -747,6 +751,20 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             LOG.warnv(e, "Failed to record CloudTrail management event {0}", in.eventName());
             return Optional.empty();
         }
+    }
+
+    /**
+     * The message every service handler answers an operation it does not serve with, under
+     * {@code UnsupportedOperation} ("Operation ListEndpoints is not supported.", "Operation Publish is not
+     * supported by SNS."). AWS serves every operation a record names, so no record of AWS carries that answer,
+     * and a call Floci answered so is not recorded. A served call that fails with AWS's own
+     * {@code UnsupportedOperation}, as EC2 answers one, carries another message and is recorded.
+     */
+    private static final Pattern UNSERVED = Pattern.compile("Operation \\S+ is not supported( by [^.]+)?\\.");
+
+    private static boolean unserved(ManagementEventInput in) {
+        return "UnsupportedOperation".equals(in.errorCode()) && in.errorMessage() != null
+                && UNSERVED.matcher(in.errorMessage()).matches();
     }
 
     /**
