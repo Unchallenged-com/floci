@@ -18,7 +18,6 @@ class CloudTrailAdvancedSelectorMatchingTest {
     private static final String OTHER_BUCKET_ARN = "arn:aws:s3:::other-bucket/key";
     private static final String LOG_BUCKET_ARN = "arn:aws:s3:::log-bucket/some-key";
     private static final String OBJECT_TYPE = "AWS::S3::Object";
-    private static final String BUCKET_TYPE = "AWS::S3::Bucket";
 
     @Test
     void eventCategoryEquals_matchesDataEvents() {
@@ -39,15 +38,6 @@ class CloudTrailAdvancedSelectorMatchingTest {
         AdvancedFieldSelector fs = new AdvancedFieldSelector(
                 "resources.type", List.of("AWS::S3::Object"), null, null, null, null, null);
         assertTrue(CloudTrailService.matchesAdvancedFieldSelector(fs, OTHER_BUCKET_ARN, OBJECT_TYPE));
-    }
-
-    @Test
-    void resourcesTypeEquals_rejectsBucketLevelOperation() {
-        // Bucket-level calls (ListObjects, no object key) are AWS::S3::Bucket resources:
-        // an AWS::S3::Object DataResource selector must never match them.
-        AdvancedFieldSelector fs = new AdvancedFieldSelector(
-                "resources.type", List.of("AWS::S3::Object"), null, null, null, null, null);
-        assertFalse(CloudTrailService.matchesAdvancedFieldSelector(fs, "arn:aws:s3:::other-bucket", BUCKET_TYPE));
     }
 
     @Test

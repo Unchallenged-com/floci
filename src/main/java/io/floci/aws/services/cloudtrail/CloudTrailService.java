@@ -995,11 +995,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     private boolean matchesAnyAdvancedSelector(List<AdvancedEventSelector> selectors, S3EventInput in) {
-        String arn = regionResolver.buildGlobalArn("s3", "", in.bucketName() + (in.key() != null ? "/" + in.key() : ""));
-        // Bucket-level operations (e.g. ListObjects) have no object key and are reported
-        // by CloudTrail as AWS::S3::Bucket resources, not AWS::S3::Object: matching real
-        // AWS behavior, an AWS::S3::Object DataResource selector must never match them.
-        String resourceType = in.key() != null ? "AWS::S3::Object" : "AWS::S3::Bucket";
+        String bucketArn = regionResolver.buildGlobalArn("s3", "", in.bucketName());
+        // Every S3 data event is an AWS::S3::Object event, ListObjects, ListObjectVersions, HeadBucket and
+        // DeleteObjects included (https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html);
+        // one that names no object is matched on the object prefix its record names.
+        String objectPrefix = in.key() != null ? null
+                : S3CloudTrailEvents.objectPrefixArn(in.eventName(), bucketArn, in.queryParameters().get("prefix"));
+        String arn = in.key() != null ? bucketArn + "/" + in.key() : objectPrefix != null ? objectPrefix : bucketArn;
+        String resourceType = "AWS::S3::Object";
         for (AdvancedEventSelector sel : selectors) {
             if (matchesAdvancedSelector(sel, arn, resourceType)) {
                 return true;

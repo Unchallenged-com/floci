@@ -41,6 +41,11 @@ and `AWS::S3::Object` data resource ARNs in any of these forms:
 - `arn:aws:s3:::bucket/prefix` — keys with the given prefix
 - `arn:aws:s3:::bucket/prefix/key` — exact key match
 
+In advanced event selectors, every S3 data event is of `resources.type` `AWS::S3::Object`, as the S3 User Guide lists
+them: `ListObjects`, `ListObjectVersions`, `HeadBucket` and `DeleteObjects` included, matched on `resources.ARN` by
+the object prefix their record names (`arn:aws:s3:::bucket/` and the listing's prefix), so the guide's selector
+`resources.ARN` `StartsWith` `arn:aws:s3:::bucket/` captures them.
+
 ## Source address
 
 `sourceIPAddress` is "the IP address that the request was made from"
