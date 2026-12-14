@@ -12,6 +12,7 @@ import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.floci.aws.services.s3.model.Part;
 import io.floci.aws.services.s3.model.S3Object;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -222,6 +223,9 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
                 request.getUriInfo().getQueryParameters());
         long bytesIn = Math.max(0L, request.getLength());
         long bytesOut = Math.max(0L, response.getLength());
+        S3CloudTrailEvents.ObjectDetails details = S3CloudTrailEvents.objectDetails(event.name(),
+                errorCode == null ? objectSize(event.name(), bucket, key, query, response) : null,
+                request::getHeaderString, response::getHeaderString);
 
         if (event.category() == S3CloudTrailEvents.Category.MANAGEMENT) {
             ObjectNode parameters = MAPPER.createObjectNode();
@@ -255,14 +259,15 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
                     region, accessKeyId, parameters, null, event.readOnly(), sourceIp, userAgent,
                     response.getHeaderString("x-amz-request-id"), errorCode, errorMessage, false, null,
-                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, bytesIn, bytesOut, exchange),
+                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, bytesIn, bytesOut, exchange,
+                            details),
                     resources));
             return;
         }
         cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, accessKeyId, sourceIp, userAgent,
                 errorCode, errorMessage).queryParameters(query)
                 .requestHeaders(S3CloudTrailEvents.recordedRequestHeaders(event.name(), request::getHeaderString))
-                .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange)
+                .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange).objectDetails(details)
                 .objectRetentionInfo(errorCode == null ? objectRetentionInfo(event.name(), bucket, key, query) : null)
                 .responseElements(errorCode == null
                         ? S3CloudTrailEvents.responseElements(event.name(), response::getHeaderString, query) : null)
@@ -325,6 +330,40 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             putTime(legalHoldInfo, "lastModifiedTime", object.getLegalHoldModifiedAt());
         }
         return info.isEmpty() ? null : info;
+    }
+
+    /**
+     * The size of the object a successful call read or wrote, as its record carries it in {@code objectSize}: the
+     * part's, for a part's upload; the new object's, for a copy or a completed upload; the version's the request
+     * named otherwise. Null when it is not found, as for an event whose record carries none.
+     */
+    private Long objectSize(String eventName, String bucket, String key, Map<String, String> query,
+                            ContainerResponseContext response) {
+        if (key == null) {
+            return null;
+        }
+        try {
+            switch (eventName) {
+                case "UploadPart", "UploadPartCopy" -> {
+                    Part part = s3Service.listParts(bucket, key, query.get("uploadId")).getParts()
+                            .get(Integer.valueOf(query.get("partNumber")));
+                    return part == null ? null : part.getSize();
+                }
+                case "CopyObject", "CompleteMultipartUpload" -> {
+                    return s3Service.getObjectMetadata(bucket, key, response.getHeaderString("x-amz-version-id"))
+                            .getSize();
+                }
+                case "RestoreObject", "GetObjectLockLegalHold", "GetObjectLockRetention", "PutObjectLockLegalHold" -> {
+                    return s3Service.getObjectMetadata(bucket, key, query.get("versionId")).getSize();
+                }
+                default -> {
+                    return null;
+                }
+            }
+        } catch (AwsException | NumberFormatException e) {
+            LOG.debugv("CloudTrail: no object size to record for {0}/{1}: {2}", bucket, key, e.getMessage());
+            return null;
+        }
     }
 
     private static void putTime(ObjectNode node, String name, Instant time) {

@@ -167,6 +167,17 @@ Every S3 record, data or management event, also carries what records captured fr
   `RestoreObject`), the multipart upload calls, the listings, `HeadBucket`, `ListBuckets`, and the bucket tagging,
   CORS, website, ownership controls, replication and lifecycle calls that S3's records show with one; on failure,
   `CompleteMultipartUpload`, `GetObjectAttributes`, `GetBucketLifecycle` and `GetBucketOwnershipControls` alone.
+- A successful call's `additionalEventData` also carries, as S3's records do:
+  - `objectSize`, the size of the object the call read or wrote (the whole object's, for a ranged read; the part's,
+    for `UploadPart` and `UploadPartCopy`): `GetObject`, `HeadObject`, `PutObject`, `CopyObject`,
+    `CompleteMultipartUpload`, `UploadPart`, `UploadPartCopy`, `RestoreObject`, `GetObjectLockLegalHold`,
+    `GetObjectLockRetention` and `PutObjectLockLegalHold`.
+  - `SSEApplied`, for `PutObject`, `CopyObject` and `CreateMultipartUpload`: `SSE_S3` or `SSE_KMS` for the
+    `x-amz-server-side-encryption` the request sent, `SSE_C` for a customer key, and `Default_SSE_S3` for a write the
+    bucket's default SSE-S3 encrypted. A write the bucket's default SSE-KMS encrypted, and a dual-layer SSE-KMS one,
+    carry none.
+  - `aclRequired: "Yes"` for a request that grants an ACL: `PutObjectAcl`, `PutBucketAcl`, and a `PutObject` that
+    sends an ACL other than `bucket-owner-full-control`, as the S3 User Guide's `aclRequired` table gives them.
 
 A request the guide lists no event for, such as `ListMultipartUploads`, is not recorded. Both success and error paths
 emit; an error populates `errorCode` and `errorMessage` (`NoSuchKey`, `NoSuchBucketPolicy`, etc.), and a failure

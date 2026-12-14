@@ -212,13 +212,22 @@ public class S3Controller {
     private void emitCloudTrailEvent(String eventName, String bucket, String key,
                                      long bytesIn, long bytesOut,
                                      String errorCode, String errorMessage) {
-        emitCloudTrailEvent(eventName, bucket, key, bytesIn, bytesOut, errorCode, errorMessage, null);
+        emitCloudTrailEvent(eventName, bucket, key, bytesIn, bytesOut, errorCode, errorMessage, null, null);
     }
 
-    /** {@code response} is what a successful call answers, whose headers its record may carry; null for none. */
+    /** Records a successful call that read or wrote an object of {@code objectSize} bytes. */
+    private void emitCloudTrailEvent(String eventName, String bucket, String key, long bytesIn, long bytesOut,
+                                     long objectSize, Response response) {
+        emitCloudTrailEvent(eventName, bucket, key, bytesIn, bytesOut, null, null, response, objectSize);
+    }
+
+    /**
+     * {@code response} is what a successful call answers, whose headers its record may carry; null for none.
+     * {@code objectSize} is the size of the object it read or wrote; null for none.
+     */
     private void emitCloudTrailEvent(String eventName, String bucket, String key,
                                      long bytesIn, long bytesOut,
-                                     String errorCode, String errorMessage, Response response) {
+                                     String errorCode, String errorMessage, Response response, Long objectSize) {
         if (!cloudTrailService.hasTrails() || !namesThisRequest(eventName, bucket, key)) {
             return;
         }
@@ -228,6 +237,7 @@ public class S3Controller {
             String sourceIp = null;
             Map<String, List<String>> queryParameters = new HashMap<>();
             ObjectNode requestHeaders = null;
+            Function<String, String> requestHeader = name -> null;
             RoutingContext current = null;
             try {
                 current = currentVertxRequest.getCurrent();
@@ -241,6 +251,7 @@ public class S3Controller {
                             queryParameters.put(name, req.params().getAll(name));
                         }
                         requestHeaders = S3CloudTrailEvents.recordedRequestHeaders(eventName, req::getHeader);
+                        requestHeader = req::getHeader;
                     }
                 }
             } catch (Exception e) {
@@ -267,7 +278,9 @@ public class S3Controller {
                     .queryParameters(query)
                     .requestHeaders(requestHeaders)
                     .responseElements(response == null ? null
-                            : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query)));
+                            : S3CloudTrailEvents.responseElements(eventName, response::getHeaderString, query))
+                    .objectDetails(S3CloudTrailEvents.objectDetails(eventName, objectSize, requestHeader,
+                            response == null ? name -> null : response::getHeaderString)));
         } catch (Exception e) {
             LOG.tracev(e, "CloudTrail event emission failed for {0} {1}/{2}", eventName, bucket, key);
         }
@@ -1126,7 +1139,7 @@ public class S3Controller {
             }
             appendPutObjectResponseHeaders(resp, obj);
             Response response = resp.build();
-            emitCloudTrailEvent("PutObject", bucket, key, obj.getSize(), 0L, null, null, response);
+            emitCloudTrailEvent("PutObject", bucket, key, obj.getSize(), 0L, obj.getSize(), response);
             return response;
         } catch (AwsException e) {
             emitCloudTrailEvent("PutObject", bucket, key, 0L, 0L, e.getErrorCode(), e.getMessage());
@@ -1281,7 +1294,7 @@ public class S3Controller {
                             uriInfo, authorization);
                 }
 
-                emitCloudTrailEvent("GetObject", bucket, key, 0L, obj.getSize(), null, null);
+                emitCloudTrailEvent("GetObject", bucket, key, 0L, obj.getSize(), obj.getSize(), null);
                 bodyHandedOff = true;
                 return withoutUnallowedHeaders(fullObjectResponse(read, overrides, includeChecksum), "s3:GetObject",
                         bucket, key, versionId, httpHeaders, uriInfo, authorization);
@@ -1348,7 +1361,7 @@ public class S3Controller {
         long totalSize = obj.getSize();
         ByteRange.Resolution resolution = ByteRange.resolve(rangeHeader, totalSize);
         if (resolution.outcome() == ByteRange.Outcome.WHOLE) {
-            emitCloudTrailEvent("GetObject", bucket, key, 0L, totalSize, null, null);
+            emitCloudTrailEvent("GetObject", bucket, key, 0L, totalSize, totalSize, null);
             return fullObjectResponse(obj, body, overrides, includeChecksum);
         }
         if (resolution.outcome() == ByteRange.Outcome.NOT_SATISFIABLE) {
@@ -1358,7 +1371,7 @@ public class S3Controller {
         }
 
         ByteRange range = resolution.range();
-        emitCloudTrailEvent("GetObject", bucket, key, 0L, range.length(), null, null);
+        emitCloudTrailEvent("GetObject", bucket, key, 0L, range.length(), totalSize, null);
         StreamingOutput stream = output -> {
             try (InputStream in = range.slice(body)) {
                 in.transferTo(output);
@@ -1390,7 +1403,7 @@ public class S3Controller {
             return invalidPartNumberResponse(requested, PartRange.partCount(obj));
         }
         PartRange part = found.get();
-        emitCloudTrailEvent(operation, bucket, key, 0L, part.length(), null, null);
+        emitCloudTrailEvent(operation, bucket, key, 0L, part.length(), obj.getSize(), null);
         String contentRange = part.contentRange(obj.getSize());
         Function<StreamingOutput, Response> build = stream -> {
             Response.ResponseBuilder resp = Response.status(contentRange != null ? 206 : 200).entity(stream);
@@ -1582,7 +1595,7 @@ public class S3Controller {
             // As on a ranged GetObject, the stored checksum is sent only for a range it describes.
             Response.ResponseBuilder resp = objectResponseHeaders(Response.ok(), obj, contentLength, overrides,
                     checksumDescribesRange && checksumMode);
-            emitCloudTrailEvent("HeadObject", bucket, key, 0L, obj.getSize(), null, null);
+            emitCloudTrailEvent("HeadObject", bucket, key, 0L, obj.getSize(), obj.getSize(), null);
             return withoutUnallowedHeaders(resp.build(), "s3:HeadObject", bucket, key, versionId, httpHeaders, uriInfo,
                     authorization);
         } catch (AwsException caught) {
@@ -1725,7 +1738,7 @@ public class S3Controller {
                 resp.header("x-amz-version-id", result.getVersionId() != null ? result.getVersionId() : "null");
             }
             Response response = resp.build();
-            emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, null, null, response);
+            emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, null, null, response, null);
             return response;
         } catch (AwsException e) {
             emitCloudTrailEvent("DeleteObject", bucket, key, 0L, 0L, e.getErrorCode(), e.getMessage());
