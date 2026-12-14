@@ -14,6 +14,7 @@ import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.kinesis.model.KinesisRecord;
 import io.floci.aws.services.pipes.model.DesiredState;
 import io.floci.aws.services.pipes.model.Pipe;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.testing.ParallelLocks;
@@ -112,7 +113,10 @@ class PipesPollerTest {
 
     private PipesPoller pollerOver(DynamoDbStreamReader streamReader, RegionResolver regionResolver) {
         return new PipesPoller(vertx, sqsService, kinesisService, streamReader,
-                kafkaConsumerManager, targetInvoker, new PipesFilterMatcher(MAPPER), MAPPER, config, regionResolver);
+                kafkaConsumerManager, targetInvoker, new PipesFilterMatcher(MAPPER),
+                new PipesSqsSource(sqsService, new SqsJsonHandler(sqsService, MAPPER, null), null, null, MAPPER,
+                        "http://localhost:4566"),
+                MAPPER, config, regionResolver);
     }
 
     /**
@@ -244,7 +248,7 @@ class PipesPollerTest {
         when(sqsService.receiveMessage(anyString(), anyInt(), anyInt(), anyInt(), eq("us-east-1")))
                 .thenReturn(List.of());
         poller.pollSqs(pipe, "us-east-1");
-        verify(sqsService).receiveMessage(anyString(), eq(10), anyInt(), anyInt(), eq("us-east-1"));
+        verify(sqsService, atLeastOnce()).receiveMessage(anyString(), eq(10), anyInt(), anyInt(), eq("us-east-1"));
     }
 
     @Test
@@ -322,7 +326,7 @@ class PipesPollerTest {
 
         verify(targetInvoker).publishDeadLetter(eq(topic), contains("\"messageId\":\"m1\""), eq("us-east-1"));
         verify(sqsService, never()).sendMessage(anyString(), anyString(), any(), anyString());
-        verify(sqsService).deleteMessage(anyString(), eq("rh1"), eq("us-east-1"));
+        verify(sqsService).deleteMessageInBatch(anyString(), eq("rh1"), eq("us-east-1"));
     }
 
     private Pipe sqsDeliveryPipe(Message message) {
@@ -408,7 +412,7 @@ class PipesPollerTest {
         poller.pollSqs(pipe, "us-east-1");
 
         assertEquals(List.of("{\"n\":1}", "{\"n\":2}", "{\"n\":3}"), targetPayloads(pipe));
-        verify(sqsService).deleteMessage(anyString(), eq("rh1"), eq("us-east-1"));
+        verify(sqsService).deleteMessageInBatch(anyString(), eq("rh1"), eq("us-east-1"));
     }
 
     @Test

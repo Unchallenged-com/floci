@@ -145,6 +145,7 @@ public class PipesService implements TagHandler, ResourceProvider {
         storage.put(key, pipe);
         LOG.infov("Created pipe: {0}", name);
 
+        poller.probeSource(pipe);
         if (pipe.getCurrentState() == PipeState.RUNNING) {
             poller.startPolling(pipe);
         }
@@ -229,6 +230,7 @@ public class PipesService implements TagHandler, ResourceProvider {
             }
             pipe.setLastModifiedTime(Instant.now());
         });
+        poller.probeSource(pipe);
         if (desiredState == DesiredState.RUNNING) {
             poller.startPolling(pipe);
         } else if (desiredState != null) {
@@ -336,6 +338,7 @@ public class PipesService implements TagHandler, ResourceProvider {
                         "Pipe " + name + " does not exist.", 404));
 
         writeChange(key, pipe, () -> applyDesiredState(pipe, DesiredState.RUNNING));
+        poller.probeSource(pipe);
         poller.startPolling(pipe);
         LOG.infov("Started pipe: {0}", name);
         return pipe;
@@ -349,6 +352,7 @@ public class PipesService implements TagHandler, ResourceProvider {
 
         writeChange(key, pipe, () -> applyDesiredState(pipe, DesiredState.STOPPED));
         poller.stopPolling(pipe);
+        poller.probeSource(pipe);
         LOG.infov("Stopped pipe: {0}", name);
         return pipe;
     }

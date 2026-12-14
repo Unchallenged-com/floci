@@ -79,8 +79,8 @@ class PipesKinesisShardsTest {
         EmulatorConfig config = mock(EmulatorConfig.class);
         when(config.effectiveBaseUrl()).thenReturn("http://localhost:4566");
         poller = new PipesPoller(mock(Vertx.class), mock(SqsService.class), kinesis, mock(DynamoDbStreamReader.class),
-                mock(PipesKafkaConsumerManager.class), target, new PipesFilterMatcher(mapper), mapper, config,
-                regionResolver);
+                mock(PipesKafkaConsumerManager.class), target, new PipesFilterMatcher(mapper),
+                mock(PipesSqsSource.class), mapper, config, regionResolver);
     }
 
     @AfterEach
