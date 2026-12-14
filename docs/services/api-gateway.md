@@ -1104,6 +1104,11 @@ Not evaluated:
   whose API no route tells.
 - `apigateway:Resource/<Name>`, which holds what the resource is before the call.
 
+## CloudTrail
+
+Every API Gateway call of REST, HTTP and WebSocket APIs, the ones IAM enforcement refuses included, is recorded in
+CloudTrail as a management event ([CloudTrail, API Gateway Coverage](cloudtrail.md#api-gateway-coverage)).
+
 ## Partitions
 
 Edge-optimized APIs and custom domains (`EDGE`) exist only in the commercial partition: China
