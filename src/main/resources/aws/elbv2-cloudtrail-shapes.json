@@ -1,0 +1,2232 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_elbv2_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AddListenerCertificates": "AddListenerCertificatesInput",
+    "AddTags": "AddTagsInput",
+    "AddTrustStoreRevocations": "AddTrustStoreRevocationsInput",
+    "CreateListener": "CreateListenerInput",
+    "CreateLoadBalancer": "CreateLoadBalancerInput",
+    "CreateRule": "CreateRuleInput",
+    "CreateTargetGroup": "CreateTargetGroupInput",
+    "CreateTrustStore": "CreateTrustStoreInput",
+    "DeleteListener": "DeleteListenerInput",
+    "DeleteLoadBalancer": "DeleteLoadBalancerInput",
+    "DeleteRule": "DeleteRuleInput",
+    "DeleteSharedTrustStoreAssociation": "DeleteSharedTrustStoreAssociationInput",
+    "DeleteTargetGroup": "DeleteTargetGroupInput",
+    "DeleteTrustStore": "DeleteTrustStoreInput",
+    "DeregisterTargets": "DeregisterTargetsInput",
+    "DescribeAccountLimits": "DescribeAccountLimitsInput",
+    "DescribeCapacityReservation": "DescribeCapacityReservationInput",
+    "DescribeListenerAttributes": "DescribeListenerAttributesInput",
+    "DescribeListenerCertificates": "DescribeListenerCertificatesInput",
+    "DescribeListeners": "DescribeListenersInput",
+    "DescribeLoadBalancerAttributes": "DescribeLoadBalancerAttributesInput",
+    "DescribeLoadBalancers": "DescribeLoadBalancersInput",
+    "DescribeRules": "DescribeRulesInput",
+    "DescribeSSLPolicies": "DescribeSSLPoliciesInput",
+    "DescribeTags": "DescribeTagsInput",
+    "DescribeTargetGroupAttributes": "DescribeTargetGroupAttributesInput",
+    "DescribeTargetGroups": "DescribeTargetGroupsInput",
+    "DescribeTargetHealth": "DescribeTargetHealthInput",
+    "DescribeTrustStoreAssociations": "DescribeTrustStoreAssociationsInput",
+    "DescribeTrustStoreRevocations": "DescribeTrustStoreRevocationsInput",
+    "DescribeTrustStores": "DescribeTrustStoresInput",
+    "GetResourcePolicy": "GetResourcePolicyInput",
+    "GetTrustStoreCaCertificatesBundle": "GetTrustStoreCaCertificatesBundleInput",
+    "GetTrustStoreRevocationContent": "GetTrustStoreRevocationContentInput",
+    "ModifyCapacityReservation": "ModifyCapacityReservationInput",
+    "ModifyIpPools": "ModifyIpPoolsInput",
+    "ModifyListener": "ModifyListenerInput",
+    "ModifyListenerAttributes": "ModifyListenerAttributesInput",
+    "ModifyLoadBalancerAttributes": "ModifyLoadBalancerAttributesInput",
+    "ModifyRule": "ModifyRuleInput",
+    "ModifyTargetGroup": "ModifyTargetGroupInput",
+    "ModifyTargetGroupAttributes": "ModifyTargetGroupAttributesInput",
+    "ModifyTrustStore": "ModifyTrustStoreInput",
+    "RegisterTargets": "RegisterTargetsInput",
+    "RemoveListenerCertificates": "RemoveListenerCertificatesInput",
+    "RemoveTags": "RemoveTagsInput",
+    "RemoveTrustStoreRevocations": "RemoveTrustStoreRevocationsInput",
+    "SetIpAddressType": "SetIpAddressTypeInput",
+    "SetRulePriorities": "SetRulePrioritiesInput",
+    "SetSecurityGroups": "SetSecurityGroupsInput",
+    "SetSubnets": "SetSubnetsInput"
+  },
+  "results": {
+    "AddListenerCertificates": {
+      "shape": "AddListenerCertificatesOutput",
+      "resultWrapper": "AddListenerCertificatesResult"
+    },
+    "AddTags": {
+      "shape": "AddTagsOutput",
+      "resultWrapper": "AddTagsResult"
+    },
+    "AddTrustStoreRevocations": {
+      "shape": "AddTrustStoreRevocationsOutput",
+      "resultWrapper": "AddTrustStoreRevocationsResult"
+    },
+    "CreateListener": {
+      "shape": "CreateListenerOutput",
+      "resultWrapper": "CreateListenerResult"
+    },
+    "CreateLoadBalancer": {
+      "shape": "CreateLoadBalancerOutput",
+      "resultWrapper": "CreateLoadBalancerResult"
+    },
+    "CreateRule": {
+      "shape": "CreateRuleOutput",
+      "resultWrapper": "CreateRuleResult"
+    },
+    "CreateTargetGroup": {
+      "shape": "CreateTargetGroupOutput",
+      "resultWrapper": "CreateTargetGroupResult"
+    },
+    "CreateTrustStore": {
+      "shape": "CreateTrustStoreOutput",
+      "resultWrapper": "CreateTrustStoreResult"
+    },
+    "DeleteListener": {
+      "shape": "DeleteListenerOutput",
+      "resultWrapper": "DeleteListenerResult"
+    },
+    "DeleteLoadBalancer": {
+      "shape": "DeleteLoadBalancerOutput",
+      "resultWrapper": "DeleteLoadBalancerResult"
+    },
+    "DeleteRule": {
+      "shape": "DeleteRuleOutput",
+      "resultWrapper": "DeleteRuleResult"
+    },
+    "DeleteSharedTrustStoreAssociation": {
+      "shape": "DeleteSharedTrustStoreAssociationOutput",
+      "resultWrapper": "DeleteSharedTrustStoreAssociationResult"
+    },
+    "DeleteTargetGroup": {
+      "shape": "DeleteTargetGroupOutput",
+      "resultWrapper": "DeleteTargetGroupResult"
+    },
+    "DeleteTrustStore": {
+      "shape": "DeleteTrustStoreOutput",
+      "resultWrapper": "DeleteTrustStoreResult"
+    },
+    "DeregisterTargets": {
+      "shape": "DeregisterTargetsOutput",
+      "resultWrapper": "DeregisterTargetsResult"
+    },
+    "DescribeAccountLimits": {
+      "shape": "DescribeAccountLimitsOutput",
+      "resultWrapper": "DescribeAccountLimitsResult"
+    },
+    "DescribeCapacityReservation": {
+      "shape": "DescribeCapacityReservationOutput",
+      "resultWrapper": "DescribeCapacityReservationResult"
+    },
+    "DescribeListenerAttributes": {
+      "shape": "DescribeListenerAttributesOutput",
+      "resultWrapper": "DescribeListenerAttributesResult"
+    },
+    "DescribeListenerCertificates": {
+      "shape": "DescribeListenerCertificatesOutput",
+      "resultWrapper": "DescribeListenerCertificatesResult"
+    },
+    "DescribeListeners": {
+      "shape": "DescribeListenersOutput",
+      "resultWrapper": "DescribeListenersResult"
+    },
+    "DescribeLoadBalancerAttributes": {
+      "shape": "DescribeLoadBalancerAttributesOutput",
+      "resultWrapper": "DescribeLoadBalancerAttributesResult"
+    },
+    "DescribeLoadBalancers": {
+      "shape": "DescribeLoadBalancersOutput",
+      "resultWrapper": "DescribeLoadBalancersResult"
+    },
+    "DescribeRules": {
+      "shape": "DescribeRulesOutput",
+      "resultWrapper": "DescribeRulesResult"
+    },
+    "DescribeSSLPolicies": {
+      "shape": "DescribeSSLPoliciesOutput",
+      "resultWrapper": "DescribeSSLPoliciesResult"
+    },
+    "DescribeTags": {
+      "shape": "DescribeTagsOutput",
+      "resultWrapper": "DescribeTagsResult"
+    },
+    "DescribeTargetGroupAttributes": {
+      "shape": "DescribeTargetGroupAttributesOutput",
+      "resultWrapper": "DescribeTargetGroupAttributesResult"
+    },
+    "DescribeTargetGroups": {
+      "shape": "DescribeTargetGroupsOutput",
+      "resultWrapper": "DescribeTargetGroupsResult"
+    },
+    "DescribeTargetHealth": {
+      "shape": "DescribeTargetHealthOutput",
+      "resultWrapper": "DescribeTargetHealthResult"
+    },
+    "DescribeTrustStoreAssociations": {
+      "shape": "DescribeTrustStoreAssociationsOutput",
+      "resultWrapper": "DescribeTrustStoreAssociationsResult"
+    },
+    "DescribeTrustStoreRevocations": {
+      "shape": "DescribeTrustStoreRevocationsOutput",
+      "resultWrapper": "DescribeTrustStoreRevocationsResult"
+    },
+    "DescribeTrustStores": {
+      "shape": "DescribeTrustStoresOutput",
+      "resultWrapper": "DescribeTrustStoresResult"
+    },
+    "GetResourcePolicy": {
+      "shape": "GetResourcePolicyOutput",
+      "resultWrapper": "GetResourcePolicyResult"
+    },
+    "GetTrustStoreCaCertificatesBundle": {
+      "shape": "GetTrustStoreCaCertificatesBundleOutput",
+      "resultWrapper": "GetTrustStoreCaCertificatesBundleResult"
+    },
+    "GetTrustStoreRevocationContent": {
+      "shape": "GetTrustStoreRevocationContentOutput",
+      "resultWrapper": "GetTrustStoreRevocationContentResult"
+    },
+    "ModifyCapacityReservation": {
+      "shape": "ModifyCapacityReservationOutput",
+      "resultWrapper": "ModifyCapacityReservationResult"
+    },
+    "ModifyIpPools": {
+      "shape": "ModifyIpPoolsOutput",
+      "resultWrapper": "ModifyIpPoolsResult"
+    },
+    "ModifyListener": {
+      "shape": "ModifyListenerOutput",
+      "resultWrapper": "ModifyListenerResult"
+    },
+    "ModifyListenerAttributes": {
+      "shape": "ModifyListenerAttributesOutput",
+      "resultWrapper": "ModifyListenerAttributesResult"
+    },
+    "ModifyLoadBalancerAttributes": {
+      "shape": "ModifyLoadBalancerAttributesOutput",
+      "resultWrapper": "ModifyLoadBalancerAttributesResult"
+    },
+    "ModifyRule": {
+      "shape": "ModifyRuleOutput",
+      "resultWrapper": "ModifyRuleResult"
+    },
+    "ModifyTargetGroup": {
+      "shape": "ModifyTargetGroupOutput",
+      "resultWrapper": "ModifyTargetGroupResult"
+    },
+    "ModifyTargetGroupAttributes": {
+      "shape": "ModifyTargetGroupAttributesOutput",
+      "resultWrapper": "ModifyTargetGroupAttributesResult"
+    },
+    "ModifyTrustStore": {
+      "shape": "ModifyTrustStoreOutput",
+      "resultWrapper": "ModifyTrustStoreResult"
+    },
+    "RegisterTargets": {
+      "shape": "RegisterTargetsOutput",
+      "resultWrapper": "RegisterTargetsResult"
+    },
+    "RemoveListenerCertificates": {
+      "shape": "RemoveListenerCertificatesOutput",
+      "resultWrapper": "RemoveListenerCertificatesResult"
+    },
+    "RemoveTags": {
+      "shape": "RemoveTagsOutput",
+      "resultWrapper": "RemoveTagsResult"
+    },
+    "RemoveTrustStoreRevocations": {
+      "shape": "RemoveTrustStoreRevocationsOutput",
+      "resultWrapper": "RemoveTrustStoreRevocationsResult"
+    },
+    "SetIpAddressType": {
+      "shape": "SetIpAddressTypeOutput",
+      "resultWrapper": "SetIpAddressTypeResult"
+    },
+    "SetRulePriorities": {
+      "shape": "SetRulePrioritiesOutput",
+      "resultWrapper": "SetRulePrioritiesResult"
+    },
+    "SetSecurityGroups": {
+      "shape": "SetSecurityGroupsOutput",
+      "resultWrapper": "SetSecurityGroupsResult"
+    },
+    "SetSubnets": {
+      "shape": "SetSubnetsOutput",
+      "resultWrapper": "SetSubnetsResult"
+    }
+  },
+  "shapes": {
+    "Action": {
+      "type": "structure",
+      "members": {
+        "Type": "ActionTypeEnum",
+        "TargetGroupArn": "TargetGroupArn",
+        "AuthenticateOidcConfig": "AuthenticateOidcActionConfig",
+        "AuthenticateCognitoConfig": "AuthenticateCognitoActionConfig",
+        "Order": "ActionOrder",
+        "RedirectConfig": "RedirectActionConfig",
+        "FixedResponseConfig": "FixedResponseActionConfig",
+        "ForwardConfig": "ForwardActionConfig",
+        "JwtValidationConfig": "JwtValidationActionConfig"
+      }
+    },
+    "ActionOrder": {
+      "type": "integer"
+    },
+    "ActionTypeEnum": {
+      "type": "string"
+    },
+    "Actions": {
+      "type": "list",
+      "member": "Action"
+    },
+    "AddListenerCertificatesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Certificates": "CertificateList"
+      }
+    },
+    "AddListenerCertificatesOutput": {
+      "type": "structure",
+      "members": {
+        "Certificates": "CertificateList"
+      }
+    },
+    "AddTagsInput": {
+      "type": "structure",
+      "members": {
+        "ResourceArns": "ResourceArns",
+        "Tags": "TagList"
+      }
+    },
+    "AddTagsOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "AddTrustStoreRevocationsInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationContents": "RevocationContents"
+      }
+    },
+    "AddTrustStoreRevocationsOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreRevocations": "TrustStoreRevocations"
+      }
+    },
+    "AdministrativeOverride": {
+      "type": "structure",
+      "members": {
+        "State": "TargetAdministrativeOverrideStateEnum",
+        "Reason": "TargetAdministrativeOverrideReasonEnum",
+        "Description": "Description"
+      }
+    },
+    "AdvertiseTrustStoreCaNamesEnum": {
+      "type": "string"
+    },
+    "AllocationId": {
+      "type": "string"
+    },
+    "AlpnPolicyName": {
+      "type": "list",
+      "member": "AlpnPolicyValue"
+    },
+    "AlpnPolicyValue": {
+      "type": "string"
+    },
+    "AnomalyDetection": {
+      "type": "structure",
+      "members": {
+        "Result": "AnomalyResultEnum",
+        "MitigationInEffect": "MitigationInEffectEnum"
+      }
+    },
+    "AnomalyResultEnum": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionAuthenticationRequestExtraParams": {
+      "type": "map",
+      "value": "AuthenticateCognitoActionAuthenticationRequestParamValue"
+    },
+    "AuthenticateCognitoActionAuthenticationRequestParamValue": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionConditionalBehaviorEnum": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionConfig": {
+      "type": "structure",
+      "members": {
+        "UserPoolArn": "AuthenticateCognitoActionUserPoolArn",
+        "UserPoolClientId": "AuthenticateCognitoActionUserPoolClientId",
+        "UserPoolDomain": "AuthenticateCognitoActionUserPoolDomain",
+        "SessionCookieName": "AuthenticateCognitoActionSessionCookieName",
+        "Scope": "AuthenticateCognitoActionScope",
+        "SessionTimeout": "AuthenticateCognitoActionSessionTimeout",
+        "AuthenticationRequestExtraParams": "AuthenticateCognitoActionAuthenticationRequestExtraParams",
+        "OnUnauthenticatedRequest": "AuthenticateCognitoActionConditionalBehaviorEnum"
+      }
+    },
+    "AuthenticateCognitoActionScope": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionSessionCookieName": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionSessionTimeout": {
+      "type": "long"
+    },
+    "AuthenticateCognitoActionUserPoolArn": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionUserPoolClientId": {
+      "type": "string"
+    },
+    "AuthenticateCognitoActionUserPoolDomain": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionAuthenticationRequestExtraParams": {
+      "type": "map",
+      "value": "AuthenticateOidcActionAuthenticationRequestParamValue"
+    },
+    "AuthenticateOidcActionAuthenticationRequestParamValue": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionAuthorizationEndpoint": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionClientId": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionClientSecret": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionConditionalBehaviorEnum": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionConfig": {
+      "type": "structure",
+      "members": {
+        "Issuer": "AuthenticateOidcActionIssuer",
+        "AuthorizationEndpoint": "AuthenticateOidcActionAuthorizationEndpoint",
+        "TokenEndpoint": "AuthenticateOidcActionTokenEndpoint",
+        "UserInfoEndpoint": "AuthenticateOidcActionUserInfoEndpoint",
+        "ClientId": "AuthenticateOidcActionClientId",
+        "ClientSecret": "AuthenticateOidcActionClientSecret",
+        "SessionCookieName": "AuthenticateOidcActionSessionCookieName",
+        "Scope": "AuthenticateOidcActionScope",
+        "SessionTimeout": "AuthenticateOidcActionSessionTimeout",
+        "AuthenticationRequestExtraParams": "AuthenticateOidcActionAuthenticationRequestExtraParams",
+        "OnUnauthenticatedRequest": "AuthenticateOidcActionConditionalBehaviorEnum",
+        "UseExistingClientSecret": "AuthenticateOidcActionUseExistingClientSecret"
+      }
+    },
+    "AuthenticateOidcActionIssuer": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionScope": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionSessionCookieName": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionSessionTimeout": {
+      "type": "long"
+    },
+    "AuthenticateOidcActionTokenEndpoint": {
+      "type": "string"
+    },
+    "AuthenticateOidcActionUseExistingClientSecret": {
+      "type": "boolean"
+    },
+    "AuthenticateOidcActionUserInfoEndpoint": {
+      "type": "string"
+    },
+    "AvailabilityZone": {
+      "type": "structure",
+      "members": {
+        "ZoneName": "ZoneName",
+        "SubnetId": "SubnetId",
+        "OutpostId": "OutpostId",
+        "LoadBalancerAddresses": "LoadBalancerAddresses",
+        "SourceNatIpv6Prefixes": "SourceNatIpv6Prefixes"
+      }
+    },
+    "AvailabilityZones": {
+      "type": "list",
+      "member": "AvailabilityZone"
+    },
+    "CanonicalHostedZoneId": {
+      "type": "string"
+    },
+    "CapacityReservationStateEnum": {
+      "type": "string"
+    },
+    "CapacityReservationStatus": {
+      "type": "structure",
+      "members": {
+        "Code": "CapacityReservationStateEnum",
+        "Reason": "StateReason"
+      }
+    },
+    "CapacityUnits": {
+      "type": "integer"
+    },
+    "CapacityUnitsDouble": {
+      "type": "double"
+    },
+    "Certificate": {
+      "type": "structure",
+      "members": {
+        "CertificateArn": "CertificateArn",
+        "IsDefault": "Default"
+      }
+    },
+    "CertificateArn": {
+      "type": "string"
+    },
+    "CertificateList": {
+      "type": "list",
+      "member": "Certificate"
+    },
+    "Cipher": {
+      "type": "structure",
+      "members": {
+        "Name": "CipherName",
+        "Priority": "CipherPriority"
+      }
+    },
+    "CipherName": {
+      "type": "string"
+    },
+    "CipherPriority": {
+      "type": "integer"
+    },
+    "Ciphers": {
+      "type": "list",
+      "member": "Cipher"
+    },
+    "ClientCertificateIdentityFilter": {
+      "type": "structure",
+      "members": {
+        "Field": "ClientCertificateIdentityFilterField",
+        "Action": "ClientCertificateIdentityFilterAction",
+        "MatchType": "ClientCertificateIdentityFilterMatchType",
+        "Value": "ClientCertificateIdentityFilterValue"
+      }
+    },
+    "ClientCertificateIdentityFilterAction": {
+      "type": "string"
+    },
+    "ClientCertificateIdentityFilterField": {
+      "type": "string"
+    },
+    "ClientCertificateIdentityFilterMatchType": {
+      "type": "string"
+    },
+    "ClientCertificateIdentityFilterValue": {
+      "type": "string"
+    },
+    "ClientCertificateIdentityFilters": {
+      "type": "list",
+      "member": "ClientCertificateIdentityFilter"
+    },
+    "ConditionFieldName": {
+      "type": "string"
+    },
+    "CreateListenerInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "Protocol": "ProtocolEnum",
+        "Port": "Port",
+        "SslPolicy": "SslPolicyName",
+        "Certificates": "CertificateList",
+        "DefaultActions": "Actions",
+        "AlpnPolicy": "AlpnPolicyName",
+        "Tags": "TagList",
+        "MutualAuthentication": "MutualAuthenticationAttributes"
+      }
+    },
+    "CreateListenerOutput": {
+      "type": "structure",
+      "members": {
+        "Listeners": "Listeners"
+      }
+    },
+    "CreateLoadBalancerInput": {
+      "type": "structure",
+      "members": {
+        "Name": "LoadBalancerName",
+        "Subnets": "Subnets",
+        "SubnetMappings": "SubnetMappings",
+        "SecurityGroups": "SecurityGroups",
+        "Scheme": "LoadBalancerSchemeEnum",
+        "Tags": "TagList",
+        "Type": "LoadBalancerTypeEnum",
+        "IpAddressType": "IpAddressType",
+        "CustomerOwnedIpv4Pool": "CustomerOwnedIpv4Pool",
+        "EnablePrefixForIpv6SourceNat": "EnablePrefixForIpv6SourceNatEnum",
+        "IpamPools": "IpamPools"
+      }
+    },
+    "CreateLoadBalancerOutput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancers": "LoadBalancers"
+      }
+    },
+    "CreateRuleInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Conditions": "RuleConditionList",
+        "Priority": "RulePriority",
+        "Actions": "Actions",
+        "Tags": "TagList",
+        "Transforms": "RuleTransformList"
+      }
+    },
+    "CreateRuleOutput": {
+      "type": "structure",
+      "members": {
+        "Rules": "Rules"
+      }
+    },
+    "CreateTargetGroupInput": {
+      "type": "structure",
+      "members": {
+        "Name": "TargetGroupName",
+        "Protocol": "ProtocolEnum",
+        "ProtocolVersion": "ProtocolVersion",
+        "Port": "Port",
+        "VpcId": "VpcId",
+        "HealthCheckProtocol": "ProtocolEnum",
+        "HealthCheckPort": "HealthCheckPort",
+        "HealthCheckEnabled": "HealthCheckEnabled",
+        "HealthCheckPath": "Path",
+        "HealthCheckIntervalSeconds": "HealthCheckIntervalSeconds",
+        "HealthCheckTimeoutSeconds": "HealthCheckTimeoutSeconds",
+        "HealthyThresholdCount": "HealthCheckThresholdCount",
+        "UnhealthyThresholdCount": "HealthCheckThresholdCount",
+        "Matcher": "Matcher",
+        "TargetType": "TargetTypeEnum",
+        "Tags": "TagList",
+        "IpAddressType": "TargetGroupIpAddressTypeEnum",
+        "TargetControlPort": "TargetControlPort"
+      }
+    },
+    "CreateTargetGroupOutput": {
+      "type": "structure",
+      "members": {
+        "TargetGroups": "TargetGroups"
+      }
+    },
+    "CreateTrustStoreInput": {
+      "type": "structure",
+      "members": {
+        "Name": "TrustStoreName",
+        "CaCertificatesBundleS3Bucket": "S3Bucket",
+        "CaCertificatesBundleS3Key": "S3Key",
+        "CaCertificatesBundleS3ObjectVersion": "S3ObjectVersion",
+        "Tags": "TagList"
+      }
+    },
+    "CreateTrustStoreOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStores": "TrustStores"
+      }
+    },
+    "CreatedTime": {
+      "type": "timestamp"
+    },
+    "CustomerOwnedIpv4Pool": {
+      "type": "string"
+    },
+    "DNSName": {
+      "type": "string"
+    },
+    "DecreaseRequestsRemaining": {
+      "type": "integer"
+    },
+    "Default": {
+      "type": "boolean"
+    },
+    "DeleteListenerInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn"
+      }
+    },
+    "DeleteListenerOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteLoadBalancerInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn"
+      }
+    },
+    "DeleteLoadBalancerOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteRuleInput": {
+      "type": "structure",
+      "members": {
+        "RuleArn": "RuleArn"
+      }
+    },
+    "DeleteRuleOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteSharedTrustStoreAssociationInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "ResourceArn": "ResourceArn"
+      }
+    },
+    "DeleteSharedTrustStoreAssociationOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteTargetGroupInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn"
+      }
+    },
+    "DeleteTargetGroupOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteTrustStoreInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn"
+      }
+    },
+    "DeleteTrustStoreOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeregisterTargetsInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "Targets": "TargetDescriptions"
+      }
+    },
+    "DeregisterTargetsOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeAccountLimitsInput": {
+      "type": "structure",
+      "members": {
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeAccountLimitsOutput": {
+      "type": "structure",
+      "members": {
+        "Limits": "Limits",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeCapacityReservationInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn"
+      }
+    },
+    "DescribeCapacityReservationOutput": {
+      "type": "structure",
+      "members": {
+        "LastModifiedTime": "LastModifiedTime",
+        "DecreaseRequestsRemaining": "DecreaseRequestsRemaining",
+        "MinimumLoadBalancerCapacity": "MinimumLoadBalancerCapacity",
+        "CapacityReservationState": "ZonalCapacityReservationStates"
+      }
+    },
+    "DescribeListenerAttributesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn"
+      }
+    },
+    "DescribeListenerAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "ListenerAttributes"
+      }
+    },
+    "DescribeListenerCertificatesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeListenerCertificatesOutput": {
+      "type": "structure",
+      "members": {
+        "Certificates": "CertificateList",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeListenersInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "ListenerArns": "ListenerArns",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeListenersOutput": {
+      "type": "structure",
+      "members": {
+        "Listeners": "Listeners",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeLoadBalancerAttributesInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn"
+      }
+    },
+    "DescribeLoadBalancerAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "LoadBalancerAttributes"
+      }
+    },
+    "DescribeLoadBalancersInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArns": "LoadBalancerArns",
+        "Names": "LoadBalancerNames",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeLoadBalancersOutput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancers": "LoadBalancers",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeRulesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "RuleArns": "RuleArns",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeRulesOutput": {
+      "type": "structure",
+      "members": {
+        "Rules": "Rules",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeSSLPoliciesInput": {
+      "type": "structure",
+      "members": {
+        "Names": "SslPolicyNames",
+        "Marker": "Marker",
+        "PageSize": "PageSize",
+        "LoadBalancerType": "LoadBalancerTypeEnum"
+      }
+    },
+    "DescribeSSLPoliciesOutput": {
+      "type": "structure",
+      "members": {
+        "SslPolicies": "SslPolicies",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeTagsInput": {
+      "type": "structure",
+      "members": {
+        "ResourceArns": "ResourceArns"
+      }
+    },
+    "DescribeTagsOutput": {
+      "type": "structure",
+      "members": {
+        "TagDescriptions": "TagDescriptions"
+      }
+    },
+    "DescribeTargetGroupAttributesInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn"
+      }
+    },
+    "DescribeTargetGroupAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "TargetGroupAttributes"
+      }
+    },
+    "DescribeTargetGroupsInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "TargetGroupArns": "TargetGroupArns",
+        "Names": "TargetGroupNames",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeTargetGroupsOutput": {
+      "type": "structure",
+      "members": {
+        "TargetGroups": "TargetGroups",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeTargetHealthInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "Targets": "TargetDescriptions",
+        "Include": "ListOfDescribeTargetHealthIncludeOptions"
+      }
+    },
+    "DescribeTargetHealthInputIncludeEnum": {
+      "type": "string"
+    },
+    "DescribeTargetHealthOutput": {
+      "type": "structure",
+      "members": {
+        "TargetHealthDescriptions": "TargetHealthDescriptions"
+      }
+    },
+    "DescribeTrustStoreAssociationsInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeTrustStoreAssociationsOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreAssociations": "TrustStoreAssociations",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeTrustStoreRevocation": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationId": "RevocationId",
+        "RevocationType": "RevocationType",
+        "NumberOfRevokedEntries": "NumberOfRevokedEntries"
+      }
+    },
+    "DescribeTrustStoreRevocationResponse": {
+      "type": "list",
+      "member": "DescribeTrustStoreRevocation"
+    },
+    "DescribeTrustStoreRevocationsInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationIds": "RevocationIds",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeTrustStoreRevocationsOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreRevocations": "DescribeTrustStoreRevocationResponse",
+        "NextMarker": "Marker"
+      }
+    },
+    "DescribeTrustStoresInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArns": "TrustStoreArns",
+        "Names": "TrustStoreNames",
+        "Marker": "Marker",
+        "PageSize": "PageSize"
+      }
+    },
+    "DescribeTrustStoresOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStores": "TrustStores",
+        "NextMarker": "Marker"
+      }
+    },
+    "Description": {
+      "type": "string"
+    },
+    "EnablePrefixForIpv6SourceNatEnum": {
+      "type": "string"
+    },
+    "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": {
+      "type": "string"
+    },
+    "EnforceSecurityGroupInboundRulesOnPrivateLinkTrafficEnum": {
+      "type": "string"
+    },
+    "FixedResponseActionConfig": {
+      "type": "structure",
+      "members": {
+        "MessageBody": "FixedResponseActionMessage",
+        "StatusCode": "FixedResponseActionStatusCode",
+        "ContentType": "FixedResponseActionContentType"
+      }
+    },
+    "FixedResponseActionContentType": {
+      "type": "string"
+    },
+    "FixedResponseActionMessage": {
+      "type": "string"
+    },
+    "FixedResponseActionStatusCode": {
+      "type": "string"
+    },
+    "ForwardActionConfig": {
+      "type": "structure",
+      "members": {
+        "TargetGroups": "TargetGroupList",
+        "TargetGroupStickinessConfig": "TargetGroupStickinessConfig"
+      }
+    },
+    "GetResourcePolicyInput": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "ResourceArn"
+      }
+    },
+    "GetResourcePolicyOutput": {
+      "type": "structure",
+      "members": {
+        "Policy": "Policy"
+      }
+    },
+    "GetTrustStoreCaCertificatesBundleInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn"
+      }
+    },
+    "GetTrustStoreCaCertificatesBundleOutput": {
+      "type": "structure",
+      "members": {
+        "Location": "Location"
+      }
+    },
+    "GetTrustStoreRevocationContentInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationId": "RevocationId"
+      }
+    },
+    "GetTrustStoreRevocationContentOutput": {
+      "type": "structure",
+      "members": {
+        "Location": "Location"
+      }
+    },
+    "GrpcCode": {
+      "type": "string"
+    },
+    "HealthCheckEnabled": {
+      "type": "boolean"
+    },
+    "HealthCheckIntervalSeconds": {
+      "type": "integer"
+    },
+    "HealthCheckPort": {
+      "type": "string"
+    },
+    "HealthCheckThresholdCount": {
+      "type": "integer"
+    },
+    "HealthCheckTimeoutSeconds": {
+      "type": "integer"
+    },
+    "HostHeaderConditionConfig": {
+      "type": "structure",
+      "members": {
+        "Values": "ListOfString",
+        "RegexValues": "ListOfString"
+      }
+    },
+    "HostHeaderRewriteConfig": {
+      "type": "structure",
+      "members": {
+        "Rewrites": "RewriteConfigList"
+      }
+    },
+    "HttpCode": {
+      "type": "string"
+    },
+    "HttpHeaderConditionConfig": {
+      "type": "structure",
+      "members": {
+        "HttpHeaderName": "HttpHeaderConditionName",
+        "Values": "ListOfString",
+        "RegexValues": "ListOfString"
+      }
+    },
+    "HttpHeaderConditionName": {
+      "type": "string"
+    },
+    "HttpRequestMethodConditionConfig": {
+      "type": "structure",
+      "members": {
+        "Values": "ListOfString"
+      }
+    },
+    "IPv6Address": {
+      "type": "string"
+    },
+    "IgnoreClientCertificateExpiry": {
+      "type": "boolean"
+    },
+    "IpAddress": {
+      "type": "string"
+    },
+    "IpAddressType": {
+      "type": "string"
+    },
+    "IpamPoolId": {
+      "type": "string"
+    },
+    "IpamPools": {
+      "type": "structure",
+      "members": {
+        "Ipv4IpamPoolId": "IpamPoolId"
+      }
+    },
+    "IsDefault": {
+      "type": "boolean"
+    },
+    "JwtValidationActionAdditionalClaim": {
+      "type": "structure",
+      "members": {
+        "Format": "JwtValidationActionAdditionalClaimFormatEnum",
+        "Name": "JwtValidationActionAdditionalClaimName",
+        "Values": "JwtValidationActionAdditionalClaimValues"
+      }
+    },
+    "JwtValidationActionAdditionalClaimFormatEnum": {
+      "type": "string"
+    },
+    "JwtValidationActionAdditionalClaimName": {
+      "type": "string"
+    },
+    "JwtValidationActionAdditionalClaimValue": {
+      "type": "string"
+    },
+    "JwtValidationActionAdditionalClaimValues": {
+      "type": "list",
+      "member": "JwtValidationActionAdditionalClaimValue"
+    },
+    "JwtValidationActionAdditionalClaims": {
+      "type": "list",
+      "member": "JwtValidationActionAdditionalClaim"
+    },
+    "JwtValidationActionConfig": {
+      "type": "structure",
+      "members": {
+        "JwksEndpoint": "JwtValidationActionJwksEndpoint",
+        "Issuer": "JwtValidationActionIssuer",
+        "AdditionalClaims": "JwtValidationActionAdditionalClaims"
+      }
+    },
+    "JwtValidationActionIssuer": {
+      "type": "string"
+    },
+    "JwtValidationActionJwksEndpoint": {
+      "type": "string"
+    },
+    "LastModifiedTime": {
+      "type": "timestamp"
+    },
+    "Limit": {
+      "type": "structure",
+      "members": {
+        "Name": "Name",
+        "Max": "Max"
+      }
+    },
+    "Limits": {
+      "type": "list",
+      "member": "Limit"
+    },
+    "ListOfDescribeTargetHealthIncludeOptions": {
+      "type": "list",
+      "member": "DescribeTargetHealthInputIncludeEnum"
+    },
+    "ListOfString": {
+      "type": "list",
+      "member": "StringValue"
+    },
+    "Listener": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "LoadBalancerArn": "LoadBalancerArn",
+        "Port": "Port",
+        "Protocol": "ProtocolEnum",
+        "Certificates": "CertificateList",
+        "SslPolicy": "SslPolicyName",
+        "DefaultActions": "Actions",
+        "AlpnPolicy": "AlpnPolicyName",
+        "MutualAuthentication": "MutualAuthenticationAttributes"
+      }
+    },
+    "ListenerArn": {
+      "type": "string"
+    },
+    "ListenerArns": {
+      "type": "list",
+      "member": "ListenerArn"
+    },
+    "ListenerAttribute": {
+      "type": "structure",
+      "members": {
+        "Key": "ListenerAttributeKey",
+        "Value": "ListenerAttributeValue"
+      }
+    },
+    "ListenerAttributeKey": {
+      "type": "string"
+    },
+    "ListenerAttributeValue": {
+      "type": "string"
+    },
+    "ListenerAttributes": {
+      "type": "list",
+      "member": "ListenerAttribute"
+    },
+    "Listeners": {
+      "type": "list",
+      "member": "Listener"
+    },
+    "LoadBalancer": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "DNSName": "DNSName",
+        "CanonicalHostedZoneId": "CanonicalHostedZoneId",
+        "CreatedTime": "CreatedTime",
+        "LoadBalancerName": "LoadBalancerName",
+        "Scheme": "LoadBalancerSchemeEnum",
+        "VpcId": "VpcId",
+        "State": "LoadBalancerState",
+        "Type": "LoadBalancerTypeEnum",
+        "AvailabilityZones": "AvailabilityZones",
+        "SecurityGroups": "SecurityGroups",
+        "IpAddressType": "IpAddressType",
+        "CustomerOwnedIpv4Pool": "CustomerOwnedIpv4Pool",
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic",
+        "EnablePrefixForIpv6SourceNat": "EnablePrefixForIpv6SourceNatEnum",
+        "IpamPools": "IpamPools"
+      }
+    },
+    "LoadBalancerAddress": {
+      "type": "structure",
+      "members": {
+        "IpAddress": "IpAddress",
+        "AllocationId": "AllocationId",
+        "PrivateIPv4Address": "PrivateIPv4Address",
+        "IPv6Address": "IPv6Address"
+      }
+    },
+    "LoadBalancerAddresses": {
+      "type": "list",
+      "member": "LoadBalancerAddress"
+    },
+    "LoadBalancerArn": {
+      "type": "string"
+    },
+    "LoadBalancerArns": {
+      "type": "list",
+      "member": "LoadBalancerArn"
+    },
+    "LoadBalancerAttribute": {
+      "type": "structure",
+      "members": {
+        "Key": "LoadBalancerAttributeKey",
+        "Value": "LoadBalancerAttributeValue"
+      }
+    },
+    "LoadBalancerAttributeKey": {
+      "type": "string"
+    },
+    "LoadBalancerAttributeValue": {
+      "type": "string"
+    },
+    "LoadBalancerAttributes": {
+      "type": "list",
+      "member": "LoadBalancerAttribute"
+    },
+    "LoadBalancerName": {
+      "type": "string"
+    },
+    "LoadBalancerNames": {
+      "type": "list",
+      "member": "LoadBalancerName"
+    },
+    "LoadBalancerSchemeEnum": {
+      "type": "string"
+    },
+    "LoadBalancerState": {
+      "type": "structure",
+      "members": {
+        "Code": "LoadBalancerStateEnum",
+        "Reason": "StateReason"
+      }
+    },
+    "LoadBalancerStateEnum": {
+      "type": "string"
+    },
+    "LoadBalancerTypeEnum": {
+      "type": "string"
+    },
+    "LoadBalancers": {
+      "type": "list",
+      "member": "LoadBalancer"
+    },
+    "Location": {
+      "type": "string"
+    },
+    "Marker": {
+      "type": "string"
+    },
+    "Matcher": {
+      "type": "structure",
+      "members": {
+        "HttpCode": "HttpCode",
+        "GrpcCode": "GrpcCode"
+      }
+    },
+    "Max": {
+      "type": "string"
+    },
+    "MinimumLoadBalancerCapacity": {
+      "type": "structure",
+      "members": {
+        "CapacityUnits": "CapacityUnits"
+      }
+    },
+    "MitigationInEffectEnum": {
+      "type": "string"
+    },
+    "Mode": {
+      "type": "string"
+    },
+    "ModifyCapacityReservationInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "MinimumLoadBalancerCapacity": "MinimumLoadBalancerCapacity",
+        "ResetCapacityReservation": "ResetCapacityReservation"
+      }
+    },
+    "ModifyCapacityReservationOutput": {
+      "type": "structure",
+      "members": {
+        "LastModifiedTime": "LastModifiedTime",
+        "DecreaseRequestsRemaining": "DecreaseRequestsRemaining",
+        "MinimumLoadBalancerCapacity": "MinimumLoadBalancerCapacity",
+        "CapacityReservationState": "ZonalCapacityReservationStates"
+      }
+    },
+    "ModifyIpPoolsInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "IpamPools": "IpamPools",
+        "RemoveIpamPools": "RemoveIpamPools"
+      }
+    },
+    "ModifyIpPoolsOutput": {
+      "type": "structure",
+      "members": {
+        "IpamPools": "IpamPools"
+      }
+    },
+    "ModifyListenerAttributesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Attributes": "ListenerAttributes"
+      }
+    },
+    "ModifyListenerAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "ListenerAttributes"
+      }
+    },
+    "ModifyListenerInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Port": "Port",
+        "Protocol": "ProtocolEnum",
+        "SslPolicy": "SslPolicyName",
+        "Certificates": "CertificateList",
+        "DefaultActions": "Actions",
+        "AlpnPolicy": "AlpnPolicyName",
+        "MutualAuthentication": "MutualAuthenticationAttributes"
+      }
+    },
+    "ModifyListenerOutput": {
+      "type": "structure",
+      "members": {
+        "Listeners": "Listeners"
+      }
+    },
+    "ModifyLoadBalancerAttributesInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "Attributes": "LoadBalancerAttributes"
+      }
+    },
+    "ModifyLoadBalancerAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "LoadBalancerAttributes"
+      }
+    },
+    "ModifyRuleInput": {
+      "type": "structure",
+      "members": {
+        "RuleArn": "RuleArn",
+        "Conditions": "RuleConditionList",
+        "Actions": "Actions",
+        "Transforms": "RuleTransformList",
+        "ResetTransforms": "ResetTransforms"
+      }
+    },
+    "ModifyRuleOutput": {
+      "type": "structure",
+      "members": {
+        "Rules": "Rules"
+      }
+    },
+    "ModifyTargetGroupAttributesInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "Attributes": "TargetGroupAttributes"
+      }
+    },
+    "ModifyTargetGroupAttributesOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "TargetGroupAttributes"
+      }
+    },
+    "ModifyTargetGroupInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "HealthCheckProtocol": "ProtocolEnum",
+        "HealthCheckPort": "HealthCheckPort",
+        "HealthCheckPath": "Path",
+        "HealthCheckEnabled": "HealthCheckEnabled",
+        "HealthCheckIntervalSeconds": "HealthCheckIntervalSeconds",
+        "HealthCheckTimeoutSeconds": "HealthCheckTimeoutSeconds",
+        "HealthyThresholdCount": "HealthCheckThresholdCount",
+        "UnhealthyThresholdCount": "HealthCheckThresholdCount",
+        "Matcher": "Matcher"
+      }
+    },
+    "ModifyTargetGroupOutput": {
+      "type": "structure",
+      "members": {
+        "TargetGroups": "TargetGroups"
+      }
+    },
+    "ModifyTrustStoreInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "CaCertificatesBundleS3Bucket": "S3Bucket",
+        "CaCertificatesBundleS3Key": "S3Key",
+        "CaCertificatesBundleS3ObjectVersion": "S3ObjectVersion"
+      }
+    },
+    "ModifyTrustStoreOutput": {
+      "type": "structure",
+      "members": {
+        "TrustStores": "TrustStores"
+      }
+    },
+    "MutualAuthenticationAttributes": {
+      "type": "structure",
+      "members": {
+        "Mode": "Mode",
+        "TrustStoreArn": "TrustStoreArn",
+        "IgnoreClientCertificateExpiry": "IgnoreClientCertificateExpiry",
+        "TrustStoreAssociationStatus": "TrustStoreAssociationStatusEnum",
+        "AdvertiseTrustStoreCaNames": "AdvertiseTrustStoreCaNamesEnum",
+        "ClientCertificateIdentityFilters": "ClientCertificateIdentityFilters"
+      }
+    },
+    "Name": {
+      "type": "string"
+    },
+    "NumberOfCaCertificates": {
+      "type": "integer"
+    },
+    "NumberOfRevokedEntries": {
+      "type": "long"
+    },
+    "OutpostId": {
+      "type": "string"
+    },
+    "PageSize": {
+      "type": "integer"
+    },
+    "Path": {
+      "type": "string"
+    },
+    "PathPatternConditionConfig": {
+      "type": "structure",
+      "members": {
+        "Values": "ListOfString",
+        "RegexValues": "ListOfString"
+      }
+    },
+    "Policy": {
+      "type": "string"
+    },
+    "Port": {
+      "type": "integer"
+    },
+    "PrivateIPv4Address": {
+      "type": "string"
+    },
+    "ProtocolEnum": {
+      "type": "string"
+    },
+    "ProtocolVersion": {
+      "type": "string"
+    },
+    "QueryStringConditionConfig": {
+      "type": "structure",
+      "members": {
+        "Values": "QueryStringKeyValuePairList"
+      }
+    },
+    "QueryStringKeyValuePair": {
+      "type": "structure",
+      "members": {
+        "Key": "StringValue",
+        "Value": "StringValue"
+      }
+    },
+    "QueryStringKeyValuePairList": {
+      "type": "list",
+      "member": "QueryStringKeyValuePair"
+    },
+    "QuicServerId": {
+      "type": "string"
+    },
+    "RedirectActionConfig": {
+      "type": "structure",
+      "members": {
+        "Protocol": "RedirectActionProtocol",
+        "Port": "RedirectActionPort",
+        "Host": "RedirectActionHost",
+        "Path": "RedirectActionPath",
+        "Query": "RedirectActionQuery",
+        "StatusCode": "RedirectActionStatusCodeEnum"
+      }
+    },
+    "RedirectActionHost": {
+      "type": "string"
+    },
+    "RedirectActionPath": {
+      "type": "string"
+    },
+    "RedirectActionPort": {
+      "type": "string"
+    },
+    "RedirectActionProtocol": {
+      "type": "string"
+    },
+    "RedirectActionQuery": {
+      "type": "string"
+    },
+    "RedirectActionStatusCodeEnum": {
+      "type": "string"
+    },
+    "RegisterTargetsInput": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "Targets": "TargetDescriptions"
+      }
+    },
+    "RegisterTargetsOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "RemoveIpamPoolEnum": {
+      "type": "string"
+    },
+    "RemoveIpamPools": {
+      "type": "list",
+      "member": "RemoveIpamPoolEnum"
+    },
+    "RemoveListenerCertificatesInput": {
+      "type": "structure",
+      "members": {
+        "ListenerArn": "ListenerArn",
+        "Certificates": "CertificateList"
+      }
+    },
+    "RemoveListenerCertificatesOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "RemoveTagsInput": {
+      "type": "structure",
+      "members": {
+        "ResourceArns": "ResourceArns",
+        "TagKeys": "TagKeys"
+      }
+    },
+    "RemoveTagsOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "RemoveTrustStoreRevocationsInput": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationIds": "RevocationIds"
+      }
+    },
+    "RemoveTrustStoreRevocationsOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "ResetCapacityReservation": {
+      "type": "boolean"
+    },
+    "ResetTransforms": {
+      "type": "boolean"
+    },
+    "ResourceArn": {
+      "type": "string"
+    },
+    "ResourceArns": {
+      "type": "list",
+      "member": "ResourceArn"
+    },
+    "RevocationContent": {
+      "type": "structure",
+      "members": {
+        "S3Bucket": "S3Bucket",
+        "S3Key": "S3Key",
+        "S3ObjectVersion": "S3ObjectVersion",
+        "RevocationType": "RevocationType"
+      }
+    },
+    "RevocationContents": {
+      "type": "list",
+      "member": "RevocationContent"
+    },
+    "RevocationId": {
+      "type": "long"
+    },
+    "RevocationIds": {
+      "type": "list",
+      "member": "RevocationId"
+    },
+    "RevocationType": {
+      "type": "string"
+    },
+    "RewriteConfig": {
+      "type": "structure",
+      "members": {
+        "Regex": "StringValue",
+        "Replace": "StringValue"
+      }
+    },
+    "RewriteConfigList": {
+      "type": "list",
+      "member": "RewriteConfig"
+    },
+    "Rule": {
+      "type": "structure",
+      "members": {
+        "RuleArn": "RuleArn",
+        "Priority": "String",
+        "Conditions": "RuleConditionList",
+        "Actions": "Actions",
+        "IsDefault": "IsDefault",
+        "Transforms": "RuleTransformList"
+      }
+    },
+    "RuleArn": {
+      "type": "string"
+    },
+    "RuleArns": {
+      "type": "list",
+      "member": "RuleArn"
+    },
+    "RuleCondition": {
+      "type": "structure",
+      "members": {
+        "Field": "ConditionFieldName",
+        "Values": "ListOfString",
+        "HostHeaderConfig": "HostHeaderConditionConfig",
+        "PathPatternConfig": "PathPatternConditionConfig",
+        "HttpHeaderConfig": "HttpHeaderConditionConfig",
+        "QueryStringConfig": "QueryStringConditionConfig",
+        "HttpRequestMethodConfig": "HttpRequestMethodConditionConfig",
+        "SourceIpConfig": "SourceIpConditionConfig",
+        "RegexValues": "ListOfString"
+      }
+    },
+    "RuleConditionList": {
+      "type": "list",
+      "member": "RuleCondition"
+    },
+    "RulePriority": {
+      "type": "integer"
+    },
+    "RulePriorityList": {
+      "type": "list",
+      "member": "RulePriorityPair"
+    },
+    "RulePriorityPair": {
+      "type": "structure",
+      "members": {
+        "RuleArn": "RuleArn",
+        "Priority": "RulePriority"
+      }
+    },
+    "RuleTransform": {
+      "type": "structure",
+      "members": {
+        "Type": "TransformTypeEnum",
+        "HostHeaderRewriteConfig": "HostHeaderRewriteConfig",
+        "UrlRewriteConfig": "UrlRewriteConfig"
+      }
+    },
+    "RuleTransformList": {
+      "type": "list",
+      "member": "RuleTransform"
+    },
+    "Rules": {
+      "type": "list",
+      "member": "Rule"
+    },
+    "S3Bucket": {
+      "type": "string"
+    },
+    "S3Key": {
+      "type": "string"
+    },
+    "S3ObjectVersion": {
+      "type": "string"
+    },
+    "SecurityGroupId": {
+      "type": "string"
+    },
+    "SecurityGroups": {
+      "type": "list",
+      "member": "SecurityGroupId"
+    },
+    "SetIpAddressTypeInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "IpAddressType": "IpAddressType"
+      }
+    },
+    "SetIpAddressTypeOutput": {
+      "type": "structure",
+      "members": {
+        "IpAddressType": "IpAddressType"
+      }
+    },
+    "SetRulePrioritiesInput": {
+      "type": "structure",
+      "members": {
+        "RulePriorities": "RulePriorityList"
+      }
+    },
+    "SetRulePrioritiesOutput": {
+      "type": "structure",
+      "members": {
+        "Rules": "Rules"
+      }
+    },
+    "SetSecurityGroupsInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "SecurityGroups": "SecurityGroups",
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "EnforceSecurityGroupInboundRulesOnPrivateLinkTrafficEnum"
+      }
+    },
+    "SetSecurityGroupsOutput": {
+      "type": "structure",
+      "members": {
+        "SecurityGroupIds": "SecurityGroups",
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "EnforceSecurityGroupInboundRulesOnPrivateLinkTrafficEnum"
+      }
+    },
+    "SetSubnetsInput": {
+      "type": "structure",
+      "members": {
+        "LoadBalancerArn": "LoadBalancerArn",
+        "Subnets": "Subnets",
+        "SubnetMappings": "SubnetMappings",
+        "IpAddressType": "IpAddressType",
+        "EnablePrefixForIpv6SourceNat": "EnablePrefixForIpv6SourceNatEnum"
+      }
+    },
+    "SetSubnetsOutput": {
+      "type": "structure",
+      "members": {
+        "AvailabilityZones": "AvailabilityZones",
+        "IpAddressType": "IpAddressType",
+        "EnablePrefixForIpv6SourceNat": "EnablePrefixForIpv6SourceNatEnum"
+      }
+    },
+    "SourceIpAddressTypeEnum": {
+      "type": "string"
+    },
+    "SourceIpConditionConfig": {
+      "type": "structure",
+      "members": {
+        "Values": "ListOfString",
+        "IpAddressType": "SourceIpAddressTypeEnum"
+      }
+    },
+    "SourceNatIpv6Prefix": {
+      "type": "string"
+    },
+    "SourceNatIpv6Prefixes": {
+      "type": "list",
+      "member": "SourceNatIpv6Prefix"
+    },
+    "SslPolicies": {
+      "type": "list",
+      "member": "SslPolicy"
+    },
+    "SslPolicy": {
+      "type": "structure",
+      "members": {
+        "SslProtocols": "SslProtocols",
+        "Ciphers": "Ciphers",
+        "Name": "SslPolicyName",
+        "SupportedLoadBalancerTypes": "ListOfString"
+      }
+    },
+    "SslPolicyName": {
+      "type": "string"
+    },
+    "SslPolicyNames": {
+      "type": "list",
+      "member": "SslPolicyName"
+    },
+    "SslProtocol": {
+      "type": "string"
+    },
+    "SslProtocols": {
+      "type": "list",
+      "member": "SslProtocol"
+    },
+    "StateReason": {
+      "type": "string"
+    },
+    "String": {
+      "type": "string"
+    },
+    "StringValue": {
+      "type": "string"
+    },
+    "SubnetId": {
+      "type": "string"
+    },
+    "SubnetMapping": {
+      "type": "structure",
+      "members": {
+        "SubnetId": "SubnetId",
+        "AllocationId": "AllocationId",
+        "PrivateIPv4Address": "PrivateIPv4Address",
+        "IPv6Address": "IPv6Address",
+        "SourceNatIpv6Prefix": "SourceNatIpv6Prefix"
+      }
+    },
+    "SubnetMappings": {
+      "type": "list",
+      "member": "SubnetMapping"
+    },
+    "Subnets": {
+      "type": "list",
+      "member": "SubnetId"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagDescription": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "ResourceArn",
+        "Tags": "TagList"
+      }
+    },
+    "TagDescriptions": {
+      "type": "list",
+      "member": "TagDescription"
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeys": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TargetAdministrativeOverrideReasonEnum": {
+      "type": "string"
+    },
+    "TargetAdministrativeOverrideStateEnum": {
+      "type": "string"
+    },
+    "TargetControlPort": {
+      "type": "integer"
+    },
+    "TargetDescription": {
+      "type": "structure",
+      "members": {
+        "Id": "TargetId",
+        "Port": "Port",
+        "AvailabilityZone": "ZoneName",
+        "QuicServerId": "QuicServerId"
+      }
+    },
+    "TargetDescriptions": {
+      "type": "list",
+      "member": "TargetDescription"
+    },
+    "TargetGroup": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "TargetGroupName": "TargetGroupName",
+        "Protocol": "ProtocolEnum",
+        "Port": "Port",
+        "VpcId": "VpcId",
+        "HealthCheckProtocol": "ProtocolEnum",
+        "HealthCheckPort": "HealthCheckPort",
+        "HealthCheckEnabled": "HealthCheckEnabled",
+        "HealthCheckIntervalSeconds": "HealthCheckIntervalSeconds",
+        "HealthCheckTimeoutSeconds": "HealthCheckTimeoutSeconds",
+        "HealthyThresholdCount": "HealthCheckThresholdCount",
+        "UnhealthyThresholdCount": "HealthCheckThresholdCount",
+        "HealthCheckPath": "Path",
+        "Matcher": "Matcher",
+        "LoadBalancerArns": "LoadBalancerArns",
+        "TargetType": "TargetTypeEnum",
+        "ProtocolVersion": "ProtocolVersion",
+        "IpAddressType": "TargetGroupIpAddressTypeEnum",
+        "TargetControlPort": "TargetControlPort"
+      }
+    },
+    "TargetGroupArn": {
+      "type": "string"
+    },
+    "TargetGroupArns": {
+      "type": "list",
+      "member": "TargetGroupArn"
+    },
+    "TargetGroupAttribute": {
+      "type": "structure",
+      "members": {
+        "Key": "TargetGroupAttributeKey",
+        "Value": "TargetGroupAttributeValue"
+      }
+    },
+    "TargetGroupAttributeKey": {
+      "type": "string"
+    },
+    "TargetGroupAttributeValue": {
+      "type": "string"
+    },
+    "TargetGroupAttributes": {
+      "type": "list",
+      "member": "TargetGroupAttribute"
+    },
+    "TargetGroupIpAddressTypeEnum": {
+      "type": "string"
+    },
+    "TargetGroupList": {
+      "type": "list",
+      "member": "TargetGroupTuple"
+    },
+    "TargetGroupName": {
+      "type": "string"
+    },
+    "TargetGroupNames": {
+      "type": "list",
+      "member": "TargetGroupName"
+    },
+    "TargetGroupStickinessConfig": {
+      "type": "structure",
+      "members": {
+        "Enabled": "TargetGroupStickinessEnabled",
+        "DurationSeconds": "TargetGroupStickinessDurationSeconds"
+      }
+    },
+    "TargetGroupStickinessDurationSeconds": {
+      "type": "integer"
+    },
+    "TargetGroupStickinessEnabled": {
+      "type": "boolean"
+    },
+    "TargetGroupTuple": {
+      "type": "structure",
+      "members": {
+        "TargetGroupArn": "TargetGroupArn",
+        "Weight": "TargetGroupWeight"
+      }
+    },
+    "TargetGroupWeight": {
+      "type": "integer"
+    },
+    "TargetGroups": {
+      "type": "list",
+      "member": "TargetGroup"
+    },
+    "TargetHealth": {
+      "type": "structure",
+      "members": {
+        "State": "TargetHealthStateEnum",
+        "Reason": "TargetHealthReasonEnum",
+        "Description": "Description"
+      }
+    },
+    "TargetHealthDescription": {
+      "type": "structure",
+      "members": {
+        "Target": "TargetDescription",
+        "HealthCheckPort": "HealthCheckPort",
+        "TargetHealth": "TargetHealth",
+        "AnomalyDetection": "AnomalyDetection",
+        "AdministrativeOverride": "AdministrativeOverride"
+      }
+    },
+    "TargetHealthDescriptions": {
+      "type": "list",
+      "member": "TargetHealthDescription"
+    },
+    "TargetHealthReasonEnum": {
+      "type": "string"
+    },
+    "TargetHealthStateEnum": {
+      "type": "string"
+    },
+    "TargetId": {
+      "type": "string"
+    },
+    "TargetTypeEnum": {
+      "type": "string"
+    },
+    "TotalRevokedEntries": {
+      "type": "long"
+    },
+    "TransformTypeEnum": {
+      "type": "string"
+    },
+    "TrustStore": {
+      "type": "structure",
+      "members": {
+        "Name": "TrustStoreName",
+        "TrustStoreArn": "TrustStoreArn",
+        "Status": "TrustStoreStatus",
+        "NumberOfCaCertificates": "NumberOfCaCertificates",
+        "TotalRevokedEntries": "TotalRevokedEntries"
+      }
+    },
+    "TrustStoreArn": {
+      "type": "string"
+    },
+    "TrustStoreArns": {
+      "type": "list",
+      "member": "TrustStoreArn"
+    },
+    "TrustStoreAssociation": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "TrustStoreAssociationResourceArn"
+      }
+    },
+    "TrustStoreAssociationResourceArn": {
+      "type": "string"
+    },
+    "TrustStoreAssociationStatusEnum": {
+      "type": "string"
+    },
+    "TrustStoreAssociations": {
+      "type": "list",
+      "member": "TrustStoreAssociation"
+    },
+    "TrustStoreName": {
+      "type": "string"
+    },
+    "TrustStoreNames": {
+      "type": "list",
+      "member": "TrustStoreName"
+    },
+    "TrustStoreRevocation": {
+      "type": "structure",
+      "members": {
+        "TrustStoreArn": "TrustStoreArn",
+        "RevocationId": "RevocationId",
+        "RevocationType": "RevocationType",
+        "NumberOfRevokedEntries": "NumberOfRevokedEntries"
+      }
+    },
+    "TrustStoreRevocations": {
+      "type": "list",
+      "member": "TrustStoreRevocation"
+    },
+    "TrustStoreStatus": {
+      "type": "string"
+    },
+    "TrustStores": {
+      "type": "list",
+      "member": "TrustStore"
+    },
+    "UrlRewriteConfig": {
+      "type": "structure",
+      "members": {
+        "Rewrites": "RewriteConfigList"
+      }
+    },
+    "VpcId": {
+      "type": "string"
+    },
+    "ZonalCapacityReservationState": {
+      "type": "structure",
+      "members": {
+        "State": "CapacityReservationStatus",
+        "AvailabilityZone": "ZoneName",
+        "EffectiveCapacityUnits": "CapacityUnitsDouble"
+      }
+    },
+    "ZonalCapacityReservationStates": {
+      "type": "list",
+      "member": "ZonalCapacityReservationState"
+    },
+    "ZoneName": {
+      "type": "string"
+    }
+  },
+  "errors": {
+    "ALPNPolicyNotFound": "ALPNPolicyNotSupportedException",
+    "AllocationIdNotFound": "AllocationIdNotFoundException",
+    "AssociationNotFound": "TrustStoreAssociationNotFoundException",
+    "AvailabilityZoneNotSupported": "AvailabilityZoneNotSupportedException",
+    "CaCertificatesBundleNotFound": "CaCertificatesBundleNotFoundException",
+    "CapacityDecreaseRequestLimitExceeded": "CapacityDecreaseRequestsLimitExceededException",
+    "CapacityReservationPending": "CapacityReservationPendingException",
+    "CapacityUnitsLimitExceeded": "CapacityUnitsLimitExceededException",
+    "CertificateNotFound": "CertificateNotFoundException",
+    "DeleteAssociationSameAccount": "DeleteAssociationSameAccountException",
+    "DuplicateListener": "DuplicateListenerException",
+    "DuplicateLoadBalancerName": "DuplicateLoadBalancerNameException",
+    "DuplicateTagKeys": "DuplicateTagKeysException",
+    "DuplicateTargetGroupName": "DuplicateTargetGroupNameException",
+    "DuplicateTrustStoreName": "DuplicateTrustStoreNameException",
+    "HealthUnavailable": "HealthUnavailableException",
+    "IncompatibleProtocols": "IncompatibleProtocolsException",
+    "InsufficientCapacity": "InsufficientCapacityException",
+    "InvalidCaCertificatesBundle": "InvalidCaCertificatesBundleException",
+    "InvalidConfigurationRequest": "InvalidConfigurationRequestException",
+    "InvalidLoadBalancerAction": "InvalidLoadBalancerActionException",
+    "InvalidRevocationContent": "InvalidRevocationContentException",
+    "InvalidScheme": "InvalidSchemeException",
+    "InvalidSecurityGroup": "InvalidSecurityGroupException",
+    "InvalidSubnet": "InvalidSubnetException",
+    "InvalidTarget": "InvalidTargetException",
+    "ListenerNotFound": "ListenerNotFoundException",
+    "LoadBalancerNotFound": "LoadBalancerNotFoundException",
+    "OperationNotPermitted": "OperationNotPermittedException",
+    "PriorRequestNotComplete": "PriorRequestNotCompleteException",
+    "PriorityInUse": "PriorityInUseException",
+    "ResourceInUse": "ResourceInUseException",
+    "ResourceNotFound": "ResourceNotFoundException",
+    "RevocationContentNotFound": "RevocationContentNotFoundException",
+    "RevocationIdNotFound": "RevocationIdNotFoundException",
+    "RuleNotFound": "RuleNotFoundException",
+    "SSLPolicyNotFound": "SSLPolicyNotFoundException",
+    "SubnetNotFound": "SubnetNotFoundException",
+    "TargetGroupAssociationLimit": "TargetGroupAssociationLimitException",
+    "TargetGroupNotFound": "TargetGroupNotFoundException",
+    "TooManyActions": "TooManyActionsException",
+    "TooManyCertificates": "TooManyCertificatesException",
+    "TooManyListeners": "TooManyListenersException",
+    "TooManyLoadBalancers": "TooManyLoadBalancersException",
+    "TooManyRegistrationsForTargetId": "TooManyRegistrationsForTargetIdException",
+    "TooManyRules": "TooManyRulesException",
+    "TooManyTags": "TooManyTagsException",
+    "TooManyTargetGroups": "TooManyTargetGroupsException",
+    "TooManyTargets": "TooManyTargetsException",
+    "TooManyTrustStoreRevocationEntries": "TooManyTrustStoreRevocationEntriesException",
+    "TooManyTrustStores": "TooManyTrustStoresException",
+    "TooManyUniqueTargetGroupsPerLoadBalancer": "TooManyUniqueTargetGroupsPerLoadBalancerException",
+    "TrustStoreInUse": "TrustStoreInUseException",
+    "TrustStoreNotFound": "TrustStoreNotFoundException",
+    "TrustStoreNotReady": "TrustStoreNotReadyException",
+    "UnsupportedProtocol": "UnsupportedProtocolException"
+  }
+}
