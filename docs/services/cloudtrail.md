@@ -756,6 +756,29 @@ neither read-only, whether they succeed, fail (a serial console key always fails
 
 Not recorded: `OpenTunnel`, the connection an EC2 Instance Connect Endpoint logs.
 
+## SNS Coverage
+
+"AWS SNS logs the following SNS control plane operations to CloudTrail as management events"
+([SNS Developer Guide](https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html)). Floci records those
+calls (`sns-cloudtrail-events.json`) under their own names, whether they are made over the Query protocol or JSON.
+`Publish` and `PublishBatch` are data events and are not recorded here.
+
+- `eventSource` is `sns.amazonaws.com`. `requestParameters` are the request's members with a lower first letter, typed
+  as botocore's SNS model types them (`"name": "alerts"`, `"returnSubscriptionArn": true`), read from a Query form or a
+  JSON body alike. The address an email subscription names is written `"endpoint": "REDACTED"`.
+- `responseElements` is the answer in the same form (`"topicArn"`, `"subscriptionArn"`); `null` for a read-only call
+  (`ListTopics`, `GetTopicAttributes`), a call that answers nothing (`DeleteTopic`, `SetTopicAttributes`) and a failed
+  one.
+- A failed call keeps its members, under the name of the error shape that answers its code (`NotFoundException`); a
+  call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- `resources` names the topic a `GetTopicAttributes` that failed with `NotFoundException` asked for, as
+  `[{"accountId": ..., "type": "AWS::SNS::Topic", "ARN": ...}]`, as a 2026 record of that call does. The other
+  records carry none, a successful `GetTopicAttributes` included, as 2024 and 2025 records of `GetTopicAttributes`,
+  `CreateTopic`, `Subscribe` and `ListTopics` do.
+- "When you aren't logged in to Amazon Web Services (unauthenticated mode), CloudTrail does not log the
+  `ConfirmSubscription` or `Unsubscribe` actions": following a confirmation or unsubscribe link without credentials
+  leaves no record.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
