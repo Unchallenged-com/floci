@@ -65,8 +65,9 @@ import java.util.concurrent.Callable;
  * attributes that are not keys ({@link DynamoDbDataEventParameters}). They name each table they act on in
  * {@code resources}; a Streams read names the table and its stream: "For tables with streams enabled, the resource
  * field in the data plane event contains both AWS::DynamoDB::Stream and AWS::DynamoDB::Table". A PartiQL call is
- * recorded read-only never, as records of 2026 show every one, {@code SELECT} included. {@code SearchVectors} is
- * not recorded: no entry or record shows what its record keeps of the vector it is given.
+ * recorded read-only never, as records of 2026 show every one, {@code SELECT} included. A data plane call IAM
+ * enforcement refuses is recorded too ({@link #refusedDataEvent}). {@code SearchVectors} is not recorded: no entry
+ * or record shows what its record keeps of the vector it is given.
  *
  * <p>Only calls made over DynamoDB's JSON protocol are recorded, under its current API version.
  */
@@ -159,7 +160,7 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
     }
 
     private void recordData(String action, JsonNode request, String region, Response response, AwsException error) {
-        if (!cloudTrail.hasTrails() || "SearchVectors".equals(action)) {
+        if (!cloudTrail.hasTrails()) {
             return;
         }
         try {
@@ -170,32 +171,44 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
                 errorCode = errorType(answer);
                 errorMessage = errorMessage(answer);
             }
-            ObjectNode requestParameters;
-            List<CloudTrailService.DataEventResource> resources;
-            if (STREAMS_DATA_CALLS.contains(action)) {
-                requestParameters = CloudTrailShapes.of(STREAMS_SHAPES).requestParameters(action, request);
-                resources = streamResources(action, request);
-            } else {
-                DynamoDbDataEventParameters.Parameters parameters = new DynamoDbDataEventParameters(mapper,
-                        table -> dynamoDb.findTable(table, region)).of(action, request);
-                if (parameters == null) {
-                    return;
-                }
-                requestParameters = parameters.requestParameters();
-                resources = parameters.tables().stream().map(table -> tableResource(table, region)).toList();
+            CloudTrailService.DataEventInput event = dataEvent(action, request, region,
+                    requestContext.getAccessKeyId(), currentRequest.getCurrent(), errorCode, errorMessage);
+            if (event != null) {
+                cloudTrail.emitDataEvent(event);
             }
-            HttpServerRequest current = currentRequest.getCurrent() == null ? null
-                    : currentRequest.getCurrent().request();
-            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
-                    requestContext.getAccessKeyId(), requestParameters, null,
-                    CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
-                    current == null ? null : RequestSourceAddress.of(current),
-                    current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage, resources,
-                    API_VERSION));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    /** The data event of {@code action}, made with {@code request}; null for one that is not recorded. */
+    private CloudTrailService.DataEventInput dataEvent(String action, JsonNode request, String region,
+                                                       String accessKeyId, RoutingContext context, String errorCode,
+                                                       String errorMessage) {
+        if ("SearchVectors".equals(action)) {
+            return null;
+        }
+        ObjectNode requestParameters;
+        List<CloudTrailService.DataEventResource> resources;
+        if (STREAMS_DATA_CALLS.contains(action)) {
+            requestParameters = CloudTrailShapes.of(STREAMS_SHAPES).requestParameters(action, request);
+            resources = streamResources(action, request);
+        } else {
+            DynamoDbDataEventParameters.Parameters parameters = new DynamoDbDataEventParameters(mapper,
+                    table -> dynamoDb.findTable(table, region)).of(action, request);
+            if (parameters == null) {
+                return null;
+            }
+            requestParameters = parameters.requestParameters();
+            resources = parameters.tables().stream().map(table -> tableResource(table, region)).toList();
+        }
+        HttpServerRequest current = context == null ? null : context.request();
+        return new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region, accessKeyId, requestParameters,
+                null, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
+                current == null ? null : RequestSourceAddress.of(current),
+                current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage, resources,
+                API_VERSION);
     }
 
     /** The table a call names, by its name or its ARN, as its ARN. */
@@ -247,6 +260,22 @@ public class DynamoDbCloudTrailEvents implements ManagementEventSource {
         }
         return event(operation, null, accessKeyId, region, routingContext, null, REFUSED, refusalMessage(refusal),
                 null);
+    }
+
+    /**
+     * The data event of a call IAM enforcement refused with {@code refusal} before DynamoDB ran it, carrying
+     * {@code AccessDenied} and the message the refusal answered with, and the {@code requestParameters} and
+     * {@code resources} the call's record carries when DynamoDB runs it, as records of 2026 of refused
+     * {@code ExecuteStatement} calls keep their statement; null for a call that is not a data event.
+     */
+    @Override
+    public CloudTrailService.DataEventInput refusedDataEvent(String operation, String accessKeyId, String region,
+                                                             RoutingContext routingContext, Response refusal,
+                                                             JsonNode request) {
+        if (request == null || !CloudTrailEventCatalog.of(SERVICE).isDataEvent(operation)) {
+            return null;
+        }
+        return dataEvent(operation, request, region, accessKeyId, routingContext, REFUSED, refusalMessage(refusal));
     }
 
     /**
