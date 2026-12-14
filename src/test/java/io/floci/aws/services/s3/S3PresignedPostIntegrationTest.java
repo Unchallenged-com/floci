@@ -645,9 +645,9 @@ class S3PresignedPostIntegrationTest {
     @Test
     @Order(94)
     void presignedPostReturnsXmlErrorResponseBody() {
-        // Verify the raw XML wire format matches what AWS S3 and LocalStack return.
+        // Verify the raw XML wire format matches what AWS S3 returns.
         // This ensures clients that parse the raw response body (e.g. seadn) see the
-        // expected XML structure with &quot;-encoded quotes, not JSON.
+        // expected XML structure, not JSON, with the quotes S3 leaves as they are.
         String key = "uploads/xml-error-check.png";
         String fileContent = "not a real png";
 
@@ -671,15 +671,16 @@ class S3PresignedPostIntegrationTest {
                 .contentType("application/xml")
                 .extract().body().asString();
 
-        // Assert the exact XML structure, matching what AWS S3 and LocalStack return.
-        // The RequestId is random, so we match it with a regex.
+        // Assert the exact XML structure, matching what AWS S3 returns.
+        // The RequestId and HostId are random, so we match them with a regex.
         assertThat(responseBody, matchesRegex(
-                "\\Q<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\E"
+                "\\Q<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\E\n"
                         + "\\Q<Error>\\E"
                         + "\\Q<Code>AccessDenied</Code>\\E"
                         + "\\Q<Message>Invalid according to Policy: Policy Condition failed: \\E"
-                        + "\\Q[&quot;eq&quot;, &quot;$Content-Type&quot;, &quot;image/png&quot;]</Message>\\E"
+                        + "\\Q[\"eq\", \"$Content-Type\", \"image/png\"]</Message>\\E"
                         + "<RequestId>[0-9ABCDEFGHJKMNPQRSTVWXYZ]{16}</RequestId>"
+                        + "<HostId>[A-Za-z0-9+/=]+</HostId>"
                         + "\\Q</Error>\\E"));
     }
 
