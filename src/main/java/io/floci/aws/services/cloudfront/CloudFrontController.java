@@ -2,6 +2,7 @@ package io.floci.aws.services.cloudfront;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.XmlBuilder;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.core.common.XmlTags;
@@ -3182,7 +3183,7 @@ public class CloudFrontController {
                 // AWS omits the element for an empty message (botocore reads it back as "")
                 .elem("Message", e.getMessage().isEmpty() ? null : e.getMessage())
                 .end("Error")
-                .elem("RequestId", "00000000-0000-0000-0000-000000000000")
+                .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(e.getHttpStatus()).type(XML).entity(xml).build();

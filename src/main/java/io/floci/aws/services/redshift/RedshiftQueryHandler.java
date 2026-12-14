@@ -5,6 +5,7 @@ import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsNamespaces;
 import io.floci.aws.core.common.AwsQueryLists;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.RegionResolver;
@@ -158,7 +159,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("CreateClusterResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateClusterResponse")
                     .build();
@@ -178,7 +179,7 @@ public class RedshiftQueryHandler {
                         .end("Clusters")
                       .end("DescribeClustersResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClustersResponse")
                     .build();
@@ -198,7 +199,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("DeleteClusterResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteClusterResponse")
                     .build();
@@ -214,7 +215,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotXml(snapshot))
                       .end("CreateClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateClusterSnapshotResponse")
                     .build();
@@ -247,7 +248,7 @@ public class RedshiftQueryHandler {
                         .end("Snapshots")
                       .end("DescribeClusterSnapshotsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClusterSnapshotsResponse")
                     .build();
@@ -272,7 +273,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotXml(snapshot))
                       .end(action + "Result")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end(action + "Response")
                     .build();
@@ -287,7 +288,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotXml(snapshot))
                       .end("DeleteClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteClusterSnapshotResponse")
                     .build();
@@ -304,7 +305,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotXml(snapshot))
                       .end("ModifyClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ModifyClusterSnapshotResponse")
                     .build();
@@ -325,7 +326,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotXml(snapshot))
                       .end("CopyClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CopyClusterSnapshotResponse")
                     .build();
@@ -347,7 +348,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("RestoreFromClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("RestoreFromClusterSnapshotResponse")
                     .build();
@@ -366,7 +367,7 @@ public class RedshiftQueryHandler {
                         .raw(tableRestoreStatusXml(status))
                       .end("RestoreTableFromClusterSnapshotResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("RestoreTableFromClusterSnapshotResponse")
                     .build();
@@ -390,7 +391,7 @@ public class RedshiftQueryHandler {
             String body = xml
                       .end("DescribeTableRestoreStatusResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeTableRestoreStatusResponse")
                     .build();
@@ -408,7 +409,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterParameterGroupXml(group))
                       .end("CreateClusterParameterGroupResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateClusterParameterGroupResponse")
                     .build();
@@ -428,7 +429,7 @@ public class RedshiftQueryHandler {
                         .end("ParameterGroups")
                       .end("DescribeClusterParameterGroupsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClusterParameterGroupsResponse")
                     .build();
@@ -458,7 +459,7 @@ public class RedshiftQueryHandler {
             String xml = xmlBuilder.end("Parameters")
                       .end("DescribeClusterParametersResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClusterParametersResponse")
                     .build();
@@ -478,7 +479,7 @@ public class RedshiftQueryHandler {
                         .elem("ParameterGroupStatus", "pending-reboot")
                       .end("ModifyClusterParameterGroupResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ModifyClusterParameterGroupResponse")
                     .build();
@@ -500,7 +501,7 @@ public class RedshiftQueryHandler {
                         .elem("ParameterGroupStatus", "Your parameter group has been updated.")
                       .end("ResetClusterParameterGroupResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ResetClusterParameterGroupResponse")
                     .build();
@@ -512,7 +513,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteClusterParameterGroupResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteClusterParameterGroupResponse")
                     .build();
@@ -524,7 +525,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("CreateTagsResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateTagsResponse")
                     .build();
@@ -537,7 +538,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteTagsResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteTagsResponse")
                     .build();
@@ -566,7 +567,7 @@ public class RedshiftQueryHandler {
                         .end("TaggedResources")
                       .end("DescribeTagsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeTagsResponse")
                     .build();
@@ -586,7 +587,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterSubnetGroupXml(group))
                       .end("CreateClusterSubnetGroupResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateClusterSubnetGroupResponse")
                     .build();
@@ -611,7 +612,7 @@ public class RedshiftQueryHandler {
                         .raw(buildIntegrationXml(integration, false))
                       .end("CreateIntegrationResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateIntegrationResponse")
                     .build();
@@ -641,7 +642,7 @@ public class RedshiftQueryHandler {
             String xml = xmlBuilder
                       .end("DescribeIntegrationsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeIntegrationsResponse")
                     .build();
@@ -658,7 +659,7 @@ public class RedshiftQueryHandler {
                         .raw(buildIntegrationXml(integration, false))
                       .end("DeleteIntegrationResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteIntegrationResponse")
                     .build();
@@ -677,7 +678,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteResourcePolicyResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteResourcePolicyResponse")
                     .build();
@@ -697,7 +698,7 @@ public class RedshiftQueryHandler {
                         .end("ClusterSubnetGroups")
                       .end("DescribeClusterSubnetGroupsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClusterSubnetGroupsResponse")
                     .build();
@@ -714,7 +715,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterSubnetGroupXml(group))
                       .end("ModifyClusterSubnetGroupResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ModifyClusterSubnetGroupResponse")
                     .build();
@@ -726,7 +727,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteClusterSubnetGroupResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteClusterSubnetGroupResponse")
                     .build();
@@ -745,7 +746,7 @@ public class RedshiftQueryHandler {
                         .raw(buildSnapshotCopyGrantXml(grant))
                       .end("CreateSnapshotCopyGrantResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("CreateSnapshotCopyGrantResponse")
                     .build();
@@ -772,7 +773,7 @@ public class RedshiftQueryHandler {
                         .end("SnapshotCopyGrants")
                       .end("DescribeSnapshotCopyGrantsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeSnapshotCopyGrantsResponse")
                     .build();
@@ -787,7 +788,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteSnapshotCopyGrantResponse")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteSnapshotCopyGrantResponse")
                     .build();
@@ -812,7 +813,7 @@ public class RedshiftQueryHandler {
                         .end("Events")
                       .end("DescribeEventsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeEventsResponse")
                     .build();
@@ -844,7 +845,7 @@ public class RedshiftQueryHandler {
                         .end("EventCategoriesMapList")
                       .end("DescribeEventCategoriesResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeEventCategoriesResponse")
                     .build();
@@ -871,7 +872,7 @@ public class RedshiftQueryHandler {
             String xml = new XmlBuilder()
                     .start("DeleteEventSubscriptionResponse", AwsNamespaces.REDSHIFT)
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DeleteEventSubscriptionResponse")
                     .build();
@@ -895,7 +896,7 @@ public class RedshiftQueryHandler {
                         .end("EventSubscriptionsList")
                       .end("DescribeEventSubscriptionsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeEventSubscriptionsResponse")
                     .build();
@@ -969,7 +970,7 @@ public class RedshiftQueryHandler {
             String xml = xmlBuilder
                       .end("DescribeSnapshotSchedulesResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeSnapshotSchedulesResponse")
                     .build();
@@ -1010,7 +1011,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("ModifyClusterResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ModifyClusterResponse")
                     .build();
@@ -1033,7 +1034,7 @@ public class RedshiftQueryHandler {
                         .end("ClusterVersions")
                       .end("DescribeClusterVersionsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeClusterVersionsResponse")
                     .build();
@@ -1060,7 +1061,7 @@ public class RedshiftQueryHandler {
                         .end("OrderableClusterOptions")
                       .end("DescribeOrderableClusterOptionsResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("DescribeOrderableClusterOptionsResponse")
                     .build();
@@ -1080,7 +1081,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("ModifyClusterIamRolesResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("ModifyClusterIamRolesResponse")
                     .build();
@@ -1113,7 +1114,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end(action + "Result")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end(action + "Response")
                     .build();
@@ -1131,7 +1132,7 @@ public class RedshiftQueryHandler {
                         .raw(buildClusterXml(cluster))
                       .end("RebootClusterResult")
                       .start("ResponseMetadata")
-                        .elem("RequestId", "test-req-id")
+                        .elem("RequestId", AwsRequestIds.current())
                       .end("ResponseMetadata")
                     .end("RebootClusterResponse")
                     .build();
@@ -1181,7 +1182,7 @@ public class RedshiftQueryHandler {
                     .end("ResourcePolicy")
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1270,7 +1271,7 @@ public class RedshiftQueryHandler {
         return builder
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1465,7 +1466,7 @@ public class RedshiftQueryHandler {
                     .raw(buildClusterXml(cluster))
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1480,7 +1481,7 @@ public class RedshiftQueryHandler {
                     .raw(buildSnapshotScheduleFields(schedule))
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1561,7 +1562,7 @@ public class RedshiftQueryHandler {
         String body = xml
                   .end("DescribeScheduledActionsResult")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end("DescribeScheduledActionsResponse")
                 .build();
@@ -1576,7 +1577,7 @@ public class RedshiftQueryHandler {
                     .raw(buildScheduledActionFields(scheduledAction))
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1615,7 +1616,7 @@ public class RedshiftQueryHandler {
         String xml = new XmlBuilder()
                 .start(operation + "Response")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1651,7 +1652,7 @@ public class RedshiftQueryHandler {
                     .raw(buildLoggingStatusXml(cluster))
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();
@@ -1735,7 +1736,7 @@ public class RedshiftQueryHandler {
                     .raw(buildEventSubscriptionXml(subscription))
                   .end(operation + "Result")
                   .start("ResponseMetadata")
-                    .elem("RequestId", "test-req-id")
+                    .elem("RequestId", AwsRequestIds.current())
                   .end("ResponseMetadata")
                 .end(operation + "Response")
                 .build();

@@ -5,8 +5,6 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import java.util.UUID;
-
 /** EC2's error envelope differs from the other Query services. */
 public final class Ec2ErrorResponses {
 
@@ -48,7 +46,7 @@ public final class Ec2ErrorResponses {
                 .elem("Message", message)
                 .end("Error")
                 .end("Errors")
-                .elem("RequestID", UUID.randomUUID().toString())
+                .elem("RequestID", AwsRequestIds.current())
                 .end("Response")
                 .build();
         return Response.status(status).entity(xml).type(MediaType.APPLICATION_XML).build();
