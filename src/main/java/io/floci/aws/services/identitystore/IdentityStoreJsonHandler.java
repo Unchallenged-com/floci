@@ -32,14 +32,32 @@ public class IdentityStoreJsonHandler {
     private final ObjectMapper mapper;
     private final SsoAdminService ssoAdmin;
     private final RequestContext requestContext;
+    private final IdentityStoreCloudTrailEvents cloudTrailEvents;
 
     @Inject
     public IdentityStoreJsonHandler(IdentityStoreService service, ObjectMapper mapper, SsoAdminService ssoAdmin,
-                                    RequestContext requestContext) {
+                                    RequestContext requestContext, IdentityStoreCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.mapper = mapper;
         this.ssoAdmin = ssoAdmin;
         this.requestContext = requestContext;
+        this.cloudTrailEvents = cloudTrailEvents;
+    }
+
+    /**
+     * Answers a call a client made to the Identity Store's endpoint, signed for {@code region}, and records it in
+     * CloudTrail ({@link IdentityStoreCloudTrailEvents}).
+     */
+    public Response handleApiCall(String action, JsonNode request, String region) {
+        Response response;
+        try {
+            response = handle(action, request);
+        } catch (AwsException e) {
+            cloudTrailEvents.record(action, request, region, null, e);
+            throw e;
+        }
+        cloudTrailEvents.record(action, request, region, response, null);
+        return response;
     }
 
     public Response handle(String action, JsonNode request) {

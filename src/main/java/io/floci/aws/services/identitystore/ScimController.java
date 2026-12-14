@@ -58,7 +58,9 @@ public class ScimController {
     private static final String RESOURCE_TYPE_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ResourceType";
     private static final String SERVICE_PROVIDER_CONFIG_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig";
     private static final String PATCH_OP_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
+    private static final String DUPLICATE_USER_NAME = "Duplicate UserName";
     private static final String DUPLICATE_GROUP_DISPLAY_NAME = "Duplicate GroupDisplayName";
+    private static final String MISSING_PATCH_PATH = "Missing path in PATCH request";
     private static final Pattern CURSOR_PATTERN = Pattern.compile("[-a-zA-Z0-9+=/:_]*");
     private static final Pattern SINGLE_GROUP_FILTER = Pattern.compile(
             "^(displayName|externalId|members\\.value|id) eq \\\"([^\\\"]*)\\\"$");
@@ -71,6 +73,10 @@ public class ScimController {
     private static final List<String> PATCH_USER_ATTRIBUTES = List.of(
             "userName", "active", "externalId", "displayName", "nickName", "profileUrl", "title", "userType",
             "preferredLanguage", "locale", "timezone", "name", "enterprise", "emails", "addresses", "phoneNumbers");
+    private static final Map<String, String> PATCH_REQUEST_NAMES = Map.of(
+            "schemas", "schemas", "operations", "Operations");
+    private static final Map<String, String> PATCH_OPERATION_NAMES = Map.of(
+            "op", "op", "path", "path", "value", "value");
     private static final Pattern PREFIXED_TENANT = Pattern.compile(
             "([0-9a-f]{10})-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
             Pattern.CASE_INSENSITIVE);
@@ -78,14 +84,16 @@ public class ScimController {
     private final IdentityStoreService identityStoreService;
     private final SsoAdminService ssoAdminService;
     private final ObjectMapper mapper;
+    private final ScimCloudTrailEvents cloudTrail;
     private final byte[] scimBearerToken;
 
     @Inject
     public ScimController(IdentityStoreService identityStoreService, SsoAdminService ssoAdminService,
-                          ObjectMapper mapper, EmulatorConfig config) {
+                          ObjectMapper mapper, ScimCloudTrailEvents cloudTrail, EmulatorConfig config) {
         this.identityStoreService = identityStoreService;
         this.ssoAdminService = ssoAdminService;
         this.mapper = mapper;
+        this.cloudTrail = cloudTrail;
         this.scimBearerToken = config.services().identitystore().scimBearerToken().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -93,7 +101,7 @@ public class ScimController {
     @Path("/ServiceProviderConfig")
     public Response serviceProviderConfig(@PathParam("tenantId") String tenantId,
                                           @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("ServiceProviderConfig", tenantId, null, null, () -> {
             requireBearer(authorization);
             resolveIdentityStore(tenantId);
             ObjectNode response = mapper.createObjectNode();
@@ -118,9 +126,7 @@ public class ScimController {
             response.putObject("sort").put("supported", false);
             response.putObject("etag").put("supported", false);
             return Response.ok(response).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -128,7 +134,7 @@ public class ScimController {
     public Response listResourceTypes(@PathParam("tenantId") String tenantId,
                                       @HeaderParam("Authorization") String authorization,
                                       @Context UriInfo uriInfo) {
-        try {
+        return recorded("ListResourceTypes", tenantId, null, null, () -> {
             requireBearer(authorization);
             resolveIdentityStore(tenantId);
             ObjectNode response = mapper.createObjectNode();
@@ -140,16 +146,14 @@ public class ScimController {
             resources.add(resourceType("User", "/Users", "User Account", USER_SCHEMA, true, tenantId, uriInfo));
             resources.add(resourceType("Group", "/Groups", "Group", GROUP_SCHEMA, false, tenantId, uriInfo));
             return Response.ok(response).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
     @Path("/Schemas")
     public Response listSchemas(@PathParam("tenantId") String tenantId,
                                 @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("ListSchemas", tenantId, null, null, () -> {
             requireBearer(authorization);
             resolveIdentityStore(tenantId);
             ObjectNode response = mapper.createObjectNode();
@@ -162,9 +166,7 @@ public class ScimController {
             resources.add(enterpriseUserSchema());
             resources.add(groupSchema());
             return Response.ok(response).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -172,17 +174,15 @@ public class ScimController {
     public Response getSchema(@PathParam("tenantId") String tenantId,
                               @PathParam("schemaId") String schemaId,
                               @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("GetSchema", tenantId, null, null, () -> {
             requireBearer(authorization);
             resolveIdentityStore(tenantId);
             ObjectNode schema = scimSchema(schemaId);
             if (schema == null) {
-                return scimError(404, "Schema not found: " + schemaId);
+                throw new AwsException("ResourceNotFoundException", "Schema not found: " + schemaId, 404);
             }
             return Response.ok(schema).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -193,7 +193,7 @@ public class ScimController {
                               @QueryParam("count") String countValue,
                               @QueryParam("cursor") String cursor,
                               @Context UriInfo uriInfo) {
-        try {
+        return recorded("ListUsers", tenantId, null, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             validateListQueryParameters(uriInfo, List.of("filter", "count", "cursor"));
@@ -222,9 +222,7 @@ public class ScimController {
                 response.put("startIndex", 1);
             }
             return Response.ok(response).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -232,16 +230,14 @@ public class ScimController {
     public Response getUser(@PathParam("tenantId") String tenantId,
                             @PathParam("userId") String userId,
                             @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("GetUser", tenantId, userId, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             ObjectNode request = mapper.createObjectNode();
             request.put("IdentityStoreId", identityStoreId);
             request.put("UserId", userId);
             return Response.ok(userResponse(identityStoreService.describeUser(request))).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -252,7 +248,7 @@ public class ScimController {
                                @QueryParam("count") String countValue,
                                @QueryParam("cursor") String cursor,
                                @Context UriInfo uriInfo) {
-        try {
+        return recorded("ListGroups", tenantId, null, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             validateListQueryParameters(uriInfo, List.of("filter", "count", "cursor"));
@@ -281,9 +277,7 @@ public class ScimController {
                 response.put("startIndex", 1);
             }
             return Response.ok(response).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @GET
@@ -291,16 +285,14 @@ public class ScimController {
     public Response getGroup(@PathParam("tenantId") String tenantId,
                              @PathParam("groupId") String groupId,
                              @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("GetGroup", tenantId, groupId, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             ObjectNode request = mapper.createObjectNode();
             request.put("IdentityStoreId", identityStoreId);
             request.put("GroupId", groupId);
             return Response.ok(groupResponse(identityStoreService.describeGroup(request))).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @DELETE
@@ -308,7 +300,7 @@ public class ScimController {
     public Response deleteUser(@PathParam("tenantId") String tenantId,
                                @PathParam("userId") String userId,
                                @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("DeleteUser", tenantId, userId, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             ObjectNode request = mapper.createObjectNode();
@@ -318,9 +310,7 @@ public class ScimController {
             identityStoreService.describeUser(request);
             identityStoreService.deleteUser(request);
             return Response.noContent().build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @PATCH
@@ -329,10 +319,10 @@ public class ScimController {
                               @PathParam("userId") String userId,
                               @HeaderParam("Authorization") String authorization,
                               String body) {
-        try {
+        return recorded("PatchUser", tenantId, userId, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
-            JsonNode request = parseObject(body);
+            JsonNode request = patchRequest(body);
             validatePatchSchema(request);
             validatePatchUser(identityStoreId, userId, request);
             applyPatchUser(identityStoreId, userId, request);
@@ -340,9 +330,7 @@ public class ScimController {
             describe.put("IdentityStoreId", identityStoreId);
             describe.put("UserId", userId);
             return Response.ok(userResponse(identityStoreService.describeUser(describe))).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @PATCH
@@ -351,17 +339,15 @@ public class ScimController {
                                @PathParam("groupId") String groupId,
                                @HeaderParam("Authorization") String authorization,
                                String body) {
-        try {
+        return recorded("PatchGroup", tenantId, groupId, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
-            JsonNode request = parseObject(body);
+            JsonNode request = patchRequest(body);
             validatePatchSchema(request);
             validatePatchGroup(identityStoreId, groupId, request);
             applyPatchGroup(identityStoreId, groupId, request);
             return Response.noContent().build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @DELETE
@@ -369,7 +355,7 @@ public class ScimController {
     public Response deleteGroup(@PathParam("tenantId") String tenantId,
                                 @PathParam("groupId") String groupId,
                                 @HeaderParam("Authorization") String authorization) {
-        try {
+        return recorded("DeleteGroup", tenantId, groupId, null, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             ObjectNode request = mapper.createObjectNode();
@@ -379,9 +365,7 @@ public class ScimController {
             identityStoreService.describeGroup(request);
             identityStoreService.deleteGroup(request);
             return Response.noContent().build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @PUT
@@ -390,17 +374,17 @@ public class ScimController {
                             @PathParam("userId") String userId,
                             @HeaderParam("Authorization") String authorization,
                             String body) {
-        try {
+        return recorded("PutUser", tenantId, userId, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             JsonNode request = parseObject(body);
             validateCreateUser(request);
-            User user = identityStoreService.replaceUserForScim(
-                    identityStoreId, userId, toIdentityStoreUser(identityStoreId, request));
+            ObjectNode replacement = toIdentityStoreUser(identityStoreId, request);
+            User user = withScimConflict(
+                    () -> identityStoreService.replaceUserForScim(identityStoreId, userId, replacement),
+                    DUPLICATE_USER_NAME);
             return Response.status(Response.Status.CREATED).entity(userResponse(user)).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @POST
@@ -408,16 +392,15 @@ public class ScimController {
     public Response createUser(@PathParam("tenantId") String tenantId,
                                @HeaderParam("Authorization") String authorization,
                                String body) {
-        try {
+        return recorded("CreateUser", tenantId, null, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             JsonNode request = parseObject(body);
             validateCreateUser(request);
-            User user = identityStoreService.createUser(toIdentityStoreUser(identityStoreId, request));
+            ObjectNode creation = toIdentityStoreUser(identityStoreId, request);
+            User user = withScimConflict(() -> identityStoreService.createUser(creation), DUPLICATE_USER_NAME);
             return Response.status(Response.Status.CREATED).entity(userResponse(user)).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     @POST
@@ -425,7 +408,7 @@ public class ScimController {
     public Response createGroup(@PathParam("tenantId") String tenantId,
                                 @HeaderParam("Authorization") String authorization,
                                 String body) {
-        try {
+        return recorded("CreateGroup", tenantId, null, body, () -> {
             requireBearer(authorization);
             String identityStoreId = resolveIdentityStore(tenantId);
             JsonNode request = parseObject(body);
@@ -461,9 +444,7 @@ public class ScimController {
             }
 
             return Response.status(Response.Status.CREATED).entity(groupResponse(group)).build();
-        } catch (AwsException exception) {
-            return scimError(scimStatus(exception), exception.getMessage());
-        }
+        });
     }
 
     private void validateCreateUser(JsonNode request) {
@@ -778,6 +759,35 @@ public class ScimController {
         }
     }
 
+    /**
+     * The PatchOp request with its own attribute names ({@code schemas}, {@code Operations} and each operation's
+     * {@code op}, {@code path} and {@code value}) spelled as RFC 7644 section 3.5.2 spells them, whatever case they
+     * were sent in: "Attribute names are case insensitive" (RFC 7643 section 2.1), and IAM Identity Center's
+     * CloudTrail examples record a patch's Operations as "operations"
+     * (https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html).
+     */
+    private ObjectNode patchRequest(String body) {
+        ObjectNode request = withPatchNames(parseObject(body), PATCH_REQUEST_NAMES);
+        JsonNode operations = request.get("Operations");
+        if (operations != null && operations.isArray()) {
+            ArrayNode named = mapper.createArrayNode();
+            for (JsonNode operation : operations) {
+                named.add(operation.isObject() ? withPatchNames(operation, PATCH_OPERATION_NAMES) : operation);
+            }
+            request.set("Operations", named);
+        }
+        return request;
+    }
+
+    private ObjectNode withPatchNames(JsonNode source, Map<String, String> names) {
+        ObjectNode out = mapper.createObjectNode();
+        for (Map.Entry<String, JsonNode> member : source.properties()) {
+            String name = names.getOrDefault(member.getKey().toLowerCase(Locale.ROOT), member.getKey());
+            out.set(name, member.getValue());
+        }
+        return out;
+    }
+
     private void validatePatchSchema(JsonNode request) {
         JsonNode schemas = request.get("schemas");
         if (schemas == null || !schemas.isArray() || schemas.size() != 1
@@ -802,14 +812,15 @@ public class ScimController {
             if (operation == null || !operation.isObject()) {
                 throw validation("Each patch operation must be an object.");
             }
-            String op = requiredText(operation, "op");
+            String sentOp = requiredText(operation, "op");
+            String op = patchOp(operation);
             if (!List.of("add", "replace", "remove").contains(op)) {
-                throw validation("Unsupported patch operation: " + op);
+                throw validation("Unsupported patch operation: " + sentOp);
             }
             String path = optionalText(operation, "path");
             JsonNode value = operation.get("value");
             if ("remove".equals(op) && (path == null || path.isBlank())) {
-                throw validation("path is required for remove operations.");
+                throw validation(MISSING_PATCH_PATH);
             }
             if (!"remove".equals(op) && (value == null || value.isNull())) {
                 throw validation("value is required for add and replace operations.");
@@ -858,7 +869,7 @@ public class ScimController {
             boolean duplicate = identityStoreService.listUsersForScim(identityStoreId).stream()
                     .anyMatch(user -> userName.equals(user.userName()) && !userId.equals(user.userId()));
             if (duplicate) {
-                throw new AwsException("ConflictException", "A user with UserName " + userName + " already exists.", 400);
+                throw conflict(DUPLICATE_USER_NAME);
             }
             return;
         }
@@ -923,7 +934,7 @@ public class ScimController {
 
     private void applyPatchUser(String identityStoreId, String userId, JsonNode request) {
         for (JsonNode operation : request.get("Operations")) {
-            String op = operation.path("op").stringValue(null);
+            String op = patchOp(operation);
             String path = optionalText(operation, "path");
             JsonNode value = operation.get("value");
             if (path == null) {
@@ -1034,13 +1045,14 @@ public class ScimController {
             if (operation == null || !operation.isObject()) {
                 throw validation("Each patch operation must be an object.");
             }
-            String op = requiredText(operation, "op");
+            String sentOp = requiredText(operation, "op");
+            String op = patchOp(operation);
             String path = optionalText(operation, "path");
             if (path == null || path.isBlank()) {
-                throw validation("Missing path in PATCH request");
+                throw validation(MISSING_PATCH_PATH);
             }
             if (!List.of("add", "replace", "remove").contains(op)) {
-                throw validation("Unsupported patch operation: " + op);
+                throw validation("Unsupported patch operation: " + sentOp);
             }
             if (!List.of("displayName", "members", "externalId").contains(path)) {
                 throw validation("Only displayName, members, and externalId can be patched on groups.");
@@ -1078,7 +1090,7 @@ public class ScimController {
                 boolean duplicate = identityStoreService.listGroupsForScim(identityStoreId).stream()
                         .anyMatch(group -> displayName.equals(group.displayName()) && !groupId.equals(group.groupId()));
                 if (duplicate) {
-                    throw new AwsException("ConflictException", "A group with DisplayName " + displayName + " already exists.", 400);
+                    throw conflict(DUPLICATE_GROUP_DISPLAY_NAME);
                 }
                 continue;
             }
@@ -1090,7 +1102,7 @@ public class ScimController {
 
     private void applyPatchGroup(String identityStoreId, String groupId, JsonNode request) {
         for (JsonNode operation : request.get("Operations")) {
-            String op = operation.path("op").stringValue(null);
+            String op = patchOp(operation);
             String path = operation.path("path").stringValue(null);
             if ("members".equals(path)) {
                 for (JsonNode member : operation.get("value")) {
@@ -1413,6 +1425,16 @@ public class ScimController {
         }
     }
 
+    /**
+     * The operation's {@code op} in lowercase, so that any case is accepted: IAM Identity Center's CloudTrail
+     * examples record a PatchUser operation "REPLACE" refused on its emails value and a PatchGroup operation
+     * "REMOVE" refused on its missing path, not on their op
+     * (https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html).
+     */
+    private static String patchOp(JsonNode operation) {
+        return operation.path("op").asText().toLowerCase(Locale.ROOT);
+    }
+
     private static String requiredText(JsonNode node, String field) {
         String value = optionalText(node, field);
         if (value == null || value.isBlank()) {
@@ -1455,6 +1477,22 @@ public class ScimController {
             case "InternalServerException" -> 500;
             default -> exception.getHttpStatus();
         };
+    }
+
+    /**
+     * Answers {@code call}, or its failure as a SCIM error, and records it as {@code eventName} on the user or
+     * group {@code id} (null when the path names none), sent with {@code body}.
+     */
+    private Response recorded(String eventName, String tenantId, String id, String body, Supplier<Response> call) {
+        Response response;
+        try {
+            response = call.get();
+        } catch (AwsException exception) {
+            cloudTrail.record(eventName, tenantId, id, body, null, exception);
+            return scimError(scimStatus(exception), exception.getMessage());
+        }
+        cloudTrail.record(eventName, tenantId, id, body, response, null);
+        return response;
     }
 
     private Response scimError(int status, String detail) {

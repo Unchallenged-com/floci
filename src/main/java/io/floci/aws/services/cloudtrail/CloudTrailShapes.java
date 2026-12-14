@@ -358,6 +358,10 @@ public final class CloudTrailShapes {
             case "blob" -> style.omitBlobs() ? null : value;
             case "timestamp" -> style.timestamps() == null ? value : jsonTimestamp(value, style.timestamps());
             case "structure" -> {
+                if (JsonNodes.asBoolean(shape.path("document"), false)) {
+                    // A document is any JSON, which the record writes as the call carried it.
+                    yield value;
+                }
                 if (!value.isObject()) {
                     yield null;
                 }

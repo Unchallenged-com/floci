@@ -91,7 +91,7 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
           results: bool = False, sensitive: bool = False, errors: bool = False,
           check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
           xml_names: bool = False, located: bool = False, ambiguous_errors_dropped: bool = False,
-          list_member_names: bool = False) -> dict:
+          list_member_names: bool = False, documents: bool = False) -> dict:
     """The input shape of every operation and every shape reachable from one, reduced to its type and
     the shapes of its members, list elements or map values.
 
@@ -109,7 +109,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     leaves out of `errors` a code two error shapes answer, rather than stopping. `list_member_names`
     gives a list whose model names its members (`locationName`) that name as `memberName`, under which a
     Query request numbers them (`ValuesToAdd.AttributeValue.1`) rather than in the generic
-    `ValuesToAdd.member.1` form."""
+    `ValuesToAdd.member.1` form. `documents` marks the shapes the model marks `document`, whose value is any
+    JSON a record writes as sent."""
     shapes = model["shapes"]
     kept: dict[str, dict] = {}
 
@@ -123,6 +124,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
         entry: dict = {"type": kind}
         if sensitive and shape.get("sensitive"):
             entry["sensitive"] = True
+        if documents and shape.get("document"):
+            entry["document"] = True
         kept[name] = entry
         if kind == "structure":
             members = {member: spec for member, spec in shape.get("members", {}).items()
@@ -312,7 +315,7 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
          check: Callable[[str, dict], None] | None = None, subset: tuple[str, ...] | None = None,
          xml_names: bool = False, located: bool = False,
          ambiguous_errors_dropped: bool = False,
-         list_member_names: bool = False, query: bool = False,
+         list_member_names: bool = False, documents: bool = False, query: bool = False,
          extend: Callable[[dict, dict], None] | None = None) -> int:
     """Drives one generator: parse the flags, read the model, write or check the vendored file.
 
@@ -329,11 +332,11 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
     it vendors in part: IAM reduces a paged request to its paging members, the rest of it keeping
     the reading it has today.
 
-    `results`, `errors`, `check`, `subset`, `xml_names`, `located`, `ambiguous_errors_dropped` and
-    `list_member_names` are `build`'s, for a generator that keeps every operation's member types. `sensitive` is
-    `build`'s and `build_constraints`'s, `query` is `build_constraints`'s. `extend` sees the model and the document
-    built from it, and adds the generator's own reading of the model to the document before it is written or
-    checked."""
+    `results`, `errors`, `check`, `subset`, `xml_names`, `located`, `ambiguous_errors_dropped`,
+    `list_member_names` and `documents` are `build`'s, for a generator that keeps every operation's member types.
+    `sensitive` is `build`'s and `build_constraints`'s, `query` is `build_constraints`'s. `extend` sees the model
+    and the document built from it, and adds the generator's own reading of the model to the document before it is
+    written or checked."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="exit 1 when the vendored file differs from a fresh generation")
     parser.add_argument("--botocore-data", type=Path, help="botocore data directory")
@@ -353,7 +356,7 @@ def main(argv: list[str] | None, *, script: str, model: Path, output: Path,
                            results=results, sensitive=sensitive, errors=errors, check=check,
                            subset=subset, xml_names=xml_names, located=located,
                            ambiguous_errors_dropped=ambiguous_errors_dropped,
-                           list_member_names=list_member_names))
+                           list_member_names=list_member_names, documents=documents))
     if extend is not None:
         extend(loaded, document)
     fresh = render(document)

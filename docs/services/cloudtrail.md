@@ -847,6 +847,60 @@ aggregators and aggregation authorizations, and tags. A call it does not serve i
 - A failed call keeps its members, under its error's type (`NoSuchDeliveryChannelException`); a call IAM enforcement
   refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
 
+## IAM Identity Center Administration and Identity Store Coverage
+
+The public IAM Identity Center operations and the public Identity Store operations the
+[IAM Identity Center guide lists](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-info-in-cloudtrail.html)
+are recorded as management events: the 73 IAM Identity Center ones under `sso.amazonaws.com` (permission sets,
+account and application assignments, applications, trusted token issuers, instances, tags) and the 19 Identity
+Store ones under `identitystore.amazonaws.com` (users, groups, memberships). The six IAM Identity Center operations
+Floci serves that the list does not name (`AddRegion`, `RemoveRegion`, `DescribeRegion`, `ListRegions`,
+`GetApplicationSessionConfiguration`, `PutApplicationSessionConfiguration`) are recorded too, under
+`sso.amazonaws.com`: "CloudTrail captures API calls for IAM Identity Center as events"
+([guide](https://docs.aws.amazon.com/singlesignon/latest/userguide/logging-using-cloudtrail.html)). The lists are vendored in
+`aws/sso-cloudtrail-events.json` and `aws/identitystore-cloudtrail-events.json`, read-only as AWS's Service
+Reference gives each action's access level, and the members are read through botocore's `sso-admin` and
+`identitystore` models (`aws/sso-admin-cloudtrail-shapes.json`, `aws/identitystore-cloudtrail-shapes.json`).
+
+- A call is its signer's, in the Region it was signed for. `requestParameters` are the request's members with a
+  lower first letter and `responseElements` the answer in the same form (`accountAssignmentCreationStatus`), null
+  for a read-only call and for a call that answers nothing, as a 2025 record of `CreateAccountAssignment` shows.
+- A timestamp in an IAM Identity Center answer (`permissionSet.createdDate`) is written `May 24, 2025, 2:51:14 PM`,
+  with a narrow no-break space before `PM`, as IAM Identity Center's 2025 directory records write theirs. An
+  `actorPolicy` document is written as sent.
+- In Identity Store records, every member botocore's model marks sensitive is written
+  `HIDDEN_DUE_TO_SECURITY_REASONS`: the user name and attributes (`displayName`, `name.givenName`,
+  `emails[].value`, ...), a group's `displayName` and `description`, and external IDs. So is every
+  `attributeValue` (`UpdateUser`, `UpdateGroup`, `GetUserId`, `GetGroupId`), which carries one of those
+  attributes. AWS writes a group's display name so in `CreateGroup` and `UpdateGroup` since July 14, 2025
+  ([AWS Security Blog](https://aws.amazon.com/blogs/security/modifications-to-aws-cloudtrail-event-data-of-iam-identity-center/)),
+  and the user's names and attributes in the SCIM `CreateUser` event
+  ([example](https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html)).
+- A failed call keeps its members under its error's type (`ResourceNotFoundException`), with its message and
+  `"responseElements": null`; a call IAM enforcement refuses is `AccessDenied` with `"requestParameters": null`.
+
+Not recorded: the console's `sso-directory.amazonaws.com` events, which have no public API.
+
+## IAM Identity Center SCIM Coverage
+
+The 15 SCIM operations the
+[IAM Identity Center guide lists](https://docs.aws.amazon.com/singlesignon/latest/userguide/scim-logging-using-cloudtrail.html)
+(`CreateUser`, `PatchUser`, `PutUser`, `DeleteUser`, `CreateGroup`, `PatchGroup`, `DeleteGroup`, their `Get` and
+`List` calls, `GetSchema`, `ListSchemas`, `ListResourceTypes` and `ServiceProviderConfig`) are recorded as
+management events under `identitystore-scim.amazonaws.com`, as the guide's examples show them:
+
+- The caller is the identity provider holding the SCIM bearer token: `"type": "WebIdentityUser"` and the account
+  for a call that succeeds, `"type": "Unknown"` for one that fails. The examples redact the caller's
+  `accessKeyId`, so the record leaves it out. A call whose bearer token or tenant is refused is not recorded.
+- `requestParameters` carries the `tenantId`, the `id` of the user or group the path names, and the request body
+  as `httpBody`. In a user or group, every value is written `HIDDEN_DUE_TO_SECURITY_REASONS` except `schemas`,
+  `active`, `id` and `meta`. A patch's `Operations` are written `operations`, each with its `op` in capitals, its
+  `path` as sent and its `value` hidden whole, and its `schemas` hidden.
+- `responseElements` is the answered user or group in the same form, with `meta.created` and `meta.lastModified`
+  written `Oct 10, 2024, 1:23:45 PM`; null for a read-only call (`Get`, `List`, `ServiceProviderConfig`), for a
+  call that answers nothing (`PatchGroup`, `Delete`) and for a failed one, which is recorded under its error's type
+  (`ConflictException`, `ValidationException`) and message.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
