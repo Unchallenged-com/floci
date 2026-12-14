@@ -8,7 +8,7 @@
 | Action | Description |
 |---|---|
 | `CreateTopic` | Create a topic |
-| `DeleteTopic` | Delete a topic |
+| `DeleteTopic` | Delete a topic and its subscriptions; succeeds when the topic does not exist |
 | `ListTopics` | List all topics |
 | `GetTopicAttributes` | Get topic configuration |
 | `SetTopicAttributes` | Update topic configuration |
