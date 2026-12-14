@@ -4,7 +4,6 @@ import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsRegions;
-import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
@@ -204,9 +203,8 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         RoutingContext routingContext = currentRequest.getCurrent();
         HttpServerRequest http = routingContext == null ? null : routingContext.request();
         String key = objectKey(request, http, bucket);
-        String authorization = IamEnforcementFilter.requestAuthorization(request.getHeaderString("Authorization"),
-                request.getUriInfo().getQueryParameters());
-        String accessKeyId = accounts.extractS3AccessKeyId(authorization);
+        S3RequestAuthentication authentication = S3RequestAuthentication.of(request.getHeaderString("Authorization"),
+                request.getUriInfo().getQueryParameters()::getFirst, accounts);
         String region = requestContext.getRegion() != null ? requestContext.getRegion()
                 : regionResolver.getDefaultRegion();
         String sourceIp = http == null ? null : RequestSourceAddress.of(http);
@@ -257,14 +255,14 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
                         .put("ARN", S3ResourceArns.bucket(AwsRegions.partitionFor(region), bucket));
             }
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
-                    region, accessKeyId, parameters, null, event.readOnly(), sourceIp, userAgent,
+                    region, authentication.accessKeyId(), parameters, null, event.readOnly(), sourceIp, userAgent,
                     response.getHeaderString("x-amz-request-id"), errorCode, errorMessage, false, null,
-                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, true, bytesIn, bytesOut, exchange,
-                            details),
+                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, authentication, bytesIn,
+                            bytesOut, exchange, details),
                     resources));
             return;
         }
-        cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, accessKeyId, sourceIp, userAgent,
+        cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, authentication, sourceIp, userAgent,
                 errorCode, errorMessage).queryParameters(query)
                 .requestHeaders(S3CloudTrailEvents.recordedRequestHeaders(event.name(), request::getHeaderString))
                 .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange).objectDetails(details)
@@ -277,7 +275,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             // and a DeleteObject event for each object deleted as part of that operation", which a quiet answer
             // leaves out of its body.
             for (S3Service.DeleteResult deleted : S3AccessLogFilter.deletedObjects(currentRequest)) {
-                cloudTrail.emitS3DataEvent(dataEvent(region, "DeleteObject", bucket, deleted.key(), accessKeyId,
+                cloudTrail.emitS3DataEvent(dataEvent(region, "DeleteObject", bucket, deleted.key(), authentication,
                         sourceIp, userAgent, null, null).exchange(exchange).build());
             }
         }
@@ -373,15 +371,15 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
     }
 
     private static CloudTrailService.S3EventInput.Builder dataEvent(String region, String name, String bucket,
-                                                                    String key, String accessKeyId, String sourceIp,
-                                                                    String userAgent, String errorCode,
-                                                                    String errorMessage) {
+                                                                    String key, S3RequestAuthentication authentication,
+                                                                    String sourceIp, String userAgent,
+                                                                    String errorCode, String errorMessage) {
         return CloudTrailService.S3EventInput.builder()
                 .region(region)
                 .eventName(name)
                 .bucketName(bucket)
                 .key(key)
-                .accessKeyId(accessKeyId)
+                .authentication(authentication)
                 .sourceIp(sourceIp)
                 .userAgent(userAgent)
                 .errorCode(errorCode)
