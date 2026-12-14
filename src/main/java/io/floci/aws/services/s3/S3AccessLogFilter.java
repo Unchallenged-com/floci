@@ -144,17 +144,15 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
         Started started = request.getProperty(STARTED) instanceof Started value ? value : null;
         HttpServerRequest vertxRequest = vertxRequest();
         MultivaluedMap<String, String> query = request.getUriInfo().getQueryParameters();
-        String authorization = request.getHeaderString("Authorization");
-        boolean headerSigned = authorization != null && !authorization.isBlank();
-        boolean querySigned = !headerSigned
-                && (query.containsKey("X-Amz-Credential") || query.containsKey("AWSAccessKeyId"));
+        S3RequestAuthentication authentication = S3RequestAuthentication.of(request.getHeaderString("Authorization"),
+                query::getFirst, accountResolver);
         int status = response.getStatus();
         return new S3AccessLogRecord(
                 AwsCanonicalUserId.forAccount(log.accountId()),
                 log.sourceBucket(),
                 started != null ? started.time() : Instant.now(),
                 vertxRequest != null ? RequestSourceAddress.of(vertxRequest) : null,
-                requester(authorization, query),
+                requester(authentication.accessKeyId()),
                 response.getHeaderString("x-amz-request-id"),
                 name,
                 encodedKey(request.getUriInfo().getPathParameters().getFirst("key")),
@@ -168,8 +166,8 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
                 request.getHeaderString("User-Agent"),
                 query.getFirst("versionId"),
                 response.getHeaderString("x-amz-id-2"),
-                signatureVersion(headerSigned ? authorization : null, querySigned, query),
-                headerSigned ? "AuthHeader" : querySigned ? "QueryString" : null,
+                authentication.signatureVersion(),
+                authentication.method(),
                 request.getHeaderString("Host"),
                 vertxRequest != null && vertxRequest.isSSL() && vertxRequest.sslSession() != null
                         ? vertxRequest.sslSession().getProtocol() : null);
@@ -226,9 +224,7 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
      * root credentials, an account ID used as the access key, as Floci takes it, and Floci's local {@code test} key,
      * the request's own account. Null for an unsigned request.
      */
-    private String requester(String authorization, MultivaluedMap<String, String> query) {
-        String accessKeyId = authorization != null && !authorization.isBlank()
-                ? accountResolver.extractS3AccessKeyId(authorization) : presignedAccessKeyId(query);
+    private String requester(String accessKeyId) {
         if (accessKeyId == null) {
             return null;
         }
@@ -243,25 +239,6 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
                 .map(arn -> arn.endsWith(":root") ? AwsCanonicalUserId.forAccount(AwsArnUtils.parse(arn).accountId())
                         : arn)
                 .orElse(null);
-    }
-
-    private static String presignedAccessKeyId(MultivaluedMap<String, String> query) {
-        String credential = query.getFirst("X-Amz-Credential");
-        if (credential != null && credential.contains("/")) {
-            return credential.substring(0, credential.indexOf('/'));
-        }
-        return query.getFirst("AWSAccessKeyId");
-    }
-
-    private static String signatureVersion(String authorization, boolean querySigned,
-                                           MultivaluedMap<String, String> query) {
-        if (authorization != null) {
-            return authorization.startsWith("AWS4-") ? "SigV4" : authorization.startsWith("AWS ") ? "SigV2" : null;
-        }
-        if (querySigned) {
-            return query.containsKey("X-Amz-Credential") ? "SigV4" : "SigV2";
-        }
-        return null;
     }
 
     // The request line as sent: a virtual-hosted request keeps its own path, not the one Floci routes it by.

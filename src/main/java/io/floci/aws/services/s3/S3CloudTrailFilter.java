@@ -5,7 +5,6 @@ import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.AwsRequestIds;
-import io.floci.aws.core.common.IamEnforcementFilter;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
@@ -13,6 +12,7 @@ import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.floci.aws.services.s3.model.Part;
 import io.floci.aws.services.s3.model.S3Object;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -161,8 +161,10 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         S3RequestTrace.Exchange exchange = trace.end(response.getStatus());
         if (routingContext != null && routingContext.get(PENDING_KEY) instanceof List<?> pending) {
             routingContext.remove(PENDING_KEY);
+            long errorDocument = errorDocumentSize(response);
             for (Object event : pending) {
-                cloudTrail.emitS3DataEvent(((CloudTrailService.S3EventInput.Builder) event).exchange(exchange).build());
+                cloudTrail.emitS3DataEvent(((CloudTrailService.S3EventInput.Builder) event).exchange(exchange)
+                        .errorDocumentSize(errorDocument).build());
             }
         }
         if (request.getProperty(RECORDED_PROPERTY) != null) {
@@ -204,9 +206,8 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         RoutingContext routingContext = currentRequest.getCurrent();
         HttpServerRequest http = routingContext == null ? null : routingContext.request();
         String key = objectKey(request, http, bucket);
-        String authorization = IamEnforcementFilter.requestAuthorization(request.getHeaderString("Authorization"),
-                request.getUriInfo().getQueryParameters());
-        String accessKeyId = accounts.extractS3AccessKeyId(authorization);
+        S3RequestAuthentication authentication = S3RequestAuthentication.of(request.getHeaderString("Authorization"),
+                request.getUriInfo().getQueryParameters()::getFirst, accounts);
         String region = requestContext.getRegion() != null ? requestContext.getRegion()
                 : regionResolver.getDefaultRegion();
         String sourceIp = http == null ? null : RequestSourceAddress.of(http);
@@ -222,7 +223,10 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         Map<String, String> query = S3CloudTrailEvents.recordedQueryParameters(
                 request.getUriInfo().getQueryParameters());
         long bytesIn = Math.max(0L, request.getLength());
-        long bytesOut = Math.max(0L, response.getLength());
+        long bytesOut = errorCode != null ? errorDocumentSize(response) : Math.max(0L, response.getLength());
+        S3CloudTrailEvents.ObjectDetails details = S3CloudTrailEvents.objectDetails(event.name(),
+                errorCode == null ? objectSize(event.name(), bucket, key, query, response) : null,
+                request::getHeaderString, response::getHeaderString);
 
         if (event.category() == S3CloudTrailEvents.Category.MANAGEMENT) {
             ObjectNode parameters = MAPPER.createObjectNode();
@@ -254,16 +258,18 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
                         .put("ARN", S3ResourceArns.bucket(AwsRegions.partitionFor(region), bucket));
             }
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
-                    region, accessKeyId, parameters, null, event.readOnly(), sourceIp, userAgent,
-                    AwsRequestIds.s3(), errorCode, errorMessage, false, null,
-                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, bytesIn, bytesOut, exchange),
+                    region, authentication.accessKeyId(), parameters, null, event.readOnly(), sourceIp, userAgent,
+                    AwsRequestIds.s3(), errorCode, errorMessage, false,
+                    authentication.anonymous() ? cloudTrail.anonymousS3Caller() : null,
+                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, authentication, bytesIn,
+                            bytesOut, exchange, details),
                     resources));
             return;
         }
-        cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, accessKeyId, sourceIp, userAgent,
+        cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, authentication, sourceIp, userAgent,
                 errorCode, errorMessage).queryParameters(query)
                 .requestHeaders(S3CloudTrailEvents.recordedRequestHeaders(event.name(), request::getHeaderString))
-                .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange)
+                .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange).objectDetails(details)
                 .objectRetentionInfo(errorCode == null ? objectRetentionInfo(event.name(), bucket, key, query) : null)
                 .responseElements(errorCode == null
                         ? S3CloudTrailEvents.responseElements(event.name(), response::getHeaderString, query) : null)
@@ -273,7 +279,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             // and a DeleteObject event for each object deleted as part of that operation", which a quiet answer
             // leaves out of its body.
             for (S3Service.DeleteResult deleted : S3AccessLogFilter.deletedObjects(currentRequest)) {
-                cloudTrail.emitS3DataEvent(dataEvent(region, "DeleteObject", bucket, deleted.key(), accessKeyId,
+                cloudTrail.emitS3DataEvent(dataEvent(region, "DeleteObject", bucket, deleted.key(), authentication,
                         sourceIp, userAgent, null, null).exchange(exchange).build());
             }
         }
@@ -328,6 +334,40 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         return info.isEmpty() ? null : info;
     }
 
+    /**
+     * The size of the object a successful call read or wrote, as its record carries it in {@code objectSize}: the
+     * part's, for a part's upload; the new object's, for a copy or a completed upload; the version's the request
+     * named otherwise. Null when it is not found, as for an event whose record carries none.
+     */
+    private Long objectSize(String eventName, String bucket, String key, Map<String, String> query,
+                            ContainerResponseContext response) {
+        if (key == null) {
+            return null;
+        }
+        try {
+            switch (eventName) {
+                case "UploadPart", "UploadPartCopy" -> {
+                    Part part = s3Service.listParts(bucket, key, query.get("uploadId")).getParts()
+                            .get(Integer.valueOf(query.get("partNumber")));
+                    return part == null ? null : part.getSize();
+                }
+                case "CopyObject", "CompleteMultipartUpload" -> {
+                    return s3Service.getObjectMetadata(bucket, key, response.getHeaderString("x-amz-version-id"))
+                            .getSize();
+                }
+                case "RestoreObject", "GetObjectLockLegalHold", "GetObjectLockRetention", "PutObjectLockLegalHold" -> {
+                    return s3Service.getObjectMetadata(bucket, key, query.get("versionId")).getSize();
+                }
+                default -> {
+                    return null;
+                }
+            }
+        } catch (AwsException | NumberFormatException e) {
+            LOG.debugv("CloudTrail: no object size to record for {0}/{1}: {2}", bucket, key, e.getMessage());
+            return null;
+        }
+    }
+
     private static void putTime(ObjectNode node, String name, Instant time) {
         if (time != null) {
             node.put(name, time.toEpochMilli());
@@ -335,15 +375,15 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
     }
 
     private static CloudTrailService.S3EventInput.Builder dataEvent(String region, String name, String bucket,
-                                                                    String key, String accessKeyId, String sourceIp,
-                                                                    String userAgent, String errorCode,
-                                                                    String errorMessage) {
+                                                                    String key, S3RequestAuthentication authentication,
+                                                                    String sourceIp, String userAgent,
+                                                                    String errorCode, String errorMessage) {
         return CloudTrailService.S3EventInput.builder()
                 .region(region)
                 .eventName(name)
                 .bucketName(bucket)
                 .key(key)
-                .accessKeyId(accessKeyId)
+                .authentication(authentication)
                 .sourceIp(sourceIp)
                 .userAgent(userAgent)
                 .errorCode(errorCode)
@@ -359,6 +399,16 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         }
         LOG.debugv("CloudTrail: S3 answered {0} without an error code", status);
         return null;
+    }
+
+    /**
+     * The size of the error document the request is answered with, which S3 records as a failed call's
+     * {@code bytesTransferredOut}; a HEAD's too, though it is sent to a GET alone: S3's records of a HEAD of a missing
+     * key carry the size of the {@code NoSuchKey} document a GET of the key is answered with.
+     */
+    private static long errorDocumentSize(ContainerResponseContext response) {
+        String entity = entityText(response.getEntity());
+        return entity == null ? Math.max(0L, response.getLength()) : entity.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static String entityText(Object entity) {

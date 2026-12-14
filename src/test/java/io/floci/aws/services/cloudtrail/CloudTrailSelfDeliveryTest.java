@@ -23,6 +23,7 @@ import java.util.zip.GZIPInputStream;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -52,6 +53,38 @@ class CloudTrailSelfDeliveryTest {
         assertFalse(selfDeliveries.isEmpty(),
                 "Expected a PutObject record for the trail's own CloudTrail log delivery "
                         + "(self-referential / circular-logging reproduction) but found none");
+
+        // Floci writes it, not an unauthenticated request.
+        for (JsonNode record : selfDeliveries) {
+            assertNotEquals("anonymous", record.path("userIdentity").path("accountId").asString(), record.toString());
+            assertNotEquals("ANONYMOUS_PRINCIPAL", record.path("userIdentity").path("accountId").asString(),
+                    record.toString());
+        }
+    }
+
+    /**
+     * CloudTrail writes its log files itself, so the record of the write names the service, as records of the calls
+     * CloudTrail makes to S3 name it: {@code {"type": "AWSService", "invokedBy": "cloudtrail.amazonaws.com"}}, with
+     * the service as source address and user agent, and a {@code sharedEventID}.
+     */
+    @Test
+    void selfDeliveryIsRecordedAsTheCloudTrailService() throws Exception {
+        List<JsonNode> selfDeliveries = selfDeliveryPutRecords("us-east-1", "arn:aws:s3:::");
+
+        assertFalse(selfDeliveries.isEmpty(), "no self-delivery record");
+        for (JsonNode record : selfDeliveries) {
+            JsonNode identity = record.path("userIdentity");
+            assertEquals("AWSService", identity.path("type").asString(), record.toString());
+            assertEquals("cloudtrail.amazonaws.com", identity.path("invokedBy").asString(), record.toString());
+            assertEquals(2, identity.size(), record.toString());
+            assertEquals("cloudtrail.amazonaws.com", record.path("sourceIPAddress").asString(), record.toString());
+            assertEquals("cloudtrail.amazonaws.com", record.path("userAgent").asString(), record.toString());
+            assertTrue(record.hasNonNull("sharedEventID"), record.toString());
+            assertEquals("SigV4", record.path("additionalEventData").path("SignatureVersion").asString(),
+                    record.toString());
+            assertEquals("AuthHeader", record.path("additionalEventData").path("AuthenticationMethod").asString(),
+                    record.toString());
+        }
     }
 
     /**

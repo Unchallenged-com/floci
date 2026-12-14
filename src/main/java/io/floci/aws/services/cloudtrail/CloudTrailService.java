@@ -23,6 +23,7 @@ import io.floci.aws.services.cloudtrail.model.EventSelector;
 import io.floci.aws.services.cloudtrail.model.Trail;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.s3.S3CloudTrailEvents;
+import io.floci.aws.services.s3.S3RequestAuthentication;
 import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3ResourceArns;
 import io.floci.core.storage.StorageBackend;
@@ -31,6 +32,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -59,6 +61,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private static final Logger LOG = Logger.getLogger(CloudTrailService.class);
 
     private static final String EVENT_VERSION = "1.11";
+    /** The account CloudTrail names an unauthenticated S3 caller by. */
+    private static final String ANONYMOUS_ACCOUNT = "anonymous";
     private static final String S3_EVENT_SOURCE = ServicePrincipals.of("s3");
     /** What a trail's ARN resource starts with, its name following. */
     private static final String TRAIL_RESOURCE = "trail/";
@@ -760,6 +764,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 userAgent = invokedBy;
             }
             record.set("userIdentity", identity);
+            if (sharedEventId == null && anonymousCaller(identity)) {
+                record.put("sharedEventID", UUID.randomUUID().toString());
+            }
             if (sourceIp != null) {
                 record.put("sourceIPAddress", sourceIp);
             }
@@ -1379,7 +1386,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String partition = AwsRegions.partitionFor(region);
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
-        record.set("userIdentity", buildUserIdentity(in.accessKeyId()));
+        String service = in.invokedBy();
+        boolean anonymous = service == null && in.authentication().anonymous();
+        record.set("userIdentity", service != null ? serviceCaller(service)
+                : anonymous ? anonymousS3Caller() : buildUserIdentity(in.authentication().accessKeyId()));
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(
                 Instant.ofEpochMilli((in.eventTimeMillis() == 0L
                         ? System.currentTimeMillis() : in.eventTimeMillis()))
@@ -1387,8 +1397,13 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.put("eventSource", S3_EVENT_SOURCE);
         record.put("eventName", in.eventName());
         record.put("awsRegion", region);
-        record.put("sourceIPAddress", in.sourceIp() == null ? "127.0.0.1" : in.sourceIp());
-        record.put("userAgent", in.userAgent() == null ? "" : in.userAgent());
+        if (service != null) {
+            record.put("sourceIPAddress", service);
+            record.put("userAgent", service);
+        } else {
+            record.put("sourceIPAddress", in.sourceIp() == null ? "127.0.0.1" : in.sourceIp());
+            record.put("userAgent", in.userAgent() == null ? "" : in.userAgent());
+        }
 
         if (in.errorCode() != null) {
             record.put("errorCode", in.errorCode());
@@ -1414,8 +1429,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.set("responseElements", in.responseElements() == null
                 ? mapper.nullNode() : in.responseElements().deepCopy());
 
-        ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, in.bytesIn(), in.bytesOut(),
-                in.exchange());
+        ObjectNode addl = s3AdditionalEventData(in.eventName(), in.errorCode() != null, in.authentication(),
+                in.bytesIn(), in.bytesOut(), in.exchange(), in.objectDetails());
         if (in.objectRetentionInfo() != null) {
             addl.set("objectRetentionInfo", in.objectRetentionInfo().deepCopy());
         }
@@ -1423,6 +1438,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
         record.put("requestID", AwsRequestIds.s3());
         record.put("eventID", UUID.randomUUID().toString());
+        if (anonymous || service != null) {
+            record.put("sharedEventID", UUID.randomUUID().toString());
+        }
         record.put("readOnly", isReadOnlyEvent(in.eventName()));
 
         if (in.bucketName() != null) {
@@ -1465,23 +1483,43 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     /**
-     * The {@code additionalEventData} S3 records carry for a request signed in its header, in the order they write
-     * it: with the request's exchange, when it started and ended in epoch milliseconds, the {@code x-amz-id-2} and
+     * The {@code additionalEventData} S3 records carry, in the order they write it: the {@code SignatureVersion} and
+     * {@code AuthenticationMethod} of the request's {@code authentication}, neither for an unauthenticated request,
+     * and with the request's exchange, when it started and ended in epoch milliseconds, the {@code x-amz-id-2} and
      * HTTP status it was answered with, and for the events whose records carry it, the {@code turnAroundTime}
      * between the two times. Without an exchange, as for a write Floci makes itself, those are left out.
      *
+     * A successful call's record carries the {@code details} of its object.
+     *
      * @param failed whether the call failed, which decides whether the event's record carries {@code turnAroundTime}
      */
-    public ObjectNode s3AdditionalEventData(String eventName, boolean failed, long bytesIn, long bytesOut,
-                                            S3RequestTrace.Exchange exchange) {
+    public ObjectNode s3AdditionalEventData(String eventName, boolean failed, S3RequestAuthentication authentication,
+                                            long bytesIn, long bytesOut,
+                                            S3RequestTrace.Exchange exchange,
+                                            S3CloudTrailEvents.ObjectDetails details) {
+        S3CloudTrailEvents.ObjectDetails recorded = failed || details == null
+                ? S3CloudTrailEvents.ObjectDetails.NONE : details;
         ObjectNode addl = mapper.createObjectNode();
-        addl.put("SignatureVersion", "SigV4");
+        if (authentication.signatureVersion() != null) {
+            addl.put("SignatureVersion", authentication.signatureVersion());
+        }
+        if (recorded.aclRequired()) {
+            addl.put("aclRequired", "Yes");
+        }
         addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
+        if (recorded.objectSize() != null) {
+            addl.put("objectSize", recorded.objectSize());
+        }
         addl.put("bytesTransferredIn", bytesIn);
+        if (recorded.sseApplied() != null) {
+            addl.put("SSEApplied", recorded.sseApplied());
+        }
         if (exchange != null) {
             addl.put("startTime", exchange.startTime());
         }
-        addl.put("AuthenticationMethod", "AuthHeader");
+        if (authentication.method() != null) {
+            addl.put("AuthenticationMethod", authentication.method());
+        }
         if (exchange != null) {
             addl.put("endTime", exchange.endTime());
             addl.put("x-amz-id-2", exchange.extendedRequestId());
@@ -1492,6 +1530,45 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
         addl.put("bytesTransferredOut", bytesOut);
         return addl;
+    }
+
+    /**
+     * The caller of an unauthenticated S3 request, recorded as a data or a management event, answered or refused:
+     * {@code {"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}}, with no ARN, as the S3 User
+     * Guide's query for anonymous requests ({@code userIdentity.accountId = 'anonymous'},
+     * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html) and the Athena
+     * guide's ({@code useridentity.accountid = 'anonymous' AND useridentity.arn IS NULL},
+     * https://docs.aws.amazon.com/athena/latest/ug/query-examples-cloudtrail-logs.html) read it. Records captured
+     * from S3, of an unsigned {@code GetObject} it answered and of unsigned bucket calls it refused, name it so and
+     * carry a {@code sharedEventID}, and no {@code SignatureVersion} or {@code AuthenticationMethod}.
+     */
+    public ObjectNode anonymousS3Caller() {
+        ObjectNode identity = mapper.createObjectNode();
+        identity.put("type", "AWSAccount");
+        identity.put("principalId", "");
+        identity.put("accountId", ANONYMOUS_ACCOUNT);
+        return identity;
+    }
+
+    /**
+     * The caller of a request an AWS service makes itself, such as CloudTrail delivering a trail's log files:
+     * {@code {"type": "AWSService", "invokedBy": "<service principal>"}}. "AWSService – The request was made by an
+     * AWS account that belongs to an AWS service", and {@code invokedBy} is "the name of the AWS service that made
+     * the request"
+     * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html).
+     * Records S3 wrote in 2026 of the calls CloudTrail and Lambda made to S3 name them so, with the service as
+     * {@code sourceIPAddress} and {@code userAgent}, and a {@code sharedEventID}.
+     */
+    private ObjectNode serviceCaller(String service) {
+        ObjectNode identity = mapper.createObjectNode();
+        identity.put("type", "AWSService");
+        identity.put("invokedBy", service);
+        return identity;
+    }
+
+    private static boolean anonymousCaller(JsonNode identity) {
+        return "AWSAccount".equals(identity.path("type").asString(null))
+                && ANONYMOUS_ACCOUNT.equals(identity.path("accountId").asString(null));
     }
 
     /**
@@ -1765,7 +1842,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             String eventName,
             String bucketName,
             String key,
-            String accessKeyId,
+            S3RequestAuthentication authentication,
             String sourceIp,
             String userAgent,
             long bytesIn,
@@ -1777,10 +1854,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             ObjectNode requestHeaders,
             ObjectNode objectRetentionInfo,
             ObjectNode responseElements,
-            S3RequestTrace.Exchange exchange) {
+            S3RequestTrace.Exchange exchange,
+            S3CloudTrailEvents.ObjectDetails objectDetails,
+            String invokedBy) {
 
         public S3EventInput {
             queryParameters = queryParameters == null ? Map.of() : Map.copyOf(queryParameters);
+            authentication = authentication == null ? S3RequestAuthentication.header(null) : authentication;
+            objectDetails = objectDetails == null ? S3CloudTrailEvents.ObjectDetails.NONE : objectDetails;
         }
 
         public static Builder builder() { return new Builder(); }
@@ -1790,7 +1871,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             private String eventName;
             private String bucketName;
             private String key;
-            private String accessKeyId;
+            private S3RequestAuthentication authentication;
             private String sourceIp;
             private String userAgent;
             private long bytesIn;
@@ -1803,16 +1884,34 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             private ObjectNode objectRetentionInfo;
             private ObjectNode responseElements;
             private S3RequestTrace.Exchange exchange;
+            private S3CloudTrailEvents.ObjectDetails objectDetails;
+            private String invokedBy;
 
             public Builder region(String v) { this.region = v; return this; }
             public Builder eventName(String v) { this.eventName = v; return this; }
             public Builder bucketName(String v) { this.bucketName = v; return this; }
             public Builder key(String v) { this.key = v; return this; }
-            public Builder accessKeyId(String v) { this.accessKeyId = v; return this; }
+            /** A request signed in its header with the key {@code v}; see {@link #authentication}. */
+            public Builder accessKeyId(String v) {
+                this.authentication = S3RequestAuthentication.header(v);
+                return this;
+            }
+            /** How the request authenticated; when not given, as one signed in its header by the account. */
+            public Builder authentication(S3RequestAuthentication v) { this.authentication = v; return this; }
             public Builder sourceIp(String v) { this.sourceIp = v; return this; }
             public Builder userAgent(String v) { this.userAgent = v; return this; }
             public Builder bytesIn(long v) { this.bytesIn = v; return this; }
             public Builder bytesOut(long v) { this.bytesOut = v; return this; }
+            /**
+             * The size of the error document the request was answered with, which a failed call's record counts as
+             * {@code bytesTransferredOut}; a successful call's keeps its own.
+             */
+            public Builder errorDocumentSize(long v) {
+                if (errorCode != null) {
+                    this.bytesOut = v;
+                }
+                return this;
+            }
             public Builder errorCode(String v) { this.errorCode = v; return this; }
             public Builder errorMessage(String v) { this.errorMessage = v; return this; }
             public Builder eventTimeMillis(long v) { this.eventTimeMillis = v; return this; }
@@ -1826,12 +1925,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             public Builder responseElements(ObjectNode v) { this.responseElements = v; return this; }
             /** The request's exchange, carried in {@code additionalEventData}; null for none. */
             public Builder exchange(S3RequestTrace.Exchange v) { this.exchange = v; return this; }
+            /** What the call's record carries about its object, in {@code additionalEventData}; null for nothing. */
+            public Builder objectDetails(S3CloudTrailEvents.ObjectDetails v) { this.objectDetails = v; return this; }
+            /**
+             * The service principal of the AWS service making the request itself, such as CloudTrail delivering a
+             * trail's log files, which the record names as its caller, source and user agent; null for a caller's.
+             */
+            public Builder invokedBy(String v) { this.invokedBy = v; return this; }
 
             public S3EventInput build() {
-                return new S3EventInput(region, eventName, bucketName, key, accessKeyId,
+                return new S3EventInput(region, eventName, bucketName, key, authentication,
                         sourceIp, userAgent, bytesIn, bytesOut,
                         errorCode, errorMessage, eventTimeMillis, queryParameters, requestHeaders,
-                        objectRetentionInfo, responseElements, exchange);
+                        objectRetentionInfo, responseElements, exchange, objectDetails, invokedBy);
             }
         }
     }

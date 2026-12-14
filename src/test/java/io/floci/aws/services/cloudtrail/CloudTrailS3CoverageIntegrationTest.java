@@ -6,6 +6,7 @@ import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -42,6 +43,8 @@ import static org.hamcrest.Matchers.nullValue;
 @QuarkusTest
 class CloudTrailS3CoverageIntegrationTest {
 
+    /** Signs a request whose record's signature fields are checked: an unsigned one's carries none. */
+    private static final S3RequestSigner SIGNED = S3RequestSigner.signedAs("test", "test");
 
     @Inject
     CloudTrailLogWriter writer;
@@ -659,7 +662,7 @@ class CloudTrailS3CoverageIntegrationTest {
         String logs = startTrail(suffix, bucket);
         long before = System.currentTimeMillis();
         List<String> hostIds = List.of(
-                given().body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200)
+                given().filter(SIGNED).body("x").when().put("/" + bucket + "/a.txt").then().statusCode(200)
                         .extract().header("x-amz-id-2"),
                 given().when().get("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
                 given().when().head("/" + bucket + "/a.txt").then().statusCode(200).extract().header("x-amz-id-2"),
@@ -694,8 +697,119 @@ class CloudTrailS3CoverageIntegrationTest {
         }
         assertThat(records.get(7).path("errorCode").asString(), equalTo("NoSuchBucketPolicy"));
         assertThat(String.join(",", records.get(0).path("additionalEventData").propertyNames()),
-                equalTo("SignatureVersion,CipherSuite,bytesTransferredIn,startTime,AuthenticationMethod,endTime,"
-                        + "x-amz-id-2,turnAroundTime,httpStatusCode,bytesTransferredOut"));
+                equalTo("SignatureVersion,CipherSuite,objectSize,bytesTransferredIn,SSEApplied,startTime,"
+                        + "AuthenticationMethod,endTime,x-amz-id-2,turnAroundTime,httpStatusCode,bytesTransferredOut"));
+    }
+
+    @Test
+    void objectCallsRecordTheSizeOfTheObjectTheyRead() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-size-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        given().body("hello").when().put("/" + bucket + "/a.txt").then().statusCode(200);
+        given().when().get("/" + bucket + "/a.txt").then().statusCode(200);
+        given().header("Range", "bytes=0-1").when().get("/" + bucket + "/a.txt").then().statusCode(206);
+        given().when().head("/" + bucket + "/a.txt").then().statusCode(200);
+        given().when().get("/" + bucket + "/missing.txt").then().statusCode(404);
+        given().header("x-amz-copy-source", "/" + bucket + "/a.txt").when().put("/" + bucket + "/b.txt")
+                .then().statusCode(200);
+        given().when().get("/" + bucket + "/a.txt?tagging").then().statusCode(200);
+        String uploadId = given().when().post("/" + bucket + "/m.bin?uploads").then().statusCode(200)
+                .extract().xmlPath().getString("InitiateMultipartUploadResult.UploadId");
+        String etag = given().body("multi").when().put("/" + bucket + "/m.bin?partNumber=1&uploadId=" + uploadId)
+                .then().statusCode(200).extract().header("ETag");
+        given().body("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>" + etag
+                        + "</ETag></Part></CompleteMultipartUpload>")
+                .when().post("/" + bucket + "/m.bin?uploadId=" + uploadId).then().statusCode(200);
+        given().when().delete("/" + bucket + "/b.txt").then().statusCode(204);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("PutObject", "GetObject", "GetObject", "HeadObject", "GetObject",
+                "CopyObject", "GetObjectTagging", "CreateMultipartUpload", "UploadPart", "CompleteMultipartUpload",
+                "DeleteObject"));
+        List<Long> sizes = List.of(5L, 5L, 5L, 5L, -1L, 5L, -1L, -1L, 5L, 5L, -1L);
+        for (int i = 0; i < records.size(); i++) {
+            JsonNode data = records.get(i).path("additionalEventData");
+            assertThat(records.get(i).path("eventName").asString(), data.path("objectSize").asLong(-1L),
+                    equalTo(sizes.get(i)));
+        }
+        assertThat(records.get(2).path("additionalEventData").path("bytesTransferredOut").asLong(), equalTo(2L));
+        // A HEAD answers headers alone: no byte of the object goes out.
+        assertThat(records.get(3).path("additionalEventData").path("bytesTransferredOut").asLong(-1L),
+                equalTo(0L));
+    }
+
+    /**
+     * A failed call counts the error document S3 answers with as sent, a HEAD too, which sends it to a GET alone:
+     * S3's records of a failed HeadObject carry the size of the error a GetObject of the key is answered with.
+     */
+    @Test
+    void aFailedCallRecordsTheErrorDocumentAsTransferredOut() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-error-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        int missingKey = given().when().get("/" + bucket + "/missing.txt").then().statusCode(404)
+                .extract().asByteArray().length;
+        given().when().head("/" + bucket + "/missing.txt").then().statusCode(404);
+        int missingPolicy = given().when().get("/" + bucket + "?policy").then().statusCode(404)
+                .extract().asByteArray().length;
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("GetObject", "HeadObject", "GetBucketPolicy"));
+        List<Integer> sizes = List.of(missingKey, missingKey, missingPolicy);
+        for (int i = 0; i < records.size(); i++) {
+            assertThat(records.get(i).path("eventName").asString(), records.get(i).path("errorCode").asString(""),
+                    not(equalTo("")));
+            assertThat(records.get(i).path("eventName").asString(),
+                    records.get(i).path("additionalEventData").path("bytesTransferredOut").asLong(-1L),
+                    equalTo((long) sizes.get(i)));
+        }
+    }
+
+    @Test
+    void writesRecordTheEncryptionTheyAppliedAndTheAclTheyGranted() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-sse-" + suffix;
+        given().header("x-amz-object-ownership", "ObjectWriter").when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        given().body("a").when().put("/" + bucket + "/default.txt").then().statusCode(200);
+        given().header("x-amz-server-side-encryption", "AES256").body("a")
+                .when().put("/" + bucket + "/explicit.txt").then().statusCode(200);
+        given().header("x-amz-acl", "bucket-owner-full-control").body("a")
+                .when().put("/" + bucket + "/owner.txt").then().statusCode(200);
+        given().header("x-amz-acl", "bucket-owner-read").body("a")
+                .when().put("/" + bucket + "/granted.txt").then().statusCode(200);
+        given().filter(SIGNED).header("x-amz-acl", "private").when().put("/" + bucket + "/granted.txt?acl")
+                .then().statusCode(200);
+        given().header("x-amz-acl", "private").when().put("/" + bucket + "?acl").then().statusCode(200);
+        given().header("x-amz-copy-source", "/" + bucket + "/default.txt").when().put("/" + bucket + "/copy.txt")
+                .then().statusCode(200);
+        given().when().post("/" + bucket + "/m.bin?uploads").then().statusCode(200);
+        given().when().get("/" + bucket + "/default.txt").then().statusCode(200);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("PutObject", "PutObject", "PutObject", "PutObject", "PutObjectAcl",
+                "PutBucketAcl", "CopyObject", "CreateMultipartUpload", "GetObject"));
+        List<String> sse = List.of("Default_SSE_S3", "SSE_S3", "Default_SSE_S3", "Default_SSE_S3", "", "", 
+                "Default_SSE_S3", "Default_SSE_S3", "");
+        List<Boolean> acl = List.of(false, false, false, true, true, true, false, false, false);
+        for (int i = 0; i < records.size(); i++) {
+            JsonNode data = records.get(i).path("additionalEventData");
+            String name = i + " " + records.get(i).path("eventName").asString();
+            assertThat(name, data.path("SSEApplied").asString(""), equalTo(sse.get(i)));
+            assertThat(name, data.has("aclRequired"), equalTo(acl.get(i)));
+            if (acl.get(i)) {
+                assertThat(name, data.path("aclRequired").asString(), equalTo("Yes"));
+            }
+        }
+        assertThat(String.join(",", records.get(4).path("additionalEventData").propertyNames()),
+                equalTo("SignatureVersion,aclRequired,CipherSuite,bytesTransferredIn,startTime,AuthenticationMethod,"
+                        + "endTime,x-amz-id-2,httpStatusCode,bytesTransferredOut"));
     }
 
     private static String objectPrefix(JsonNode record) {

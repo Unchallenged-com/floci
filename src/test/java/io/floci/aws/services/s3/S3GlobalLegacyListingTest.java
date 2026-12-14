@@ -210,7 +210,7 @@ class S3GlobalLegacyListingTest {
         doAnswer(invocation -> {
             CloudTrailService.S3EventInput input = invocation.getArgument(0);
             assertEquals(CALLER, request.getAccountId());
-            assertEquals(CALLER, input.accessKeyId());
+            assertEquals(CALLER, input.authentication().accessKeyId());
             return null;
         }).when(trail).emitS3DataEvent(any());
         for (String listType : new String[]{null, "2"}) {
