@@ -5497,6 +5497,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // tombstone stays in the store so instances already launched from it keep resolving
         // their ancestry, so the launch path has to reject it explicitly.
         requireNotDeregistered(region, imageId);
+        requireLaunchPermission(region, imageId);
         validateMetadataOptions(metadataOptions);
         validateCreditSpecification(creditSpecificationCpuCredits);
         InstanceProfile launchProfile = resolveIamInstanceProfile(null, iamInstanceProfileArn);
@@ -5644,6 +5645,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         ResolvedAmiImage dockerImage = null;
         synchronized (imageRegistryLock) {
             requireNotDeregistered(region, imageId);
+            requireLaunchPermission(region, imageId);
             // Planned under the lock DeregisterImage deletes snapshots under, so a snapshot a
             // mapping names is still there when its volume is stored.
             Image image = findImageForCapture(region, imageId);
@@ -6061,7 +6063,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private void validateArchitectureCompatibility(String region, String imageId, String instanceType) {
-        Optional<String> imageArchitecture = registeredImages.get(key(region, imageId))
+        Optional<String> imageArchitecture = registeredImageInAnyAccount(region, imageId)
                 .map(Image::getArchitecture)
                 .or(() -> imageCatalog.findByIdOrAlias(imageId).map(image -> image.architecture))
                 .filter(value -> !value.isBlank());
@@ -6086,7 +6088,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private String architectureFor(String region, String imageId, String instanceType) {
-        Optional<String> registeredArchitecture = registeredImages.get(key(region, imageId))
+        Optional<String> registeredArchitecture = registeredImageInAnyAccount(region, imageId)
                 .map(Image::getArchitecture);
         return registeredArchitecture
                 .filter(value -> !value.isBlank())
@@ -11691,6 +11693,58 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         return image;
     }
 
+    /**
+     * The registered AMI {@code imageId} of another account in the region, deregistered or not. AMI ids are unique
+     * across accounts, so at most one account holds it.
+     */
+    private Optional<AccountAwareStorageBackend.AccountEntry<Image>> otherAccountsImage(String region,
+                                                                                       String imageId) {
+        String caller = callerAccountId();
+        return entryInAnyAccount(registeredImages, defaultAccountId, key(region, imageId),
+                img -> !caller.equals(img.getOwnerId()));
+    }
+
+    /**
+     * The registered AMI of another account the caller may launch or copy: public, or shared with its account, its
+     * organization or an OU above it, and not deregistered. Answered without its tags: "other accounts cannot see
+     * the tags that you attached to it".
+     */
+    private Optional<Image> imageSharedWithCaller(String region, String imageId) {
+        String caller = callerAccountId();
+        return otherAccountsImage(region, imageId)
+                .map(AccountAwareStorageBackend.AccountEntry::value)
+                .filter(img -> !DEREGISTERED_STATE.equals(img.getState()))
+                .filter(img -> img.isPublic() || launchableBy(img, caller, organizationOf(caller)))
+                .map(Image::withoutTags);
+    }
+
+    /**
+     * Refuses a launch of another account's AMI that is not shared with the caller, or no longer is, or has been
+     * deregistered, as RunInstances does: {@code AuthFailure}, "Not authorized for images". An id no account holds
+     * is left to the launch's fallback.
+     */
+    private void requireLaunchPermission(String region, String imageId) {
+        if (registeredImages.get(key(region, imageId)).isEmpty()
+                && otherAccountsImage(region, imageId).isPresent()
+                && imageSharedWithCaller(region, imageId).isEmpty()) {
+            throw notAuthorizedForImage(imageId);
+        }
+    }
+
+    /**
+     * The registered AMI {@code imageId}: the caller's own, else the account's that holds it. For what the caller
+     * already holds or was allowed to launch, where the AMI's owner may since have stopped sharing it: an
+     * instance's AMI and its ancestry, the captured file system it boots, and so on. "Instances already launched
+     * from the AMI" are not affected by a deregistration, nor by the end of a share.
+     */
+    private Optional<Image> registeredImageInAnyAccount(String region, String imageId) {
+        if (imageId == null) {
+            return Optional.empty();
+        }
+        return registeredImages.get(key(region, imageId))
+                .or(() -> otherAccountsImage(region, imageId).map(AccountAwareStorageBackend.AccountEntry::value));
+    }
+
     // A caller that names an image looks for that id in the answer (the aws provider reports
     // "couldn't find resource" otherwise), so a catalog entry reached through an alias is returned
     // under the alias, once per requested id. An unfiltered listing keeps the entry's own id.
@@ -12018,9 +12072,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             }
             String snapshotId = ebs.getSnapshotId() == null || ebs.getSnapshotId().isBlank()
                     ? null : ebs.getSnapshotId();
-            Snapshot snapshot = snapshotId == null ? null : snapshots.get(key(region, snapshotId))
-                    .orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound",
-                            "The snapshot '" + snapshotId + "' does not exist.", 400));
+            Snapshot snapshot = snapshotId == null ? null : launchSnapshot(region, image, snapshotId);
             Integer snapshotSize = snapshot == null ? null : snapshot.getVolumeSize();
             // With neither a size nor a sized snapshot, the root gets the default root size and
             // any other device 0, which leaves the size to CreateVolume's default.
@@ -12040,6 +12092,26 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     ebs.getKmsKeyId(), !Boolean.FALSE.equals(ebs.getDeleteOnTermination())));
         }
         return planned;
+    }
+
+    /**
+     * A snapshot a launch restores a volume from: the caller's, or one of the AMI's own when another account owns
+     * the AMI, since "users with access to that AMI can create volumes from its associated snapshots".
+     *
+     * @see <a href="https://docs.aws.amazon.com/ebs/latest/userguide/block-public-access-snapshots.html">Block public access for snapshots</a>
+     */
+    private Snapshot launchSnapshot(String region, Image image, String snapshotId) {
+        return snapshots.get(key(region, snapshotId))
+                .or(() -> image != null && image.getOwnerId() != null
+                        && !callerAccountId().equals(image.getOwnerId())
+                        && image.getBlockDeviceMappings().stream()
+                                .map(BlockDeviceMapping::getEbs)
+                                .anyMatch(ebs -> ebs != null && snapshotId.equals(ebs.getSnapshotId()))
+                        ? AccountAwareStorageBackend.getInAccount(snapshots, image.getOwnerId(),
+                                key(region, snapshotId))
+                        : Optional.empty())
+                .orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound",
+                        "The snapshot '" + snapshotId + "' does not exist.", 400));
     }
 
     /**
@@ -12130,12 +12202,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 || ebs.getVolumeType() != null || ebs.getDeleteOnTermination() != null || ebs.getEncrypted() != null);
     }
 
-    /** The image a CreateImage source was launched from, whether catalog-backed or registered. */
+    /**
+     * The image a CreateImage source was launched from, whether catalog-backed or registered, by the caller or by
+     * the account that shared it.
+     */
     private Image findImageForCapture(String region, String imageId) {
         if (imageId == null || imageId.isBlank()) {
             return null;
         }
-        Image registered = registeredImages.get(key(region, imageId)).orElse(null);
+        Image registered = registeredImageInAnyAccount(region, imageId).orElse(null);
         if (registered != null) {
             return registered;
         }
@@ -12153,7 +12228,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private String capturedImageFor(String region, String imageId) {
         String current = imageId;
         for (int hops = 0; hops < 16 && current != null; hops++) {
-            Image registered = registeredImages.get(key(region, current)).orElse(null);
+            Image registered = registeredImageInAnyAccount(region, current).orElse(null);
             if (registered == null) {
                 return null;
             }
@@ -12172,7 +12247,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private String resolveLaunchableImageId(String region, String imageId) {
         String current = imageId;
         for (int hops = 0; hops < 16 && current != null; hops++) {
-            Image registered = registeredImages.get(key(region, current)).orElse(null);
+            Image registered = registeredImageInAnyAccount(region, current).orElse(null);
             if (registered == null || registered.getSourceImageId() == null) {
                 return current;
             }
@@ -12309,8 +12384,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * boot from it. The tombstone keeps its dockerImage in that case, and the capture is simply
      * not reclaimed -- correctness before disk.
      *
-     * <p>Both scans cross regions, because a Docker reference is global to the daemon: an AMI
-     * copied to another region, and instances launched from that copy, share this layer.
+     * <p>Both scans cross regions and accounts, because a Docker reference is global to the daemon:
+     * an AMI copied to another region or by an account it is shared with, and instances launched
+     * from that copy or by that account, share this layer.
      *
      * <p>Callers must hold {@link #imageRegistryLock}.
      *
@@ -12325,7 +12401,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         if (captured == null || config.services().ec2().mock()) {
             return false;
         }
-        boolean sharedWithAnotherImage = registeredImages.scan(k -> true).stream()
+        boolean sharedWithAnotherImage = AccountAwareStorageBackend.valuesInEveryAccount(registeredImages, k -> true)
+                .stream()
                 .filter(other -> !image.getImageId().equals(other.getImageId()))
                 .filter(other -> !DEREGISTERED_STATE.equals(other.getState()))
                 .anyMatch(other -> captured.equals(other.getDockerImage()));
@@ -12333,7 +12410,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             LOG.infov("Keeping captured image {0}: another AMI still carries it", captured);
             return false;
         }
-        boolean stillLaunchable = instances.scan(i -> true).stream()
+        boolean stillLaunchable = AccountAwareStorageBackend.valuesInEveryAccount(instances, k -> true).stream()
                 .filter(i -> i.getRegion() != null
                         && (excludedInstanceIds == null || !excludedInstanceIds.contains(i.getInstanceId())))
                 .filter(i -> i.getState() != null && !"terminated".equals(i.getState().getName()))
@@ -12374,13 +12451,16 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             return;
         }
         synchronized (imageRegistryLock) {
-            Image holder = registeredImages.scan(k -> true).stream()
-                    .filter(img -> captured.equals(img.getDockerImage()))
-                    .filter(img -> DEREGISTERED_STATE.equals(img.getState()))
+            // The tombstone may be another account's, whose AMI this instance was launched from.
+            AccountAwareStorageBackend.AccountEntry<Image> holder = AccountAwareStorageBackend
+                    .entriesInEveryAccount(registeredImages, defaultAccountId, k -> true).stream()
+                    .filter(entry -> captured.equals(entry.value().getDockerImage()))
+                    .filter(entry -> DEREGISTERED_STATE.equals(entry.value().getState()))
                     .findFirst()
                     .orElse(null);
-            if (holder != null && reclaimCapturedImage(holder, terminating)) {
-                registeredImages.put(key(holder.getRegion(), holder.getImageId()), holder);
+            if (holder != null && reclaimCapturedImage(holder.value(), terminating)) {
+                AccountAwareStorageBackend.putInAccount(registeredImages, holder.accountId(), holder.key(),
+                        holder.value());
             }
         }
     }
@@ -12464,6 +12544,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             if (source != null && DEREGISTERED_STATE.equals(source.getState())) {
                 throw new AwsException("InvalidAMIID.Unavailable",
                         "The image id '[" + sourceImageId + "]' has been deregistered and is no longer available", 400);
+            }
+            if (source == null) {
+                // "You can copy an AMI that you own or an AMI that was shared with you from another account."
+                source = imageSharedWithCaller(sourceRegion, sourceImageId).orElse(null);
             }
             if (source == null) {
                 source = imageCatalog.findByIdOrAlias(sourceImageId)
@@ -14624,7 +14708,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private String capacityReservationPlatform(String region, String imageId) {
-        String platform = registeredImages.get(key(region, imageId)).map(Image::getPlatform)
+        String platform = registeredImageInAnyAccount(region, imageId).map(Image::getPlatform)
                 .or(() -> imageCatalog.findByIdOrAlias(imageId).map(image -> image.platform)).orElse("");
         return "windows".equals(platform) ? "Windows" : "Linux/UNIX";
     }
