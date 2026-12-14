@@ -138,9 +138,12 @@ public final class AwsQueryResponse {
                     .elem("Code", code)
                     .elem("Message", message);
         members.forEach(error::elem);
+        // RequestId sits beside Error, not in a ResponseMetadata as a result's does: "This element contains an
+        // Error element and a RequestId element" (the SQS Developer Guide's Query error), where botocore's
+        // QueryParser reads it.
         String xml = error
                   .end("Error")
-                  .raw(responseMetadata())
+                  .elem("RequestId", AwsRequestIds.current())
                 .end("ErrorResponse")
                 .build();
         return Response.status(status).entity(xml).type(MediaType.APPLICATION_XML).build();
