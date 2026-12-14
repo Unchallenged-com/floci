@@ -1113,11 +1113,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                            String accountId, String akid) {
         for (RequestResources.Forwarded forwarded : arnBuilder.forwarded(operation, resources, accountId)) {
             if (!forwarded.held()) {
-                // The service would ask for what the action's service no longer holds (a deleted key), which that
-                // service refuses, failing the request whatever the policies say.
-                LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which its service does not hold",
-                        loggable(akid), forwarded.action(), loggable(forwarded.resource()));
-                ctx.abortWith(accessDeniedForRequest(forwarded.action(), credentialScope, ctx, forwarded.resource()));
+                // The service would ask for what the action's service no longer holds (a deleted key), or holds in a
+                // state it refuses (a disabled key), failing the request whatever the policies say.
+                LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which its service refuses ({3})",
+                        loggable(akid), forwarded.action(), loggable(forwarded.resource()), forwarded.refusal());
+                ctx.abortWith(forwarded.error() != null ? serviceError(ctx, forwarded.error())
+                        : accessDeniedForRequest(forwarded.action(), credentialScope, ctx, forwarded.resource()));
                 return true;
             }
             Map<String, List<String>> context = new HashMap<>();
@@ -1132,7 +1133,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                 context.put(forwarded.viaService(), List.of(partition.regionalHostname(forwarded.endpoint(), region)));
             }
             if (abortIfDenied(ctx, caller, principal, forwarded.action(), action, credentialScope,
-                    List.of(forwarded.resource()), List.of(context), region, accountId, akid)) {
+                    List.of(forwarded.resource()), List.of(context), region, accountId, akid, forwarded.error())) {
                 return true;
             }
         }
@@ -1180,7 +1181,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     scoped.action(), scoped.sets(), credentialScope, resources, region, accountId);
         }
         if (refused != null) {
-            abortWith(ctx, caller, refused, credentialScope, region, accountId, akid);
+            abortWith(ctx, caller, refused, credentialScope, region, accountId, akid, null);
             return true;
         }
         return false;
@@ -1359,12 +1360,24 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                   String action, String operationAction, String credentialScope,
                                   List<String> resources, List<Map<String, List<String>>> targetContexts,
                                   String region, String accountId, String akid) {
+        return abortIfDenied(ctx, caller, principal, action, operationAction, credentialScope, resources,
+                targetContexts, region, accountId, akid, null);
+    }
+
+    /**
+     * As above, answering a denial with {@code answer}, the error the operation's service gives it, where it is not
+     * null: SQS refuses a send whose caller may not use the queue's KMS key with {@code KmsAccessDenied}.
+     */
+    private boolean abortIfDenied(ContainerRequestContext ctx, CallerContext caller, RequestPrincipal principal,
+                                  String action, String operationAction, String credentialScope,
+                                  List<String> resources, List<Map<String, List<String>>> targetContexts,
+                                  String region, String accountId, String akid, AwsException answer) {
         Denial denial = firstDenial(ctx, caller, principal, action, operationAction, credentialScope, resources,
                 targetContexts, region, accountId);
         if (denial == null) {
             return false;
         }
-        abortWith(ctx, caller, denial, credentialScope, region, accountId, akid);
+        abortWith(ctx, caller, denial, credentialScope, region, accountId, akid, answer);
         return true;
     }
 
@@ -1460,9 +1473,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         return null;
     }
 
-    /** Aborts the request with AccessDenied for {@code denial}, naming its action, the permission that is missing. */
+    /**
+     * Aborts the request with AccessDenied for {@code denial}, naming its action, the permission that is missing, or
+     * with {@code answer}, the error the operation's service gives it, where it is not null.
+     */
     private void abortWith(ContainerRequestContext ctx, CallerContext caller, Denial denial, String credentialScope,
-                           String region, String accountId, String akid) {
+                           String region, String accountId, String akid, AwsException answer) {
         String action = denial.action();
         String resource = denial.resource();
         LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}", loggable(akid), action, loggable(resource));
@@ -1478,7 +1494,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     reason);
             emitS3DenialIfApplicable(akid, resource, ctx, region, s3Message);
         }
-        abortRecorded(ctx, s3Message != null
+        abortRecorded(ctx, answer != null ? serviceError(ctx, answer)
+                        : s3Message != null
                         ? s3XmlAccessDenied(s3Message, formatS3ResourcePath(resource))
                         : accessDeniedForRequest(action, credentialScope, ctx, resource,
                                 policyRefusal(caller, akid, accountId, action, resource, denial.decided())),
@@ -1815,7 +1832,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         if (target.isEmpty()) {
             return;
         }
-        if (!forwardedService(use).usable(target.get())) {
+        if (forwardedService(use).unusable(target.get()).isPresent()) {
             LOG.infov("IAM enforcement DENY: action={0} resource={1}, which its service does not act on",
                     use.action(), loggable(target.get()));
             throw new AwsException("AccessDenied", "Access Denied", 403);
@@ -2559,6 +2576,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      */
     private static String loggable(String value) {
         return SigV4RequestValidator.sanitizeForLog(value);
+    }
+
+    /** An error of the operation's own service, in the envelope the request's protocol reads. */
+    private Response serviceError(ContainerRequestContext ctx, AwsException error) {
+        return ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, error.getErrorCode(), error.jsonType(),
+                error.getMessage(), error.getHttpStatus());
     }
 
     private static String accessDeniedMessage(String action) {

@@ -70,6 +70,25 @@ Query-protocol request that IAM enforcement refuses answers `AuthorizationError`
 error every SNS operation lists for a caller denied access, which SDKs raise as
 `AuthorizationErrorException`.
 
+## Topics encrypted with a KMS key under IAM enforcement
+
+With `floci.services.iam.enforcement-enabled` on, `Publish` and `PublishBatch` to a topic whose `KmsMasterKeyId`
+names a KMS key need `kms:GenerateDataKey` and `kms:Decrypt` on that key of the caller as well: "The publisher must
+have the kms:GenerateDataKey* and kms:Decrypt permissions for the AWS KMS key"
+([Managing Amazon SNS encryption keys and costs](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html)).
+The key is the one the attribute names in the topic's account and Region, judged as the caller, against the caller's
+policies and the key policy, with `aws:ViaAWSService` true and `kms:ViaService` as `sns.<region>.amazonaws.com`. The
+AWS managed key `alias/aws/sns`, whose policy AWS writes for the principals of its account, needs no permission of the
+caller's.
+
+A refused publish fails as a whole, before anything is delivered, with the error the
+[Publish API reference](https://docs.aws.amazon.com/sns/latest/api/API_Publish.html) lists, HTTP 400, its description
+as the message: `KMSAccessDenied` when a policy does not allow an action, `KMSNotFound` for no such key, `KMSDisabled`
+for a disabled key, and `KMSInvalidState` for a key pending deletion, pending import or unavailable. SNS reuses a data
+key for up to 5 minutes, so on AWS a revoked permission or a disabled key may take that long to refuse a publisher;
+Floci checks every publish. KMS grants and the encryption context are not evaluated, and SNS's own deliveries to
+subscribed queues are not checked here.
+
 ## SMS sandbox and opt-out
 
 A new AWS account starts in the SMS sandbox, where it can only text verified numbers. Floci
