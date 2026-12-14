@@ -189,7 +189,97 @@ public final class S3CloudTrailEvents {
     private static final Set<String> TURN_AROUND_FAILURE_EVENTS = Set.of("CompleteMultipartUpload",
             "GetBucketLifecycle", "GetBucketOwnershipControls", "GetObjectAttributes");
 
+    /**
+     * The events whose successful records carry {@code additionalEventData.objectSize}, the size of the object (of
+     * the part, for a part's upload) the call read or wrote, as every record of theirs S3 delivered in 2026 does;
+     * a ranged read carries the whole object's. "Object Size: The total size of the object in question"
+     * (https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html).
+     */
+    private static final Set<String> OBJECT_SIZE_EVENTS = Set.of("GetObject", "HeadObject", "PutObject",
+            "CopyObject", "CompleteMultipartUpload", "UploadPart", "UploadPartCopy", "RestoreObject",
+            "GetObjectLockLegalHold", "GetObjectLockRetention", "PutObjectLockLegalHold");
+    /** The writes whose successful records name the server-side encryption they applied, in {@code SSEApplied}. */
+    private static final Set<String> SSE_APPLIED_EVENTS = Set.of("PutObject", "CopyObject", "CreateMultipartUpload");
+    /**
+     * The {@code SSEApplied} a write that asked for an encryption records, by the {@code x-amz-server-side-encryption}
+     * it sent, as S3's records from 2026 write it.
+     */
+    private static final Map<String, String> REQUESTED_SSE = Map.of("AES256", "SSE_S3", "aws:kms", "SSE_KMS");
+    private static final String SSE_HEADER = "x-amz-server-side-encryption";
+    private static final String SSE_CUSTOMER_ALGORITHM_HEADER = "x-amz-server-side-encryption-customer-algorithm";
+    /** The canned ACL that is no grant: "if you are setting the bucket-owner-full-control canned ACL". */
+    private static final String BUCKET_OWNER_FULL_CONTROL = "bucket-owner-full-control";
+    private static final List<String> ACL_HEADERS = List.of("x-amz-acl", "x-amz-grant-full-control",
+            "x-amz-grant-read", "x-amz-grant-read-acp", "x-amz-grant-write", "x-amz-grant-write-acp");
+
     private S3CloudTrailEvents() {
+    }
+
+    /**
+     * What a call's record carries in {@code additionalEventData} about the object and the authorization:
+     * {@code aclRequired} ({@code "Yes"} when true, absent otherwise), {@code objectSize} and {@code SSEApplied}
+     * (each absent when null). A failed call's record carries none of them.
+     */
+    public record ObjectDetails(boolean aclRequired, Long objectSize, String sseApplied) {
+
+        /** Nothing to record. */
+        public static final ObjectDetails NONE = new ObjectDetails(false, null, null);
+    }
+
+    /**
+     * What the record of a successful call carries about its object, read from the call:
+     * <ul>
+     *   <li>{@code objectSize}: {@code size}, for the events whose records carry it;</li>
+     *   <li>{@code SSEApplied}, for {@code PutObject}, {@code CopyObject} and {@code CreateMultipartUpload}:
+     *       {@code SSE_S3} or {@code SSE_KMS} for the encryption the request sent, {@code SSE_C} for a customer
+     *       key, and without either, {@code Default_SSE_S3} when the call answered {@code AES256}: "When default
+     *       encryption is being used to encrypt objects in your buckets, the CloudTrail logs for PUT and POST API
+     *       requests will include the following field as the name-value pair: "SSEApplied":"Default_SSE_S3""
+     *       (https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-encryption-faq.html). A bucket's
+     *       default SSE-KMS and dual-layer SSE-KMS record none, no record showing their value;</li>
+     *   <li>{@code aclRequired}, for a request that grants an ACL: {@code PutObjectAcl}, {@code PutBucketAcl}, and
+     *       a {@code PutObject} that sends an ACL other than {@code bucket-owner-full-control}, as the S3 User
+     *       Guide's table of {@code aclRequired} values for CloudTrail gives them ("Request grants ACL",
+     *       https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#aclrequired-s3). The
+     *       table's other rows are cross-account access an ACL authorized, which Floci does not evaluate.</li>
+     * </ul>
+     *
+     * @param size           the size of the object or part the call read or wrote, null when unknown
+     * @param requestHeader  the request's headers
+     * @param responseHeader the headers the call answered with
+     */
+    public static ObjectDetails objectDetails(String eventName, Long size, Function<String, String> requestHeader,
+                                              Function<String, String> responseHeader) {
+        return new ObjectDetails(grantsAcl(eventName, requestHeader),
+                OBJECT_SIZE_EVENTS.contains(eventName) ? size : null,
+                SSE_APPLIED_EVENTS.contains(eventName) ? sseApplied(requestHeader, responseHeader) : null);
+    }
+
+    private static String sseApplied(Function<String, String> requestHeader, Function<String, String> responseHeader) {
+        String requested = requestHeader.apply(SSE_HEADER);
+        if (requested != null) {
+            return REQUESTED_SSE.get(requested);
+        }
+        if (requestHeader.apply(SSE_CUSTOMER_ALGORITHM_HEADER) != null) {
+            return "SSE_C";
+        }
+        return "AES256".equals(responseHeader.apply(SSE_HEADER)) ? "Default_SSE_S3" : null;
+    }
+
+    private static boolean grantsAcl(String eventName, Function<String, String> requestHeader) {
+        if ("PutObjectAcl".equals(eventName) || "PutBucketAcl".equals(eventName)) {
+            return true;
+        }
+        if (!"PutObject".equals(eventName)) {
+            return false;
+        }
+        for (String header : ACL_HEADERS) {
+            String value = requestHeader.apply(header);
+            if (value != null && !(header.equals("x-amz-acl") && BUCKET_OWNER_FULL_CONTROL.equals(value))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
