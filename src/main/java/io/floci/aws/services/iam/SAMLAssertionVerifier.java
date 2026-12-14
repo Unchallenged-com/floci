@@ -58,7 +58,8 @@ final class SAMLAssertionVerifier {
      */
     private static final String TRANSITIVE_TAG_KEYS =
             "https://aws.amazon.com/SAML/Attributes/TransitiveTagKeys";
-    // The pattern AWS names in its error for a RoleSessionName attribute outside it.
+    // AWS's errors for an assertion without a RoleSessionName attribute and for one outside the pattern.
+    static final String ROLE_SESSION_NAME_REQUIRED = "RoleSessionName is required in AuthnResponse";
     static final String ROLE_SESSION_NAME_INVALID = "RoleSessionName in AuthnResponse must match [a-zA-Z_0-9+=,.@-]{2,64}";
     private static final Pattern ROLE_SESSION_NAME_PATTERN = Pattern.compile("[a-zA-Z_0-9+=,.@-]{2,64}");
 
