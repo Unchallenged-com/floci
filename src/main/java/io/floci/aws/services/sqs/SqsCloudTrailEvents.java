@@ -61,7 +61,7 @@ import java.util.Set;
  * every queue of the account ("the ARN field doesn't include a queue name and uses a wildcard (*) instead"),
  * a message's body is {@code HIDDEN_DUE_TO_SECURITY_REASONS} and its attributes {@code {}}, a receive's
  * {@code messageAttributeNames} are hidden each, and the result is recorded as for a management event, a batch's
- * failed entries in it.
+ * failed entries in it. A data plane call IAM enforcement refuses is recorded too ({@link #refusedDataEvent}).
  *
  * <p>Only calls made over SQS's JSON protocol are recorded: botocore's SQS model no longer carries
  * the Query protocol's member names, so a Query request cannot be read as the model's members.
@@ -218,6 +218,27 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
         }
         return event(operation, null, accessKeyId, region, request(routingContext), null, REFUSED,
                 refusalMessage(refusal), null);
+    }
+
+    /**
+     * The data event of a call IAM enforcement refused with {@code refusal} before SQS ran it, carrying
+     * {@code AccessDenied}, the message the refusal answered with and {@code "requestParameters": null}, as SQS
+     * records a refused management call and as records since 2024 of other services' refused data calls do, and
+     * naming the queue the call was refused on, as those records name their resource; null for a call that is not
+     * a data event.
+     */
+    @Override
+    public CloudTrailService.DataEventInput refusedDataEvent(String operation, String accessKeyId, String region,
+                                                             RoutingContext routingContext, Response refusal,
+                                                             JsonNode request) {
+        if (request == null || !CloudTrailEventCatalog.of("sqs").isDataEvent(operation)) {
+            return null;
+        }
+        HttpServerRequest current = request(routingContext);
+        return new CloudTrailService.DataEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
+                isReadOnly(operation), current == null ? null : RequestSourceAddress.of(current),
+                current == null ? null : current.getHeader("User-Agent"), REFUSED, refusalMessage(refusal),
+                List.of(queue(operation, request, region)), null);
     }
 
     /** The queue a {@code CreateQueue} that {@code response} answered created; null for any other call. */
