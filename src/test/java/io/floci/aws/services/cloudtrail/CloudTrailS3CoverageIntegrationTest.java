@@ -645,6 +645,35 @@ class CloudTrailS3CoverageIntegrationTest {
                 equalTo(0L));
     }
 
+    /**
+     * A failed call counts the error document S3 answers with as sent, a HEAD too, which sends it to a GET alone:
+     * S3's records of a failed HeadObject carry the size of the error a GetObject of the key is answered with.
+     */
+    @Test
+    void aFailedCallRecordsTheErrorDocumentAsTransferredOut() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-error-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        int missingKey = given().when().get("/" + bucket + "/missing.txt").then().statusCode(404)
+                .extract().asByteArray().length;
+        given().when().head("/" + bucket + "/missing.txt").then().statusCode(404);
+        int missingPolicy = given().when().get("/" + bucket + "?policy").then().statusCode(404)
+                .extract().asByteArray().length;
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("GetObject", "HeadObject", "GetBucketPolicy"));
+        List<Integer> sizes = List.of(missingKey, missingKey, missingPolicy);
+        for (int i = 0; i < records.size(); i++) {
+            assertThat(records.get(i).path("eventName").asString(), records.get(i).path("errorCode").asString(""),
+                    not(equalTo("")));
+            assertThat(records.get(i).path("eventName").asString(),
+                    records.get(i).path("additionalEventData").path("bytesTransferredOut").asLong(-1L),
+                    equalTo((long) sizes.get(i)));
+        }
+    }
+
     @Test
     void writesRecordTheEncryptionTheyAppliedAndTheAclTheyGranted() throws IOException {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
