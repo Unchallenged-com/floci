@@ -97,8 +97,8 @@ public class IamCloudTrailEvents implements ManagementEventSource {
 
     /**
      * The record of a call IAM enforcement refused with {@code refusal} before IAM ran it, named after the
-     * request's {@code Action} and carrying the code, message and request ID the refusal answered with; null
-     * for a request that names none.
+     * call the request names as the Query controller reads it ({@code Action}, else {@code Operation}) and
+     * carrying the code, message and request ID the refusal answered with; null for a request that names none.
      */
     @Override
     public CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
@@ -111,7 +111,7 @@ public class IamCloudTrailEvents implements ManagementEventSource {
     }
 
     /** The request ID a Query response answered with, and for a failed one its error's code and message. */
-    private record Answer(String requestId, String errorCode, String errorMessage) {
+    record Answer(String requestId, String errorCode, String errorMessage) {
 
         static Answer of(String xml, boolean failed) {
             String code = failed ? XmlParser.extractFirst(xml, "Code", null) : null;

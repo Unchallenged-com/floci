@@ -1,6 +1,7 @@
 package io.floci.aws.services.emr;
 
 import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.core.common.AvailabilityZones;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
@@ -671,6 +672,7 @@ public class EmrService implements Resettable, StoredResourceArns, ContainerTear
                 throw new AwsException("ValidationException", "The RunJobFlow request can contain InstanceFleets"
                         + " parameters or InstanceGroups parameters, but not both.", 400);
             }
+            checkGivenPolicies(cluster, cluster.getInstanceGroups());
             if (outOfStepConcurrencyRange(cluster.getStepConcurrencyLevel())) {
                 throw new AwsException("ValidationException",
                         stepConcurrencyOutOfRange(cluster.getStepConcurrencyLevel()), 400);
@@ -1977,6 +1979,7 @@ public class EmrService implements Resettable, StoredResourceArns, ContainerTear
             if (!cluster.getInstanceFleets().isEmpty()) {
                 throw new AwsException("ValidationException", fleetsAndGroupsApart(clusterId, "instance fleets"), 400);
             }
+            checkGivenPolicies(cluster, groups);
             List<String> ids = new ArrayList<>();
             for (EmrInstanceGroup group : groups) {
                 addGroup(cluster, group);
@@ -2918,6 +2921,7 @@ public class EmrService implements Resettable, StoredResourceArns, ContainerTear
             EmrCluster cluster = requireCluster(clusterId);
             rejectShutDownCluster(cluster, EmrService::jobFlowShutDownValidation);
             EmrInstanceGroup group = requireInstanceGroup(cluster, instanceGroupId);
+            requireAutoScalingRole(cluster);
             validateAutoScalingPolicy(policy, group.getInstanceGroupType());
             group.setAutoScalingPolicy(EmrAutomaticScaling.resolved(policy, clusterId).toString());
             clusterStore.put(clusterId, cluster);
@@ -3042,6 +3046,37 @@ public class EmrService implements Resettable, StoredResourceArns, ContainerTear
         long seconds = JsonNodes.longValue(idle);
         if (seconds < MIN_IDLE_TIMEOUT_SECONDS || seconds > MAX_IDLE_TIMEOUT_SECONDS) {
             throw new AwsException("ValidationException", IDLE_TIMEOUT_OUT_OF_RANGE, 400);
+        }
+    }
+
+    /**
+     * A cluster takes an automatic scaling policy only with the role that attaches it: "When you create a cluster that
+     * has an automatic scaling policy, you must use the --auto-scaling-role MyAutoScalingRole command to specify the
+     * IAM role for automatic scaling" (Management Guide). PutAutoScalingPolicy's refusal, the same on every instance
+     * group, is AWS's recorded one. No source gives RunJobFlow's or AddInstanceGroups', so theirs is Floci's reading,
+     * the same refusal.
+     */
+    private static void requireAutoScalingRole(EmrCluster cluster) {
+        if (cluster.getAutoScalingRole() == null || cluster.getAutoScalingRole().isBlank()) {
+            throw new AwsException("ValidationException", "Auto Scaling Role should be specified for the cluster",
+                    400);
+        }
+    }
+
+    /**
+     * The policies given with {@code groups}, as RunJobFlow and AddInstanceGroups give them, checked as
+     * PutAutoScalingPolicy checks one: the cluster's role first, then each policy on its group.
+     */
+    private static void checkGivenPolicies(EmrCluster cluster, List<EmrInstanceGroup> groups) {
+        if (groups.stream().noneMatch(group -> group.getAutoScalingPolicy() != null)) {
+            return;
+        }
+        requireAutoScalingRole(cluster);
+        for (EmrInstanceGroup group : groups) {
+            if (group.getAutoScalingPolicy() != null) {
+                validateAutoScalingPolicy(SNAPSHOT_MAPPER.readTree(group.getAutoScalingPolicy()),
+                        group.getInstanceGroupType());
+            }
         }
     }
 
@@ -5374,7 +5409,7 @@ public class EmrService implements Resettable, StoredResourceArns, ContainerTear
                 // RunJobFlow stored them as an object; one an earlier Floci stored without a zone gets the Region's.
             }
         }
-        return recorded != null && !recorded.isBlank() ? recorded : cluster.getRegion() + "a";
+        return recorded != null && !recorded.isBlank() ? recorded : AvailabilityZones.first(cluster.getRegion());
     }
 
     // The primary instance's: the first of the MASTER group or fleet, which ListInstances numbers before the others.

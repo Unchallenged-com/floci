@@ -270,7 +270,7 @@ Configured modes are the API default `authenticationType` plus `additionalAuthen
 |---|---|
 | API_KEY | Lookup by `ApiKey.id`, which is the key value (`da2-…`). Identity is absent (not `{}`). Default key expiry is 7 days when `expires` is omitted; stored `expires` is rounded down to the nearest hour. Create/UpdateApiKey require `expires` between 1 and 365 days from now (`ApiKeyValidityOutOfBoundsException`, 400). `deletes` is `expires` plus 60 days. |
 | AWS_IAM | Verifies a real header-signed SigV4 request (`appsync` service, fixed `/v1/apis/{apiId}/graphql` canonical path, 5-minute clock skew): the `Credential=` access key must resolve to a secret via `IamService`, and the signature must match. The legacy `test`/`test` pair is still emulator ALLOW, but it must be signed with secret `test` like any other key, and it is not a bypass. A temporary (`ASIA...`) credential must also present the `X-Amz-Security-Token` header issued with it, and a long-term key must present none, as on AWS. The `test` key takes any token. An unknown key is 403 and an unsigned one 401, and neither becomes the account-root identity. The checks run in AppSync's order. The scope's region is not checked: the query runs in its API's Region, whatever Region it is signed for. Known keys additionally evaluate `appsync:GraphQL`. |
-| Cognito / OIDC | JWT signature is verified, not just decoded. Cognito checks the token against the issuing user pool's own RS256 signing key (`alg`, `kid`, issuer, audience/`clientId`, expiry); OIDC checks it against the configured issuer's published JWKS (via OIDC discovery), the same way the HTTP API JWT authorizer does. Both fail closed: an unreachable issuer, unsupported algorithm (including `none`), unmatched `kid`, or bad signature is 401. OIDC as the sole mode still skips the token's own `iss` claim check, but the signature is always verified against the configured issuer's keys. OIDC identity is `{sub, issuer, claims}` (no `sourceIp`). |
+| Cognito / OIDC | JWT signature is verified, not just decoded. Cognito checks the token against the issuing user pool's own RS256 signing key (`alg`, `kid`, issuer, audience/`clientId`, expiry); OIDC checks it against the configured issuer's published JWKS (via OIDC discovery), the same way the HTTP API JWT authorizer does. Both fail closed: an unreachable issuer, unsupported algorithm (including `none`), missing or unmatched `kid`, or bad signature is 401, and a JWKS key declared for another purpose is never used (see [JWT signing keys](api-gateway.md#jwt-signing-keys)). OIDC as the sole mode still skips the token's own `iss` claim check, but the signature is always verified against the configured issuer's keys. OIDC identity is `{sub, issuer, claims}` (no `sourceIp`). |
 | Lambda | AppSync `isAuthorized` contract via `LambdaService.invoke` (not an API Gateway policy document). |
 
 SDL field auth: unmarked fields require the API **default** mode. Additional modes unlock fields tagged `@aws_api_key` / `@aws_iam` / `@aws_oidc` / `@aws_cognito_user_pools` / `@aws_lambda`. Multiple directives on a field are OR. Field-level directives override type-level. `@aws_auth` is allowed on `OBJECT \| FIELD_DEFINITION` and is ignored when additional modes exist.
@@ -489,6 +489,30 @@ are disabled. Supported response charsets are respected; a missing, blank, or un
 falls back to UTF-8. HTTPS keeps certificate and hostname verification enabled.
 HTTP resolver callbacks use separate batches so independent query fields can run concurrently;
 root mutation fields retain their selection order.
+
+VTL response templates render JSON. If the upstream body is a JSON object and the GraphQL
+field returns an object, a template can emit the body directly with `$ctx.result.body`.
+Bare non-JSON text causes a mapping error, a blank body yields `null`, and a JSON array is
+suited to a matching GraphQL list field.
+For a GraphQL `String` field that should contain the original HTTP response text, encode the
+body as a JSON string:
+
+```vtl
+$util.toJson($ctx.result.body)
+```
+
+To extract a value from a JSON response body, parse the body inside the template and encode
+the value the field should return:
+
+```vtl
+#set($body = $util.parseJson($ctx.result.body))
+$util.toJson($body.status)
+```
+
+Use the extraction example with a JSON object that contains `status`. Floci's
+`$util.parseJson` returns an empty map for malformed JSON or an empty string, so there is
+no `status` to extract in those cases. Choose a GraphQL field type compatible with the
+value the template emits, or convert the value explicitly before calling `$util.toJson`.
 
 Unsigned requests support public HTTP(S) endpoints and local development services on localhost
 or private container networks. Floci rejects IPv4 and IPv6 link-local addresses

@@ -3,7 +3,11 @@ package io.floci.aws.core.common;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The service condition keys each action takes that Floci reads from the request or from the resource it acts on,
@@ -24,6 +28,11 @@ final class RequestConditionKeys {
 
     private RequestConditionKeys() {}
 
+    /** The table's section {@code name} as the generator writes it; a missing node when it has none. */
+    static JsonNode section(String name) {
+        return TABLE.path(name);
+    }
+
     static boolean takes(String action, String key) {
         for (JsonNode taken : TABLE.path("actions").path(action)) {
             if (key.equals(JsonNodes.asText(taken))) {
@@ -31,6 +40,27 @@ final class RequestConditionKeys {
             }
         }
         return false;
+    }
+
+    /**
+     * The name the table gives a request's members under: its operation's, {@code <namespace>:<Operation>}, where the
+     * table gives an operation AWS authorizes under another action's name apart, with the keys its own request carries,
+     * none included (Bedrock's Converse, authorized as {@code bedrock:InvokeModel}, carries its guardrail and its tier
+     * in its body, not InvokeModel's headers, and StartAsyncInvoke no tier at all); else its action's.
+     */
+    static String entry(String action, String operation) {
+        return operation != null && !operation.equals(action) && TABLE.path("actions").has(operation)
+                ? operation : action;
+    }
+
+    /**
+     * The values of the request member at {@code member} that leave its place in a format of members, and the
+     * separator before it, out ({@code DRAFT}, of a guardrail's version); empty when none.
+     */
+    static Set<String> omitted(String entry, String member) {
+        Set<String> values = new HashSet<>();
+        TABLE.path("omittedPlaces").path(entry).path(member).forEach(value -> values.add(JsonNodes.asText(value)));
+        return values;
     }
 
     /** The dotted paths of the request members that carry {@code key} for {@code action}; empty when none. */
@@ -48,12 +78,95 @@ final class RequestConditionKeys {
     }
 
     /**
+     * The keys {@code action} takes that hold the caller's account, read from no member: the Service Authorization
+     * Reference gives {@code kms:CallerAccount} as "based on the AWS account ID of the caller". Empty when none.
+     */
+    static List<String> callerAccountKeys(String action) {
+        List<String> keys = new ArrayList<>();
+        for (JsonNode key : TABLE.path("callerAccountKeys")) {
+            if (takes(action, JsonNodes.asText(key))) {
+                keys.add(JsonNodes.asText(key));
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * The value each key {@code action} takes holds where its request gives none: the KMS developer guide gives
+     * {@code kms:PolicyName} as {@code default} on a request without a PolicyName, and {@code kms:EncryptionAlgorithm}
+     * as {@code SYMMETRIC_DEFAULT}, the algorithm an Encrypt without one and every data key operation uses. Empty when
+     * none.
+     */
+    static Map<String, String> defaults(String action) {
+        Map<String, String> defaults = new LinkedHashMap<>();
+        TABLE.path("memberDefaults").path(action).properties()
+                .forEach(entry -> defaults.put(entry.getKey(), JsonNodes.asText(entry.getValue())));
+        return defaults;
+    }
+
+    /**
+     * The value {@code key} takes for {@code action} for each value of its member that gives it one, the member's value
+     * as the request is read ({@code true} for a boolean): the KMS developer guide's page on creating multi-Region
+     * primary keys gives {@code kms:MultiRegionKeyType} on CreateKey as {@code PRIMARY} where its MultiRegion is true.
+     * Empty when the key holds its member's value as it is.
+     */
+    static Map<String, String> memberValues(String action, String key) {
+        Map<String, String> values = new LinkedHashMap<>();
+        TABLE.path("memberValues").path(action).path(key).properties()
+                .forEach(entry -> values.put(entry.getKey(), JsonNodes.asText(entry.getValue())));
+        return values;
+    }
+
+    /**
+     * The members {@code key} takes the names of where its request has them, of those its member holds:
+     * {@code kms:GrantConstraintType}, the encryption context constraints of a grant, not its SourceArn. Empty when the
+     * key takes every one.
+     */
+    static Set<String> memberNames(String key) {
+        Set<String> names = new HashSet<>();
+        TABLE.path("memberNames").path(key).forEach(name -> names.add(JsonNodes.asText(name)));
+        return names;
+    }
+
+    /**
+     * The start of the name {@code key} holds, given by its member as that name or as an ARN ending in it:
+     * {@code alias/} for {@code kms:RequestAlias}, a key identifier that is an alias name or alias ARN. Null when the
+     * key holds the member's value as it is.
+     */
+    static String namePrefix(String key) {
+        JsonNode prefix = TABLE.path("namePrefixes").path(key);
+        return prefix.isString() ? JsonNodes.asText(prefix) : null;
+    }
+
+    /**
+     * The keys {@code action}, a part of an operation checked as several, takes whether the operation's parts are
+     * checked on the same resource: {@code kms:ReEncryptOnSameKey} on {@code kms:ReEncryptFrom} and
+     * {@code kms:ReEncryptTo}. Empty for an action taking none.
+     */
+    static List<String> sameResourceKeys(String action) {
+        List<String> keys = new ArrayList<>();
+        TABLE.path("sameResourceKeys").path(action).forEach(key -> keys.add(JsonNodes.asText(key)));
+        return keys;
+    }
+
+    /**
      * The protocol a request for {@code action} is read in, the one botocore gives the SDK client whose model gives its
      * members ({@code rest-xml}); null without one.
      */
     static String protocol(String action) {
         JsonNode protocol = TABLE.path("protocols").path(action);
         return protocol.isString() ? JsonNodes.asText(protocol) : null;
+    }
+
+    /**
+     * The list of a request for {@code action} whose entries AWS authorizes one by one ({@code Entries} of
+     * {@code events:PutEvents}, whose response gives each entry's own refusal), so a key read from a field of each
+     * entry ({@code Entries.*.Source}) holds one entry's value and each entry is checked with its own; null for an
+     * action of no such list.
+     */
+    static String entryList(String action) {
+        JsonNode list = TABLE.path("entryLists").path(action);
+        return list.isString() ? JsonNodes.asText(list) : null;
     }
 
     /** The botocore shape of the request member at {@code member} of {@code action}; null when the table has none. */
@@ -69,6 +182,39 @@ final class RequestConditionKeys {
     static String type(String action, String member) {
         JsonNode type = TABLE.path("memberTypes").path(action).path(member);
         return type.isString() ? JsonNodes.asText(type) : null;
+    }
+
+    /**
+     * The resource {@code action}'s {@code key}, whose value is an ARN, is the ARN of, as the request resources table
+     * spells one, where the request names it by a name or an id in the member the key is read from: the cluster ECS's
+     * {@code cluster} names, the secret Secrets Manager's {@code SecretId} names. Null when the table gives none.
+     */
+    static RequestResourceMembers.Resource arnResource(String action, String key) {
+        return ArnResources.RESOURCES.getOrDefault(action, Map.of()).get(key);
+    }
+
+    /** The {@code arnKeyResources} section, read once, each entry as the request resources table reads a resource. */
+    private static final class ArnResources {
+
+        private static final Map<String, Map<String, RequestResourceMembers.Resource>> RESOURCES = read();
+
+        private ArnResources() {}
+
+        private static Map<String, Map<String, RequestResourceMembers.Resource>> read() {
+            Map<String, Map<String, RequestResourceMembers.Resource>> resources = new LinkedHashMap<>();
+            TABLE.path("arnKeyResources").properties().forEach(action -> {
+                Map<String, RequestResourceMembers.Resource> keys = new LinkedHashMap<>();
+                action.getValue().properties().forEach(key -> {
+                    if (!takesArns(key.getKey()) || members(action.getKey(), key.getKey()).size() != 1) {
+                        throw new IllegalStateException("The request condition key table gives " + key.getKey()
+                                + " of " + action.getKey() + " a resource, no key holding an ARN read from one member");
+                    }
+                    keys.put(key.getKey(), RequestResourceMembers.resourceOf(action.getKey(), key.getValue()));
+                });
+                resources.put(action.getKey(), Map.copyOf(keys));
+            });
+            return Map.copyOf(resources);
+        }
     }
 
     /** Whether the Service Reference gives {@code key} an ARN, or a list of them, as its value. */

@@ -47,12 +47,13 @@ public final class CloudTrailShapes {
     private static final Pattern INTEGER = Pattern.compile("[+-]?\\d+");
 
     /**
-     * A timestamp as CloudTrail writes one in an IAM record's {@code responseElements}, as the IAM
-     * events of the CloudTrail log file examples do ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
-     * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
+     * A timestamp as CloudTrail writes one in an IAM or STS record's {@code responseElements}: ISO 8601
+     * to the second, as records of eventVersion 1.11, the version Floci writes, do
+     * ({@code "createDate": "2026-09-27T00:14:38Z"}). The CloudTrail and IAM guides' examples
+     * ({@code "Jul 19, 2023 9:25:09 PM"}, {@code "Feb 12, 2025, 11:16:48 PM"}) show earlier versions' forms.
      */
     private static final DateTimeFormatter RECORD_TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
      * A timestamp as CloudTrail writes one in the {@code responseElements} of most JSON services' records, with a
@@ -472,7 +473,7 @@ public final class CloudTrailShapes {
      * A scalar as its shape types it; a value that does not read as its type is kept as the text
      * sent. A timestamp is rewritten only in a result, as CloudTrail writes one there.
      */
-    private static JsonNode scalar(String type, String value, boolean inResult) {
+    private JsonNode scalar(String type, String value, boolean inResult) {
         if (value == null) {
             return null;
         }

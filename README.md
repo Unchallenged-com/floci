@@ -156,7 +156,7 @@ services:
 | Variable | Default | Description |
 |---|---|---|
 | `FLOCI_SERVICES_UI_ENABLED` | `true` | Enable the console sidecar |
-| `FLOCI_SERVICES_UI_IMAGE` | `floci/floci-ui:0.9.0` | Console image to run |
+| `FLOCI_SERVICES_UI_IMAGE` | `floci/floci-ui:0.11.0` | Console image to run |
 | `FLOCI_SERVICES_UI_CONTAINER_NAME` | `floci-ui` | Name of the sidecar container |
 | `FLOCI_SERVICES_UI_PORT` | `4500` | Host port the console is published on |
 | `FLOCI_SERVICES_UI_BIND_ADDRESS` | _(none)_ | Host interface that port is published on. Unset publishes on every interface; set `127.0.0.1` when Floci's own port is loopback-only |
@@ -370,7 +370,7 @@ For operation-level compatibility, see the [Services Overview](https://floci.io/
 | AppConfig | In-process | Applications, environments, profiles, hosted versions, deployments |
 | AppConfigData | In-process | Configuration sessions and dynamic configuration retrieval |
 | Bedrock | In-process | Guardrail lifecycle, versions, and tags, plus a seeded foundation model and inference profile catalog, on the control plane |
-| Bedrock Runtime | In-process stub | Dummy Converse and InvokeModel responses for local development |
+| Bedrock Runtime | In-process stub, OpenAI-compatible proxy, or a local command | Converse, ConverseStream and InvokeModel; with the `cli` backend also InvokeModelWithResponseStream |
 | Bedrock AgentCore | In-process stub | Stateful control plane (agent runtimes, gateways, memory, workload identity); canned InvokeAgentRuntime responses |
 | EKS | Real Docker, mock mode available | k3s clusters with live Kubernetes API server |
 | MWAA | Real Docker, mock mode available | Real Apache Airflow (LocalExecutor) + Postgres metadata DB per environment; web/CLI proxy; S3-backed DAG sync |
@@ -477,14 +477,14 @@ See [Security Group Port Publishing](docs/services/ec2.md#security-group-port-pu
 
 ## Persistence and Storage Modes
 
-Floci lets you balance performance and durability to suit your workflow. Configure the default mode with `FLOCI_STORAGE_MODE`, or override storage per service.
+Floci lets you balance performance and durability to suit your workflow. Configure the mode with `FLOCI_STORAGE_MODE` (default `memory`), or override storage per service.
 
 | Mode | Behavior | Best for | Durability |
 |---|---|---|:---:|
 | `memory` | Entirely in RAM. Data is lost when the container stops. | CI and ephemeral tests | None |
-| `persistent` | Loaded at startup and flushed to disk immediately on every write operation. | Simple local state preservation with immediate persistence | Medium |
-| `hybrid` | In-memory performance with periodic async flushing every 5 seconds. | Local development | Good |
-| `wal` | Write-ahead log. Every mutation is logged before responding. | Maximum durability | Highest |
+| `persistent` | Loaded at startup and written to disk on every change. Append-heavy stores (CloudWatch Logs events, metric datapoints, the S3 object index) are journaled and compacted instead. | Simple local state preservation with immediate persistence | Medium |
+| `hybrid` | In-memory performance with periodic async flushing: every 5 seconds by default, 15 for CloudWatch Logs, configurable per service. | Local development | Good |
+| `wal` | Write-ahead log. Every mutation is appended to the log before responding, and the log is compacted every 30 seconds by default. | Maximum durability | Highest |
 
 Use `memory` for fast test runs. Use `hybrid` when you want state preserved across container restarts without much overhead.
 

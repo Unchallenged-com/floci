@@ -70,6 +70,7 @@ import io.floci.aws.services.eks.model.Nodegroup;
 import io.floci.aws.services.eks.model.OidcIdentity;
 import io.floci.aws.services.eks.model.ResourcesVpcConfig;
 import io.floci.aws.services.eks.model.StorageConfig;
+import io.floci.aws.testing.HelperShellFixture;
 import io.floci.aws.testing.ParallelLocks;
 import io.floci.aws.testing.ThreadStates;
 import io.floci.aws.testutil.LogCapture;
@@ -458,6 +459,53 @@ class EksClusterManagerTest {
         assertTrue(script.contains("mount --make-rshared /"));
         assertTrue(script.contains("exec /bin/k3s"));
         assertFalse(script.contains("bash"), "the k3s image has no bash, only busybox sh");
+    }
+
+    @Test
+    void nodeEntrypointInAUserNamespaceLeavesTheRootCgroupAndSetsTheKubeletGate(@TempDir Path dir) throws Exception {
+        int exit = runNodeEntrypoint(dir, "         0       1001          1\n         1     165536      65536\n");
+
+        assertEquals(0, exit, HelperShellFixture.output(dir));
+        assertEquals(List.of("server", "--disable=traefik",
+                        "--kubelet-arg=feature-gates=KubeletInUserNamespace=true"),
+                Files.readAllLines(dir.resolve("k3s-args")), HelperShellFixture.output(dir));
+        // The kubelet cannot create kubepods beside processes in the root cgroup, and k3s does not
+        // move them itself in a user namespace.
+        assertEquals(List.of("1", "7"), Files.readAllLines(dir.resolve("cgroup/init/cgroup.procs")));
+        assertEquals("+cpuset +cpu +io +memory +pids\n",
+                Files.readString(dir.resolve("cgroup/cgroup.subtree_control")));
+    }
+
+    @Test
+    void nodeEntrypointOutsideAUserNamespaceOnlyStartsK3s(@TempDir Path dir) throws Exception {
+        int exit = runNodeEntrypoint(dir, "         0          0 4294967295\n");
+
+        assertEquals(0, exit, HelperShellFixture.output(dir));
+        assertEquals(List.of("server", "--disable=traefik"), Files.readAllLines(dir.resolve("k3s-args")),
+                HelperShellFixture.output(dir));
+        // On a rootful daemon k3s moves itself out of the root cgroup.
+        assertFalse(Files.exists(dir.resolve("cgroup/init")));
+        assertFalse(Files.exists(dir.resolve("cgroup/cgroup.subtree_control")));
+    }
+
+    /**
+     * Runs the node entrypoint as Floci starts it, with {@code uidMap} as the process's uid map, a cgroup v2
+     * root holding two processes, a mount that succeeds and a k3s that records its arguments.
+     */
+    private static int runNodeEntrypoint(Path dir, String uidMap) throws Exception {
+        Path cgroup = Files.createDirectory(dir.resolve("cgroup"));
+        Files.writeString(cgroup.resolve("cgroup.controllers"), "cpuset cpu io memory pids\n");
+        Files.writeString(cgroup.resolve("cgroup.procs"), "1\n7\n");
+        Path bin = Files.createDirectory(dir.resolve("bin"));
+        // echo is what xargs runs.
+        HelperShellFixture.linkHostTools(bin, List.of("grep", "mkdir", "xargs", "echo", "sed"));
+        HelperShellFixture.writeTool(bin, "mount", "exit 0\n");
+        HelperShellFixture.writeTool(bin, "k3s", "printf '%s\\n' \"$@\" > '" + dir.resolve("k3s-args") + "'\n");
+        String script = EksClusterManager.nodeEntrypointScript(
+                Files.writeString(dir.resolve("uid_map"), uidMap).toString(), cgroup.toString(),
+                bin.resolve("k3s").toString());
+        return HelperShellFixture.run(new String[]{"sh", "-c", script, "floci-k3s", "server", "--disable=traefik"},
+                dir, Map.of("PATH", bin.toString()));
     }
 
     @Test
@@ -912,6 +960,29 @@ class EksClusterManagerTest {
             cluster.setDockerName("floci-eks-demo");
 
             assertEquals(without, manager.runsWithoutServiceLb(cluster));
+        }
+
+        /**
+         * The prefixes a running node hands its pods are those its pod network label names, not those the cluster
+         * leases: a node started on k3s's network, or for an external CNI, holds its lease but hands out none.
+         */
+        @Test
+        void aNodesRunningPodPrefixesAreThoseOfThePodNetworkItWasStartedWith() {
+            Cluster cluster = cluster();
+            cluster.setDockerName("floci-eks-demo");
+            cluster.setNodePodPrefixes(List.of("10.0.1.240/28", "10.0.1.224/28"));
+            when(lifecycleManager.findByName("floci-eks-demo"))
+                    .thenReturn(Optional.of(survivingVpcPodNode("cid-1", "10.0.1.240/28,10.0.1.224/28")));
+
+            assertEquals(List.of("10.0.1.240/28", "10.0.1.224/28"), manager.runningPodPrefixes(cluster));
+
+            when(lifecycleManager.findByName("floci-eks-demo")).thenReturn(Optional.of(containerFromJson(
+                    "{\"Id\":\"cid-1\",\"Labels\":{\"io.floci.eks.pod-network\":\"flannel\"}}")));
+            assertEquals(List.of(), manager.runningPodPrefixes(cluster));
+
+            // Not found, as a failed Docker lookup is too: unknown, not k3s's network.
+            when(lifecycleManager.findByName("floci-eks-demo")).thenReturn(Optional.empty());
+            assertNull(manager.runningPodPrefixes(cluster));
         }
 
         private void stubFreshStart(String containerId, int allocatedPort) {
@@ -4001,6 +4072,21 @@ class EksClusterManagerTest {
                     ? autoMode.builtInPools(cluster) : customPool(pools)));
         }
 
+        @Test
+        void autoModeWorkerImageOnlyReturnsArchitecturesWithARegisteringKubelet() {
+            Cluster cluster = autoModeCluster(true);
+            EksClusterManager mixed = autoModeManager("src/test/resources/eks/auto-mode-x86-kubelet-catalog.yaml");
+            Ec2ImageCatalog catalog = mixed.imageCatalog();
+
+            assertEquals(Optional.of("ami-eks-worker-x86-64"),
+                    EksClusterManager.autoModeWorkerImage(catalog, cluster.getVersion(), "amd64")
+                            .map(image -> image.imageId));
+            assertTrue(EksClusterManager.autoModeWorkerImage(catalog, cluster.getVersion(), "arm64").isEmpty());
+            assertTrue(EksClusterManager.autoModeWorkerImage(catalog, cluster.getVersion(), "unknown").isEmpty());
+            assertTrue(EksClusterManager.autoModeWorkerImage(autoModeManager(null).imageCatalog(),
+                    cluster.getVersion(), "amd64").isEmpty());
+        }
+
         /**
          * Auto Mode's pass moves the taint as the cluster's NodePools change, and writes the node only when its taint
          * should change: an amd64 pool with a self-registering x86_64 image taints the untainted node, a pool then
@@ -4016,10 +4102,15 @@ class EksClusterManagerTest {
             JsonNode untainted = node(name, "");
             JsonNode tainted = node(name, "{\"key\": \"node-role.kubernetes.io/control-plane\", \"effect\": \"NoSchedule\"}");
 
-            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64"), Map.of(name, untainted));
-            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64"), Map.of(name, tainted));
-            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64 arm64"), Map.of(name, tainted));
-            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64 arm64"), Map.of(name, untainted));
+            Map<String, Ec2ImageCatalog.CatalogImage> workerImages = autoMode.autoModeWorkerImages(cluster);
+            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64"), Map.of(name, untainted),
+                    workerImages);
+            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64"), Map.of(name, tainted),
+                    workerImages);
+            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64 arm64"), Map.of(name, tainted),
+                    workerImages);
+            autoMode.applyControlPlaneTaint(cluster, "container-1", customPool("amd64 arm64"), Map.of(name, untainted),
+                    workerImages);
 
             InOrder order = Mockito.inOrder(autoMode);
             order.verify(autoMode).execInContainerForResult("container-1", new String[]{"kubectl", "taint", "node",
@@ -5955,38 +6046,25 @@ class EksClusterManagerTest {
         }
 
         @Test
-        void theServiceAccountIsReadAsKubectlPrintsIt() {
-            doReturn(new ContainerExec.Result(0L, "{\"kind\":\"ServiceAccount\"}", "a warning", false)).when(manager)
+        void theServiceAccountsAreReadAsKubectlPrintsThem() {
+            doReturn(new ContainerExec.Result(0L, "{\"kind\":\"List\"}", "a warning", false)).when(manager)
                     .execInContainerSeparatingStderr(anyString(), any(), anyInt());
 
-            assertEquals(EksClusterManager.ServiceAccountRead.found("{\"kind\":\"ServiceAccount\"}"),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
+            assertEquals(EksClusterManager.ServiceAccountRead.found("{\"kind\":\"List\"}"),
+                    manager.serviceAccounts(cluster, 30));
             verify(manager).execInContainerSeparatingStderr("server-1", new String[]{"kubectl",
-                    "--request-timeout=2s", "get", "serviceaccount", "checkout", "--namespace", "payments",
-                    "--output", "json"}, 2);
+                    "--request-timeout=30s", "get", "serviceaccounts", "--all-namespaces", "--output", "json"}, 30);
         }
 
-        @Test
-        void aServiceAccountThatDoesNotExistIsAbsent() {
-            doReturn(new ContainerExec.Result(1L, "",
-                    "Error from server (NotFound): serviceaccounts \"checkout\" not found", false)).when(manager)
-                    .execInContainerSeparatingStderr(anyString(), any(), anyInt());
-
-            assertEquals(EksClusterManager.ServiceAccountRead.absent(),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
-        }
-
-        /** A failed read says nothing about the service account, so it is not taken for an absent one. */
+        /** A failed read says nothing about the service accounts, so it is not taken for a cluster with none. */
         @Test
         void aReadThatFailsOrTimesOutFails() {
             doReturn(new ContainerExec.Result(1L, "", "Unable to connect to the server", false),
                     new ContainerExec.Result(-1L, "{", "", true)).when(manager)
                     .execInContainerSeparatingStderr(anyString(), any(), anyInt());
 
-            assertEquals(EksClusterManager.ServiceAccountRead.failed(),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
-            assertEquals(EksClusterManager.ServiceAccountRead.failed(),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
+            assertEquals(EksClusterManager.ServiceAccountRead.failed(), manager.serviceAccounts(cluster, 30));
+            assertEquals(EksClusterManager.ServiceAccountRead.failed(), manager.serviceAccounts(cluster, 30));
         }
 
         @Test
@@ -5994,16 +6072,14 @@ class EksClusterManagerTest {
             doThrow(new IllegalStateException("container gone")).when(manager)
                     .execInContainerSeparatingStderr(anyString(), any(), anyInt());
 
-            assertEquals(EksClusterManager.ServiceAccountRead.failed(),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
+            assertEquals(EksClusterManager.ServiceAccountRead.failed(), manager.serviceAccounts(cluster, 30));
         }
 
         @Test
         void aClusterWithNoContainerIsNotAsked() {
             cluster.setContainerId(null);
 
-            assertEquals(EksClusterManager.ServiceAccountRead.absent(),
-                    manager.serviceAccount(cluster, "payments", "checkout", 2));
+            assertEquals(EksClusterManager.ServiceAccountRead.absent(), manager.serviceAccounts(cluster, 30));
             verify(manager, never()).execInContainerSeparatingStderr(any(), any(), anyInt());
         }
     }
@@ -6126,12 +6202,94 @@ class EksClusterManagerTest {
             assertEquals(2, manager.getJoinedInstances(cluster).size());
             assertEquals(4, commands.getAllValues().size());
             for (int offset : List.of(0, 2)) {
-                assertTrue(commands.getAllValues().get(offset)[2].contains("kubectl apply -f -"));
+                assertTrue(commands.getAllValues().get(offset)[2].contains("kubectl create -f -"));
                 String[] patch = commands.getAllValues().get(offset + 1);
                 assertEquals("--subresource=status", patch[4]);
                 assertTrue(patch[7].contains("KubeletReady"));
                 assertTrue(patch[7].contains("\"memory\":\"4096Mi\""));
+                assertTrue(patch[7].contains("\"allocatable\":{\"cpu\":\"2\",\"memory\":\"4096Mi\",\"pods\":\"110\"}"));
             }
+        }
+
+        @Test
+        void aFailedUpdateOfAnExistingNodeLeavesItForTheNextJoinAttempt() {
+            Cluster cluster = clusterNamed("retry-cluster", "retry-container");
+            Instance inst = createInstance("i-retry", "us-east-1a", "t3.medium", "x86_64", "10.0.1.85");
+            List<String[]> commands = new ArrayList<>();
+            AtomicInteger statusPatches = new AtomicInteger();
+            doAnswer(inv -> {
+                String[] command = inv.getArgument(1);
+                commands.add(command);
+                if (command.length > 2 && command[2].contains("kubectl create -f -")) {
+                    return new ContainerExec.Result(1L, "", "Error from server (AlreadyExists): nodes \""
+                            + manager.deriveInstanceNodeName(inst, "us-east-1") + "\" already exists", false);
+                }
+                if (command.length > 4 && "--subresource=status".equals(command[4])
+                        && statusPatches.getAndIncrement() == 0) {
+                    return new ContainerExec.Result(1L, "", "status write failed", false);
+                }
+                return new ContainerExec.Result(0L, "", "", false);
+            }).when(manager).execInContainerForResult(eq("retry-container"), any(), anyInt());
+
+            assertThrows(IllegalStateException.class, () -> manager.joinInstance(cluster, inst));
+            assertFalse(manager.isInstanceJoined(cluster, inst.getInstanceId()));
+            assertTrue(commands.stream().noneMatch(command -> command.length > 1 && "delete".equals(command[1])));
+
+            manager.joinInstance(cluster, inst);
+            assertTrue(manager.isInstanceJoined(cluster, inst.getInstanceId()));
+        }
+
+        @Test
+        void aFailedStatusWriteRemovesOnlyTheNodeCreatedByThatJoin() {
+            Cluster cluster = clusterNamed("new-cluster", "new-container");
+            Instance inst = createInstance("i-new", "us-east-1a", "t3.medium", "x86_64", "10.0.1.86");
+            List<String[]> commands = new ArrayList<>();
+            doAnswer(inv -> {
+                String[] command = inv.getArgument(1);
+                commands.add(command);
+                if (command.length > 4 && "--subresource=status".equals(command[4])) {
+                    return new ContainerExec.Result(1L, "", "status write failed", false);
+                }
+                return new ContainerExec.Result(0L, "", "", false);
+            }).when(manager).execInContainerForResult(eq("new-container"), any(), anyInt());
+
+            assertThrows(IllegalStateException.class, () -> manager.joinInstance(cluster, inst));
+
+            assertFalse(manager.isInstanceJoined(cluster, inst.getInstanceId()));
+            assertTrue(commands.stream().anyMatch(command -> command.length > 1 && "delete".equals(command[1])
+                    && manager.deriveInstanceNodeName(inst, "us-east-1").equals(command[3])));
+        }
+
+        @Test
+        void replayPreservesOperatorTaintsOnAnExistingAutoModeNode() {
+            Cluster cluster = clusterNamed("auto-cluster", "live-container");
+            Instance inst = createInstance("i-0auto1234567890ad", "us-east-1a", "t3.medium", "x86_64", "10.0.1.83");
+            inst.setTags(List.of(new Tag(EksAutoModeCompute.MANAGED_LAUNCH_TAG, EksAutoModeCompute.MANAGED_LAUNCH)));
+            inst.setUserData("apiVersion: node.eks.aws/v1alpha1\nkind: NodeConfig\nspec:\n  kubelet:\n    flags:\n"
+                    + "    - --register-with-taints=CriticalAddonsOnly:NoSchedule\n");
+            doReturn(new ContainerExec.Result(0L, "", "", false)).when(manager)
+                    .execInContainerForResult(eq("live-container"), any(), anyInt());
+            manager.joinInstance(cluster, inst);
+
+            List<String[]> commands = new ArrayList<>();
+            doAnswer(inv -> {
+                String[] command = inv.getArgument(1);
+                commands.add(command);
+                if (command.length > 2 && command[2].contains("kubectl create -f -")) {
+                    return new ContainerExec.Result(1L, "", "Error from server (AlreadyExists): nodes \""
+                            + inst.getInstanceId() + "\" already exists", false);
+                }
+                return new ContainerExec.Result(0L, "", "", false);
+            }).when(manager).execInContainerForResult(eq("recreated-container"), any(), anyInt());
+
+            manager.registerAllJoinedNodes(cluster, "recreated-container");
+
+            assertTrue(manager.isInstanceJoined(cluster, inst.getInstanceId()));
+            assertTrue(commands.stream().noneMatch(command -> String.join(" ", command).contains("kubectl apply -f -")));
+            assertTrue(commands.stream().anyMatch(command -> command.length > 6 && "patch".equals(command[1])
+                    && "--type=merge".equals(command[4]) && !command[6].contains("\"taints\"")));
+            assertTrue(commands.stream().anyMatch(command -> command.length > 3 && "taint".equals(command[1])
+                    && String.join(" ", command).contains("io.floci.eks/no-kubelet:NoSchedule")));
         }
 
         @Test
@@ -6183,8 +6341,12 @@ class EksClusterManagerTest {
             String applyScript = commands.getAllValues().getFirst()[2];
             assertTrue(applyScript.contains("\"name\":\"i-0auto1234567890ab\""), applyScript);
             assertTrue(applyScript.contains("\"kubernetes.io/hostname\":\"i-0auto1234567890ab\""), applyScript);
+            assertTrue(applyScript.contains("\"unschedulable\":true"), applyScript);
+            assertTrue(applyScript.contains("\"key\":\"io.floci.eks/no-kubelet\""), applyScript);
+            assertTrue(applyScript.contains("\"effect\":\"NoSchedule\""), applyScript);
             String[] patch = commands.getAllValues().get(1);
             assertEquals("i-0auto1234567890ab", patch[3]);
+            assertTrue(patch[7].contains("\"allocatable\":{\"cpu\":\"2\",\"memory\":\"4096Mi\",\"pods\":\"0\"}"), patch[7]);
             assertTrue(patch[7].contains("{\"type\":\"InternalIP\",\"address\":\"10.0.1.80\"},"
                     + "{\"type\":\"InternalDNS\",\"address\":\"ip-10-0-1-80.ec2.internal\"},"
                     + "{\"type\":\"Hostname\",\"address\":\"ip-10-0-1-80.ec2.internal\"}"), patch[7]);

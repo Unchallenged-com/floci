@@ -14,6 +14,7 @@ import io.floci.aws.services.lambda.model.InvocationType;
 import io.floci.aws.services.lambda.model.InvokeResult;
 import io.floci.aws.services.secretsmanager.SecretsManagerService;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.stepfunctions.JsonataEvaluator;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,8 +79,9 @@ class EventBridgeV2LambdaDeliveryTest {
         sqsService = mock(SqsService.class);
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         Clock clock = Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC);
-        delivery = new EventBridgeV2Delivery(sqsService, mock(SnsService.class), lambdaService, config, clock,
-                new JsonataEvaluator(MAPPER), role, (duration, scope) -> false);
+        delivery = new EventBridgeV2Delivery(sqsService, mock(SqsJsonHandler.class),
+                mock(SnsService.class), lambdaService, config, clock,
+                new JsonataEvaluator(MAPPER), role, (duration, scope) -> false, () -> service);
         service = EventBridgeV2DeliveryFixture.service(delivery, clock);
         bus = service.createEventBus(json("{\"Name\":\"orders\"}"), REGION).getArn();
         when(lambdaService.invoke(any(), any(), any(), any(), any(), any(), any()))
@@ -129,8 +131,8 @@ class EventBridgeV2LambdaDeliveryTest {
             "arn:aws:sqs:us-east-1:123456789012:q|Target resource account (123456789012) must match the subscriber "
                     + "account (000000000000)",
             "arn:aws:kinesis:us-east-1:000000000000:stream/s|Floci delivers EventBridge V2 events only to Amazon SQS "
-                    + "queues, Amazon SNS topics and AWS Lambda functions; "
-                    + "arn:aws:kinesis:us-east-1:000000000000:stream/s is not one.",
+                    + "queues, Amazon SNS topics, AWS Lambda functions, EventBridge V2 event buses and the universal "
+                    + "target aws-sdk:sqs:sendMessage; arn:aws:kinesis:us-east-1:000000000000:stream/s is not one.",
             "arn:aws:sns:us-east-1:000000000000:a:b|InvokeConfiguration.TargetArn: TargetArn resource must be of the "
                     + "form {topicName}",
             "arn:aws:sns:us-east-1:000000000000:a/b|InvokeConfiguration.TargetArn: TargetArn resource must be of the "

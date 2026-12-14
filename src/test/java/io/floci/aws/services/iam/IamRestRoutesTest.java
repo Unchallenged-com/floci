@@ -85,6 +85,24 @@ class IamRestRoutesTest {
         assertEquals(Optional.empty(), own.operation("svc", "POST", "/tagging", null));
     }
 
+    /**
+     * A literal of a route matches a character outside RFC 3986's unreserved set percent-encoded too, as the Jobs data
+     * plane's {@code /jobs/$next} may be sent {@code /jobs/%24next}, which the router decodes to it.
+     */
+    @Test
+    void aLiteralMatchesItsReservedCharactersPercentEncoded() {
+        IamRestRoutes next = routes(ROUTES.replace("\"GetRoot\":",
+                "\"StartNext\": {\"method\": \"PUT\", \"requestUri\": \"/things/{ThingName}/jobs/$next\"}, "
+                        + "\"GetRoot\":"));
+        for (String path : List.of("/things/web/jobs/$next", "/things/web/jobs/%24next")) {
+            IamRestRoutes.Match match = next.match("svc", "PUT", path, null).orElseThrow();
+            assertEquals("StartNext", match.operation());
+            assertEquals(Map.of("ThingName", "web"), match.labels());
+        }
+        assertEquals(Optional.empty(), next.match("svc", "PUT", "/things/web/jobs/%2524next", null));
+        assertEquals(Optional.empty(), next.match("svc", "PUT", "/things/web/jobs/next", null));
+    }
+
     @Test
     void anAlternativeOfNoKnownMethodIsRejected() {
         String alternative = ROUTES.replace("\"requestUri\": \"/things/\"",
@@ -99,6 +117,54 @@ class IamRestRoutesTest {
                 "\"requestUri\": \"/things/\", \"alternatives\": [{\"requestUri\": \"/other\", "
                         + "\"located\": {\"member\": \"header\"}}]");
         assertThrows(IllegalStateException.class, () -> routes(alternative));
+    }
+
+    /**
+     * A route may say where it locates members, as S3 Tables' Iceberg REST endpoint names its table bucket as its
+     * {@code {prefix}}: in a label of its own path, in its query, or at a position of its JSON body, as a rename names
+     * its table's ({@code body.source.name}). A label its path does not hold, or a body position with no key, is
+     * refused.
+     */
+    @Test
+    void aRouteLocatesMembersInALabelOfItsOwnPathOrInItsQuery() {
+        String getThing = "\"GetThing\": {\"method\": \"GET\", \"requestUri\": \"/things/{ThingName}\"";
+        IamRestRoutes located = routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": {\"name\": \"{ThingName}\", \"owner\": \"?owner\", "
+                        + "\"group\": \"body.thing.group\"}"));
+        assertEquals(Map.of("name", "{ThingName}", "owner", "?owner", "group", "body.thing.group"),
+                located.match("svc", "GET", "/things/web", null).orElseThrow().located());
+        assertEquals(Map.of(), routes.match("svc", "GET", "/things/web", null).orElseThrow().located());
+
+        assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": {\"name\": \"{Other}\"}")));
+        for (String position : List.of("body.", "body..group", "bodything")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                    getThing + ", \"located\": {\"group\": \"" + position + "\"}")), position);
+        }
+        assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": \"{ThingName}\"")));
+    }
+
+    /**
+     * A route may list the actions every request of it needs besides its operation's, each with the resource types it
+     * acts on, as S3 Tables' Iceberg loadTable needs {@code s3tables:GetTableData} on a table; a route listing none
+     * needs none. A list that is not one of actions with their types is refused.
+     */
+    @Test
+    void aRouteListsTheActionsEveryRequestOfItNeedsBesidesItsOperations() {
+        String getThing = "\"GetThing\": {\"method\": \"GET\", \"requestUri\": \"/things/{ThingName}\"";
+        IamRestRoutes listed = routes(ROUTES.replace(getThing,
+                getThing + ", \"companions\": [{\"action\": \"svc:GetPart\", \"types\": [\"part\"]}]"));
+        assertEquals(List.of(IamAuthorizedActions.Companion.onEveryRequest("svc:GetPart", List.of("part"))),
+                listed.match("svc", "GET", "/things/web", null).orElseThrow().companions());
+        assertEquals(List.of(), routes.match("svc", "GET", "/things/web", null).orElseThrow().companions());
+
+        for (String companions : List.of("[]", "\"svc:GetPart\"", "[\"svc:GetPart\"]", "[{}]",
+                "[{\"action\": \"GetPart\", \"types\": [\"part\"]}]", "[{\"action\": \"svc:GetPart\"}]",
+                "[{\"action\": \"svc:GetPart\", \"types\": []}]")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                    getThing + ", \"companions\": " + companions)), companions);
+        }
     }
 
     private final IamRestRoutes routes = routes(ROUTES);
@@ -124,6 +190,44 @@ class IamRestRoutesTest {
 
         assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace("\"svc\": {\"credentialScope\": \"svc\",",
                 "\"svc\": {\"credentialScope\": \"svc\", \"documented\": \"a page\",")));
+    }
+
+    /**
+     * A documented model's routes may spell the value a label carries otherwise than the member it locates there holds
+     * it: Glue's Iceberg REST endpoint spells a catalog ID's {@code /} as {@code :}, the {@code :} after an account it
+     * leads with as it is, and a request naming no catalog ID as {@code :}, which carries no value at all.
+     */
+    @Test
+    void aDocumentedModelsLabelIsReadAsItsMemberHoldsIt() {
+        IamRestRoutes vendored = IamRestRoutes.vendored();
+        String tables = "/namespaces/db/tables/t";
+        assertEquals(Map.of("namespace", "db", "table", "t"),
+                vendored.match("glue", "GET", "/iceberg/v1/catalogs/:" + tables, null).orElseThrow().labels());
+        assertEquals("s3tablescatalog/bucket", vendored.match("glue", "GET",
+                "/iceberg/v1/catalogs/s3tablescatalog:bucket" + tables, null).orElseThrow().labels().get("catalog"));
+        assertEquals("123456789012:rmscatalog1/db1", vendored.match("glue", "GET",
+                "/iceberg/v1/catalogs/123456789012:rmscatalog1:db1" + tables, null).orElseThrow().labels()
+                .get("catalog"));
+        assertEquals("111122223333", vendored.match("glue", "GET", "/iceberg/v1/catalogs/111122223333" + tables, null)
+                .orElseThrow().labels().get("catalog"));
+        // A model spelling none gives its labels as the path does.
+        assertEquals(Map.of("ThingName", "a.b~c"), routes.match("svc", "GET", "/things/a.b~c", null).orElseThrow()
+                .labels());
+
+        String spelled = "\"svc\": {\"credentialScope\": \"svc\", "
+                + "\"documented\": {\"page\": \"https://docs.example/svc\", \"spelled\": %s},";
+        IamRestRoutes swapped = routes(ROUTES.replace("\"svc\": {\"credentialScope\": \"svc\",",
+                spelled.formatted("{\"ThingName\": {\"absent\": \"-\", \"path\": {\".\": \"~\", \"~\": \".\"}}}")));
+        assertEquals(Map.of("ThingName", "a~b.c"), swapped.match("svc", "GET", "/things/a.b~c", null).orElseThrow()
+                .labels());
+        assertEquals(Map.of(), swapped.match("svc", "GET", "/things/-", null).orElseThrow().labels());
+        for (String invalid : List.of("[]", "{\"name\": {\"path\": {}}}",
+                "{\"name\": {\"absent\": \"\", \"path\": {}}}",
+                "{\"name\": {\"absent\": \":\", \"path\": {\"/\": \"::\"}}}",
+                "{\"name\": {\"absent\": \":\", \"path\": {\"/\": \":\", \".\": \":\"}}}")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(
+                    "\"svc\": {\"credentialScope\": \"svc\",", spelled.formatted(invalid))), invalid);
+        }
     }
 
     /**

@@ -125,6 +125,14 @@ without a label filter continue to return the latest version of each parameter.
 | `ModifyDocumentPermission` | Share a document with other accounts, or stop sharing it |
 | `DescribeDocumentPermission` | List the accounts a document is shared with |
 
+Floci also serves AWS-managed documents, which a client references without creating them. `DescribeDocument`
+and `GetDocument` answer them, `ListDocuments` lists them under `Owner` `Amazon`, and `CreateDocument` refuses
+their names with `InvalidDocumentName`.
+
+| AWS-managed document | Type | Behaviour |
+|---|---|---|
+| `AWS-UpdateSSMAgent` | `Command` | The document State Manager associates to update the agent. Floci has no agent to update, so the document is available and associable but never runs. |
+
 With IAM enforcement on, creating an Automation runbook whose content names its `assumeRole` as a role ARN also needs
 `iam:PassRole` on that role for `ssm.amazonaws.com`, as AWS checks it at creation. The content is read as JSON, or as
 YAML when `DocumentFormat` is `YAML`. A runbook
@@ -144,6 +152,10 @@ request is made in.
 | `UpdateAssociation` | Change an association's name, document version, targets, parameters or schedule, and raise its version |
 | `DeleteAssociation` | Delete an association by ID, or by document name and instance |
 | `ListAssociations` | List associations, filtered by `AssociationFilterList` |
+
+`CreateAssociation` resolves `Name` against the AWS-managed documents as well as the caller's own, so an
+association to `AWS-UpdateSSMAgent` needs no document of its own. Only a managed `Command` document takes that
+path; a managed session document still answers `InvalidDocument`.
 
 ### Service settings and maintenance windows
 
@@ -244,7 +256,7 @@ documents, KMS session encryption, and S3 or CloudWatch session logging are outs
 
 ## Run Command Execution
 
-`SendCommand` supports the `AWS-RunShellScript` document. For EC2 instances launched by Floci in real Docker mode, Floci creates the command invocation, returns the command response, and then runs the script asynchronously inside the target instance container. Callers observe completion through `GetCommandInvocation`. `stdout`, `stderr`, response code, start time, and end time are recorded on the invocation.
+`SendCommand` supports the `AWS-RunShellScript` document. For EC2 instances launched by Floci in real Docker mode, Floci creates the command invocation, returns the command response, and then runs the script asynchronously inside the target instance container, with that container's privileges: unprivileged unless the operator allows privileged instances ([EC2: Instance Execution Model](ec2.md#instance-execution-model)). Callers observe completion through `GetCommandInvocation`. `stdout`, `stderr`, response code, start time, and end time are recorded on the invocation.
 
 For public `SendCommand`, set `TimeoutSeconds` to a delivery/start allowance from 30 to
 2,592,000 seconds. The default is 3,600 seconds. Floci does not automatically expire
@@ -421,7 +433,26 @@ AWS requires `Type` when a parameter is created. Floci differs here: a create wi
 parameter's ARN, as AWS does. A read without `WithDecryption` (`GetParameter`, `GetParameters`,
 `GetParametersByPath`, `GetParameterHistory`) returns that ciphertext, the same one on every read
 of a version, and KMS `Decrypt` with that context returns the plaintext. With `WithDecryption`
-the plaintext is returned.
+the plaintext is returned: Parameter Store has KMS decrypt the value, which is the key's use
+`GetKeyLastUsage` reports.
+
+With `FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`, a read with `WithDecryption` needs the
+caller's `kms:Decrypt` on the key, whichever of the four reads it is. The AWS KMS developer guide:
+"When you use WithDecryption, Parameter Store calls the AWS KMS Decrypt operation on your behalf",
+and "To decrypt either type of SecureString parameter value, the user needs kms:Decrypt
+permission". The request is checked as one Parameter Store makes for the caller, with
+`kms:ViaService` naming Parameter Store's endpoint in the Region and
+`kms:EncryptionContext:PARAMETER_ARN` the parameter's ARN, against the caller's policies and the
+key's. A caller without it gets `AccessDeniedException` with status 400, as the Systems Manager
+user guide gives the error. The `aws/ssm` key needs no permission: the user guide says it "grants
+Decrypt permission to all IAM principals in the AWS account". A key KMS refuses to use, disabled
+or pending deletion, fails the read with `InvalidKeyId` and KMS's message ("Parameter Store
+returns an InvalidKeyId exception with a detailed error message from AWS KMS"), and
+`GetParameters` lists such a parameter in
+`InvalidParameters` instead: "A SecureString whose KMS key is disabled or deleted is listed in
+InvalidParameters instead". Which reads need what, when, and the context
+come from the generated table's `forwarded` entries ([IAM](iam.md)), from the developer guide's
+Parameter Store page (`tools/aws/fetch_ssm_kms_permissions.py` vendors its sentences).
 
 !!! note
     The encryption applies to what the API returns, not to storage: Floci saves each
@@ -430,7 +461,9 @@ the plaintext is returned.
 
     A `KeyId` that Floci's KMS cannot use, which AWS would refuse on `PutParameter`, is accepted,
     and such a parameter is returned unencrypted. So is a value over KMS's 4096-byte limit, and a
-    parameter version stored before Floci encrypted `SecureString` values.
+    parameter version stored before Floci encrypted `SecureString` values. A read with
+    `WithDecryption` returns such a value as stored where KMS holds no key by that `KeyId`; one KMS
+    holds but refuses, such as a disabled key, fails the read with `InvalidKeyId` as above.
 
     AWS encrypts every Advanced `SecureString` with the AWS Encryption SDK, so its value is the
     SDK's encrypted message. Floci encrypts an Advanced value up to 4096 bytes with a plain KMS

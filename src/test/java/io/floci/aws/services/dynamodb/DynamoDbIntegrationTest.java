@@ -1278,8 +1278,7 @@ class DynamoDbIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo("1 validation error detected: Value at 'RequestItems' failed to satisfy "
-                    + "constraint: Member must have length greater than or equal to 1"));
+            .body("message", equalTo("The requestItems parameter is required for BatchWriteItem"));
     }
 
     @Test
@@ -1909,30 +1908,38 @@ class DynamoDbIntegrationTest {
             .body("Table.GlobalSecondaryIndexes", nullValue());
     }
 
-    /**
-     * AWS DynamoDB DeleteTable returns the table description with its current status (ACTIVE)
-     * at the time of the call. The transition to DELETING happens asynchronously after the response.
-     *
-     * @see <a href="https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_DeleteTable.html">DeleteTable API Reference</a>
-     */
     @Test
     @Order(26)
-    void deleteTableReturnsActiveStatus() {
+    void deleteTableAnswersWithoutTheSchemaOrIndexes() {
         given()
             .header("X-Amz-Target", "DynamoDB_20120810.CreateTable")
             .contentType(DYNAMODB_CONTENT_TYPE)
             .body("""
                 {
                     "TableName": "DeleteStatusTestTable",
-                    "KeySchema": [{"AttributeName": "id", "KeyType": "HASH"}],
-                    "AttributeDefinitions": [{"AttributeName": "id", "AttributeType": "S"}]
+                    "BillingMode": "PAY_PER_REQUEST",
+                    "KeySchema": [{"AttributeName": "id", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
+                    "AttributeDefinitions": [{"AttributeName": "id", "AttributeType": "S"},
+                                             {"AttributeName": "sk", "AttributeType": "S"},
+                                             {"AttributeName": "g", "AttributeType": "S"}],
+                    "GlobalSecondaryIndexes": [{"IndexName": "gsi1", "KeySchema": [{"AttributeName": "g", "KeyType": "HASH"}],
+                                                "Projection": {"ProjectionType": "ALL"}}],
+                    "LocalSecondaryIndexes": [{"IndexName": "lsi1",
+                                               "KeySchema": [{"AttributeName": "id", "KeyType": "HASH"},
+                                                             {"AttributeName": "g", "KeyType": "RANGE"}],
+                                               "Projection": {"ProjectionType": "ALL"}}],
+                    "VectorIndexes": [{"IndexName": "vec1", "VectorAttribute": {"AttributeName": "emb"},
+                                       "Projection": {"ProjectionType": "ALL"}, "Dimensions": 3,
+                                       "DistanceFunction": "COSINE"}],
+                    "StreamSpecification": {"StreamEnabled": true, "StreamViewType": "KEYS_ONLY"}
                 }
                 """)
         .when()
             .post("/")
         .then()
             .statusCode(200)
-            .body("TableDescription.TableStatus", equalTo("ACTIVE"));
+            .body("TableDescription.TableStatus", equalTo("ACTIVE"))
+            .body("TableDescription.VectorIndexes.size()", equalTo(1));
 
         given()
             .header("X-Amz-Target", "DynamoDB_20120810.DeleteTable")
@@ -1944,7 +1951,19 @@ class DynamoDbIntegrationTest {
             .post("/")
         .then()
             .statusCode(200)
-            .body("TableDescription.TableStatus", equalTo("ACTIVE"));
+            .body("TableDescription.TableStatus", equalTo("DELETING"))
+            .body("TableDescription.TableName", equalTo("DeleteStatusTestTable"))
+            .body("TableDescription.TableId", notNullValue())
+            .body("TableDescription.BillingModeSummary.BillingMode", equalTo("PAY_PER_REQUEST"))
+            .body("TableDescription.StreamSpecification.StreamViewType", equalTo("KEYS_ONLY"))
+            .body("TableDescription.LatestStreamArn", notNullValue())
+            .body("TableDescription", not(hasKey("KeySchema")))
+            .body("TableDescription", not(hasKey("AttributeDefinitions")))
+            .body("TableDescription", not(hasKey("CreationDateTime")))
+            .body("TableDescription", not(hasKey("WarmThroughput")))
+            .body("TableDescription", not(hasKey("GlobalSecondaryIndexes")))
+            .body("TableDescription", not(hasKey("LocalSecondaryIndexes")))
+            .body("TableDescription", not(hasKey("VectorIndexes")));
     }
 
     @Test
@@ -2003,7 +2022,7 @@ class DynamoDbIntegrationTest {
             .post("/")
         .then()
             .statusCode(200)
-            .body("TableDescription.TableStatus", equalTo("ACTIVE"));
+            .body("TableDescription.TableStatus", equalTo("DELETING"));
 
         // Verify it's gone
         given()
@@ -6152,7 +6171,7 @@ given()
             BatchGetItem   | {"RequestItems": {"bad!name": {"Keys": [{"pk": {"S": "a"}}]}}, "ReturnConsumedCapacity": "BOGUS"} | 2 validation errors detected: Value '{"bad!name":{"Keys":[{"pk":{"S":"a"}}]}}' at 'requestItems' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 255, Member must have length greater than or equal to 3, Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+]; Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]
             BatchGetItem   | {"RequestItems": {"Missing": {"Keys": []}}} | 1 validation error detected: Value at 'RequestItems.Missing.member.Keys' failed to satisfy constraint: Member must have length greater than or equal to 1
             BatchWriteItem | {"RequestItems": {"Missing": [{"PutRequest": {"Item": {"pk": {"S": "x"}}}}]}, "ReturnConsumedCapacity": "BOGUS", "ReturnItemCollectionMetrics": "BOGUS2"} | 2 validation errors detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]; Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]
-            BatchWriteItem | {"RequestItems": {"bad!name": [{"PutRequest": {"Item": {"pk": {"S": "x"}}}}]}} | 1 validation error detected: Value '{"bad!name":[{"PutRequest":{"Item":{"pk":{"S":"x"}}}}]}' at 'requestItems' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 255, Member must have length greater than or equal to 3, Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+]
+            BatchWriteItem | {"RequestItems": {"bad!name": [{"PutRequest": {"Item": {"pk": {"S": "x"}}}}]}} | 1 validation error detected: Value '{bad!name=[WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=x, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null)]}' at 'requestItems' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 255, Member must have length greater than or equal to 3, Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+]
             """)
     void itemAndBatchCallsReportTheirNewerChecksInsideTheEnvelope(String operation, String body, String message) {
         given()

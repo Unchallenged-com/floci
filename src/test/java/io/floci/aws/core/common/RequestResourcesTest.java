@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +52,30 @@ class RequestResourcesTest {
                     : Optional.empty();
         }
     };
+
+    /**
+     * The ARN a request names fills each variable of its type's format with the request's value, an empty one
+     * included, as an npm package with no scope "has the empty string for the namespace field"; and names nothing when
+     * the request leaves a variable out or the table has no such type, rather than every resource.
+     */
+    @Test
+    void aNamedArnFillsEveryVariableOfItsTypesFormat() {
+        Map<String, String> npm = Map.of("DomainName", "d", "RepositoryName", "r", "PackageFormat", "npm",
+                "PackageNamespace", "", "PackageName", "left-pad");
+        assertEquals(Optional.of("arn:aws-cn:codeartifact:cn-north-1:111122223333:package/d/r/npm//left-pad"),
+                RequestResources.namedArn("codeartifact", "package", npm, "aws-cn", "cn-north-1", "111122223333"));
+        assertEquals(Optional.of("arn:aws:codeartifact:us-east-1:111122223333:repository/d/r"),
+                RequestResources.namedArn("codeartifact", "repository", npm, "aws", "us-east-1", "111122223333"));
+
+        Map<String, String> unnamed = new HashMap<>(npm);
+        unnamed.remove("PackageName");
+        assertEquals(Optional.empty(),
+                RequestResources.namedArn("codeartifact", "package", unnamed, "aws", "us-east-1", "111122223333"));
+        assertEquals(Optional.empty(),
+                RequestResources.namedArn("codeartifact", "unknown", npm, "aws", "us-east-1", "111122223333"));
+        assertEquals(Optional.empty(),
+                RequestResources.namedArn("unknown", "package", npm, "aws", "us-east-1", "111122223333"));
+    }
 
     @Test
     void sqsGetQueueUrlNamesTheOwnerAndIgnoresAnUnrelatedQueueUrl() {
@@ -304,6 +329,41 @@ class RequestResourcesTest {
         assertEquals(expected, RequestResources.ofBody("ec2:DeleteVpcEndpoints", JacksonConfig.jsonMapper().readTree(
                 "{\"VpcEndpointIds\":[\"vpce-11111111\",\"vpce-22222222\",\"vpce-11111111\"]}"),
                 "aws", "us-east-1", "000000000000", null));
+    }
+
+    /**
+     * A Glue request naming a catalog of nested catalogs by its ID names the database and table under the catalog's
+     * path, in the account the ID leads with, and that account's root catalog; an ID of an account alone, or a request
+     * naming none, names that account's default catalog's. Another account's is named as its ARN would be, in that
+     * account and as the caller's, whichever the handler acts on.
+     */
+    @Test
+    void aGlueCatalogIdPutsItsPathBeforeTheDatabaseAndItsAccountOnEachArn() throws Exception {
+        String own = "arn:aws:glue:us-east-1:000000000000:";
+        List<String> federated = List.of(own + "database/s3tablescatalog/bucket/ns", own + "catalog",
+                own + "table/s3tablescatalog/bucket/ns/t");
+        List<String> rooted = List.of(own + "database/ns", own + "catalog", own + "table/ns/t");
+        assertEquals(federated, getTable("\"CatalogId\":\"s3tablescatalog/bucket\","));
+        assertEquals(federated, getTable("\"CatalogId\":\"000000000000:s3tablescatalog/bucket\","));
+        assertEquals(rooted, getTable("\"CatalogId\":\"000000000000\","));
+        assertEquals(rooted, getTable(""));
+        assertEquals(rooted, getTable("\"CatalogId\":null,"));
+        assertEquals(rooted, getTable("\"CatalogId\":\"\","));
+        String other = "arn:aws:glue:us-east-1:111122223333:";
+        assertEquals(List.of(other + "database/s3tablescatalog/bucket/ns", own + "database/s3tablescatalog/bucket/ns",
+                other + "catalog", own + "catalog", other + "table/s3tablescatalog/bucket/ns/t",
+                own + "table/s3tablescatalog/bucket/ns/t"),
+                getTable("\"CatalogId\":\"111122223333:s3tablescatalog/bucket\","));
+        // What a create makes is in the catalog it names, as the AWS CLI's create-table makes it.
+        assertEquals(List.of(own + "table/s3tablescatalog/my-catalog/my-database/my-table"),
+                RequestResources.created("glue:CreateTable", null, JacksonConfig.jsonMapper().readTree(
+                        "{\"CatalogId\":\"000000000000:s3tablescatalog/my-catalog\",\"DatabaseName\":\"my-database\","
+                                + "\"TableInput\":{\"Name\":\"my-table\"}}"), "aws", "us-east-1", "000000000000"));
+    }
+
+    private static List<String> getTable(String catalog) throws Exception {
+        return RequestResources.ofBody("glue:GetTable", JacksonConfig.jsonMapper().readTree(
+                "{" + catalog + "\"DatabaseName\":\"ns\",\"Name\":\"t\"}"), "aws", "us-east-1", "000000000000", null);
     }
 
     @Test

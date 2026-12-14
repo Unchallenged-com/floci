@@ -1,6 +1,7 @@
 package io.floci.aws.services.rds;
 
 import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.core.common.AvailabilityZones;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
@@ -131,6 +132,8 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
     private static final int REPORTED_CLUSTER_ZONES = 3;
     /** Value AWS reports as the OwningService of a secret RDS manages. */
     private static final String MANAGED_SECRET_OWNING_SERVICE = "rds";
+    /** The AWS managed key an instance created with StorageEncrypted and no KmsKeyId is encrypted with. */
+    private static final String DEFAULT_RDS_KMS_KEY_ALIAS = "alias/aws/rds";
     private static final List<ManagedClusterParameterGroup> MANAGED_CLUSTER_PARAMETER_GROUPS = List.of(
             managedDefault("aurora-mysql5.7"),
             managedDefault("aurora-mysql8.0"),
@@ -556,7 +559,7 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
 
     @Override
     public void stopManagedContainers() {
-        // EmulatorLifecycle stops the RDS proxy and container managers after preparing all services.
+        // The ordered shutdown hooks handle shutdown. beforeReset handles reset.
     }
 
     public void shutdownInstanceStarts() {
@@ -609,6 +612,12 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
         synchronized (instanceCreationLock) {
             instanceStartDrain = null;
         }
+    }
+
+    @Override
+    public void beforeReset() {
+        proxyManager.stopAllForReset();
+        containerManager.stopAllForReset();
     }
 
     @Override
@@ -871,7 +880,8 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
                 dbName, dbInstanceClass, allocatedStorage, iamEnabled, paramGroupName,
                 dbSubnetGroupName, dbClusterIdentifier, availabilityZone, multiAz,
                 manageMasterUserPassword, masterUserSecretKmsKeyId, tags, vpcSecurityGroupIds,
-                optionGroupName, region, autoMinorVersionUpgrade, settings, publiclyAccessible,
+                optionGroupName, region, autoMinorVersionUpgrade,
+                withDefaultKmsKey(settings, dbClusterIdentifier), publiclyAccessible,
                 requestedPort, deletionProtection, true);
     }
 
@@ -1832,7 +1842,7 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
                 // Both regions must belong to the ARN's partition; changing its prefix must
                 // not make a snapshot from another partition eligible for copying.
                 if (!regionResolver.partitionForRegion(targetRegion).equals(parsed.partition())
-                        || !regionResolver.partitionForRegion(parsed.region()).equals(parsed.partition())
+                        || !regionResolver.inRegionPartition(parsed)
                         || !"rds".equals(parsed.service())
                         || !parsed.resource().startsWith("snapshot:")) {
                     throw new IllegalArgumentException("not an RDS snapshot ARN");
@@ -3397,6 +3407,34 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
     }
 
     /**
+     * The standby zone of a Multi-AZ instance. No create or modify parameter carries it: RDS joins
+     * the instance to a second zone of its DB subnet group, so the pairing follows the primary zone.
+     * It takes the group's zone order from {@link #defaultClusterAvailabilityZones} so an instance
+     * and a cluster cannot disagree about which zone comes first.
+     */
+    public String standbyAvailabilityZone(DbInstance instance) {
+        // A cluster member takes its zone from the cluster, which reports the pairing on its own, and a
+        // blank identifier means standalone everywhere else, so it has to mean standalone here too.
+        if (!instance.isMultiAz() || isClusterMember(instance)) {
+            return null;
+        }
+        String region = instance.getDbInstanceArn() != null
+                ? regionResolver.regionOf(instance.getDbInstanceArn()) : regionResolver.getDefaultRegion();
+        String primary = instance.getAvailabilityZone() != null
+                ? instance.getAvailabilityZone()
+                : AvailabilityZones.defaultForArn(instance.getDbInstanceArn(), config);
+        return defaultClusterAvailabilityZones(instance.getSubnetAvailabilityZones(), region).stream()
+                .filter(zone -> !zone.equals(primary))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean isClusterMember(DbInstance instance) {
+        String clusterIdentifier = instance.getDbClusterIdentifier();
+        return clusterIdentifier != null && !clusterIdentifier.isBlank();
+    }
+
+    /**
      * A restore, unlike a create, may name zones outside its DB subnet group, as Aurora accepts them, and
      * refuses a zone the region does not have with Aurora's capacity fault rather than the create's error.
      */
@@ -3664,7 +3702,7 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
             return Map.of();
         }
         AwsArnUtils.Arn arn = AwsArnUtils.parse(resourceArn);
-        if (!regionResolver.partitionForRegion(arn.region()).equals(arn.partition())
+        if (!regionResolver.inRegionPartition(arn)
                 || arn.resource().indexOf(':') < 0) {
             return Map.of();
         }
@@ -4514,7 +4552,9 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
 
     /**
      * The events of {@code region}: an event belongs to the region its source ARN names. An event
-     * recorded without a source ARN stays visible everywhere, as before.
+     * recorded without a source ARN stays visible everywhere, as before. One whose source ARN does not
+     * parse or names no region belongs to the default region ({@link RegionResolver#regionOf}), not to
+     * every region that asks.
      */
     public List<RdsEvent> describeEvents(String region, String sourceIdentifier, String sourceType,
                                          Instant startTime, Instant endTime, Integer durationMinutes) {
@@ -4525,7 +4565,7 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
                 : effectiveEnd.minusSeconds((durationMinutes != null ? durationMinutes : 60) * 60L);
         return events.scan(_ -> true).stream()
                 .filter(event -> region == null || event.sourceArn() == null
-                        || region.equals(AwsArnUtils.regionOrDefault(event.sourceArn(), region)))
+                        || region.equals(regionResolver.regionOf(event.sourceArn())))
                 .filter(event -> sourceIdentifier == null || sourceIdentifier.equals(event.sourceIdentifier()))
                 .filter(event -> sourceType == null || sourceType.equals(event.sourceType()))
                 .filter(event -> !event.date().isBefore(effectiveStart) && !event.date().isAfter(effectiveEnd))
@@ -4697,6 +4737,15 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
         // A new subnet group can move the instance to another VPC, so the groups are checked against that VPC.
         DbSubnetGroup newSubnetGroup = isBlank(dbSubnetGroupName)
                 ? null : getDbSubnetGroup(dbSubnetGroupName, effectiveRegion);
+        if (newSubnetGroup != null && !isClusterMember(instance)) {
+            Collection<String> zones = newSubnetGroup.getSubnetAvailabilityZones().values();
+            if (!zones.contains(instance.getAvailabilityZone())
+                    || (instance.isMultiAz() && zones.stream().filter(Objects::nonNull).distinct().count() < 2)) {
+                throw new AwsException("InvalidVPCNetworkStateFault",
+                        "DB subnet group " + dbSubnetGroupName
+                                + " must cover the primary Availability Zone and, for Multi-AZ, a secondary zone.", 400);
+            }
+        }
         String vpcIdAfter = newSubnetGroup != null ? newSubnetGroup.getVpcId() : instance.getVpcId();
         RdsSecurityGroups.requireInVpc(ec2Service, effectiveRegion, vpcSecurityGroupIds, vpcIdAfter);
         // The old VPC's groups cannot follow the instance to another one, so it gets the groups the request
@@ -5077,6 +5126,21 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
             throw kmsKeyNotAccessible(kmsKeyId);
         }
         return key.getArn();
+    }
+
+    /**
+     * The settings of a {@code CreateDBInstance} request. A standalone instance created with
+     * {@code StorageEncrypted} and no {@code KmsKeyId} is encrypted with the account's default RDS key,
+     * which a live account reports as the instance's {@code KmsKeyId}; the alias is resolved to the key
+     * ARN with any other key. An instance in a DB cluster takes no default. Only the API request gets it:
+     * a read replica follows its source and a CloudFormation instance keeps ignoring {@code KmsKeyId}.
+     */
+    private DbInstanceSettings withDefaultKmsKey(DbInstanceSettings settings, String dbClusterIdentifier) {
+        if (!isBlank(settings.kmsKeyId()) || !Boolean.TRUE.equals(settings.storageEncrypted())
+                || !isBlank(dbClusterIdentifier) || kmsService == null) {
+            return settings;
+        }
+        return settings.withKmsKeyId(DEFAULT_RDS_KMS_KEY_ALIAS);
     }
 
     private static AwsException kmsKeyNotAccessible(String kmsKeyId) {
@@ -9422,13 +9486,27 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
         return modifyDbSubnetGroup(name, subnetIds, regionResolver.getDefaultRegion());
     }
 
-    public DbSubnetGroup modifyDbSubnetGroup(String name, List<String> subnetIds, String region) {
+    public synchronized DbSubnetGroup modifyDbSubnetGroup(String name, List<String> subnetIds, String region) {
         DbSubnetGroup existing = getDbSubnetGroup(name, region);
         if (subnetIds == null || subnetIds.isEmpty()) {
             throw new AwsException("InvalidParameterValue",
                     "SubnetIds must contain at least one subnet.", 400);
         }
         DbSubnetGroup group = buildSubnetGroup(name, existing.getDescription(), subnetIds, effectiveRegion(region));
+        Collection<String> zones = group.getSubnetAvailabilityZones().values();
+        Set<String> removedZones = new HashSet<>(existing.getSubnetAvailabilityZones().values());
+        removedZones.removeAll(zones);
+        for (DbInstance instance : listDbInstances(null, region)) {
+            if (!name.equals(instance.getDbSubnetGroupName()) || isClusterMember(instance)) {
+                continue;
+            }
+            String standby = standbyAvailabilityZone(instance);
+            if (removedZones.contains(instance.getAvailabilityZone())
+                    || (standby != null && removedZones.contains(standby))) {
+                throw new AwsException("SubnetAlreadyInUse",
+                        "The DB subnet is already in use in the Availability Zone.", 400);
+            }
+        }
         group.setTags(existing.getTags());
         putSubnetGroupForScope(
                 currentAccountId(), effectiveRegion(region), name, group);
@@ -12784,7 +12862,7 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
             effectiveAvailabilityZone = subnetAvailabilityZones.values().stream()
                     .filter(Objects::nonNull)
                     .findFirst()
-                    .orElse(config.defaultAvailabilityZone());
+                    .orElse(AvailabilityZones.defaultFor(region, config));
         } else if (!subnetAvailabilityZones.containsValue(effectiveAvailabilityZone)) {
             throw new AwsException("InvalidVPCNetworkStateFault",
                     "Availability Zone " + effectiveAvailabilityZone

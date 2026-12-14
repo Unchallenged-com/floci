@@ -3,6 +3,7 @@ package io.floci.aws.core.common;
 import io.floci.aws.core.common.TagOnCreate.TagSet;
 import io.floci.aws.core.common.TagOnCreate.Tagging;
 import io.floci.aws.testing.MockQueryRequests;
+import io.floci.aws.testutil.UrlEncodedTagSets;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedHashMap;
@@ -519,6 +520,26 @@ class TagOnCreateTest {
                 .tagKeys());
     }
 
+    /**
+     * Elastic Load Balancing's 2012-06-01 RemoveTags lists its keys as structures holding a key alone, {@code
+     * Tags.member.N.Key}, which ElbClassicQueryHandler reads from 1 to the first number with none; the 2015-12-01 API's
+     * {@code TagKeys.member.N} under the same action is read as before. A key under another spelling is a list apart.
+     */
+    @Test
+    void classicLoadBalancingRemoveTagsIsCheckedWithTheKeysItsStructuresHold() {
+        assertEquals(List.of(List.of("owner", "env"), List.of("owner", "env", "past")),
+                TagOnCreate.of("elasticloadbalancing:RemoveTags", form("Action=RemoveTags&LoadBalancerNames.member.1=lb"
+                        + "&Tags.member.1.Key=owner&Tags.member.2.Key=env&Tags.member.4.Key=past")).orElseThrow()
+                        .tagKeys());
+        assertEquals(List.of(List.of("owner"), List.of("junk")), TagOnCreate.of("elasticloadbalancing:RemoveTags",
+                form("Action=RemoveTags&LoadBalancerNames.member.1=lb&Tags.member.1.Key=owner&tags.member.1.key=junk"))
+                .orElseThrow().tagKeys());
+        assertEquals(List.of(List.of("team")), TagOnCreate.of("elasticloadbalancing:RemoveTags",
+                form("Action=RemoveTags&ResourceArns.member.1=arn&TagKeys.member.1=team")).orElseThrow().tagKeys());
+        assertEquals(List.of(Map.of("aws:TagKeys", List.of("owner"))), contexts("elasticloadbalancing:RemoveTags",
+                json("{\"LoadBalancerNames\":[\"lb\"],\"Tags\":[{\"Key\":\"owner\"}]}")));
+    }
+
     /** A body's list of keys sent as an object is read by its values, as the Logs and KMS handlers iterate it. */
     @Test
     void aListOfKeysSentAsAnObjectIsReadByItsValues() {
@@ -770,6 +791,24 @@ class TagOnCreateTest {
         assertEquals(own, TagOnCreate.conditionContext(tagging, "s3:PutObjectTagging", tagging.sets().getFirst(),
                 "s3:PutObject"));
         verify(put, never()).getEntityStream();
+    }
+
+    /**
+     * IoT's CreateTopicRule sends a rule's tags in the same header, "For URI Request parameters use format:
+     * ...key1=value1&key2=value2...", read past the 10 an S3 object takes, as IoT takes up to 50, and checked under
+     * {@code aws:RequestTag/<key>}; the rule's JSON body is no tag set.
+     */
+    @Test
+    void aTopicRulesTagsAreReadFromItsTaggingHeader() {
+        ContainerRequestContext create = request("application/json",
+                "{\"topicRulePayload\":{\"sql\":\"SELECT * FROM 'a'\",\"actions\":[]}}"
+                        .getBytes(StandardCharsets.UTF_8));
+        Map<String, String> tags = UrlEncodedTagSets.numbered(Map.of("team", "web"), 10);
+        when(create.getHeaderString("x-amz-tagging")).thenReturn(UrlEncodedTagSets.header(tags));
+        Tagging tagging = TagOnCreate.of("iot:CreateTopicRule", create).orElseThrow();
+        assertEquals(List.of(set(tags)), tagging.sets());
+        assertEquals(List.of("iot:TagResource"), tagging.actions());
+        assertEquals(List.of("web"), TagOnCreate.requestTagContexts(tagging).getFirst().get("aws:RequestTag/team"));
     }
 
     /** A presigned URL may carry the header in its query string; a request with the header, empty too, reads it. */

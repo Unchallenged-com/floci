@@ -1538,6 +1538,14 @@ public interface EmulatorConfig {
         boolean enabled();
 
         Optional<String> dockerNetwork();
+
+        /**
+         * Allow builds whose project or StartBuild override sets {@code privilegedMode} to run their
+         * container with host-level privilege. Off by default: such a container can take over the
+         * Docker host, so a build asking for it is refused until an operator opts in.
+         */
+        @WithDefault("false")
+        boolean allowPrivilegedContainers();
     }
 
     interface BatchServiceConfig {
@@ -1556,56 +1564,59 @@ public interface EmulatorConfig {
 
         Optional<String> dockerNetwork();
 
+        /** Whether, and how, this host lends its accelerators to training containers. */
         GpuConfig gpu();
+    }
+
+    /**
+     * Whether, and how, this host lends its accelerators to the containers of one service.
+     * SageMaker training jobs and EC2 instances each carry their own copy, so turning GPUs on
+     * for one never hands them to the other.
+     *
+     * <p>How many GPUs an instance type has is an AWS fact and lives in the service's shipped
+     * catalog; this covers only the local decision of which devices Floci may use.
+     */
+    interface GpuConfig {
+        /**
+         * Off by default, so an existing deployment keeps launching CPU-only
+         * containers exactly as before.
+         */
+        @WithDefault("false")
+        boolean enabled();
 
         /**
-         * Whether, and how, this host lends its accelerators to training containers.
+         * How the device request is expressed on the wire, because daemons disagree.
          *
-         * <p>How many GPUs an instance type has is an AWS fact and lives in the shipped
-         * catalog; this covers only the local decision of which devices Floci may use.
+         * <p>Defaults to {@code cdi}: Podman resolves only that form, and accepts the
+         * {@code count} form while attaching no device
+         * (containers/podman#22645). Preferring CDI means a misconfiguration fails
+         * the container start instead of silently running on CPU. Use {@code count}
+         * or {@code device-ids} against Docker.
          */
-        interface GpuConfig {
-            /**
-             * Off by default, so an existing deployment keeps launching CPU-only
-             * containers exactly as before.
-             */
-            @WithDefault("false")
-            boolean enabled();
+        @WithDefault("cdi")
+        GpuRequestMode mode();
 
-            /**
-             * How the device request is expressed on the wire, because daemons disagree.
-             *
-             * <p>Defaults to {@code cdi}: Podman resolves only that form, and accepts the
-             * {@code count} form while attaching no device
-             * (containers/podman#22645). Preferring CDI means a misconfiguration fails
-             * the container start instead of silently training on CPU. Use {@code count}
-             * or {@code device-ids} against Docker.
-             */
-            @WithDefault("cdi")
-            GpuRequestMode mode();
+        /**
+         * The devices Floci may hand out: CDI names such as
+         * {@code nvidia.com/gpu=GPU-<uuid>} for {@code cdi} mode, or daemon device ids
+         * for {@code device-ids} mode.
+         *
+         * <p>Unset allows no device, so a GPU request in those modes is refused rather than
+         * started. Defaulting to "every device the daemon exposes" would be the wrong
+         * behaviour on a machine sharing GPUs with other workloads.
+         *
+         * <p>Ignored in {@code count} mode, where the daemon does the choosing.
+         *
+         * <p>Optional rather than a defaulted list because SmallRye rejects an empty
+         * string as a collection default: unset simply means no device is allowed.
+         */
+        Optional<List<String>> devices();
+    }
 
-            /**
-             * The devices Floci may hand out: CDI names such as
-             * {@code nvidia.com/gpu=GPU-<uuid>} for {@code cdi} mode, or daemon device ids
-             * for {@code device-ids} mode.
-             *
-             * <p>Unset allows no device, so a training job in those modes fails rather than
-             * starting. Defaulting to "every device the daemon exposes" would be the wrong
-             * behaviour on a machine sharing GPUs with other workloads.
-             *
-             * <p>Ignored in {@code count} mode, where the daemon does the choosing.
-             *
-             * <p>Optional rather than a defaulted list because SmallRye rejects an empty
-             * string as a collection default: unset simply means no device is allowed.
-             */
-            Optional<List<String>> devices();
-        }
-
-        enum GpuRequestMode {
-            CDI,
-            DEVICE_IDS,
-            COUNT
-        }
+    enum GpuRequestMode {
+        CDI,
+        DEVICE_IDS,
+        COUNT
     }
 
     interface CodeDeployServiceConfig {
@@ -1786,6 +1797,28 @@ public interface EmulatorConfig {
          */
         @WithDefault("10")
         int vectorIndexBackfillSeconds();
+
+        /**
+         * Milliseconds CreateTable keeps a table CREATING. 0 makes it ACTIVE at once.
+         * Env: FLOCI_SERVICES_DYNAMODB_TABLE_CREATING_MS
+         */
+        @WithDefault("0")
+        long tableCreatingMs();
+
+        /**
+         * Milliseconds DeleteTable keeps a table DELETING. 0 removes it at once.
+         * Env: FLOCI_SERVICES_DYNAMODB_TABLE_DELETING_MS
+         */
+        @WithDefault("0")
+        long tableDeletingMs();
+
+        /**
+         * Milliseconds an UpdateTable that changes throughput, billing mode, stream or table class
+         * keeps the table UPDATING. 0 keeps it ACTIVE.
+         * Env: FLOCI_SERVICES_DYNAMODB_TABLE_UPDATING_MS
+         */
+        @WithDefault("0")
+        long tableUpdatingMs();
 
         /**
          * Seconds LatestRestorableDateTime of point-in-time recovery trails the current time. AWS
@@ -3145,7 +3178,7 @@ public interface EmulatorConfig {
 
         /**
          * Whether a resource whose type Floci has no provisioner for may be stubbed: a synthetic
-         * physical id, an {@code arn:aws:stub:::} ARN attribute and {@code CREATE_COMPLETE}.
+         * physical id, an {@code arn:<partition>:stub:::} ARN attribute and {@code CREATE_COMPLETE}.
          *
          * <p>Defaults to {@code true}, because Floci implements a fraction of the CloudFormation
          * registry and failing every other type would reject templates that are valid to AWS. The
@@ -3494,13 +3527,43 @@ public interface EmulatorConfig {
 
         /**
          * Converse/InvokeModel backend: "stub" (default, hardcoded response, no
-         * external calls) or "proxy" (forwards Converse to an OpenAI-compatible
-         * /chat/completions endpoint; see {@link BedrockProxyConfig}).
+         * external calls), "proxy" (forwards Converse to an OpenAI-compatible
+         * /chat/completions endpoint; see {@link BedrockProxyConfig}) or "cli"
+         * (runs a configured local command per Converse request; see
+         * {@link BedrockCliConfig}).
          */
         @WithDefault("stub")
         String backend();
 
         BedrockProxyConfig proxy();
+
+        BedrockCliConfig cli();
+    }
+
+    interface BedrockCliConfig {
+        /**
+         * Executable run once per Converse request when backend=cli: an absolute path, or a
+         * name found on Floci's PATH. Run directly, never through a shell. Required when
+         * backend=cli.
+         */
+        Optional<String> command();
+
+        /** Arguments passed to the command, in order. */
+        Optional<List<String>> args();
+
+        /**
+         * How long one request may run, from starting the command to its last event, before
+         * Floci stops the command and fails the request with ModelTimeoutException.
+         */
+        @WithDefault("300")
+        int requestTimeoutSeconds();
+
+        /**
+         * How many commands may run at once. Further requests wait in arrival order, and the wait
+         * counts toward request-timeout-seconds.
+         */
+        @WithDefault("4")
+        int maxConcurrency();
     }
 
     interface BedrockProxyConfig {
@@ -3827,7 +3890,7 @@ public interface EmulatorConfig {
         @WithDefault("true")
         boolean enabled();
 
-        @WithDefault("floci/floci-ui:0.9.0")
+        @WithDefault("floci/floci-ui:0.11.0")
         String image();
 
         @WithDefault("floci-ui")
@@ -4167,6 +4230,10 @@ public interface EmulatorConfig {
         /** Additional Docker create flags applied to every Lambda execution container. */
         Optional<String> dockerFlags();
 
+        /** Apply a CPU quota proportional to the Lambda function's configured memory. */
+        @WithDefault("false")
+        boolean scaleCpuWithMemory();
+
         /**
          * Base name prefix for the containers and code volumes Lambda spawns, replacing the
          * default {@code floci} (e.g. prefix {@code acme} names containers
@@ -4354,10 +4421,11 @@ public interface EmulatorConfig {
             boolean enabled();
 
             /**
-             * Optional allow-list of absolute directories. When set, the S3Key supplied to a
-             * hot-reload CreateFunction/UpdateFunctionCode must be one of these directories or
-             * inside one, compared after {@code .} and {@code ..} segments are resolved.
-             * Unset = all absolute paths are accepted.
+             * Allow-list of absolute directories, required when hot reload is enabled. The S3Key
+             * supplied to a hot-reload CreateFunction/UpdateFunctionCode must be one of these
+             * directories or inside one, compared after {@code .} and {@code ..} segments are
+             * resolved, and a stored hot-reload function is checked again each time it starts.
+             * Unset or empty = every hot-reload path is refused.
              *
              * Env var: FLOCI_SERVICES_LAMBDA_HOT_RELOAD_ALLOWED_PATHS
              */
@@ -4405,6 +4473,13 @@ public interface EmulatorConfig {
         /** Enables RunInstances and StartInstances checks against current running vCPU usage. */
         @WithDefault("false")
         boolean enforceVcpuQuotas();
+
+        /**
+         * Run instance containers with Docker privilege when security groups are not enforced, and launch images
+         * that boot systemd or a kubelet. Off by default: privileged guest code controls the Docker host.
+         */
+        @WithDefault("false")
+        boolean allowPrivilegedInstances();
 
         /** Enforce the VPC rules-per-security-group quota on EC2 ingress and egress authorization. */
         @WithDefault("true")
@@ -4566,6 +4641,12 @@ public interface EmulatorConfig {
          */
         @WithDefault("true")
         boolean instanceResourceLimits();
+
+        /**
+         * Whether, and how, this host lends its accelerators to the containers of GPU instance
+         * types. How many GPUs each type has is shipped in {@code ec2/instance-type-gpus.yaml}.
+         */
+        GpuConfig gpu();
 
         /** Docker-network backing for VPCs and subnets. */
         VpcNetworksConfig vpcNetworks();
@@ -5109,6 +5190,16 @@ public interface EmulatorConfig {
          * is deprecated.
          */
         Optional<String> hostOverride();
+
+        /**
+         * The host address a container port Floci publishes binds when its caller names none, an IP
+         * address. Unset, the default, follows Floci's own API listener: {@code 127.0.0.1} when Floci
+         * listens on loopback or, in a container, when its own port is published on loopback only or
+         * not at all, and every interface otherwise. A non-loopback address needs
+         * {@code floci.security.allow-unsafe-network-exposure}. Env var:
+         * {@code FLOCI_DOCKER_PUBLISHED_PORT_BIND_ADDRESS}.
+         */
+        Optional<String> publishedPortBindAddress();
 
         /**
          * Size of the connection pool behind the shared Docker client. Every short Docker call

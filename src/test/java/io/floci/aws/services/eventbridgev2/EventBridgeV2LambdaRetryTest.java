@@ -13,6 +13,7 @@ import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvokeResult;
 import io.floci.aws.services.secretsmanager.SecretsManagerService;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.JsonataEvaluator;
@@ -112,7 +113,8 @@ class EventBridgeV2LambdaRetryTest {
         sqsService = mock(SqsService.class);
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         clock = new ManualClock(Instant.parse(INGESTED));
-        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SnsService.class), lambdaService,
+        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SqsJsonHandler.class),
+                mock(SnsService.class), lambdaService,
                 config, clock, new JsonataEvaluator(MAPPER), role, (duration, scope) -> {
                     sleeping.incrementAndGet();
                     if (waitOnScope) {
@@ -127,7 +129,7 @@ class EventBridgeV2LambdaRetryTest {
                     trace.add("wait " + duration.toMillis());
                     clock.advance(duration.plus(oversleep));
                     return false;
-                });
+                }, () -> service);
         service = EventBridgeV2DeliveryFixture.service(delivery, clock);
         bus = service.createEventBus(json("{\"Name\":\"orders\"}"), REGION).getArn();
         AtomicInteger attempts = new AtomicInteger();
@@ -908,7 +910,7 @@ class EventBridgeV2LambdaRetryTest {
     }
 
     @Test
-    void failedDeadLetterSend_isLoggedAndTheNextBatchStillRuns() {
+    void failedDeadLetterSend_isRetriedBeforeTheNextFifoBatchRuns() {
         outcome = attempt -> FUNCTION_ERROR;
         failFirstSend = true;
         subscribe("FIFO", "{\"MaxRetryAttempts\":0}", true, null);
@@ -916,9 +918,10 @@ class EventBridgeV2LambdaRetryTest {
         put(entry("one", "{\"EventGroupId\":\"group-1\"}"));
         put(entry("two", "{\"EventGroupId\":\"group-1\"}"));
 
-        awaitSent(1);
-        assertEquals(2, sendAttempts.get());
-        assertEquals(List.of("one", "two"), invoked);
+        List<String> expected = List.of("invoke one", "dead-letter", "invoke two", "dead-letter");
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(expected, timeline));
+        assertEquals(3, sendAttempts.get());
+        assertEquals(List.of(Duration.ofMillis(500)), waits);
     }
 
     private void assertWaitingRetryEnds(String type, Runnable cancel) {
