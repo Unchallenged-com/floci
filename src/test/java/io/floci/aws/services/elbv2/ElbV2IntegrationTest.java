@@ -1093,7 +1093,7 @@ class ElbV2IntegrationTest {
             .then()
                 .statusCode(200)
                 .body("DescribeListenerAttributesResponse.DescribeListenerAttributesResult.Attributes.member.Key",
-                        equalTo("tcp.idle_timeout.seconds"));
+                        hasItem("tcp.idle_timeout.seconds"));
     }
 
     @Test

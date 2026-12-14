@@ -1165,7 +1165,7 @@ public class ElbV2Service implements ResourceProvider, ServerCertificateReferenc
 
     public Map<String, String> describeListenerAttributes(String region, String arn) {
         Listener listener = requireListener(region, arn);
-        return new LinkedHashMap<>(listener.getAttributes());
+        return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forListener(listener), listener.getAttributes());
     }
 
     public void modifyListenerAttributes(String region, String arn, Map<String, String> newAttrs) {

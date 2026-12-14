@@ -71,7 +71,7 @@ Gateway Load Balancer listeners require omitted `Port` and `Protocol` fields on 
 | DescribeListeners | Lists or returns stored listeners. |
 | ModifyListener | Updates a listener's configuration and default actions. |
 | ModifyListenerAttributes | Updates persisted listener attributes. |
-| DescribeListenerAttributes | Returns attributes stored for a listener. |
+| DescribeListenerAttributes | Returns the attributes of a listener, the defaults of its protocol for those never set. |
 | DeleteListener | Deletes a listener and stops its socket. |
 | AddListenerCertificates | Adds certificates to a listener. |
 | RemoveListenerCertificates | Removes certificates from a listener. |

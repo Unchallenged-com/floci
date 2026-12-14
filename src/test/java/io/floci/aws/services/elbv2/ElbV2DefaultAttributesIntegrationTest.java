@@ -3,9 +3,11 @@ package io.floci.aws.services.elbv2;
 import io.floci.aws.testing.CfnStackWaits;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
+import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -52,7 +54,10 @@ class ElbV2DefaultAttributesIntegrationTest {
 
     /** An ALB needs subnets in two availability zones, so every load balancer here gets two. */
     private String createLoadBalancer(String name, String type, String base) {
-        String vpcId = createVpc(base + "0.0/16");
+        return createLoadBalancer(name, type, createVpc(base + "0.0/16"), base);
+    }
+
+    private String createLoadBalancer(String name, String type, String vpcId, String base) {
         return given()
             .formParam("Action", "CreateLoadBalancer")
             .formParam("Version", "2015-12-01")
@@ -334,5 +339,213 @@ class ElbV2DefaultAttributesIntegrationTest {
                     equalTo("false"))
             .body("DescribeTargetGroupAttributesResponse.DescribeTargetGroupAttributesResult.Attributes.member.Key",
                     not(hasItem("load_balancing.algorithm.type")));
+    }
+    private static final String TG_ATTRIBUTES =
+            "DescribeTargetGroupAttributesResponse.DescribeTargetGroupAttributesResult.Attributes.member";
+
+    private static final String LISTENER_ATTRIBUTES =
+            "DescribeListenerAttributesResponse.DescribeListenerAttributesResult.Attributes.member";
+
+    private String createTargetGroup(String name, String protocol, String targetType, String vpcId) {
+        return given()
+            .formParam("Action", "CreateTargetGroup")
+            .formParam("Version", "2015-12-01")
+            .formParam("Name", name)
+            .formParam("Protocol", protocol)
+            .formParam("Port", "80")
+            .formParam("TargetType", targetType)
+            .formParam("VpcId", vpcId)
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200)
+            .extract().path("CreateTargetGroupResponse.CreateTargetGroupResult.TargetGroups.member.TargetGroupArn");
+    }
+
+    private String createListener(String lbArn, String protocol, String port, String tgArn) {
+        return given()
+            .formParam("Action", "CreateListener")
+            .formParam("LoadBalancerArn", lbArn)
+            .formParam("Protocol", protocol)
+            .formParam("Port", port)
+            .formParam("DefaultActions.member.1.Type", "forward")
+            .formParam("DefaultActions.member.1.TargetGroupArn", tgArn)
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200)
+            .extract().path("CreateListenerResponse.CreateListenerResult.Listeners.member.ListenerArn");
+    }
+
+    private ValidatableResponse describeTargetGroupAttributes(String tgArn) {
+        return given()
+            .formParam("Action", "DescribeTargetGroupAttributes")
+            .formParam("TargetGroupArn", tgArn)
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200);
+    }
+
+    private ValidatableResponse describeListenerAttributes(String listenerArn) {
+        return given()
+            .formParam("Action", "DescribeListenerAttributes")
+            .formParam("ListenerArn", listenerArn)
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200);
+    }
+
+    /**
+     * A CloudTrail record of ModifyTargetGroupAttributes on an HTTP target group of IP targets,
+     * captured in 2026, answers these fourteen attributes; only deregistration_delay was sent.
+     */
+    @Test
+    void anApplicationTargetGroupReportsEveryAttributeAwsAnswersForIt() {
+        String tgArn = createTargetGroup("attrs-http-ip-tg", "HTTP", "ip", createVpc("10.122.0.0/16"));
+
+        describeTargetGroupAttributes(tgArn)
+            .body(TG_ATTRIBUTES + ".Key", containsInAnyOrder(
+                    "deregistration_delay.timeout_seconds",
+                    "stickiness.enabled",
+                    "stickiness.type",
+                    "stickiness.lb_cookie.duration_seconds",
+                    "stickiness.app_cookie.duration_seconds",
+                    "stickiness.app_cookie.cookie_name",
+                    "slow_start.duration_seconds",
+                    "load_balancing.algorithm.type",
+                    "load_balancing.algorithm.anomaly_mitigation",
+                    "load_balancing.cross_zone.enabled",
+                    "target_group_health.dns_failover.minimum_healthy_targets.count",
+                    "target_group_health.dns_failover.minimum_healthy_targets.percentage",
+                    "target_group_health.unhealthy_state_routing.minimum_healthy_targets.count",
+                    "target_group_health.unhealthy_state_routing.minimum_healthy_targets.percentage"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'load_balancing.algorithm.anomaly_mitigation' }.Value",
+                    equalTo("off"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.dns_failover.minimum_healthy_targets.count' }.Value",
+                    equalTo("1"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.dns_failover.minimum_healthy_targets.percentage' }.Value",
+                    equalTo("off"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.unhealthy_state_routing.minimum_healthy_targets.count' }.Value",
+                    equalTo("1"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.unhealthy_state_routing.minimum_healthy_targets.percentage' }.Value",
+                    equalTo("off"));
+    }
+
+    /** The target group health attributes belong to Network Load Balancers too; the algorithm does not. */
+    @Test
+    void aTcpTargetGroupReportsTheTargetGroupHealthDefaults() {
+        String tgArn = createTargetGroup("attrs-tcp-health-tg", "TCP", "instance", createVpc("10.123.0.0/16"));
+
+        describeTargetGroupAttributes(tgArn)
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.dns_failover.minimum_healthy_targets.count' }.Value",
+                    equalTo("1"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.dns_failover.minimum_healthy_targets.percentage' }.Value",
+                    equalTo("off"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.unhealthy_state_routing.minimum_healthy_targets.count' }.Value",
+                    equalTo("1"))
+            .body(TG_ATTRIBUTES + ".find { it.Key == 'target_group_health.unhealthy_state_routing.minimum_healthy_targets.percentage' }.Value",
+                    equalTo("off"))
+            .body(TG_ATTRIBUTES + ".Key", not(hasItem("load_balancing.algorithm.anomaly_mitigation")));
+    }
+
+    /** A Lambda target group keeps its one attribute: target group health is for instances and IPs. */
+    @Test
+    void aLambdaTargetGroupReportsOnlyItsOneAttribute() {
+        String tgArn = given()
+            .formParam("Action", "CreateTargetGroup")
+            .formParam("Version", "2015-12-01")
+            .formParam("Name", "attrs-lambda-tg")
+            .formParam("TargetType", "lambda")
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200)
+            .extract().path("CreateTargetGroupResponse.CreateTargetGroupResult.TargetGroups.member.TargetGroupArn");
+
+        describeTargetGroupAttributes(tgArn)
+            .body(TG_ATTRIBUTES + ".Key", equalTo("lambda.multi_value_headers.enabled"));
+    }
+
+    /**
+     * An HTTP listener reports the response header attributes, empty, and the server header on;
+     * the mTLS and TLS header names are HTTPS's and the TCP idle timeout is an NLB's.
+     */
+    @Test
+    void anApplicationHttpListenerReportsTheResponseHeaderDefaults() {
+        String vpcId = createVpc("10.124.0.0/16");
+        String lbArn = createLoadBalancer("attrs-listener-alb", "application", vpcId, "10.124.");
+        String listenerArn = createListener(lbArn, "HTTP", "80",
+                createTargetGroup("attrs-listener-alb-tg", "HTTP", "ip", vpcId));
+
+        describeListenerAttributes(listenerArn)
+            .body(LISTENER_ATTRIBUTES + ".Key", containsInAnyOrder(
+                    "routing.http.response.server.enabled",
+                    "routing.http.response.strict_transport_security.header_value",
+                    "routing.http.response.access_control_allow_origin.header_value",
+                    "routing.http.response.access_control_allow_methods.header_value",
+                    "routing.http.response.access_control_allow_headers.header_value",
+                    "routing.http.response.access_control_allow_credentials.header_value",
+                    "routing.http.response.access_control_expose_headers.header_value",
+                    "routing.http.response.access_control_max_age.header_value",
+                    "routing.http.response.content_security_policy.header_value",
+                    "routing.http.response.x_content_type_options.header_value",
+                    "routing.http.response.x_frame_options.header_value"))
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'routing.http.response.server.enabled' }.Value",
+                    equalTo("true"))
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'routing.http.response.strict_transport_security.header_value' }.Value",
+                    equalTo(""));
+    }
+
+    @Test
+    void aModifiedListenerAttributeWinsOverItsDefaultAndTheRestStillReport() {
+        String vpcId = createVpc("10.125.0.0/16");
+        String lbArn = createLoadBalancer("attrs-listener-mod", "application", vpcId, "10.125.");
+        String listenerArn = createListener(lbArn, "HTTP", "80",
+                createTargetGroup("attrs-listener-mod-tg", "HTTP", "ip", vpcId));
+
+        given()
+            .formParam("Action", "ModifyListenerAttributes")
+            .formParam("ListenerArn", listenerArn)
+            .formParam("Attributes.member.1.Key", "routing.http.response.server.enabled")
+            .formParam("Attributes.member.1.Value", "false")
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200);
+
+        describeListenerAttributes(listenerArn)
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'routing.http.response.server.enabled' }.Value",
+                    equalTo("false"))
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'routing.http.response.x_frame_options.header_value' }.Value",
+                    equalTo(""));
+    }
+
+    @Test
+    void aNetworkTcpListenerReportsTheTcpIdleTimeoutDefault() {
+        String vpcId = createVpc("10.126.0.0/16");
+        String lbArn = createLoadBalancer("attrs-listener-nlb", "network", vpcId, "10.126.");
+        String listenerArn = createListener(lbArn, "TCP", "80",
+                createTargetGroup("attrs-listener-nlb-tg", "TCP", "ip", vpcId));
+
+        describeListenerAttributes(listenerArn)
+            .body(LISTENER_ATTRIBUTES + ".Key", equalTo("tcp.idle_timeout.seconds"))
+            .body(LISTENER_ATTRIBUTES + ".Value", equalTo("350"));
+    }
+
+    @Test
+    void aGatewayListenerReportsItsTcpDefaults() {
+        String lbArn = createLoadBalancer("attrs-listener-gwlb", "gateway", "10.127.");
+        String listenerArn = given()
+            .formParam("Action", "CreateListener")
+            .formParam("LoadBalancerArn", lbArn)
+            .formParam("DefaultActions.member.1.Type", "fixed-response")
+            .formParam("DefaultActions.member.1.FixedResponseConfig.StatusCode", "200")
+            .header("Authorization", AUTH)
+        .when().post("/")
+        .then().statusCode(200)
+            .extract().path("CreateListenerResponse.CreateListenerResult.Listeners.member.ListenerArn");
+
+        describeListenerAttributes(listenerArn)
+            .body(LISTENER_ATTRIBUTES + ".Key", containsInAnyOrder(
+                    "tcp.idle_timeout.seconds", "send_tcp_reset.on_idle_timeout.enabled"))
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'tcp.idle_timeout.seconds' }.Value", equalTo("350"))
+            .body(LISTENER_ATTRIBUTES + ".find { it.Key == 'send_tcp_reset.on_idle_timeout.enabled' }.Value",
+                    equalTo("false"));
     }
 }
