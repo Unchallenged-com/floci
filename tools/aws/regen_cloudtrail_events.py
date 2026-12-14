@@ -34,6 +34,17 @@ carries, so it stays in SERVICES below, as the guide lists them:
   those lists' and the ones they leave out (`UpdateContinuousBackups`, `ExportTableToPointInTime`,
   `PutResourcePolicy`, ...). The list's reserved capacity, Application Auto Scaling and DAX calls are
   not DynamoDB API operations, so they are not in it here.
+- Organizations (https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html):
+  "All AWS Organizations actions are logged by CloudTrail", so every call; the file lists the ones Floci
+  serves, which regen_organizations_cloudtrail_shapes.py vendors the shapes of.
+- Account Management (https://docs.aws.amazon.com/accounts/latest/reference/monitoring-cloudtrail.html):
+  "AWS CloudTrail logs all Account Management API operations", so every call; the file lists the ones
+  Floci serves, which regen_account_cloudtrail_shapes.py vendors the shapes of.
+- ECS (https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html): "Amazon
+  Elastic Container Service logs all Amazon ECS control plane operations as management events", so every
+  call but the data events the guide lists (Poll, StartTelemetrySession, PutSystemLogEvents), none of
+  which botocore models; the file lists the ones Floci serves, which regen_ecs_cloudtrail_shapes.py vendors
+  the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -179,6 +190,29 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"GetPasswordData": True, "TerminateInstances": False},
     ),
+    "ecs": Service(
+        guide="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html",
+        # Every ECS control plane call is a management event; these are the ones Floci serves.
+        management_events=(
+            "CreateCapacityProvider", "CreateCluster", "CreateService", "CreateTaskSet", "DeleteAccountSetting",
+            "DeleteAttributes", "DeleteCapacityProvider", "DeleteCluster", "DeleteService",
+            "DeleteTaskDefinitions", "DeleteTaskSet", "DeregisterContainerInstance", "DeregisterTaskDefinition",
+            "DescribeCapacityProviders", "DescribeClusters", "DescribeContainerInstances",
+            "DescribeServiceDeployments", "DescribeServiceRevisions", "DescribeServices", "DescribeTaskDefinition",
+            "DescribeTaskSets", "DescribeTasks", "DiscoverPollEndpoint", "ExecuteCommand", "GetTaskProtection",
+            "ListAccountSettings", "ListAttributes", "ListClusters", "ListContainerInstances",
+            "ListServiceDeployments", "ListServices", "ListServicesByNamespace", "ListTagsForResource",
+            "ListTaskDefinitionFamilies", "ListTaskDefinitions", "ListTasks", "PutAccountSetting",
+            "PutAccountSettingDefault", "PutAttributes", "PutClusterCapacityProviders",
+            "RegisterContainerInstance", "RegisterTaskDefinition", "RunTask", "StartTask", "StopTask",
+            "SubmitAttachmentStateChanges", "SubmitContainerStateChange", "SubmitTaskStateChange", "TagResource",
+            "UntagResource", "UpdateCapacityProvider", "UpdateCluster", "UpdateClusterSettings",
+            "UpdateContainerAgent", "UpdateContainerInstancesState", "UpdateService", "UpdateServicePrimaryTaskSet",
+            "UpdateTaskProtection", "UpdateTaskSet",
+        ),
+        read_only_anchors={"DescribeClusters": True, "ListClusters": True, "DeleteCluster": False,
+                           "ExecuteCommand": False},
+    ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
         management_events=(
@@ -273,6 +307,40 @@ SERVICES: dict[str, Service] = {
             "UpdateFunctionCode": "UpdateFunctionCode20150331v2",
             "UpdateFunctionConfiguration": "UpdateFunctionConfiguration20150331v2",
         },
+    ),
+    "organizations": Service(
+        guide="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html",
+        # Every Organizations call is a management event; these are the ones Floci serves. Records of 2024
+        # name each by its own name (DescribeOrganization, LeaveOrganization, ListAccounts), read-only as the
+        # reference says.
+        management_events=(
+            "AcceptHandshake", "AttachPolicy", "CancelHandshake", "CloseAccount", "CreateAccount",
+            "CreateGovCloudAccount", "CreateOrganization", "CreateOrganizationalUnit", "CreatePolicy",
+            "DeclineHandshake", "DeleteOrganization", "DeleteOrganizationalUnit", "DeletePolicy",
+            "DeleteResourcePolicy", "DeregisterDelegatedAdministrator", "DescribeAccount",
+            "DescribeCreateAccountStatus", "DescribeEffectivePolicy", "DescribeHandshake", "DescribeOrganization",
+            "DescribeOrganizationalUnit", "DescribePolicy", "DescribeResourcePolicy", "DetachPolicy",
+            "DisableAWSServiceAccess", "DisablePolicyType", "EnableAWSServiceAccess", "EnableAllFeatures",
+            "EnablePolicyType", "InviteAccountToOrganization", "LeaveOrganization",
+            "ListAWSServiceAccessForOrganization", "ListAccounts", "ListAccountsForParent",
+            "ListAccountsWithInvalidEffectivePolicy", "ListChildren", "ListCreateAccountStatus",
+            "ListDelegatedAdministrators", "ListDelegatedServicesForAccount", "ListHandshakesForAccount",
+            "ListHandshakesForOrganization", "ListOrganizationalUnitsForParent", "ListParents", "ListPolicies",
+            "ListPoliciesForTarget", "ListRoots", "ListTagsForResource", "ListTargetsForPolicy", "MoveAccount",
+            "PutResourcePolicy", "RegisterDelegatedAdministrator", "RemoveAccountFromOrganization", "TagResource",
+            "UntagResource", "UpdateOrganizationalUnit", "UpdatePolicy",
+        ),
+        read_only_anchors={"DescribeOrganization": True, "ListAccounts": True, "LeaveOrganization": False},
+    ),
+    "account": Service(
+        guide="https://docs.aws.amazon.com/accounts/latest/reference/monitoring-cloudtrail.html",
+        # Every Account Management call is a management event; these are the ones Floci serves. The guide's
+        # examples record GetAlternateContact read-only and PutAlternateContact and DeleteAlternateContact not.
+        management_events=(
+            "DeleteAlternateContact", "GetAccountInformation", "GetAlternateContact", "GetContactInformation",
+            "PutAccountName", "PutAlternateContact", "PutContactInformation",
+        ),
+        read_only_anchors={"GetAlternateContact": True, "PutAlternateContact": False},
     ),
     "logs": Service(
         guide="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/logging_cw_api_calls_cwl.html",

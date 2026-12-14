@@ -204,7 +204,8 @@ returns the identifier; `Fn::GetAtt` supports `Identifier`, `ResourceArn`, `Stat
 `PolicyVersion`. Properties are checked against the resource schema's types, as on AWS (a
 `PolicyDocument` is text). An update leaves a property the template no longer sets as it was,
 deletion protection included, but removes the tags and the policy it no longer sets; a policy the
-template does not change keeps its version. A protected cluster makes the stack's deletion fail, as
+template does not change keeps its version and is not put again, so a caller it denies
+`dsql:PutClusterPolicy` and `dsql:DeleteClusterPolicy` can still update the rest of the cluster. A protected cluster makes the stack's deletion fail, as
 on AWS.
 
 ## External PostgreSQL backend

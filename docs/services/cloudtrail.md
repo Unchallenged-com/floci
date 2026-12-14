@@ -4,9 +4,9 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, IAM API calls, SQS
-control plane calls, Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some
-EC2 calls to the trail's
-destination bucket as gzipped JSON log files at the
+control plane calls, Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management and ECS API
+calls, DynamoDB control plane calls, Organizations service events, sign-in and IAM Identity Center token calls and some
+EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -103,6 +103,51 @@ issued, and `mfaAuthenticated`, `true` for a `GetSessionToken` session opened wi
 identity names it in `sessionContext.sourceIdentity`. A long-term key carries no `sessionContext`.
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
+
+## Calls CloudFormation makes for a stack
+
+"By default, CloudFormation uses a temporary session that it generates from your user credentials for stack
+operations" ([CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)),
+a forward access session. A call CloudFormation makes to provision, update or delete a stack's resources is recorded
+as the call of the caller of the stack operation (`CreateStack`, `UpdateStack`, `ExecuteChangeSet`, `DeleteStack`,
+`ContinueUpdateRollback`; each operation its own caller's, a rollback the caller of the operation that rolls back),
+made through CloudFormation, as CloudTrail renders "requests made by services using forward access sessions (FAS)"
+([userIdentity](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html),
+[record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)):
+
+- `userIdentity` is the caller's, as its own call records it, with `"invokedBy": "cloudformation.amazonaws.com"` and
+  no `accessKeyId`, as a 2025 record of a call CloudFormation made shows it.
+- `sourceIPAddress` and `userAgent` are `cloudformation.amazonaws.com` ("For services in AWS, only the DNS name is
+  displayed"; "if CloudTrail knows which AWS service made the call, this field is the event source of the calling
+  service"), and there is no `tlsDetails` ("not present if the API call was made by an AWS service on your behalf").
+- `requestParameters`, `responseElements` and errors are those of the call, as for a client's.
+
+Recorded so far: the writes of the `AWS::Organizations::*` resources ([Organizations Coverage](#organizations-coverage)).
+The calls of other resource types, the reads CloudFormation makes, and the calls of a stack with a `RoleARN` (which
+Floci does not assume) are not recorded. StackSet instances are not covered.
+
+## Calls a service makes with a role it assumes
+
+A service that runs a call with a role it assumed, "service roles used by an AWS service"
+([userIdentity](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html)),
+makes it as a session of that role, which Floci opens in IAM for the service and ends once its calls are made. The
+call is recorded as that session's, made through the service:
+
+- `userIdentity` is the session's, as a call signed with an `AssumeRole` session records it (`"type": "AssumedRole"`,
+  the role as `sessionContext.sessionIssuer`, the session's `creationDate`, `"mfaAuthenticated": "false"`, its
+  `ASIA` key as `accessKeyId`), with `invokedBy` the service, as 2026 records of an EventBridge rule's `RunTask` and of a
+  Step Functions execution's calls show it.
+- `sourceIPAddress` and `userAgent` are the service, and there is no `tlsDetails`, as for
+  [the calls CloudFormation makes for a stack](#calls-cloudformation-makes-for-a-stack).
+
+| Service | Role | `invokedBy` | Session | Recorded so far |
+|---|---|---|---|---|
+| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask` |
+| Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
+
+A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
+`Credentials` runs as before. The `AssumeRole` record of each session, and the calls a `.sync` task makes while it
+waits, are not recorded.
 
 ## Encryption and CloudWatch Logs settings
 
@@ -450,6 +495,154 @@ Not recorded:
 
 - `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
 - A data event IAM enforcement refuses.
+
+## Organizations Coverage
+
+"All AWS Organizations actions are logged by CloudTrail"
+([Organizations User Guide](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html)).
+Floci records every Organizations call it serves (`organizations-cloudtrail-events.json`) under the call's own name:
+the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganization`,
+`RemoveAccountFromOrganization`, `CloseAccount`), policies (`CreatePolicy`, `AttachPolicy`, `DetachPolicy`,
+`DeletePolicy`, `EnablePolicyType`), trusted access, delegated administrators, the resource policy, handshakes and tags.
+
+- `eventSource` is `organizations.amazonaws.com` and `awsRegion` the Region Organizations signs for in the request's
+  partition (`us-east-1` in `aws`), whatever Region the caller named: "You can view all CloudTrail information for
+  AWS Organizations only in the US East (N. Virginia) Region". As a global service's calls, only a trail with
+  `IncludeGlobalServiceEvents` records them, and only a multi-Region trail or one whose home Region is that Region.
+  A call is recorded in the account that made it: a member's `LeaveOrganization` in the member's account.
+- `readOnly` is the access level AWS's service reference gives the action (`Describe*` and `List*` calls).
+- `requestParameters` are the request's members with a lower first letter (`"accountId"`, `"parentId"`,
+  `"target": {"type": ..., "id": ...}`), and `responseElements` the answer in the same form
+  (`"organizationalUnit"`, `"createAccountStatus"`), `null` for a read-only call and for a call that answers nothing
+  (`CloseAccount`, `DeleteOrganization`). A member botocore's model marks sensitive (`email`, `accountName`, a
+  handshake's notes, party ID and resource value) is written `"****"`; a timestamp is written
+  `"Jul 17, 2025, 2:53:40 PM"`.
+- A failed call keeps its members and is recorded under its error's type (`OrganizationalUnitNotFoundException`) with its
+  message; a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- Floci creates and closes an account within the call, so the call is followed by the service event AWS logs when
+  its background work ends, in the Region the calls are recorded in and in the organization's management account:
+  `CreateAccountResult` after `CreateAccount` and `CreateGovCloudAccount` ("Check the CloudTrail log for the
+  `CreateAccountResult` event", their references), succeeded or failed, and `CloseAccountResult` after a
+  `CloseAccount` that closed the account ("the `CloseAccountResult` event that gets published after the account
+  closes successfully"). An account a CloudFormation stack's `AWS::Organizations::Account` creates ends with its
+  `CreateAccountResult` too: CloudFormation "uses the `CreateAccount` operation to create accounts" and points to
+  the same event (resource reference). As its resource handler does, the stack fails without creating an account,
+  so without the event, when an account of the organization already has the email. Each is an `AwsServiceEvent` with `"requestParameters": null`, `"responseElements": null` and
+  no `requestID`; its `userIdentity` is the account and `invokedBy`, also its `sourceIPAddress` and `userAgent`:
+  `"AWS Internal"` for `CreateAccountResult`, `organizations.amazonaws.com` for `CloseAccountResult`, as the guide's
+  examples. `serviceEventDetails` is the call's `createAccountStatus` (`accountName` written `"****"`), or
+  `"closeAccountStatus": {"accountId", "state": "SUCCEEDED", "requestedTimestamp", "completedTimestamp"}`, their
+  timestamps written `"Jun 9, 2026 8:51:38 AM"`, as 2026 records of both write them.
+- The writes a CloudFormation stack's `AWS::Organizations::*` resources make are recorded as the Organizations calls
+  AWS's resource handlers make (`CreateOrganization`, `CreateOrganizationalUnit`, `UpdateOrganizationalUnit`,
+  `CreateAccount`, `MoveAccount`, `CreatePolicy`, `UpdatePolicy`, `AttachPolicy`, `DetachPolicy`,
+  `PutResourcePolicy`, `TagResource`, `UntagResource` and the deletes), by the stack operation's caller through
+  CloudFormation ([Calls CloudFormation makes for a stack](#calls-cloudformation-makes-for-a-stack)). Their reads are
+  not recorded.
+- `EffectivePolicyValidation` is not recorded: Floci does not validate effective policies, so no update makes one
+  invalid, or valid again.
+- An account joining or departing from the organization is also recorded as the membership event the references
+  describe, "available only in the management account's event history": in the management account, whichever
+  account made the call (a member's `LeaveOrganization` included), in the Region the calls are recorded in. Each is
+  an `AwsServiceEvent` invoked by `organizations.amazonaws.com`, written as `CloseAccountResult` is, with
+  `serviceEventDetails` naming the account and how and when it joined or departed, as 2026 records show them:
+  - `AccountJoinedOrganization`, `{"accountId", "joinedTime", "joinedMethod"}`: `CREATED` for `CreateAccount` and
+    `CreateGovCloudAccount` (its account in the commercial Region), `INVITED` for an invitation accepted with
+    `AcceptHandshake`, and for the management account on `CreateOrganization`.
+  - `AccountDepartedOrganization`, `{"accountId", "departureTime", "departureMethod"}`: `REMOVED` for
+    `RemoveAccountFromOrganization`, `LEFT` for `LeaveOrganization`, and for the management account on
+    `DeleteOrganization`.
+
+  The times are written `"May 29, 2026 2:39:31 PM"`. A closed account departs with `CLEANED` only "after the
+  permanent termination of the account after the 90-day waiting period" (CloseAccount reference), which Floci does not
+  reach, so `CloseAccount` records no membership event.
+
+## Account Management Coverage
+
+"AWS CloudTrail logs all Account Management API operations"
+([Account Management Reference Guide](https://docs.aws.amazon.com/accounts/latest/reference/monitoring-cloudtrail.html)).
+Floci records every Account call it serves (`account-cloudtrail-events.json`): `PutAlternateContact`,
+`GetAlternateContact`, `DeleteAlternateContact`, `PutContactInformation`, `GetContactInformation`, `PutAccountName`
+and `GetAccountInformation`.
+
+- `eventSource` is `account.amazonaws.com` and `awsRegion` the Region Account signs for in the request's partition
+  (`us-east-1` in `aws`), whatever Region the caller named, as a global service's call.
+- `readOnly` is the access level AWS's service reference gives the action (the three `Get*` calls).
+- `requestParameters` are the request's members with a lower first letter (`"alternateContactType"`), without the
+  members botocore's model marks sensitive (a contact's address and phone number, the account name), but for
+  `PutAlternateContact`, whose record keeps `name`, `emailAddress` and `title` and leaves out `phoneNumber`.
+- `responseElements` is always `null`: "The values returned by the operation aren't included in the logged
+  information".
+- A failed call keeps its members and is recorded under its error's type (`ResourceNotFoundException`) with its
+  message; a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+
+## Sign-in and IAM Identity Center Coverage
+
+The calls that issue credentials to a person are recorded, each under the event source AWS records it with. None
+records a secret: a token, a client secret, an assertion or a credential is either left out or written
+`HIDDEN_DUE_TO_SECURITY_REASONS`, as AWS writes it.
+
+- **AWS Sign-In** (`aws login`), as the
+  [IAM User Guide's records](https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html#cloudtrail-integration_examples-signin)
+  show: `AuthorizeOAuth2Access` when the consent page grants the code, with `scope`, `redirect_uri`,
+  `code_challenge_method` and `client_id`, and `CreateOAuth2Token` when the CLI exchanges a code or a refresh token,
+  with `client_id` alone. Both are `signin.amazonaws.com`, read-only, with `"responseElements": null` and
+  `"additionalEventData": {"success": "true", "x-amzn-vpce-id": ""}`, and are the account root user's, whom Floci's
+  sign-in grants.
+  Neither carries `resources`, as the guide's records of them (2025) carry none.
+- **OIDC**, as the
+  [IAM Identity Center guide lists it](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-info-in-cloudtrail.html#cloudtrail-events-oidc-operations):
+  `CreateToken` (`sso.amazonaws.com`) and `CreateTokenWithIAM` (`sso-oauth.amazonaws.com`); `RegisterClient` and
+  `StartDeviceAuthorization` are not in the list and are not recorded. `CreateToken` is the user's
+  (`"type": "IdentityCenterUser"`, below), keeps `clientId`, `grantType` and `deviceCode`, hides `clientSecret`, and
+  answers `tokenType` and `expiresIn` with the tokens hidden, the Identity Store in `resources`
+  ([example](https://docs.aws.amazon.com/singlesignon/latest/userguide/understanding-sso-entries.html)).
+  `CreateTokenWithIAM` is its signer's, keeps the request's members with `code`, `assertion`, `subjectToken`,
+  `refreshToken` and `codeVerifier` hidden
+  ([example](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-cloudtrail-use-cases.html#identifying-user-background-session-details)),
+  answers `tokenType`, `expiresIn` and `issuedTokenType` with the tokens hidden, names the application in `resources`,
+  and the token's user in `additionalEventData` (`identitystore:UserId`, `identitystore:IdentityStoreArn`,
+  `identitycenter:CredentialId`). A failed `CreateTokenWithIAM` is recorded under its exception name
+  (`InvalidRequestException`) with its request; both are write events.
+- **AWS access portal**, as the guide
+  [lists it](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-info-in-cloudtrail.html#cloudtrail-events-access-portal-operations):
+  `ListAccounts`, `ListAccountRoles` and `GetRoleCredentials`, `sso.amazonaws.com`, read-only, as
+  `"eventType": "AwsServiceEvent"` with `"requestParameters": null` and `"responseElements": null`: the role
+  credentials are never recorded. `ListAccountRoles` carries `"serviceEventDetails": {"account_id": ...}` and
+  `GetRoleCredentials` `{"role_name": ..., "account_id": ...}`.
+- The user behind an IAM Identity Center token is `"type": "IdentityCenterUser"` with the account, `onBehalfOf`
+  (`userId`, `identityStoreArn`) and `credentialId`, as AWS
+  [names it](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-cloudtrail-use-cases.html#user-session-iam-identity-center)
+  since July 2025. `credentialId` is "the ID of the access token": Floci derives it from the token, one way, so
+  the same token gives the same `credentialId` in `CreateToken` and in the portal calls made with it.
+
+Not recorded yet: a failed sign-in, `CreateToken` or portal call, the consent page's cancellation, `Logout`, and a
+`CreateTokenWithIAM` IAM enforcement refuses.
+## ECS Coverage
+
+"Amazon Elastic Container Service logs all Amazon ECS control plane operations as management events"
+([Amazon ECS Developer Guide](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records every ECS call it serves (`ecs-cloudtrail-events.json`) under the call's own name: clusters, task
+definitions, tasks, `ExecuteCommand`, services, task sets, container instances, capacity providers, service
+deployments, tags, account settings and attributes, and the agent's state change calls. The data events the guide
+lists (`Poll`, `StartTelemetrySession`, `PutSystemLogEvents`) are not calls Floci serves.
+
+- `eventSource` is `ecs.amazonaws.com`, with no `apiVersion`, as in the guide's `CreateCluster` example. `readOnly` is
+  `true` for the calls AWS's service reference ([`ecs.json`](https://servicereference.us-east-1.amazonaws.com/v1/ecs/ecs.json))
+  gives no mutating access level (`Describe*`, `List*`, `GetTaskProtection`); `ExecuteCommand` is a write.
+- `requestParameters` and `responseElements` hold the members as botocore's ECS model names and types them
+  (`"clusterName"`, `"cluster": {"clusterArn", "status", ...}`, `ecs-cloudtrail-shapes.json`). A member the model marks
+  sensitive is written `"HIDDEN_DUE_TO_SECURITY_REASONS"`: a container's or a container override's `environment`, a
+  container's `repositoryCredentials`, and the `tokenValue` of the session `ExecuteCommand` opens, whose `sessionId` and
+  `streamUrl` are kept. A timestamp in the answer is written with a comma after the year (`"Jun 20, 2023, 4:34:38 AM"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
+- A failed call keeps its members, under its error's name (`ClusterNotFoundException`, `InvalidParameterException`);
+  a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its
+  refusal answers with.
+- No record carries `resources`.
+- The `RunTask` of an EventBridge rule's ECS target and of a Step Functions `ecs:runTask` task is recorded as the call of
+  the role session the service runs it with ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)),
+  with the members Floci sends. The other ECS calls Floci makes for a caller are not recorded.
 
 ## EventBridge delivery
 

@@ -1261,6 +1261,15 @@ history is retained, and a previously running execution is marked `ABORTED` with
 `ExecutionAborted` event appended. After a further restart, the execution is already terminal, so
 no additional event is written.
 
+## Task calls in CloudTrail
+
+An execution makes its tasks' calls as a session of the state machine's execution role, one session for the whole
+execution, which ends with it; a task with `Credentials`, and an execution whose role IAM does not hold, make them as
+before. CloudTrail records them as that session's calls, invoked by `states.amazonaws.com`
+([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)):
+an `ecs:runTask` task's `RunTask`, and the calls of the services that record calls made in process, such as an
+`aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret`.
+
 ## Execution status change events
 
 Floci publishes AWS-shaped `Step Functions Execution Status Change` events to the **default**

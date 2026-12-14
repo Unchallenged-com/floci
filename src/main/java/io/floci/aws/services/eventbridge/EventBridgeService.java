@@ -33,6 +33,7 @@ import io.floci.aws.services.eventbridge.model.Rule;
 import io.floci.aws.services.eventbridge.model.RuleState;
 import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Service;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.pipes.PipesFilterMatcher;
 import io.floci.aws.services.resourcegroupstagging.ResourceGroupsTaggingService;
 import io.floci.core.storage.StorageBackend;
@@ -711,6 +712,13 @@ public class EventBridgeService implements ResourceProvider, StoredResourceArns 
                         .filter(t -> t.getId().equals(newTarget.getId()) && newTarget.getArn().equals(t.getArn()))
                         .findFirst()
                         .ifPresent(t -> newTarget.setRoleArn(t.getRoleArn()));
+            }
+            if (newTarget.getRoleSessionName() == null) {
+                newTarget.setRoleSessionName(existing.stream()
+                        .filter(t -> t.getId().equals(newTarget.getId()) && t.getRoleSessionName() != null)
+                        .map(Target::getRoleSessionName)
+                        .findFirst()
+                        .orElseGet(() -> ServiceRoleSessions.hexName(32)));
             }
             existing.removeIf(t -> t.getId().equals(newTarget.getId()));
             existing.add(newTarget);
