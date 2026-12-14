@@ -4,6 +4,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
@@ -159,6 +160,40 @@ class SqsCloudTrailDataEventsIntegrationTest {
         assertThat(invalid.path("errorCode").asString(), equalTo("ReceiptHandleIsInvalid"));
         assertThat(invalid.path("errorMessage").asString(), not(emptyOrNullString()));
         assertThat(invalid.path("responseElements").isNull(), equalTo(true));
+    }
+
+    @Test
+    void aCallIamEnforcementRefusesIsRecordedWithoutItsParameters() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-refused-" + suffix;
+        String logs = "ct-sqsr-logs-" + suffix;
+        String queueUrl = createQueue(account, name);
+        String queueArn = "arn:aws:sqs:" + REGION + ":" + account + ":" + name;
+        startTrail(account, "ct-sqsr-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String user = "ct-sqsr-user-" + suffix;
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), user);
+
+        String answer = sqs(credentials.accessKeyId(), "SendMessage", """
+                {"QueueUrl": "%s", "MessageBody": "secret-%s"}""".formatted(queueUrl, suffix))
+                .statusCode(400).extract().path("message");
+
+        // Records of data calls IAM refused, as of SQS's own refused management calls, carry AccessDenied, the
+        // refusal's message and "requestParameters": null, and name the resource the call was refused on.
+        JsonNode refused = only(sqsRecords(account, logs), "SendMessage");
+        assertThat(refused.path("eventCategory").asString(), equalTo("Data"));
+        assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("errorMessage").asString(), equalTo(answer));
+        assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(refused.path("requestParameters").isNull(), equalTo(true));
+        assertThat(refused.path("responseElements").isNull(), equalTo(true));
+        assertThat(refused.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
     }
 
     @Test
