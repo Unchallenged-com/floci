@@ -107,6 +107,9 @@ carries, so it stays in SERVICES below, as the guide lists them:
   calls its guide lists under "Management events in CloudTrail"; the file lists the ones Floci serves,
   which regen_states_cloudtrail_shapes.py vendors the shapes of. StartSyncExecution and GetActivityTask
   are data events.
+- EventBridge Scheduler (https://docs.aws.amazon.com/scheduler/latest/UserGuide/logging-using-cloudtrail.html):
+  "All EventBridge Scheduler API actions are logged by CloudTrail", so every call; the file lists the ones
+  Floci serves, which regen_scheduler_cloudtrail_shapes.py vendors the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -447,6 +450,17 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"DescribeStateMachine": True, "GetExecutionHistory": True, "StartExecution": False,
                            "UpdateStateMachine": False},
+    ),
+    "scheduler": Service(
+        guide="https://docs.aws.amazon.com/scheduler/latest/UserGuide/logging-using-cloudtrail.html",
+        # Every Scheduler call is a management event; these are the ones Floci serves.
+        management_events=(
+            "CreateSchedule", "CreateScheduleGroup", "DeleteSchedule", "DeleteScheduleGroup", "GetSchedule",
+            "GetScheduleGroup", "ListScheduleGroups", "ListSchedules", "ListTagsForResource", "TagResource",
+            "UntagResource", "UpdateSchedule",
+        ),
+        read_only_anchors={"GetSchedule": True, "ListSchedules": True, "CreateSchedule": False,
+                           "TagResource": False},
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
