@@ -1,6 +1,7 @@
 package io.floci.aws.core.common;
 
 import io.floci.aws.services.autoscaling.AutoScalingQueryHandler;
+import io.floci.aws.services.cloudformation.CloudFormationCloudTrailEvents;
 import io.floci.aws.services.cloudformation.CloudFormationQueryHandler;
 import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsQueryHandler;
 import io.floci.aws.services.cognito.CognitoJsonHandler;
@@ -17,6 +18,7 @@ import io.floci.aws.services.iam.StsCloudTrailEvents;
 import io.floci.aws.services.iam.StsQueryHandler;
 import io.floci.aws.services.neptune.NeptuneQueryHandler;
 import io.floci.aws.services.neptune.NeptuneService;
+import io.floci.aws.services.rds.RdsCloudTrailEvents;
 import io.floci.aws.services.rds.RdsQueryHandler;
 import io.floci.aws.services.rds.RdsService;
 import io.floci.aws.services.redshift.RedshiftQueryHandler;
@@ -66,6 +68,7 @@ public class AwsQueryController {
     private static final Logger LOG = Logger.getLogger(AwsQueryController.class);
 
     private final CloudFormationQueryHandler cloudFormationQueryHandler;
+    private final CloudFormationCloudTrailEvents cloudFormationCloudTrailEvents;
     private final ElastiCacheQueryHandler elastiCacheQueryHandler;
     private final RdsQueryHandler rdsQueryHandler;
     private final NeptuneQueryHandler neptuneQueryHandler;
@@ -73,6 +76,7 @@ public class AwsQueryController {
     private final DocDbQueryHandler docDbQueryHandler;
     private final DocDbService docDbService;
     private final RdsService rdsService;
+    private final RdsCloudTrailEvents rdsCloudTrailEvents;
     /** ARNs already reported as held by both services, so the warning is logged once each. */
     private final Set<String> reportedArnCollisions = ConcurrentHashMap.newKeySet();
     private final SqsQueryHandler sqsQueryHandler;
@@ -95,6 +99,7 @@ public class AwsQueryController {
 
     @Inject
     public AwsQueryController(CloudFormationQueryHandler cloudFormationQueryHandler,
+                              CloudFormationCloudTrailEvents cloudFormationCloudTrailEvents,
                               ElastiCacheQueryHandler elastiCacheQueryHandler,
                               RdsQueryHandler rdsQueryHandler,
                               NeptuneQueryHandler neptuneQueryHandler,
@@ -102,6 +107,7 @@ public class AwsQueryController {
                               DocDbQueryHandler docDbQueryHandler,
                               DocDbService docDbService,
                               RdsService rdsService,
+                              RdsCloudTrailEvents rdsCloudTrailEvents,
                               SqsQueryHandler sqsQueryHandler, SnsQueryHandler snsQueryHandler,
                               SesQueryHandler sesQueryHandler,
                               IamQueryHandler iamQueryHandler, StsQueryHandler stsQueryHandler,
@@ -118,6 +124,7 @@ public class AwsQueryController {
                               AwsQueryServiceResolver serviceResolver,
                               RegionResolver regionResolver) {
         this.cloudFormationQueryHandler = cloudFormationQueryHandler;
+        this.cloudFormationCloudTrailEvents = cloudFormationCloudTrailEvents;
         this.elastiCacheQueryHandler = elastiCacheQueryHandler;
         this.rdsQueryHandler = rdsQueryHandler;
         this.neptuneQueryHandler = neptuneQueryHandler;
@@ -125,6 +132,7 @@ public class AwsQueryController {
         this.docDbQueryHandler = docDbQueryHandler;
         this.docDbService = docDbService;
         this.rdsService = rdsService;
+        this.rdsCloudTrailEvents = rdsCloudTrailEvents;
         this.sqsQueryHandler = sqsQueryHandler;
         this.snsQueryHandler = snsQueryHandler;
         this.sesQueryHandler = sesQueryHandler;
@@ -172,7 +180,11 @@ public class AwsQueryController {
 
         Response response;
         try {
-            response = dispatchToHandler(service, action, formParams, authorization, region);
+            // A Neptune or DocumentDB call is an RDS API call, which CloudTrail records as one.
+            response = RdsCloudTrailEvents.SCOPES.contains(service)
+                    ? rdsCloudTrailEvents.recorded(action, formParams, region, authorization,
+                            () -> dispatchToHandler(service, action, formParams, authorization, region))
+                    : dispatchToHandler(service, action, formParams, authorization, region);
         } catch (AwsException e) {
             // Handlers that don't render their own error XML would otherwise reach
             // AwsExceptionMapper, which emits JSON — the same JSON-on-the-XML-wire defect.
@@ -256,7 +268,8 @@ public class AwsQueryController {
             }
             case "email" -> sesQueryHandler.handle(action, formParams, region);
             case "monitoring" -> cloudWatchMetricsQueryHandler.handle(action, formParams, region);
-            case "cloudformation" -> cloudFormationQueryHandler.handle(action, formParams, region);
+            case "cloudformation" -> cloudFormationCloudTrailEvents.recorded(action, formParams, region, authorization,
+                    () -> cloudFormationQueryHandler.handle(action, formParams, region));
             case "cognito-idp" -> handleCognitoQuery(action, formParams, region);
             case "ec2" -> ec2CloudTrailEvents.recorded(action, formParams, region, authorization,
                     () -> ec2QueryHandler.handle(action, formParams, region));
