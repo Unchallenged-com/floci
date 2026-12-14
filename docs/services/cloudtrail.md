@@ -383,11 +383,11 @@ are not recorded.
   ([`events.json`](https://servicereference.us-east-1.amazonaws.com/v1/events/events.json)) gives no mutating access
   level (`Describe*`, `List*`, `TestEventPattern`).
 - `requestParameters` and `responseElements` hold the members as botocore's model names and types them (`name`,
-  `eventPattern`, `state`, `"ruleArn"`, `events-cloudtrail-shapes.json`). A timestamp is written as the guide's
-  `PutPartnerEvents` example writes one (`"Mar 7, 2026, 12:51:07 AM"`). The members the model marks sensitive are left
-  out: a connection's API key value, password and client secret, its sensitive header, query string and body values,
-  a Redshift target's SQL and an AppSync target's GraphQL operation. `responseElements` is `null` for a read-only call,
-  for a call that answers nothing and for a failed one.
+  `eventPattern`, `state`, `"ruleArn"`, `events-cloudtrail-shapes.json`). A timestamp is written in ISO 8601 to
+  the second, as 2026 records write a connection's `creationTime` (`"2026-09-26T22:25:32Z"`). The members the model
+  marks sensitive are left out: a connection's API key value, password and client secret, its sensitive header, query
+  string and body values, a Redshift target's SQL and an AppSync target's GraphQL operation. `responseElements` is
+  `null` for a read-only call, for a call that answers nothing and for a failed one.
 - An error is recorded under its `__type` (`ResourceNotFoundException`); a call IAM enforcement refuses as
   `AccessDenied` with `"requestParameters": null`, the message its refusal answers with and no `apiVersion`. A call an
   API Gateway integration makes is recorded too, without `invokedBy`.
