@@ -4,6 +4,7 @@ import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsRegions;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
@@ -258,7 +259,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             }
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
                     region, authentication.accessKeyId(), parameters, null, event.readOnly(), sourceIp, userAgent,
-                    response.getHeaderString("x-amz-request-id"), errorCode, errorMessage, false,
+                    AwsRequestIds.s3(), errorCode, errorMessage, false,
                     authentication.anonymous() ? cloudTrail.anonymousS3Caller() : null,
                     cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, authentication, bytesIn,
                             bytesOut, exchange, details),
