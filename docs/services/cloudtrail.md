@@ -193,11 +193,21 @@ reaches the account's event history whether or not a trail records it.
   `[{"accountId": ..., "type": "AWS::SQS::Queue", "ARN": ...}]`, as a 2025 record of that call does. The other
   records carry none: no record of them shows any.
 
+The guide's data events (`SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, their batches,
+`GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, `ListQueueTags`, `ListDeadLetterSourceQueues`) are recorded for a
+trail whose advanced event selectors select them, with `"eventCategory": "Data"` and `"managementEvent": false`, and
+never reach the event history:
+
+- `readOnly` is the service reference's access level, as for a management event (`ReceiveMessage` is read-only).
+- A message's body is `"HIDDEN_DUE_TO_SECURITY_REASONS"` and its `messageAttributes` `{}`, a batch entry's too; a
+  `ReceiveMessage`'s `messageAttributeNames` are each `"HIDDEN_DUE_TO_SECURITY_REASONS"`.
+- `responseElements` is the result as for a management event: `null` for a read-only call and a call that answers
+  nothing, a batch's `successful` and `failed` entries otherwise. A batch whose entries fail records no `errorCode`.
+- `resources` names the queue, `ListQueues` every queue of the account (`arn:aws:sqs:<region>:<account>:*`).
+
 Not recorded:
 
-- SQS data events (`SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, their batches,
-  `GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, `ListQueueTags`, `ListDeadLetterSourceQueues`), which AWS logs
-  only for a trail whose advanced event selectors select the `AWS::SQS::Queue` resource type.
+- A data event IAM enforcement refuses.
 - A call made over SQS's Query protocol (`Action=CreateQueue` in a form body): botocore's SQS model no longer
   carries that protocol's member names, so its request cannot be read as the model's members. A call IAM enforcement
   refuses is recorded whichever protocol it uses.
