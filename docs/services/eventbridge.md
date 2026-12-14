@@ -178,6 +178,13 @@ identify an SQS queue with a region. Both require a published AWS partition and 
 12-digit account ID. Queue names are limited to 80 characters, including a FIFO
 suffix when present. These checks do not verify resource existence or permissions.
 
+An SQS target's `SqsParameters.MessageGroupId`, and an ECS target's `TaskDefinitionArn`, `Group`, and
+`NetworkConfiguration` `Subnets` and `SecurityGroups` entries, can be a JSON path as a whole (`$.detail.tenant`): it
+is replaced with that value of the matched event, before `Input`, `InputPath` or `InputTransformer` apply, as API
+destination `HttpParameters` and Redshift Data API parameters are. A value that only contains a path is sent as
+written. A path that matches nothing, `null`, an object or an array is a permanent failure: the event goes to the
+dead-letter queue with `ERROR_CODE` `INVALID_PARAMETER`, and the queue receives no message or no task runs.
+
 ## Default Event Bus
 
 EventBridge includes a default event bus (`default`) that accepts events from AWS services. Custom buses are for your own application events.
@@ -375,7 +382,8 @@ neither `DbUser` nor `SecretManagerArn`. With enforcement off the role is not ch
 
 String parameters, including entries in `Sqls`, can be complete JSONPath references such as
 `$.detail.database`, `$.detail.query` or `$.detail.queries[0]`. Paths resolve against the original event, before
-`Input`, `InputPath` or `InputTransformer`; embedded paths inside SQL text are left unchanged.
+`Input`, `InputPath` or `InputTransformer`; embedded paths inside SQL text are left unchanged. A path that matches
+nothing, `null`, an object or an array fails the delivery without retries, with `ERROR_CODE` `INVALID_PARAMETER`.
 Dispatch is rejected when the `redshift-data` service is disabled.
 
 ## Target Roles
@@ -439,6 +447,7 @@ aws events put-targets \
 
 - `InvocationEndpoint` must be an `http` or `https` URL.
 - Path parameter wildcards (`*`) in the path of `InvocationEndpoint` are substituted in order by `PathParameterValues`. Each value is percent-encoded as a single path segment, and a `*` in the host or query is never substituted.
+- A `PathParameterValues`, `QueryStringParameters` or `HeaderParameters` value that is a JSON path as a whole (`$.detail.orderId`, `$.resources[0]`) is replaced with that value of the matched event, before `InputPath` or `InputTransformer` apply; a value that only contains one (`id-$.detail.orderId`) is sent as written. A path that matches nothing, `null`, an object or an array is a permanent failure: the event goes to the dead-letter queue with `ERROR_CODE` `INVALID_PARAMETER`, and the endpoint is not called.
 - Query string and header parameters from both the Connection and the Target are merged and forwarded on the outgoing HTTP request. Connection `BodyParameters` are merged into the event body when it is a JSON object.
 - `OAUTH_CLIENT_CREDENTIALS` connections run the RFC 6749 client-credentials exchange against `AuthorizationEndpoint` for each delivery: the client ID and secret go in a `Basic` `Authorization` header, the body is form-encoded `grant_type=client_credentials` plus any `BodyParameters`, and the returned `access_token` is sent as `Authorization: <token_type> <access_token>`. Tokens are not cached.
 - If the connection is missing, or its authorization cannot be obtained, the delivery is dropped instead of being sent unauthenticated.
