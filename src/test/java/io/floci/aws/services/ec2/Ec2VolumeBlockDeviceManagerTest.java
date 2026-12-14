@@ -388,6 +388,17 @@ class Ec2VolumeBlockDeviceManagerTest {
         return helperToBeCreatedOn(hostPersistentPath.toString());
     }
 
+    @Test
+    void helperRunsWithTheDockerRuntimeEc2Names(@TempDir Path directory) {
+        when(containerDetector.isRunningInContainer()).thenReturn(false);
+        when(config.services().ec2().dockerRuntime()).thenReturn(Optional.of("kata"));
+        ContainerBuilder.Builder helperBuilder = helperToBeCreatedOn(directory);
+
+        manager.attachVolume(volume(), runningInstance(), "/dev/xvdf");
+
+        verify(helperBuilder).withDockerRuntime(Optional.of("kata"));
+    }
+
     /**
      * Stubs storage under {@code hostPersistentPath} (a named volume when blank) with no helper container yet, so the
      * next operation creates the helper through the returned builder and its commands succeed.

@@ -516,6 +516,7 @@ public class Ec2VolumeBlockDeviceManager implements ContainerTeardown, Resettabl
                     .withName(helperName)
                     .withDockerNetwork(Optional.empty())
                     .withPrivileged(true)
+                    .withDockerRuntime(config.services().ec2().dockerRuntime())
                     .withEntrypoint(List.of("sleep", "2147483647"))
                     .withLabels(ContainerStorageHelper.defaultLabels(config))
                     .withLabels(identityLabels);
