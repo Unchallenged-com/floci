@@ -22,12 +22,14 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -692,7 +694,7 @@ class S3BucketPolicyEnforcementIntegrationTest {
                 .statusCode(200)
                 .body(equalTo(content));
 
-        // 2. Mismatched caller gets wire-correct 403 XML body with Resource element
+        // 2. Mismatched caller gets wire-correct 403 XML body, without a Resource element as S3's
         given()
                 .filter(S3RequestSigner.signedAs(bob.accessKeyId(), bob.secretAccessKey()))
         .when()
@@ -700,18 +702,17 @@ class S3BucketPolicyEnforcementIntegrationTest {
         .then()
                 .statusCode(403)
                 .body(containsString("<Code>AccessDenied</Code>"))
-                .body(containsString("<Resource>/" + bucket + "/" + key + "</Resource>"))
+                .body(not(containsString("<Resource>")))
                 .body(containsString("<RequestId>"));
 
         // 3. Explicit deny wins
-        given()
+        assertAccessDeniedDocument(given()
                 .filter(S3RequestSigner.signedAs(charlie.accessKeyId(), charlie.secretAccessKey()))
         .when()
                 .get("/" + bucket + "/" + key)
         .then()
                 .statusCode(403)
-                .body(containsString("<Code>AccessDenied</Code>"))
-                .body(containsString("<Resource>/" + bucket + "/" + key + "</Resource>"));
+                .extract().response());
 
         // 4. Bucket-level action authorization and resource formatting
         given()
@@ -728,7 +729,7 @@ class S3BucketPolicyEnforcementIntegrationTest {
         .then()
                 .statusCode(403)
                 .body(containsString("<Code>AccessDenied</Code>"))
-                .body(containsString("<Resource>/" + bucket + "</Resource>"));
+                .body(not(containsString("<Resource>")));
     }
 
     @Test
@@ -759,7 +760,7 @@ class S3BucketPolicyEnforcementIntegrationTest {
                 }""".formatted(userB.userArn(), bucket);
         putBucketPolicyAs(bucket, bucketPolicy, accountAAdmin.signer());
 
-        // 1. User B has bucket policy allow but NO identity policy allow -> 403 AccessDenied with Resource
+        // 1. User B has bucket policy allow but NO identity policy allow -> 403 AccessDenied
         given()
                 .filter(userB.signer())
         .when()
@@ -767,7 +768,7 @@ class S3BucketPolicyEnforcementIntegrationTest {
         .then()
                 .statusCode(403)
                 .body(containsString("<Code>AccessDenied</Code>"))
-                .body(containsString("<Resource>/" + bucket + "/" + key + "</Resource>"));
+                .body(not(containsString("<Resource>")));
 
         // 2. Grant identity policy to User B -> now both allow -> 200 OK
         putUserPolicy(
@@ -923,7 +924,7 @@ class S3BucketPolicyEnforcementIntegrationTest {
         .then()
                 .statusCode(403)
                 .body(containsString("<Code>AccessDenied</Code>"))
-                .body(containsString("<Resource>/" + bucket + "/" + key + "</Resource>"));
+                .body(not(containsString("<Resource>")));
 
         // 2. Bucket policy directly names Alice's user ARN: boundary IS bypassed -> 200
         String directUserPolicy = """
@@ -1340,5 +1341,20 @@ class S3BucketPolicyEnforcementIntegrationTest {
                     .put("/" + bucket + "?encryption").then().statusCode(200);
         }
         return new EncryptionFixture(bucket, owner.signer(), user);
+    }
+
+    /**
+     * An AccessDenied document as S3 sends it, as captured in 2026: no Resource element, and 154 bytes besides its
+     * message and its extended request ID, the size S3's records of a refused call count.
+     */
+    private static void assertAccessDeniedDocument(Response refused) {
+        String body = refused.asString();
+        String message = body.substring(body.indexOf("<Message>") + "<Message>".length(), body.indexOf("</Message>"));
+        String hostId = refused.header("x-amz-id-2");
+        assertEquals("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>" + message
+                + "</Message><RequestId>" + refused.header("x-amz-request-id") + "</RequestId><HostId>" + hostId
+                + "</HostId></Error>", body);
+        assertEquals(154 + message.getBytes(StandardCharsets.UTF_8).length
+                + hostId.getBytes(StandardCharsets.UTF_8).length, refused.asByteArray().length);
     }
 }

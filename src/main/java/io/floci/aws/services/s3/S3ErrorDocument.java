@@ -25,6 +25,9 @@ public final class S3ErrorDocument {
     private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     private static final String REQUEST_ID = "x-amz-request-id";
     private static final String EXTENDED_REQUEST_ID = "x-amz-id-2";
+    // S3's AccessDenied documents captured in 2026 name no Resource, nor do the sizes its records count.
+    private static final String ACCESS_DENIED = "AccessDenied";
+    private static final String RESOURCE = "Resource";
 
     private final String code;
     private final String message;
@@ -40,9 +43,12 @@ public final class S3ErrorDocument {
         return new S3ErrorDocument(code, message);
     }
 
-    /** The document with {@code name} after the details before it; none for a null {@code value}. */
+    /**
+     * The document with {@code name} after the details before it; none for a null {@code value}, nor a
+     * {@code Resource} in an {@code AccessDenied} document, which S3 does not name.
+     */
     public S3ErrorDocument detail(String name, Object value) {
-        if (value != null) {
+        if (value != null && !(ACCESS_DENIED.equals(code) && RESOURCE.equals(name))) {
             details.put(name, value.toString());
         }
         return this;
