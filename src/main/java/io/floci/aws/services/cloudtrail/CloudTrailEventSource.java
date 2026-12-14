@@ -14,7 +14,7 @@ import java.util.Map;
  * those as data events. Each such service has one, so the enforcement filter records a refusal without
  * knowing which service's calls are recorded, or how.
  */
-public interface ManagementEventSource {
+public interface CloudTrailEventSource {
 
     /** The credential scope of the service whose calls this records ({@code iam}, {@code sqs}). */
     String credentialScope();
