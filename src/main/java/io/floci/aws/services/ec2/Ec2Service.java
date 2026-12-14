@@ -11942,12 +11942,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     public List<Snapshot> describeSnapshots(String region, List<String> snapshotIds,
                                             List<String> ownerIds, Map<String, List<String>> filters) {
-        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), filterList(filters));
+        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), owner -> false, filterList(filters));
     }
 
     List<Snapshot> describeSnapshots(String region, List<String> snapshotIds, List<String> ownerIds,
                                      List<Map.Entry<String, List<String>>> filters) {
-        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), filters);
+        return describeSnapshots(region, snapshotIds, ownerIds, List.of(), owner -> false, filters);
     }
 
     /**
@@ -11960,10 +11960,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * (if you own the snapshots), {@code self} for snapshots for which you own or have explicit permissions, or
      * {@code all} for public snapshots."
      *
+     * <p>Block public access for snapshots in block all sharing mode leaves an owner's public snapshots "treated as
+     * private and are no longer publicly available": another account sees one only when it is shared with it by
+     * account, while its attributes "still indicate that they are publicly shared" (Amazon EBS User Guide, Block
+     * public access for Amazon EBS snapshots).</p>
+     *
+     * @param publicSharingHidden whether block public access for snapshots hides the public snapshots of an owner
+     *                            account in {@code region}
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshots.html">DescribeSnapshots</a>
+     * @see <a href="https://docs.aws.amazon.com/ebs/latest/userguide/block-public-access-snapshots.html">Block public access for Amazon EBS snapshots</a>
      */
     public List<Snapshot> describeSnapshots(String region, List<String> snapshotIds, List<String> ownerIds,
-                                            List<String> restorableBy,
+                                            List<String> restorableBy, Predicate<String> publicSharingHidden,
                                             List<Map.Entry<String, List<String>>> filters) {
         String caller = callerAccountId();
         List<Snapshot> everywhere = AccountAwareStorageBackend.valuesInEveryAccount(snapshots, k -> true).stream()
@@ -11983,25 +11991,34 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 .toList());
         everywhere.stream()
                 .filter(snapshot -> !caller.equals(snapshot.getOwnerId()))
-                .filter(snapshot -> snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP)
+                .filter(snapshot -> publiclyAvailable(snapshot, publicSharingHidden)
                         || snapshot.getCreateVolumeUserIds().contains(caller))
                 .forEach(available::add);
         return available.stream()
                 .filter(snapshot -> snapshotIds == null || snapshotIds.isEmpty() || snapshotIds.contains(snapshot.getSnapshotId()))
                 .filter(snapshot -> matchesSnapshotOwners(snapshot, ownerIds))
                 .filter(snapshot -> restorableBy == null || restorableBy.isEmpty()
-                        || restorableBy.stream().anyMatch(user -> restorableBy(snapshot, user, caller)))
+                        || restorableBy.stream().anyMatch(user -> restorableBy(snapshot, user, caller,
+                                publicSharingHidden)))
                 .filter(snapshot -> matchesSnapshotFilters(snapshot, filters))
                 .collect(Collectors.toList());
     }
 
-    private static boolean restorableBy(Snapshot snapshot, String user, String caller) {
+    private static boolean restorableBy(Snapshot snapshot, String user, String caller,
+                                        Predicate<String> publicSharingHidden) {
         boolean owned = caller.equals(snapshot.getOwnerId());
         return switch (user) {
             case "self" -> owned || snapshot.getCreateVolumeUserIds().contains(caller);
-            case PUBLIC_GROUP -> snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP);
+            case PUBLIC_GROUP -> owned ? snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP)
+                    : publiclyAvailable(snapshot, publicSharingHidden);
             default -> owned && snapshot.getCreateVolumeUserIds().contains(user);
         };
+    }
+
+    /** Whether another account may use {@code snapshot} as a public one: shared with all and not hidden. */
+    private static boolean publiclyAvailable(Snapshot snapshot, Predicate<String> publicSharingHidden) {
+        return snapshot.getCreateVolumeGroups().contains(PUBLIC_GROUP)
+                && !publicSharingHidden.test(snapshot.getOwnerId());
     }
 
     /** A change to a snapshot's {@code createVolumePermission}: the accounts and groups it adds and removes. */

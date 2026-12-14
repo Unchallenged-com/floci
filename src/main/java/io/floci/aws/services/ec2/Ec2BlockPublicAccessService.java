@@ -1,6 +1,7 @@
 package io.floci.aws.services.ec2;
 
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
 import io.floci.core.storage.StorageBackend;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -96,6 +97,18 @@ public class Ec2BlockPublicAccessService {
 
     public String getState(Setting setting, String region) {
         return states.get(setting).get(region).orElse(UNBLOCKED);
+    }
+
+    /**
+     * Whether block public access for snapshots in {@code accountId} and {@code region} hides its public snapshots
+     * from other accounts: in block all sharing mode, "snapshots that were already publicly shared are treated as
+     * private and are no longer publicly available"; in block new sharing mode they "remain publicly available".
+     *
+     * @see <a href="https://docs.aws.amazon.com/ebs/latest/userguide/block-public-access-snapshots.html">Block public access for Amazon EBS snapshots</a>
+     */
+    public boolean hidesPublicSnapshots(String accountId, String region) {
+        return BLOCK_ALL_SHARING.equals(AccountAwareStorageBackend.getInAccount(states.get(Setting.SNAPSHOT),
+                accountId, region).orElse(UNBLOCKED));
     }
 
     private static Map<Setting, StorageBackend<String, String>> createStorage(StorageFactory storageFactory) {

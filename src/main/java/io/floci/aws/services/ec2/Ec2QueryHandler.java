@@ -4695,7 +4695,8 @@ public class Ec2QueryHandler {
         List<String> ids = getList(p, "SnapshotId");
         List<String> owners = getList(p, "Owner", "OwnerId", "OwnerIds");
         List<Map.Entry<String, List<String>>> filters = getFiltersList(p);
-        List<Snapshot> snapshots = service.describeSnapshots(region, ids, owners, getList(p, "RestorableBy"), filters);
+        List<Snapshot> snapshots = service.describeSnapshots(region, ids, owners, getList(p, "RestorableBy"),
+                owner -> blockPublicAccessService.hidesPublicSnapshots(owner, region), filters);
         XmlBuilder xml = new XmlBuilder()
                 .start("DescribeSnapshotsResponse", AwsNamespaces.EC2)
                 .elem("requestId", UUID.randomUUID().toString())

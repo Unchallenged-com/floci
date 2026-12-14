@@ -22,6 +22,7 @@ import software.amazon.awssdk.services.ec2.model.OperationType;
 import software.amazon.awssdk.services.ec2.model.PermissionGroup;
 import software.amazon.awssdk.services.ec2.model.Snapshot;
 import software.amazon.awssdk.services.ec2.model.SnapshotAttributeName;
+import software.amazon.awssdk.services.ec2.model.SnapshotBlockPublicAccessState;
 
 import java.net.URI;
 import java.util.List;
@@ -35,8 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A snapshot's {@code createVolumePermission}, through the SDK: ModifySnapshotAttribute adds and removes
  * accounts and the {@code all} group in both of its request forms, DescribeSnapshotAttribute answers
- * them, ResetSnapshotAttribute clears them, the accounts it is shared with see it in DescribeSnapshots,
- * and IAM authorizes each call on the snapshot's ARN.
+ * them, ResetSnapshotAttribute clears them, the accounts it is shared with see it in DescribeSnapshots, unless
+ * block public access for snapshots hides a public one, and IAM authorizes each call on the snapshot's ARN.
  */
 @QuarkusTest
 @TestProfile(SignedIamEnforcementProfile.class)
@@ -140,6 +141,33 @@ class Ec2SnapshotAttributeIntegrationTest {
             owner.modifySnapshotAttribute(r -> r.snapshotId(snapshotId).attribute("createVolumePermission")
                     .operationType(OperationType.ADD).groupNames("all"));
             assertTrue(ids(other.describeSnapshots(r -> { }).snapshots()).contains(snapshotId));
+            assertTrue(ids(other.describeSnapshots(r -> r.restorableByUserIds("all")).snapshots())
+                    .contains(snapshotId));
+        }
+    }
+
+    @Test
+    void blockAllSharingHidesAPublicSnapshotFromOtherAccountsUntilTheModeIsNarrowed() {
+        try (Ec2Client owner = admin(); Ec2Client shared = reader(SHARED_WITH); Ec2Client other = reader(OTHER)) {
+            String snapshotId = snapshot(owner);
+            owner.modifySnapshotAttribute(r -> r.snapshotId(snapshotId).attribute("createVolumePermission")
+                    .operationType(OperationType.ADD).userIds(SHARED_WITH).groupNames("all"));
+            cleanup.register(() -> owner.disableSnapshotBlockPublicAccess(r -> { }));
+            owner.enableSnapshotBlockPublicAccess(r -> r.state(SnapshotBlockPublicAccessState.BLOCK_ALL_SHARING));
+
+            assertFalse(ids(other.describeSnapshots(r -> { }).snapshots()).contains(snapshotId));
+            assertFalse(ids(other.describeSnapshots(r -> r.restorableByUserIds("all")).snapshots())
+                    .contains(snapshotId));
+            assertFalse(ids(other.describeSnapshots(r -> r.ownerIds(OWNER)).snapshots()).contains(snapshotId));
+            assertTrue(other.describeSnapshots(r -> r.snapshotIds(snapshotId)).snapshots().isEmpty());
+            assertTrue(ids(shared.describeSnapshots(r -> { }).snapshots()).contains(snapshotId));
+            assertTrue(permissions(owner, snapshotId).stream().anyMatch(p -> p.group() == PermissionGroup.ALL));
+
+            owner.enableSnapshotBlockPublicAccess(r -> r.state(SnapshotBlockPublicAccessState.BLOCK_NEW_SHARING));
+            assertTrue(ids(other.describeSnapshots(r -> { }).snapshots()).contains(snapshotId));
+
+            owner.enableSnapshotBlockPublicAccess(r -> r.state(SnapshotBlockPublicAccessState.BLOCK_ALL_SHARING));
+            owner.disableSnapshotBlockPublicAccess(r -> { });
             assertTrue(ids(other.describeSnapshots(r -> r.restorableByUserIds("all")).snapshots())
                     .contains(snapshotId));
         }
