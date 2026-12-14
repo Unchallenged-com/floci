@@ -1162,7 +1162,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
         boolean anonymous = in.authentication().anonymous();
-        record.set("userIdentity", anonymous ? anonymousS3Identity(in.errorCode() != null)
+        record.set("userIdentity", anonymous ? anonymousS3Caller()
                 : buildUserIdentity(in.authentication().accessKeyId()));
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(
                 Instant.ofEpochMilli((in.eventTimeMillis() == 0L
@@ -1207,7 +1207,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
         record.put("requestID", AwsRequestIds.s3());
         record.put("eventID", UUID.randomUUID().toString());
-        if (anonymous && in.errorCode() == null) {
+        if (anonymous) {
             record.put("sharedEventID", UUID.randomUUID().toString());
         }
         record.put("readOnly", isReadOnlyEvent(in.eventName()));
@@ -1302,32 +1302,21 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     /**
-     * The caller of an unsigned S3 request. A record of one S3 answered, captured in 2025, names it
-     * {@code {"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}}, with no ARN, as the
-     * S3 User Guide's query for anonymous requests ({@code userIdentity.accountId = 'anonymous'},
-     * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html)
-     * and the Athena guide's ({@code useridentity.accountid = 'anonymous' AND useridentity.arn IS
-     * NULL}, https://docs.aws.amazon.com/athena/latest/ug/query-examples-cloudtrail-logs.html) read
-     * it; that record also carries a {@code sharedEventID}, and no {@code SignatureVersion} or
-     * {@code AuthenticationMethod}. One S3 answers with an error is named {@code ANONYMOUS_PRINCIPAL},
-     * the account that detection rules reading failed and refused anonymous requests match on.
+     * The caller of an unauthenticated S3 request, recorded as a data or a management event, answered or refused:
+     * {@code {"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}}, with no ARN, as the S3 User
+     * Guide's query for anonymous requests ({@code userIdentity.accountId = 'anonymous'},
+     * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html) and the Athena
+     * guide's ({@code useridentity.accountid = 'anonymous' AND useridentity.arn IS NULL},
+     * https://docs.aws.amazon.com/athena/latest/ug/query-examples-cloudtrail-logs.html) read it. Records captured
+     * from S3, of an unsigned {@code GetObject} it answered and of unsigned bucket calls it refused, name it so and
+     * carry a {@code sharedEventID}, and no {@code SignatureVersion} or {@code AuthenticationMethod}.
      */
-    private ObjectNode anonymousS3Identity(boolean failed) {
+    public ObjectNode anonymousS3Caller() {
         ObjectNode identity = mapper.createObjectNode();
         identity.put("type", "AWSAccount");
         identity.put("principalId", "");
-        identity.put("accountId", failed ? "ANONYMOUS_PRINCIPAL" : ANONYMOUS_ACCOUNT);
+        identity.put("accountId", ANONYMOUS_ACCOUNT);
         return identity;
-    }
-
-    /**
-     * The caller of an unauthenticated S3 call recorded as a management event, such as a bucket's configuration
-     * read. Records of such calls S3 refused, captured in 2026, name it as a data event's, {@code {"type":
-     * "AWSAccount", "principalId": "", "accountId": "anonymous"}}, refused as they were, and carry a
-     * {@code sharedEventID}, which {@link #emitManagementEvent} adds for it.
-     */
-    public ObjectNode anonymousS3ManagementCaller() {
-        return anonymousS3Identity(false);
     }
 
     private static boolean anonymousCaller(JsonNode identity) {

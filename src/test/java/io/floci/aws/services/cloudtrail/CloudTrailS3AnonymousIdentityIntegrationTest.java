@@ -90,9 +90,9 @@ class CloudTrailS3AnonymousIdentityIntegrationTest {
         JsonNode missing = only(records, "GetObject", true);
         assertEquals("NoSuchKey", missing.path("errorCode").asString(), missing.toString());
         assertEquals("AWSAccount", missing.path("userIdentity").path("type").asString(), missing.toString());
-        assertEquals("ANONYMOUS_PRINCIPAL", missing.path("userIdentity").path("accountId").asString(),
+        assertEquals("anonymous", missing.path("userIdentity").path("accountId").asString(),
                 missing.toString());
-        assertFalse(missing.has("sharedEventID"), missing.toString());
+        assertTrue(missing.hasNonNull("sharedEventID"), missing.toString());
     }
 
     @Test
