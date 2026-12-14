@@ -94,6 +94,15 @@ IMDSv2. A long-term key carries no `sessionContext`.
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
+A service whose calls are recorded records every call IAM enforcement refuses, whichever permission is missing: the
+operation's own action, a role it passes (`iam:PassRole`), the tagging action a create carrying tags also needs
+(`logs:TagResource` for `CreateLogGroup`), a request the service makes to another as the caller (`kms:Decrypt` on a
+snapshot's key), or one a role session needs of its own policies (`sts:SetSourceIdentity`). The record is the
+operation's, as its service records a refused call, with the message the refusal answers with, which names the
+permission that is missing, as
+CloudTrail's `errorMessage` "includes messages for authorization failures"
+([record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)).
+
 ## Calls CloudFormation makes for a stack
 
 "By default, CloudFormation uses a temporary session that it generates from your user credentials for stack

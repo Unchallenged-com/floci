@@ -213,6 +213,42 @@ class LambdaCloudTrailIntegrationTest {
         assertThat(refused.path("responseElements").isNull(), equalTo(true));
     }
 
+    @Test
+    void aCreateRefusedForTheRoleItPassesIsRecorded() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambda-logs-" + suffix;
+        startTrail(account, "ct-lambda-" + suffix, logs);
+        String user = "ct-user-" + suffix;
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), user);
+        EnforcementFixtures.putUserPolicy(baseUri.getPort(), auth(account, "iam"), user, "create",
+                "{\"Version\":\"2012-10-17\",\"Statement\":["
+                        + EnforcementFixtures.statement("Allow", "lambda:CreateFunction", "*") + "]}");
+        String role = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/",
+                "ct-exec-" + suffix, "{\"Version\":\"2012-10-17\",\"Statement\":["
+                        + EnforcementFixtures.statement("Allow", "logs:CreateLogStream", "*") + "]}");
+        byte[] archive = LambdaCodeFixtures.nodeJsZip("exports.handler = async () => 'ok';");
+
+        String message;
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), credentials.accessKeyId(),
+                credentials.secretAccessKey(), REGION, baseUri)) {
+            LambdaException error = assertThrows(LambdaException.class, () -> lambda.createFunction(request -> request
+                    .functionName("ct-fn-" + suffix).runtime("nodejs22.x").handler("index.handler").role(role)
+                    .code(code -> code.zipFile(SdkBytes.fromByteArray(archive)))));
+            assertThat(error.statusCode(), equalTo(403));
+            message = error.awsErrorDetails().errorMessage();
+        }
+
+        // The create is allowed, passing its role is not: the refused call is recorded all the same.
+        JsonNode refused = only(lambdaRecords(account, logs), "CreateFunction20150331");
+        assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("errorMessage").asString(), equalTo(message));
+        assertThat(refused.path("errorMessage").asString(), containsString("iam:PassRole"));
+        assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("requestParameters").isNull(), equalTo(true));
+    }
+
     private static boolean isEmptyObject(JsonNode node) {
         return node.isObject() && node.isEmpty();
     }
