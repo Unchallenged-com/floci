@@ -17,6 +17,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -42,7 +43,8 @@ class CloudTrailCfnProvisionerTest {
     void createsTrailAppliesBasicSelectorsAndStartsLoggingWhenRequested() {
         Trail created = trail("audit-trail", "arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail");
         when(trailService.createTrail(eq("us-east-1"), eq("audit-trail"), eq("dest-bucket"),
-                eq((String) null), eq((String) null), eq(true), eq(false), eq(false), eq(false)))
+                eq((String) null), eq((String) null), eq(true), eq(false), eq(false), eq(false),
+                eq(Map.of()), eq((String) null), eq((String) null), eq((String) null), eq(true)))
                 .thenReturn(created);
         when(trailService.putEventSelectors(eq("us-east-1"), eq("audit-trail"), anyList()))
                 .thenReturn(List.of());
@@ -71,7 +73,7 @@ class CloudTrailCfnProvisionerTest {
         Trail updated = trail("audit-trail", "arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail");
         when(trailService.updateTrail(eq("us-east-1"),
                 eq("arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail"),
-                eq("dest-bucket"), any(), any(), any(), any(), any(), any()))
+                eq("dest-bucket"), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(updated);
 
         ObjectNode props = mapper.createObjectNode()
@@ -92,7 +94,8 @@ class CloudTrailCfnProvisionerTest {
     void bothBasicAndAdvancedSelectorsAreRejected() {
         Trail created = trail("audit-trail", "arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail");
         when(trailService.createTrail(eq("us-east-1"), eq("audit-trail"), eq("dest-bucket"),
-                any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean()))
+                any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
+                any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(created);
 
         ObjectNode props = mapper.createObjectNode()
@@ -119,7 +122,7 @@ class CloudTrailCfnProvisionerTest {
         Trail updated = trail("audit-trail", "arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail");
         when(trailService.updateTrail(eq("us-east-1"),
                 eq("arn:aws:cloudtrail:us-east-1:111122223333:trail/audit-trail"),
-                eq("dest-bucket"), any(), any(), any(), any(), any(), any()))
+                eq("dest-bucket"), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(updated);
 
         ObjectNode props = mapper.createObjectNode()

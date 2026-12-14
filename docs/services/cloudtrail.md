@@ -308,6 +308,9 @@ is recorded as the service that wrote it, as S3 records the calls CloudTrail mak
 `"RecursiveLogging": false` records none of these deliveries, its own or another trail's
 ([Suppressing recursive events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trail-recursive-logging.html));
 `RecursiveLogging` is `true` by default, and `CreateTrail`, `UpdateTrail`, `GetTrail` and `DescribeTrails` return it.
+An `AWS::CloudTrail::Trail` in a CloudFormation stack applies its
+[`RecursiveLogging`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudtrail-trail.html)
+on create and on update; an update whose template no longer declares it leaves the trail's setting as it is.
 
 ## Management Write Coverage
 

@@ -13,6 +13,7 @@ import jakarta.inject.Inject;
 import tools.jackson.databind.JsonNode;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @ApplicationScoped
@@ -52,8 +53,10 @@ public class CloudTrailCfnProvisioner implements CfnResourceProvisioner {
             boolean isMultiRegionTrail = JsonNodes.asBoolean(resolved.path("IsMultiRegionTrail"), false);
             boolean enableLogFileValidation = JsonNodes.asBoolean(resolved.path("EnableLogFileValidation"), false);
             boolean isOrganizationTrail = JsonNodes.asBoolean(resolved.path("IsOrganizationTrail"), false);
+            boolean recursiveLogging = JsonNodes.asBoolean(resolved.path("RecursiveLogging"), true);
             trail = trailService.createTrail(ctx.region(), name, s3BucketName, s3KeyPrefix, snsTopicName,
-                    includeGlobalServiceEvents, isMultiRegionTrail, enableLogFileValidation, isOrganizationTrail);
+                    includeGlobalServiceEvents, isMultiRegionTrail, enableLogFileValidation, isOrganizationTrail,
+                    Map.of(), null, null, null, recursiveLogging);
             resource.setPhysicalId(trail.trailArn());
             applySelectors(resolved, ctx.region(), name);
             if (JsonNodes.asBoolean(resolved.path("IsLogging"), false)) {
@@ -68,9 +71,11 @@ public class CloudTrailCfnProvisioner implements CfnResourceProvisioner {
                     ? JsonNodes.asBoolean(resolved.path("EnableLogFileValidation"), false) : null;
             Boolean isOrganizationTrail = resolved.has("IsOrganizationTrail")
                     ? JsonNodes.asBoolean(resolved.path("IsOrganizationTrail"), false) : null;
+            Boolean recursiveLogging = resolved.has("RecursiveLogging")
+                    ? JsonNodes.asBoolean(resolved.path("RecursiveLogging"), true) : null;
             trail = trailService.updateTrail(ctx.region(), previousPhysicalId, s3BucketName, s3KeyPrefix,
                     snsTopicName, includeGlobalServiceEvents, isMultiRegionTrail, enableLogFileValidation,
-                    isOrganizationTrail);
+                    isOrganizationTrail, null, null, null, recursiveLogging);
             if (s3KeyPrefix == null && ctx.changes(CLOUDTRAIL_TRAIL, props).dropped().contains("S3KeyPrefix")) {
                 trail = trailService.replaceTrailS3KeyPrefix(ctx.region(), previousPhysicalId, null);
             }
