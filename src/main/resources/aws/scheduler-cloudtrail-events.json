@@ -1,0 +1,29 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_cloudtrail_events.py",
+    "managementEvents": "https://docs.aws.amazon.com/scheduler/latest/UserGuide/logging-using-cloudtrail.html",
+    "reference": "https://servicereference.us-east-1.amazonaws.com/v1/scheduler/scheduler.json",
+    "retrieved": "2026-12-14"
+  },
+  "managementEvents": [
+    "CreateSchedule",
+    "CreateScheduleGroup",
+    "DeleteSchedule",
+    "DeleteScheduleGroup",
+    "GetSchedule",
+    "GetScheduleGroup",
+    "ListScheduleGroups",
+    "ListSchedules",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateSchedule"
+  ],
+  "readOnlyActions": [
+    "GetSchedule",
+    "GetScheduleGroup",
+    "ListScheduleGroups",
+    "ListSchedules",
+    "ListTagsForResource"
+  ]
+}

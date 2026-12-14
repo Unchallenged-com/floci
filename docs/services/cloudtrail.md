@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and EventBridge Scheduler API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -366,6 +366,27 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## EventBridge Scheduler Coverage
+
+"All EventBridge Scheduler API actions are logged by CloudTrail"
+([EventBridge Scheduler User Guide](https://docs.aws.amazon.com/scheduler/latest/UserGuide/logging-using-cloudtrail.html)).
+Floci records every Scheduler call it serves (`scheduler-cloudtrail-events.json`) under the call's own name: schedules,
+schedule groups and their tags.
+
+- `eventSource` is `scheduler.amazonaws.com`, with no `apiVersion` and no `resources`. `readOnly` is `true` for the
+  calls AWS's service reference ([`scheduler.json`](https://servicereference.us-east-1.amazonaws.com/v1/scheduler/scheduler.json))
+  gives no mutating access level (`Get*`, `List*`).
+- `requestParameters` hold the members the call carries in its path, its query and its body, as botocore's Scheduler
+  model names and types them, each with a lower first letter (`"name"`, `"groupName"`, `"clientToken"`,
+  `scheduler-cloudtrail-shapes.json`), and a timestamp to the second (`"startDate": "2026-09-27T18:52:43Z"`).
+- Records leave out a target's `input`, the tags `CreateScheduleGroup` and `TagResource` set and the tag keys
+  `UntagResource` removes. A `ListSchedules` that sends no `MaxResults` is recorded with `"maxResults": 100`.
+- `responseElements` is the answer (`"scheduleArn"`, `"scheduleGroupArn"`), `null` for a read-only call, for a call
+  that answers nothing (`TagResource`) and for a failed one.
+- A failed call keeps its members, under its error's name (`ConflictException`); a call IAM enforcement refuses is
+  recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+- The invocations of a schedule's target are not Scheduler calls, and are not recorded here.
 
 ## EventBridge delivery
 

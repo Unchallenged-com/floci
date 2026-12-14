@@ -156,6 +156,11 @@ retry/dead-letter configuration, SQS, ECS and EventBridge parameters. Kinesis an
 SageMaker pipeline parameters are rejected instead of silently discarded.
 Invocation support and time-window limitations are the same as the Scheduler API.
 
+## CloudTrail
+
+Every Scheduler call, the ones IAM enforcement refuses included, is recorded in CloudTrail as a management event
+([CloudTrail, EventBridge Scheduler Coverage](cloudtrail.md#eventbridge-scheduler-coverage)).
+
 ## Configuration
 
 | Variable | Default | Description |
