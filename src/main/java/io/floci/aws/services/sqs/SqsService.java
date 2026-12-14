@@ -85,6 +85,16 @@ public class SqsService implements Resettable, ResourceProvider {
     private static final int MAX_MESSAGE_RETENTION_PERIOD_SECONDS = 1209600;
     /** CloudWatch keeps reporting a queue for six hours after its last action, or while it holds a message. */
     private static final Duration METRICS_ACTIVE_WINDOW = Duration.ofHours(6);
+    /**
+     * The names GetQueueAttributes takes, botocore's {@code QueueAttributeName} enum (1.44.22); any other is
+     * refused with {@code InvalidAttributeName}, "The specified attribute doesn't exist" (API reference).
+     */
+    private static final Set<String> QUEUE_ATTRIBUTE_NAMES = Set.of("All", "Policy", "VisibilityTimeout",
+            "MaximumMessageSize", "MessageRetentionPeriod", "ApproximateNumberOfMessages",
+            "ApproximateNumberOfMessagesNotVisible", "CreatedTimestamp", "LastModifiedTimestamp", "QueueArn",
+            "ApproximateNumberOfMessagesDelayed", "DelaySeconds", "ReceiveMessageWaitTimeSeconds", "RedrivePolicy",
+            "FifoQueue", "ContentBasedDeduplication", "KmsMasterKeyId", "KmsDataKeyReusePeriodSeconds",
+            "DeduplicationScope", "FifoThroughputLimit", "RedriveAllowPolicy", "SqsManagedSseEnabled");
 
     private final StorageBackend<String, Queue> queueStore;
     private final StorageBackend<String, List<Message>> messageStore;
@@ -952,6 +962,13 @@ public class SqsService implements Resettable, ResourceProvider {
     }
 
     public Map<String, String> getQueueAttributes(String queueUrl, List<String> attributeNames, String region) {
+        if (attributeNames != null) {
+            for (String name : attributeNames) {
+                if (!QUEUE_ATTRIBUTE_NAMES.contains(name)) {
+                    throw new AwsException("InvalidAttributeName", "Unknown Attribute " + name + ".", 400);
+                }
+            }
+        }
         String storageKey = regionKey(region, queueUrl);
         Queue queue = getQueueByUrl(storageKey, queueUrl).orElseThrow(SqsService::nonExistentQueue);
 
