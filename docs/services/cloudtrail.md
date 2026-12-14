@@ -295,8 +295,9 @@ User Guide's query for anonymous requests reads it (`userIdentity.accountId = 'a
 [Identifying Amazon S3 requests using CloudTrail](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-request-identification.html)).
 Its record carries a `sharedEventID`, and its `additionalEventData` no `SignatureVersion` or `AuthenticationMethod`,
 since the request carries no signature. An unsigned request S3 answers with an error (`NoSuchKey`, `AccessDenied`) names
-the account `ANONYMOUS_PRINCIPAL` instead. A write Floci makes itself, such as a trail's delivery, is not
-unauthenticated.
+the account `ANONYMOUS_PRINCIPAL` instead, but for one recorded as a management event (a bucket's configuration read),
+whose record names `anonymous` and carries a `sharedEventID`, failed or not. A write Floci makes itself, such as a
+trail's delivery, is not unauthenticated.
 
 ## Management Write Coverage
 
