@@ -1179,19 +1179,25 @@ public class ElbV2Service implements ResourceProvider, ServerCertificateReferenc
 
     public Map<String, String> describeListenerAttributes(String region, String arn) {
         Listener listener = requireListener(region, arn);
-        return new LinkedHashMap<>(listener.getAttributes());
+        return ElbV2DefaultAttributes.merge(ElbV2DefaultAttributes.forListener(listener), listener.getAttributes());
     }
 
     public void modifyListenerAttributes(String region, String arn, Map<String, String> newAttrs) {
         Listener listener = requireListener(region, arn);
-        validateListenerAttributes(newAttrs);
+        validateListenerAttributes(listener, newAttrs);
         listener.getAttributes().putAll(newAttrs);
         persistRegion(listeners, region);
     }
 
-    private void validateListenerAttributes(Map<String, String> newAttrs) {
+    private void validateListenerAttributes(Listener listener, Map<String, String> newAttrs) {
         if (newAttrs == null) {
             return;
+        }
+        for (String key : newAttrs.keySet()) {
+            if (!ElbV2DefaultAttributes.listenerHas(listener, key)) {
+                throw new AwsException("InvalidConfigurationRequest",
+                        "The attribute '" + key + "' is not supported for " + listener.getProtocol() + " listeners", 400);
+            }
         }
         for (Map.Entry<String, String> entry : newAttrs.entrySet()) {
             if (ElbV2DataPlane.TCP_IDLE_TIMEOUT_ATTRIBUTE.equals(entry.getKey())) {

@@ -33,7 +33,7 @@ Floci supports Application Load Balancers (ALB) and Network Load Balancers (NLB)
 | ModifyTargetGroup | Updates mutable target group settings. |
 | DeleteTargetGroup | Deletes an unused target group. |
 | ModifyTargetGroupAttributes | Updates persisted target group attributes and answers every attribute of the target group, as `DescribeTargetGroupAttributes` reports them. |
-| DescribeTargetGroupAttributes | Returns attributes stored for a target group. |
+| DescribeTargetGroupAttributes | Returns the attributes of a target group, the defaults of its protocol, protocol version and target type for those never set. |
 
 ### Targets
 
@@ -70,8 +70,8 @@ Gateway Load Balancer listeners require omitted `Port` and `Protocol` fields on 
 | CreateListener | Creates a listener and its non-deletable default rule. |
 | DescribeListeners | Lists or returns stored listeners. |
 | ModifyListener | Updates a listener's configuration and default actions. |
-| ModifyListenerAttributes | Updates persisted listener attributes. |
-| DescribeListenerAttributes | Returns attributes stored for a listener. |
+| ModifyListenerAttributes | Updates persisted listener attributes. A key the listener's protocol does not have is refused with `InvalidConfigurationRequest`. |
+| DescribeListenerAttributes | Returns the attributes of a listener, the defaults of its protocol for those never set. |
 | DeleteListener | Deletes a listener and stops its socket. |
 | AddListenerCertificates | Adds certificates to a listener. |
 | RemoveListenerCertificates | Removes certificates from a listener. |

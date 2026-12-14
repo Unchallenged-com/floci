@@ -1066,17 +1066,17 @@ class ElbV2IntegrationTest {
         given()
                 .formParam("Action", "ModifyListenerAttributes")
                 .formParam("ListenerArn", listenerArn)
-                .formParam("Attributes.member.1.Key", "tcp.idle_timeout.seconds")
-                .formParam("Attributes.member.1.Value", "400")
+                .formParam("Attributes.member.1.Key", "routing.http.response.server.enabled")
+                .formParam("Attributes.member.1.Value", "false")
                 .header("Authorization", AUTH)
             .when()
                 .post("/")
             .then()
                 .statusCode(200)
                 .body("ModifyListenerAttributesResponse.ModifyListenerAttributesResult.Attributes.member.Key",
-                        equalTo("tcp.idle_timeout.seconds"))
+                        equalTo("routing.http.response.server.enabled"))
                 .body("ModifyListenerAttributesResponse.ModifyListenerAttributesResult.Attributes.member.Value",
-                        equalTo("400"));
+                        equalTo("false"));
     }
 
     @Test
@@ -1091,7 +1091,7 @@ class ElbV2IntegrationTest {
             .then()
                 .statusCode(200)
                 .body("DescribeListenerAttributesResponse.DescribeListenerAttributesResult.Attributes.member.Key",
-                        equalTo("tcp.idle_timeout.seconds"));
+                        hasItem("routing.http.response.server.enabled"));
     }
 
     @Test
