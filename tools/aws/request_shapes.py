@@ -111,9 +111,9 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     names its members (`locationName`) that name as `memberName`, under which a Query request numbers them
     (`ValuesToAdd.AttributeValue.1`) rather than in the generic `ValuesToAdd.member.1` form. `documents` marks the
     shapes the model marks `document`, whose value is any JSON a record writes as sent. `json_names` keys each
-    structure's body members by the name its JSON gives them (`locationName`), for a REST-JSON model whose body
-    names differ from its member names (GuardDuty's `"detectorId"`, `"dnsLogs"` for `DNSLogs`); the members it
-    locates elsewhere keep their own names."""
+    member a REST-JSON body carries by the name its JSON gives it (`locationName`: GuardDuty's `"detectorId"`,
+    `"dnsLogs"` for `DNSLogs`, API Gateway V2's `"routeKey"` for `RouteKey`), and a located one by its own; two
+    members a structure would key alike stop the generation."""
     shapes = model["shapes"]
     kept: dict[str, dict] = {}
 
@@ -135,9 +135,13 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
                        if located or not (body_only and "location" in spec)}
             if required and "required" in shape:
                 entry["required"] = [member for member in shape["required"] if member in members]
-            entry["members"] = {(spec.get("locationName", member)
-                                 if xml_names or (json_names and "location" not in spec) else member): spec["shape"]
-                                for member, spec in members.items()}
+            entry["members"] = {}
+            for member, spec in members.items():
+                renamed = xml_names or (json_names and "location" not in spec)
+                key = spec.get("locationName", member) if renamed else member
+                if json_names and key in entry["members"]:
+                    raise ValueError(f"{name} has two members named {key}")
+                entry["members"][key] = spec["shape"]
             if located and any("location" in spec for spec in members.values()):
                 entry["locations"] = {member: {"location": spec["location"],
                                                "name": spec.get("locationName", member)}

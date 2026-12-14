@@ -110,6 +110,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - EventBridge Scheduler (https://docs.aws.amazon.com/scheduler/latest/UserGuide/logging-using-cloudtrail.html):
   "All EventBridge Scheduler API actions are logged by CloudTrail", so every call; the file lists the ones
   Floci serves, which regen_scheduler_cloudtrail_shapes.py vendors the shapes of.
+- API Gateway (https://docs.aws.amazon.com/apigateway/latest/developerguide/cloudtrail.html): "Amazon API Gateway
+  logs all API Gateway actions as management events, except for TestInvokeAuthorizer and TestInvokeMethod", its
+  REST APIs' and its HTTP and WebSocket APIs' (records of 2026 show both under `apigateway.amazonaws.com`); the
+  file lists the ones Floci serves, which regen_apigateway_cloudtrail_shapes.py and
+  regen_apigatewayv2_cloudtrail_shapes.py vendor the shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -119,6 +124,9 @@ live, so a fresh generation can differ from a vendored file only when AWS change
 A call the reference authorizes under other actions (`reference_actions`) is read-only when every one
 of them is. A service guide can also show calls read-only whose access level is Write: KMS's cryptographic
 operations, which its log entry examples record with `"readOnly": true`. SERVICES lists those.
+The reference authorizes API Gateway's calls by their HTTP method (`apigateway:GET`, `apigateway:POST`) rather
+than by name, so one of its calls is read-only when the action of the method its route takes in botocore's model
+(the vendored `rest-routes.json`) is; SERVICES names those models (`route_models`).
 
 
 - `--check` is offline and structural: each file lists exactly its service's management events,
@@ -147,6 +155,7 @@ from regen_iam_action_resources import read_only_actions_from
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESOURCES = REPO_ROOT / "src/main/resources/aws"
+REST_ROUTES = RESOURCES / "rest-routes.json"
 REFERENCE_URL = "https://servicereference.us-east-1.amazonaws.com/v1/{service}/{service}.json"
 FETCH_TIMEOUT_SECONDS = 30
 
@@ -165,6 +174,9 @@ class Service:
     reference_actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The name a call's record gives it, where it is not the call's own.
     event_names: dict[str, str] = field(default_factory=dict)
+    # The botocore models, in rest-routes.json, whose routes' HTTP methods name the actions the reference
+    # authorizes the calls under, for a service authorized by method.
+    route_models: tuple[str, ...] = ()
 
 
 SERVICES: dict[str, Service] = {
@@ -461,6 +473,42 @@ SERVICES: dict[str, Service] = {
         ),
         read_only_anchors={"GetSchedule": True, "ListSchedules": True, "CreateSchedule": False,
                            "TagResource": False},
+    ),
+    "apigateway": Service(
+        guide="https://docs.aws.amazon.com/apigateway/latest/developerguide/cloudtrail.html",
+        # Every call but TestInvokeAuthorizer and TestInvokeMethod is a management event; these are the ones
+        # Floci serves, of both APIs.
+        management_events=(
+            "CreateApi", "CreateApiKey", "CreateApiMapping", "CreateAuthorizer", "CreateBasePathMapping",
+            "CreateDeployment", "CreateDocumentationPart", "CreateDomainName", "CreateIntegration",
+            "CreateIntegrationResponse", "CreateModel", "CreateRequestValidator", "CreateResource", "CreateRestApi",
+            "CreateRoute", "CreateRouteResponse", "CreateStage", "CreateUsagePlan", "CreateUsagePlanKey",
+            "CreateVpcLink", "DeleteApi", "DeleteApiKey", "DeleteApiMapping", "DeleteAuthorizer",
+            "DeleteBasePathMapping", "DeleteCorsConfiguration", "DeleteDeployment", "DeleteDocumentationPart",
+            "DeleteDomainName", "DeleteGatewayResponse", "DeleteIntegration", "DeleteIntegrationResponse",
+            "DeleteMethod", "DeleteMethodResponse", "DeleteModel", "DeleteRequestValidator", "DeleteResource",
+            "DeleteRestApi", "DeleteRoute", "DeleteRouteResponse", "DeleteStage", "DeleteUsagePlan",
+            "DeleteUsagePlanKey", "DeleteVpcLink", "FlushStageAuthorizersCache", "GetAccount", "GetApi", "GetApiKey",
+            "GetApiKeys", "GetApiMapping", "GetApiMappings", "GetApis", "GetAuthorizer", "GetAuthorizers",
+            "GetBasePathMapping", "GetBasePathMappings", "GetDeployment", "GetDeployments", "GetDocumentationPart",
+            "GetDocumentationParts", "GetDomainName", "GetDomainNames", "GetExport", "GetGatewayResponse",
+            "GetGatewayResponses", "GetIntegration", "GetIntegrationResponse", "GetIntegrationResponses",
+            "GetIntegrations", "GetMethod", "GetMethodResponse", "GetModel", "GetModelTemplate", "GetModels",
+            "GetRequestValidator", "GetRequestValidators", "GetResource", "GetResources", "GetRestApi",
+            "GetRestApis", "GetRoute", "GetRouteResponse", "GetRouteResponses", "GetRoutes", "GetStage", "GetStages",
+            "GetTags", "GetUsage", "GetUsagePlan", "GetUsagePlanKey", "GetUsagePlanKeys", "GetUsagePlans",
+            "GetVpcLink", "GetVpcLinks", "ImportApi", "ImportApiKeys", "ImportRestApi", "PutGatewayResponse",
+            "PutIntegration", "PutIntegrationResponse", "PutMethod", "PutMethodResponse", "PutRestApi",
+            "ReimportApi", "TagResource", "UntagResource", "UpdateAccount", "UpdateApi", "UpdateApiKey",
+            "UpdateApiMapping", "UpdateAuthorizer", "UpdateBasePathMapping", "UpdateDeployment",
+            "UpdateDocumentationPart", "UpdateDomainName", "UpdateGatewayResponse", "UpdateIntegration",
+            "UpdateIntegrationResponse", "UpdateMethod", "UpdateMethodResponse", "UpdateModel",
+            "UpdateRequestValidator", "UpdateResource", "UpdateRestApi", "UpdateRoute", "UpdateRouteResponse",
+            "UpdateStage", "UpdateUsagePlan", "UpdateVpcLink",
+        ),
+        read_only_anchors={"GetRestApi": True, "GetApi": True, "GetAccount": True, "CreateRestApi": False,
+                           "DeleteApi": False},
+        route_models=("apigateway", "apigatewayv2"),
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
@@ -864,6 +912,29 @@ def fetch_reference(service: str, source: Path | None) -> tuple[dict, str]:
     return json.loads(payload), url
 
 
+def reference_actions(spec: Service, name: str) -> tuple[str, ...]:
+    """The actions the reference authorizes a call under: its own name, the names SERVICES gives it, or, for a
+    service authorized by method, the methods its routes take."""
+    if name in spec.reference_actions:
+        return spec.reference_actions[name]
+    if not spec.route_models:
+        return (name,)
+    models = json.loads(REST_ROUTES.read_text(encoding="utf-8"))["models"]
+    methods = {models[model]["operations"][name]["method"] for model in spec.route_models
+               if name in models[model]["operations"]}
+    if not methods:
+        raise ValueError(f"no route of {spec.route_models} serves {name}")
+    return tuple(sorted(methods))
+
+
+def is_read_only(spec: Service, name: str, read_only: set[str]) -> bool:
+    if name in spec.read_only_operations:
+        return True
+    if spec.route_models:
+        return all(action in read_only for action in reference_actions(spec, name))
+    return name in read_only
+
+
 def build(service: str, reference: dict, provenance: str) -> dict:
     spec = SERVICES[service]
     read_only = set(read_only_actions_from(reference)) | set(spec.read_only_operations)
@@ -876,7 +947,7 @@ def build(service: str, reference: dict, provenance: str) -> dict:
             "retrieved": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         },
         "managementEvents": sorted(spec.management_events),
-        "readOnlyActions": sorted(name for name in spec.management_events if name in read_only),
+        "readOnlyActions": sorted(name for name in spec.management_events if is_read_only(spec, name, read_only)),
         **({"eventNames": dict(sorted(spec.event_names.items()))} if spec.event_names else {}),
     }
 
@@ -918,7 +989,7 @@ def verify_against(service: str, document: dict, reference: dict) -> list[str]:
     published = {action.get("Name") for action in reference.get("Actions", [])}
     spec = SERVICES[service]
     problems = [f"{name!r} is not a {service} action AWS publishes" for name in spec.management_events
-                if not any(action in published for action in spec.reference_actions.get(name, (name,)))]
+                if not any(action in published for action in reference_actions(spec, name))]
     expected = build(service, reference, "")["readOnlyActions"]
     if document.get("readOnlyActions") != expected:
         problems.append(f"readOnlyActions is {document.get('readOnlyActions')}, the reference gives {expected}")

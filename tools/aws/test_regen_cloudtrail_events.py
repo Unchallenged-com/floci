@@ -125,3 +125,23 @@ def test_a_call_authorized_under_other_actions_is_read_only_when_they_all_are():
                           for name in bedrock.management_events
                           for action in bedrock.reference_actions.get(name, (name,))])
     assert "Converse" not in r.build("bedrock", written, "test")["readOnlyActions"]
+
+
+APIGATEWAY_REFERENCE = reference(("GET", READ), ("POST", WRITE), ("PUT", WRITE), ("PATCH", WRITE), ("DELETE", WRITE))
+
+
+def test_a_call_authorized_by_its_method_is_read_only_when_that_methods_action_is():
+    document = r.build("apigateway", APIGATEWAY_REFERENCE, "test")
+    assert "GetRestApi" in document["readOnlyActions"]
+    assert "GetApi" in document["readOnlyActions"]
+    assert "CreateRestApi" not in document["readOnlyActions"]
+    assert "UpdateStage" not in document["readOnlyActions"]
+    assert r.validate("apigateway", document) == []
+    assert r.verify_against("apigateway", document, APIGATEWAY_REFERENCE) == []
+
+
+def test_a_call_authorized_by_its_method_is_verified_against_the_methods_actions():
+    document = r.build("apigateway", APIGATEWAY_REFERENCE, "test")
+    without_delete = reference(("GET", READ), ("POST", WRITE), ("PUT", WRITE), ("PATCH", WRITE))
+    assert any("'DeleteRestApi' is not" in problem
+               for problem in r.verify_against("apigateway", document, without_delete))
