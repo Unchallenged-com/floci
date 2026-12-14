@@ -4,10 +4,14 @@
     "botocore": "botocore 1.44.18 (installed package)"
   },
   "operations": {
+    "BatchExecuteStatement": "BatchExecuteStatementInput",
+    "BatchGetItem": "BatchGetItemInput",
+    "BatchWriteItem": "BatchWriteItemInput",
     "CreateBackup": "CreateBackupInput",
     "CreateGlobalTable": "CreateGlobalTableInput",
     "CreateTable": "CreateTableInput",
     "DeleteBackup": "DeleteBackupInput",
+    "DeleteItem": "DeleteItemInput",
     "DeleteResourcePolicy": "DeleteResourcePolicyInput",
     "DeleteTable": "DeleteTableInput",
     "DescribeBackup": "DescribeBackupInput",
@@ -23,7 +27,10 @@
     "DescribeTimeToLive": "DescribeTimeToLiveInput",
     "DisableKinesisStreamingDestination": "KinesisStreamingDestinationInput",
     "EnableKinesisStreamingDestination": "KinesisStreamingDestinationInput",
+    "ExecuteStatement": "ExecuteStatementInput",
+    "ExecuteTransaction": "ExecuteTransactionInput",
     "ExportTableToPointInTime": "ExportTableToPointInTimeInput",
+    "GetItem": "GetItemInput",
     "GetResourcePolicy": "GetResourcePolicyInput",
     "ImportTable": "ImportTableInput",
     "ListBackups": "ListBackupsInput",
@@ -33,19 +40,38 @@
     "ListImports": "ListImportsInput",
     "ListTables": "ListTablesInput",
     "ListTagsOfResource": "ListTagsOfResourceInput",
+    "PutItem": "PutItemInput",
     "PutResourcePolicy": "PutResourcePolicyInput",
+    "Query": "QueryInput",
     "RestoreTableFromBackup": "RestoreTableFromBackupInput",
     "RestoreTableToPointInTime": "RestoreTableToPointInTimeInput",
+    "Scan": "ScanInput",
+    "SearchVectors": "SearchVectorsInput",
     "TagResource": "TagResourceInput",
+    "TransactGetItems": "TransactGetItemsInput",
+    "TransactWriteItems": "TransactWriteItemsInput",
     "UntagResource": "UntagResourceInput",
     "UpdateContinuousBackups": "UpdateContinuousBackupsInput",
     "UpdateContributorInsights": "UpdateContributorInsightsInput",
     "UpdateGlobalTable": "UpdateGlobalTableInput",
+    "UpdateItem": "UpdateItemInput",
     "UpdateKinesisStreamingDestination": "UpdateKinesisStreamingDestinationInput",
     "UpdateTable": "UpdateTableInput",
     "UpdateTimeToLive": "UpdateTimeToLiveInput"
   },
   "results": {
+    "BatchExecuteStatement": {
+      "shape": "BatchExecuteStatementOutput",
+      "resultWrapper": null
+    },
+    "BatchGetItem": {
+      "shape": "BatchGetItemOutput",
+      "resultWrapper": null
+    },
+    "BatchWriteItem": {
+      "shape": "BatchWriteItemOutput",
+      "resultWrapper": null
+    },
     "CreateBackup": {
       "shape": "CreateBackupOutput",
       "resultWrapper": null
@@ -60,6 +86,10 @@
     },
     "DeleteBackup": {
       "shape": "DeleteBackupOutput",
+      "resultWrapper": null
+    },
+    "DeleteItem": {
+      "shape": "DeleteItemOutput",
       "resultWrapper": null
     },
     "DeleteResourcePolicy": {
@@ -122,8 +152,20 @@
       "shape": "KinesisStreamingDestinationOutput",
       "resultWrapper": null
     },
+    "ExecuteStatement": {
+      "shape": "ExecuteStatementOutput",
+      "resultWrapper": null
+    },
+    "ExecuteTransaction": {
+      "shape": "ExecuteTransactionOutput",
+      "resultWrapper": null
+    },
     "ExportTableToPointInTime": {
       "shape": "ExportTableToPointInTimeOutput",
+      "resultWrapper": null
+    },
+    "GetItem": {
+      "shape": "GetItemOutput",
       "resultWrapper": null
     },
     "GetResourcePolicy": {
@@ -162,8 +204,16 @@
       "shape": "ListTagsOfResourceOutput",
       "resultWrapper": null
     },
+    "PutItem": {
+      "shape": "PutItemOutput",
+      "resultWrapper": null
+    },
     "PutResourcePolicy": {
       "shape": "PutResourcePolicyOutput",
+      "resultWrapper": null
+    },
+    "Query": {
+      "shape": "QueryOutput",
       "resultWrapper": null
     },
     "RestoreTableFromBackup": {
@@ -172,6 +222,22 @@
     },
     "RestoreTableToPointInTime": {
       "shape": "RestoreTableToPointInTimeOutput",
+      "resultWrapper": null
+    },
+    "Scan": {
+      "shape": "ScanOutput",
+      "resultWrapper": null
+    },
+    "SearchVectors": {
+      "shape": "SearchVectorsOutput",
+      "resultWrapper": null
+    },
+    "TransactGetItems": {
+      "shape": "TransactGetItemsOutput",
+      "resultWrapper": null
+    },
+    "TransactWriteItems": {
+      "shape": "TransactWriteItemsOutput",
       "resultWrapper": null
     },
     "UpdateContinuousBackups": {
@@ -184,6 +250,10 @@
     },
     "UpdateGlobalTable": {
       "shape": "UpdateGlobalTableOutput",
+      "resultWrapper": null
+    },
+    "UpdateItem": {
+      "shape": "UpdateItemOutput",
       "resultWrapper": null
     },
     "UpdateKinesisStreamingDestination": {
@@ -214,6 +284,9 @@
         "ArchivalBackupArn": "BackupArn"
       }
     },
+    "AttributeAction": {
+      "type": "string"
+    },
     "AttributeDefinition": {
       "type": "structure",
       "members": {
@@ -225,8 +298,20 @@
       "type": "list",
       "member": "AttributeDefinition"
     },
+    "AttributeMap": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
     "AttributeName": {
       "type": "string"
+    },
+    "AttributeNameList": {
+      "type": "list",
+      "member": "AttributeName"
+    },
+    "AttributeUpdates": {
+      "type": "map",
+      "value": "AttributeValueUpdate"
     },
     "AttributeValue": {
       "type": "structure",
@@ -241,6 +326,17 @@
         "L": "ListAttributeValue",
         "NULL": "NullAttributeValue",
         "BOOL": "BooleanAttributeValue"
+      }
+    },
+    "AttributeValueList": {
+      "type": "list",
+      "member": "AttributeValue"
+    },
+    "AttributeValueUpdate": {
+      "type": "structure",
+      "members": {
+        "Value": "AttributeValue",
+        "Action": "AttributeAction"
       }
     },
     "Backfilling": {
@@ -309,6 +405,91 @@
     "BackupsInputLimit": {
       "type": "integer"
     },
+    "BatchExecuteStatementInput": {
+      "type": "structure",
+      "members": {
+        "Statements": "PartiQLBatchRequest",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity"
+      }
+    },
+    "BatchExecuteStatementOutput": {
+      "type": "structure",
+      "members": {
+        "Responses": "PartiQLBatchResponse",
+        "ConsumedCapacity": "ConsumedCapacityMultiple"
+      }
+    },
+    "BatchGetItemInput": {
+      "type": "structure",
+      "members": {
+        "RequestItems": "BatchGetRequestMap",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity"
+      }
+    },
+    "BatchGetItemOutput": {
+      "type": "structure",
+      "members": {
+        "Responses": "BatchGetResponseMap",
+        "UnprocessedKeys": "BatchGetRequestMap",
+        "ConsumedCapacity": "ConsumedCapacityMultiple"
+      }
+    },
+    "BatchGetRequestMap": {
+      "type": "map",
+      "value": "KeysAndAttributes"
+    },
+    "BatchGetResponseMap": {
+      "type": "map",
+      "value": "ItemList"
+    },
+    "BatchStatementError": {
+      "type": "structure",
+      "members": {
+        "Code": "BatchStatementErrorCodeEnum",
+        "Message": "String",
+        "Item": "AttributeMap"
+      }
+    },
+    "BatchStatementErrorCodeEnum": {
+      "type": "string"
+    },
+    "BatchStatementRequest": {
+      "type": "structure",
+      "members": {
+        "Statement": "PartiQLStatement",
+        "Parameters": "PreparedStatementParameters",
+        "ConsistentRead": "ConsistentRead",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "BatchStatementResponse": {
+      "type": "structure",
+      "members": {
+        "Error": "BatchStatementError",
+        "TableName": "TableName",
+        "Item": "AttributeMap"
+      }
+    },
+    "BatchWriteItemInput": {
+      "type": "structure",
+      "members": {
+        "RequestItems": "BatchWriteItemRequestMap",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ReturnItemCollectionMetrics": "ReturnItemCollectionMetrics"
+      }
+    },
+    "BatchWriteItemOutput": {
+      "type": "structure",
+      "members": {
+        "UnprocessedItems": "BatchWriteItemRequestMap",
+        "ItemCollectionMetrics": "ItemCollectionMetricsPerTable",
+        "ConsumedCapacity": "ConsumedCapacityMultiple"
+      }
+    },
+    "BatchWriteItemRequestMap": {
+      "type": "map",
+      "value": "WriteRequests"
+    },
     "BilledSizeBytes": {
       "type": "long"
     },
@@ -335,17 +516,75 @@
     "BooleanObject": {
       "type": "boolean"
     },
+    "Capacity": {
+      "type": "structure",
+      "members": {
+        "ReadCapacityUnits": "ConsumedCapacityUnits",
+        "WriteCapacityUnits": "ConsumedCapacityUnits",
+        "CapacityUnits": "ConsumedCapacityUnits"
+      }
+    },
+    "ClientRequestToken": {
+      "type": "string"
+    },
     "ClientToken": {
       "type": "string"
     },
     "CloudWatchLogGroupArn": {
       "type": "string"
     },
+    "ComparisonOperator": {
+      "type": "string"
+    },
+    "Condition": {
+      "type": "structure",
+      "members": {
+        "AttributeValueList": "AttributeValueList",
+        "ComparisonOperator": "ComparisonOperator"
+      }
+    },
+    "ConditionCheck": {
+      "type": "structure",
+      "members": {
+        "Key": "Key",
+        "TableName": "TableArn",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
     "ConditionExpression": {
+      "type": "string"
+    },
+    "ConditionalOperator": {
       "type": "string"
     },
     "ConfirmRemoveSelfResourceAccess": {
       "type": "boolean"
+    },
+    "ConsistentRead": {
+      "type": "boolean"
+    },
+    "ConsumedCapacity": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "CapacityUnits": "ConsumedCapacityUnits",
+        "ReadCapacityUnits": "ConsumedCapacityUnits",
+        "WriteCapacityUnits": "ConsumedCapacityUnits",
+        "Table": "Capacity",
+        "LocalSecondaryIndexes": "SecondaryIndexesCapacityMap",
+        "GlobalSecondaryIndexes": "SecondaryIndexesCapacityMap",
+        "VectorIndexes": "VectorIndexesCapacityMap"
+      }
+    },
+    "ConsumedCapacityMultiple": {
+      "type": "list",
+      "member": "ConsumedCapacity"
+    },
+    "ConsumedCapacityUnits": {
+      "type": "double"
     },
     "ContinuousBackupsDescription": {
       "type": "structure",
@@ -506,6 +745,17 @@
     "Date": {
       "type": "timestamp"
     },
+    "Delete": {
+      "type": "structure",
+      "members": {
+        "Key": "Key",
+        "TableName": "TableArn",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
     "DeleteBackupInput": {
       "type": "structure",
       "members": {
@@ -530,6 +780,30 @@
         "RegionName": "RegionName"
       }
     },
+    "DeleteItemInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "Key": "Key",
+        "Expected": "ExpectedAttributeMap",
+        "ConditionalOperator": "ConditionalOperator",
+        "ReturnValues": "ReturnValue",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ReturnItemCollectionMetrics": "ReturnItemCollectionMetrics",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "DeleteItemOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "AttributeMap",
+        "ConsumedCapacity": "ConsumedCapacity",
+        "ItemCollectionMetrics": "ItemCollectionMetrics"
+      }
+    },
     "DeleteReplicaAction": {
       "type": "structure",
       "members": {
@@ -540,6 +814,12 @@
       "type": "structure",
       "members": {
         "RegionName": "RegionName"
+      }
+    },
+    "DeleteRequest": {
+      "type": "structure",
+      "members": {
+        "Key": "Key"
       }
     },
     "DeleteResourcePolicyInput": {
@@ -757,6 +1037,55 @@
     "ExceptionName": {
       "type": "string"
     },
+    "ExecuteStatementInput": {
+      "type": "structure",
+      "members": {
+        "Statement": "PartiQLStatement",
+        "Parameters": "PreparedStatementParameters",
+        "ConsistentRead": "ConsistentRead",
+        "NextToken": "PartiQLNextToken",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "Limit": "PositiveIntegerObject",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "ExecuteStatementOutput": {
+      "type": "structure",
+      "members": {
+        "Items": "ItemList",
+        "NextToken": "PartiQLNextToken",
+        "ConsumedCapacity": "ConsumedCapacity",
+        "LastEvaluatedKey": "Key"
+      }
+    },
+    "ExecuteTransactionInput": {
+      "type": "structure",
+      "members": {
+        "TransactStatements": "ParameterizedStatements",
+        "ClientRequestToken": "ClientRequestToken",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity"
+      }
+    },
+    "ExecuteTransactionOutput": {
+      "type": "structure",
+      "members": {
+        "Responses": "ItemResponseList",
+        "ConsumedCapacity": "ConsumedCapacityMultiple"
+      }
+    },
+    "ExpectedAttributeMap": {
+      "type": "map",
+      "value": "ExpectedAttributeValue"
+    },
+    "ExpectedAttributeValue": {
+      "type": "structure",
+      "members": {
+        "Value": "AttributeValue",
+        "Exists": "BooleanObject",
+        "ComparisonOperator": "ComparisonOperator",
+        "AttributeValueList": "AttributeValueList"
+      }
+    },
     "ExportArn": {
       "type": "string"
     },
@@ -876,6 +1205,10 @@
     "FailureMessage": {
       "type": "string"
     },
+    "FilterConditionMap": {
+      "type": "map",
+      "value": "Condition"
+    },
     "FilterSpecification": {
       "type": "structure",
       "members": {
@@ -884,6 +1217,34 @@
         "KeyConditionExpression": "KeyExpression",
         "ExpressionAttributeNames": "ExpressionAttributeNameMap",
         "ExpressionAttributeValues": "ExpressionAttributeValueMap"
+      }
+    },
+    "Get": {
+      "type": "structure",
+      "members": {
+        "Key": "Key",
+        "TableName": "TableArn",
+        "ProjectionExpression": "ProjectionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap"
+      }
+    },
+    "GetItemInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "Key": "Key",
+        "AttributesToGet": "AttributeNameList",
+        "ConsistentRead": "ConsistentRead",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ProjectionExpression": "ProjectionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap"
+      }
+    },
+    "GetItemOutput": {
+      "type": "structure",
+      "members": {
+        "Item": "AttributeMap",
+        "ConsumedCapacity": "ConsumedCapacity"
       }
     },
     "GetResourcePolicyInput": {
@@ -1122,8 +1483,51 @@
         "Csv": "CsvOptions"
       }
     },
+    "Integer": {
+      "type": "integer"
+    },
+    "ItemCollectionKeyAttributeMap": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
+    "ItemCollectionMetrics": {
+      "type": "structure",
+      "members": {
+        "ItemCollectionKey": "ItemCollectionKeyAttributeMap",
+        "SizeEstimateRangeGB": "ItemCollectionSizeEstimateRange"
+      }
+    },
+    "ItemCollectionMetricsMultiple": {
+      "type": "list",
+      "member": "ItemCollectionMetrics"
+    },
+    "ItemCollectionMetricsPerTable": {
+      "type": "map",
+      "value": "ItemCollectionMetricsMultiple"
+    },
+    "ItemCollectionSizeEstimateBound": {
+      "type": "double"
+    },
+    "ItemCollectionSizeEstimateRange": {
+      "type": "list",
+      "member": "ItemCollectionSizeEstimateBound"
+    },
     "ItemCount": {
       "type": "long"
+    },
+    "ItemList": {
+      "type": "list",
+      "member": "AttributeMap"
+    },
+    "ItemResponse": {
+      "type": "structure",
+      "members": {
+        "Item": "AttributeMap"
+      }
+    },
+    "ItemResponseList": {
+      "type": "list",
+      "member": "ItemResponse"
     },
     "KMSMasterKeyArn": {
       "type": "string"
@@ -1131,8 +1535,20 @@
     "KMSMasterKeyId": {
       "type": "string"
     },
+    "Key": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
+    "KeyConditions": {
+      "type": "map",
+      "value": "Condition"
+    },
     "KeyExpression": {
       "type": "string"
+    },
+    "KeyList": {
+      "type": "list",
+      "member": "Key"
     },
     "KeySchema": {
       "type": "list",
@@ -1150,6 +1566,16 @@
     },
     "KeyType": {
       "type": "string"
+    },
+    "KeysAndAttributes": {
+      "type": "structure",
+      "members": {
+        "Keys": "KeyList",
+        "AttributesToGet": "AttributeNameList",
+        "ConsistentRead": "ConsistentRead",
+        "ProjectionExpression": "ProjectionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap"
+      }
     },
     "KinesisDataStreamDestination": {
       "type": "structure",
@@ -1394,6 +1820,32 @@
         "MaxReadRequestUnits": "LongObject"
       }
     },
+    "ParameterizedStatement": {
+      "type": "structure",
+      "members": {
+        "Statement": "PartiQLStatement",
+        "Parameters": "PreparedStatementParameters",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "ParameterizedStatements": {
+      "type": "list",
+      "member": "ParameterizedStatement"
+    },
+    "PartiQLBatchRequest": {
+      "type": "list",
+      "member": "BatchStatementRequest"
+    },
+    "PartiQLBatchResponse": {
+      "type": "list",
+      "member": "BatchStatementResponse"
+    },
+    "PartiQLNextToken": {
+      "type": "string"
+    },
+    "PartiQLStatement": {
+      "type": "string"
+    },
     "PointInTimeRecoveryDescription": {
       "type": "structure",
       "members": {
@@ -1421,6 +1873,10 @@
     },
     "PositiveLongObject": {
       "type": "long"
+    },
+    "PreparedStatementParameters": {
+      "type": "list",
+      "member": "AttributeValue"
     },
     "ProcessedItemCount": {
       "type": "long"
@@ -1461,6 +1917,51 @@
         "ReadCapacityUnits": "PositiveLongObject"
       }
     },
+    "Put": {
+      "type": "structure",
+      "members": {
+        "Item": "PutItemInputAttributeMap",
+        "TableName": "TableArn",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "PutItemInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "Item": "PutItemInputAttributeMap",
+        "Expected": "ExpectedAttributeMap",
+        "ReturnValues": "ReturnValue",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ReturnItemCollectionMetrics": "ReturnItemCollectionMetrics",
+        "ConditionalOperator": "ConditionalOperator",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "PutItemInputAttributeMap": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
+    "PutItemOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "AttributeMap",
+        "ConsumedCapacity": "ConsumedCapacity",
+        "ItemCollectionMetrics": "ItemCollectionMetrics"
+      }
+    },
+    "PutRequest": {
+      "type": "structure",
+      "members": {
+        "Item": "PutItemInputAttributeMap"
+      }
+    },
     "PutResourcePolicyInput": {
       "type": "structure",
       "members": {
@@ -1474,6 +1975,38 @@
       "type": "structure",
       "members": {
         "RevisionId": "PolicyRevisionId"
+      }
+    },
+    "QueryInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "IndexName": "IndexName",
+        "Select": "Select",
+        "AttributesToGet": "AttributeNameList",
+        "Limit": "PositiveIntegerObject",
+        "ConsistentRead": "ConsistentRead",
+        "KeyConditions": "KeyConditions",
+        "QueryFilter": "FilterConditionMap",
+        "ConditionalOperator": "ConditionalOperator",
+        "ScanIndexForward": "BooleanObject",
+        "ExclusiveStartKey": "Key",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ProjectionExpression": "ProjectionExpression",
+        "FilterExpression": "ConditionExpression",
+        "KeyConditionExpression": "KeyExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap"
+      }
+    },
+    "QueryOutput": {
+      "type": "structure",
+      "members": {
+        "Items": "ItemList",
+        "Count": "Integer",
+        "ScannedCount": "Integer",
+        "LastEvaluatedKey": "Key",
+        "ConsumedCapacity": "ConsumedCapacity"
       }
     },
     "RecoveryPeriodInDays": {
@@ -1633,6 +2166,18 @@
         "TableDescription": "TableDescription"
       }
     },
+    "ReturnConsumedCapacity": {
+      "type": "string"
+    },
+    "ReturnItemCollectionMetrics": {
+      "type": "string"
+    },
+    "ReturnValue": {
+      "type": "string"
+    },
+    "ReturnValuesOnConditionCheckFailure": {
+      "type": "string"
+    },
     "S3Bucket": {
       "type": "string"
     },
@@ -1685,6 +2230,57 @@
     "ScalarAttributeType": {
       "type": "string"
     },
+    "ScanInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "IndexName": "IndexName",
+        "AttributesToGet": "AttributeNameList",
+        "Limit": "PositiveIntegerObject",
+        "Select": "Select",
+        "ScanFilter": "FilterConditionMap",
+        "ConditionalOperator": "ConditionalOperator",
+        "ExclusiveStartKey": "Key",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "TotalSegments": "ScanTotalSegments",
+        "Segment": "ScanSegment",
+        "ProjectionExpression": "ProjectionExpression",
+        "FilterExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ConsistentRead": "ConsistentRead"
+      }
+    },
+    "ScanOutput": {
+      "type": "structure",
+      "members": {
+        "Items": "ItemList",
+        "Count": "Integer",
+        "ScannedCount": "Integer",
+        "LastEvaluatedKey": "Key",
+        "ConsumedCapacity": "ConsumedCapacity"
+      }
+    },
+    "ScanSegment": {
+      "type": "integer"
+    },
+    "ScanTotalSegments": {
+      "type": "integer"
+    },
+    "ScoreNumber": {
+      "type": "double"
+    },
+    "SearchResultItem": {
+      "type": "structure",
+      "members": {
+        "Item": "AttributeMap",
+        "Score": "ScoreNumber"
+      }
+    },
+    "SearchResultList": {
+      "type": "list",
+      "member": "SearchResultItem"
+    },
     "SearchSchema": {
       "type": "list",
       "member": "SearchSchemaElement"
@@ -1697,6 +2293,38 @@
       }
     },
     "SearchSchemaElementType": {
+      "type": "string"
+    },
+    "SearchVectorList": {
+      "type": "list",
+      "member": "AttributeValue"
+    },
+    "SearchVectorsInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "IndexName": "IndexName",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ProjectionExpression": "ProjectionExpression",
+        "SearchVector": "SearchVectorList",
+        "SearchConditionExpression": "String",
+        "TopK": "TopKInteger"
+      }
+    },
+    "SearchVectorsOutput": {
+      "type": "structure",
+      "members": {
+        "ConsumedCapacity": "VectorCapacity",
+        "SearchResults": "SearchResultList"
+      }
+    },
+    "SecondaryIndexesCapacityMap": {
+      "type": "map",
+      "value": "Capacity"
+    },
+    "Select": {
       "type": "string"
     },
     "SourceTableDetails": {
@@ -1894,11 +2522,79 @@
     "TimeToLiveStatus": {
       "type": "string"
     },
+    "TopKInteger": {
+      "type": "integer"
+    },
+    "TransactGetItem": {
+      "type": "structure",
+      "members": {
+        "Get": "Get"
+      }
+    },
+    "TransactGetItemList": {
+      "type": "list",
+      "member": "TransactGetItem"
+    },
+    "TransactGetItemsInput": {
+      "type": "structure",
+      "members": {
+        "TransactItems": "TransactGetItemList",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity"
+      }
+    },
+    "TransactGetItemsOutput": {
+      "type": "structure",
+      "members": {
+        "ConsumedCapacity": "ConsumedCapacityMultiple",
+        "Responses": "ItemResponseList"
+      }
+    },
+    "TransactWriteItem": {
+      "type": "structure",
+      "members": {
+        "ConditionCheck": "ConditionCheck",
+        "Put": "Put",
+        "Delete": "Delete",
+        "Update": "Update"
+      }
+    },
+    "TransactWriteItemList": {
+      "type": "list",
+      "member": "TransactWriteItem"
+    },
+    "TransactWriteItemsInput": {
+      "type": "structure",
+      "members": {
+        "TransactItems": "TransactWriteItemList",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ReturnItemCollectionMetrics": "ReturnItemCollectionMetrics",
+        "ClientRequestToken": "ClientRequestToken"
+      }
+    },
+    "TransactWriteItemsOutput": {
+      "type": "structure",
+      "members": {
+        "ConsumedCapacity": "ConsumedCapacityMultiple",
+        "ItemCollectionMetrics": "ItemCollectionMetricsPerTable"
+      }
+    },
     "UntagResourceInput": {
       "type": "structure",
       "members": {
         "ResourceArn": "ResourceArnString",
         "TagKeys": "TagKeyList"
+      }
+    },
+    "Update": {
+      "type": "structure",
+      "members": {
+        "Key": "Key",
+        "UpdateExpression": "UpdateExpression",
+        "TableName": "TableArn",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
       }
     },
     "UpdateContinuousBackupsInput": {
@@ -1932,6 +2628,9 @@
         "ContributorInsightsMode": "ContributorInsightsMode"
       }
     },
+    "UpdateExpression": {
+      "type": "string"
+    },
     "UpdateGlobalSecondaryIndexAction": {
       "type": "structure",
       "members": {
@@ -1952,6 +2651,32 @@
       "type": "structure",
       "members": {
         "GlobalTableDescription": "GlobalTableDescription"
+      }
+    },
+    "UpdateItemInput": {
+      "type": "structure",
+      "members": {
+        "TableName": "TableArn",
+        "Key": "Key",
+        "AttributeUpdates": "AttributeUpdates",
+        "Expected": "ExpectedAttributeMap",
+        "ConditionalOperator": "ConditionalOperator",
+        "ReturnValues": "ReturnValue",
+        "ReturnConsumedCapacity": "ReturnConsumedCapacity",
+        "ReturnItemCollectionMetrics": "ReturnItemCollectionMetrics",
+        "UpdateExpression": "UpdateExpression",
+        "ConditionExpression": "ConditionExpression",
+        "ExpressionAttributeNames": "ExpressionAttributeNameMap",
+        "ExpressionAttributeValues": "ExpressionAttributeValueMap",
+        "ReturnValuesOnConditionCheckFailure": "ReturnValuesOnConditionCheckFailure"
+      }
+    },
+    "UpdateItemOutput": {
+      "type": "structure",
+      "members": {
+        "Attributes": "AttributeMap",
+        "ConsumedCapacity": "ConsumedCapacity",
+        "ItemCollectionMetrics": "ItemCollectionMetrics"
       }
     },
     "UpdateKinesisStreamingConfiguration": {
@@ -2038,6 +2763,13 @@
     "VectorAttributeName": {
       "type": "string"
     },
+    "VectorCapacity": {
+      "type": "structure",
+      "members": {
+        "VectorSearchRequestBytes": "ConsumedCapacityUnits",
+        "VectorWriteRequestBytes": "ConsumedCapacityUnits"
+      }
+    },
     "VectorDistanceFunction": {
       "type": "string"
     },
@@ -2102,6 +2834,10 @@
       "type": "list",
       "member": "VectorIndexInfo"
     },
+    "VectorIndexesCapacityMap": {
+      "type": "map",
+      "value": "VectorCapacity"
+    },
     "WarmThroughput": {
       "type": "structure",
       "members": {
@@ -2111,6 +2847,17 @@
     },
     "WitnessStatus": {
       "type": "string"
+    },
+    "WriteRequest": {
+      "type": "structure",
+      "members": {
+        "PutRequest": "PutRequest",
+        "DeleteRequest": "DeleteRequest"
+      }
+    },
+    "WriteRequests": {
+      "type": "list",
+      "member": "WriteRequest"
     }
   },
   "errors": {
