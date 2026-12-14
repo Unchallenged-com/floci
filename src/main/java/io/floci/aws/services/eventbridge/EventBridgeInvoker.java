@@ -80,6 +80,8 @@ public class EventBridgeInvoker {
     private static final int MAX_BUS_TO_BUS_DEPTH = 1;
     private static final int MAX_IDLE_RATE_WINDOWS = 256;
     private static final String EVENTS_PRINCIPAL = ServicePrincipals.of("events");
+    private static final String ECS_STARTED_BY_PREFIX = "events-rule/";
+    private static final int ECS_STARTED_BY_MAX_LENGTH = 36;
     private static final Pattern DYNAMIC_PARAMETER_PATH =
             Pattern.compile("\\$(?:\\.[\\w*/-]+|\\[\\d+\\])+");
     // Headers the JDK HttpClient manages itself; setting them by hand throws IllegalArgumentException.
@@ -324,7 +326,7 @@ public class EventBridgeInvoker {
                 boolean inputOverridden = target.getInput() != null
                         || target.getInputPath() != null
                         || target.getInputTransformer() != null;
-                deliverToEcsRunTask(target, payload, eventJson, inputOverridden, targetRegion);
+                deliverToEcsRunTask(target, payload, eventJson, inputOverridden, targetRegion, ruleArn);
                 LOG.debugv("EventBridge delivered to ECS RunTask: {0}", arn);
             } else if (AwsArnUtils.isArnFor(arn, "firehose", "deliverystream")) {
                 if (firehoseService == null) {
@@ -558,7 +560,7 @@ public class EventBridgeInvoker {
      * resolve their JSON paths from {@code eventJson}, the event as it matched.
      */
     private void deliverToEcsRunTask(Target target, String payload, String eventJson, boolean inputOverridden,
-                                     String region) {
+                                     String region, String ruleArn) {
         EcsParameters ecs = target.getEcsParameters();
         String taskDefinition = resolveDynamicParameter(ecs.getTaskDefinitionArn(), eventJson);
         String group = resolveDynamicParameter(ecs.getGroup(), eventJson);
@@ -578,21 +580,21 @@ public class EventBridgeInvoker {
         }
         int count = ecs.getTaskCount() != null ? ecs.getTaskCount() : 1;
         LaunchType launchType = parseLaunchType(ecs.getLaunchType());
-        String startedBy = group != null ? group : "eventbridge";
+        String startedBy = ecsStartedBy(ruleArn);
         List<ContainerOverride> overrides = containerOverrides;
         Optional<ServiceRoleSessions.Session> session = targetRoleSession(target, region);
         if (session.isEmpty()) {
-            ecsService.runTask(target.getArn(), taskDefinition, count, launchType, null, startedBy,
+            ecsService.runTask(target.getArn(), taskDefinition, count, launchType, group, startedBy,
                     overrides, networkConfiguration, region);
             return;
         }
-        ObjectNode request = runTaskRequest(target, taskDefinition, count, startedBy, containerOverridesNode,
+        ObjectNode request = runTaskRequest(target, taskDefinition, count, group, startedBy, containerOverridesNode,
                 networkConfiguration);
         try {
             RequestScopes.runOnBehalf(null, null, session.get().caller(), () -> {
                 List<EcsTask> tasks;
                 try {
-                    tasks = ecsService.runTask(target.getArn(), taskDefinition, count, launchType, null,
+                    tasks = ecsService.runTask(target.getArn(), taskDefinition, count, launchType, group,
                             startedBy, overrides, networkConfiguration, region);
                 } catch (AwsException e) {
                     ecsCloudTrailEvents.recordInProcess("RunTask", request, region, null, e);
@@ -627,8 +629,8 @@ public class EventBridgeInvoker {
      * The RunTask request {@link #deliverToEcsRunTask} makes, with its members as the ECS API names them, the task
      * definition and network configuration as sent, their JSON paths resolved.
      */
-    private ObjectNode runTaskRequest(Target target, String taskDefinition, int count, String startedBy,
-                                      JsonNode containerOverrides,
+    private ObjectNode runTaskRequest(Target target, String taskDefinition, int count, String group,
+                                      String startedBy, JsonNode containerOverrides,
                                       io.floci.aws.services.ecs.model.NetworkConfiguration network) {
         EcsParameters ecs = target.getEcsParameters();
         ObjectNode request = objectMapper.createObjectNode();
@@ -638,7 +640,12 @@ public class EventBridgeInvoker {
         if (ecs.getLaunchType() != null && !ecs.getLaunchType().isBlank()) {
             request.put("launchType", ecs.getLaunchType());
         }
-        request.put("startedBy", startedBy);
+        if (group != null) {
+            request.put("group", group);
+        }
+        if (startedBy != null) {
+            request.put("startedBy", startedBy);
+        }
         ObjectNode overrides = request.putObject("overrides");
         if (containerOverrides != null && containerOverrides.isArray() && !containerOverrides.isEmpty()) {
             overrides.set("containerOverrides", containerOverrides);
@@ -657,6 +664,23 @@ public class EventBridgeInvoker {
             }
         }
         return request;
+    }
+
+    /**
+     * The target's {@code Group} "Specifies an ECS task group for the task" (EcsParameters): it is RunTask's
+     * {@code group}, whose "default value is the family name of the task definition" (RunTask), not its
+     * {@code startedBy}. A task an EventBridge rule starts is {@code startedBy} {@code events-rule/} and the rule's
+     * name, cut to 36 characters, as DescribeTasks and the ECS task state change events show it for tasks EventBridge
+     * started, such as {@code "events-rule/sync-usage-stats-cron"}, and {@code "events-rule/QuartzService-MonthlySch"}
+     * for a longer name. None when the rule is not known.
+     */
+    private static String ecsStartedBy(String ruleArn) {
+        if (ruleArn == null) {
+            return null;
+        }
+        String startedBy = ECS_STARTED_BY_PREFIX + ruleArn.substring(ruleArn.lastIndexOf('/') + 1);
+        return startedBy.length() > ECS_STARTED_BY_MAX_LENGTH
+                ? startedBy.substring(0, ECS_STARTED_BY_MAX_LENGTH) : startedBy;
     }
 
     private static LaunchType parseLaunchType(String launchType) {
