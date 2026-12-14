@@ -445,11 +445,13 @@ the classic API" ([log entries](https://docs.aws.amazon.com/amazondynamodb/lates
   never read-only, a `SELECT` included.
 - `resources` names every table the call acts on; a Streams read names the table and its stream
   (`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`).
+- A call IAM enforcement refuses is recorded as `AccessDenied` with the message its refusal answers with, and with
+  the `requestParameters` and `resources` it is recorded with when it runs, as records of refused `ExecuteStatement`
+  calls keep their statement.
 
 Not recorded:
 
 - `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
-- A data event IAM enforcement refuses.
 
 ## EventBridge delivery
 

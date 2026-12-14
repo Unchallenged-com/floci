@@ -1803,7 +1803,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     }
 
     /**
-     * Refuses the request with {@code refusal}, recording the call as the CloudTrail management event its
+     * Refuses the request with {@code refusal}, recording the call as the CloudTrail management or data event its
      * service records for the calls it runs, with the code, message and request ID the refusal answers with.
      * The operation is the one the request names, in its {@code X-Amz-Target} or its Query {@code Action},
      * or a REST request's route; the service's {@link ManagementEventSource} says whether, and how, it is
@@ -1828,6 +1828,15 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                             currentVertxRequest.getCurrent(), refusal, IamConditionContextResolver.formParameters(ctx));
                     if (event != null) {
                         cloudTrailService.emitManagementEvent(event);
+                        continue;
+                    }
+                    // Only a JSON call, which names its operation in its X-Amz-Target, is recorded as a data event
+                    // from its body; S3's are recorded by emitS3DenialIfApplicable.
+                    JsonNode body = IamActionRegistry.targetOperation(ctx) == null ? null : PassedRoles.jsonBody(ctx);
+                    CloudTrailService.DataEventInput dataEvent = source.refusedDataEvent(operation, akid, region,
+                            currentVertxRequest.getCurrent(), refusal, body);
+                    if (dataEvent != null) {
+                        cloudTrailService.emitDataEvent(dataEvent);
                     }
                 }
             } catch (RuntimeException e) {
