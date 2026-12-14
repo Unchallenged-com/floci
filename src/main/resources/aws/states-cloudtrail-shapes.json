@@ -1,0 +1,1388 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_states_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "CreateActivity": "CreateActivityInput",
+    "CreateStateMachine": "CreateStateMachineInput",
+    "CreateStateMachineAlias": "CreateStateMachineAliasInput",
+    "DeleteActivity": "DeleteActivityInput",
+    "DeleteStateMachine": "DeleteStateMachineInput",
+    "DeleteStateMachineAlias": "DeleteStateMachineAliasInput",
+    "DeleteStateMachineVersion": "DeleteStateMachineVersionInput",
+    "DescribeActivity": "DescribeActivityInput",
+    "DescribeExecution": "DescribeExecutionInput",
+    "DescribeMapRun": "DescribeMapRunInput",
+    "DescribeStateMachine": "DescribeStateMachineInput",
+    "DescribeStateMachineAlias": "DescribeStateMachineAliasInput",
+    "GetExecutionHistory": "GetExecutionHistoryInput",
+    "ListActivities": "ListActivitiesInput",
+    "ListExecutions": "ListExecutionsInput",
+    "ListStateMachineAliases": "ListStateMachineAliasesInput",
+    "ListStateMachineVersions": "ListStateMachineVersionsInput",
+    "ListStateMachines": "ListStateMachinesInput",
+    "ListTagsForResource": "ListTagsForResourceInput",
+    "PublishStateMachineVersion": "PublishStateMachineVersionInput",
+    "SendTaskFailure": "SendTaskFailureInput",
+    "SendTaskHeartbeat": "SendTaskHeartbeatInput",
+    "SendTaskSuccess": "SendTaskSuccessInput",
+    "StartExecution": "StartExecutionInput",
+    "StopExecution": "StopExecutionInput",
+    "TagResource": "TagResourceInput",
+    "UntagResource": "UntagResourceInput",
+    "UpdateStateMachine": "UpdateStateMachineInput",
+    "UpdateStateMachineAlias": "UpdateStateMachineAliasInput",
+    "ValidateStateMachineDefinition": "ValidateStateMachineDefinitionInput"
+  },
+  "results": {
+    "CreateActivity": {
+      "shape": "CreateActivityOutput",
+      "resultWrapper": null
+    },
+    "CreateStateMachine": {
+      "shape": "CreateStateMachineOutput",
+      "resultWrapper": null
+    },
+    "CreateStateMachineAlias": {
+      "shape": "CreateStateMachineAliasOutput",
+      "resultWrapper": null
+    },
+    "DeleteActivity": {
+      "shape": "DeleteActivityOutput",
+      "resultWrapper": null
+    },
+    "DeleteStateMachine": {
+      "shape": "DeleteStateMachineOutput",
+      "resultWrapper": null
+    },
+    "DeleteStateMachineAlias": {
+      "shape": "DeleteStateMachineAliasOutput",
+      "resultWrapper": null
+    },
+    "DeleteStateMachineVersion": {
+      "shape": "DeleteStateMachineVersionOutput",
+      "resultWrapper": null
+    },
+    "DescribeActivity": {
+      "shape": "DescribeActivityOutput",
+      "resultWrapper": null
+    },
+    "DescribeExecution": {
+      "shape": "DescribeExecutionOutput",
+      "resultWrapper": null
+    },
+    "DescribeMapRun": {
+      "shape": "DescribeMapRunOutput",
+      "resultWrapper": null
+    },
+    "DescribeStateMachine": {
+      "shape": "DescribeStateMachineOutput",
+      "resultWrapper": null
+    },
+    "DescribeStateMachineAlias": {
+      "shape": "DescribeStateMachineAliasOutput",
+      "resultWrapper": null
+    },
+    "GetExecutionHistory": {
+      "shape": "GetExecutionHistoryOutput",
+      "resultWrapper": null
+    },
+    "ListActivities": {
+      "shape": "ListActivitiesOutput",
+      "resultWrapper": null
+    },
+    "ListExecutions": {
+      "shape": "ListExecutionsOutput",
+      "resultWrapper": null
+    },
+    "ListStateMachineAliases": {
+      "shape": "ListStateMachineAliasesOutput",
+      "resultWrapper": null
+    },
+    "ListStateMachineVersions": {
+      "shape": "ListStateMachineVersionsOutput",
+      "resultWrapper": null
+    },
+    "ListStateMachines": {
+      "shape": "ListStateMachinesOutput",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceOutput",
+      "resultWrapper": null
+    },
+    "PublishStateMachineVersion": {
+      "shape": "PublishStateMachineVersionOutput",
+      "resultWrapper": null
+    },
+    "SendTaskFailure": {
+      "shape": "SendTaskFailureOutput",
+      "resultWrapper": null
+    },
+    "SendTaskHeartbeat": {
+      "shape": "SendTaskHeartbeatOutput",
+      "resultWrapper": null
+    },
+    "SendTaskSuccess": {
+      "shape": "SendTaskSuccessOutput",
+      "resultWrapper": null
+    },
+    "StartExecution": {
+      "shape": "StartExecutionOutput",
+      "resultWrapper": null
+    },
+    "StopExecution": {
+      "shape": "StopExecutionOutput",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceOutput",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceOutput",
+      "resultWrapper": null
+    },
+    "UpdateStateMachine": {
+      "shape": "UpdateStateMachineOutput",
+      "resultWrapper": null
+    },
+    "UpdateStateMachineAlias": {
+      "shape": "UpdateStateMachineAliasOutput",
+      "resultWrapper": null
+    },
+    "ValidateStateMachineDefinition": {
+      "shape": "ValidateStateMachineDefinitionOutput",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "ActivityFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "ActivityList": {
+      "type": "list",
+      "member": "ActivityListItem"
+    },
+    "ActivityListItem": {
+      "type": "structure",
+      "members": {
+        "activityArn": "Arn",
+        "name": "Name",
+        "creationDate": "Timestamp"
+      }
+    },
+    "ActivityScheduleFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "ActivityScheduledEventDetails": {
+      "type": "structure",
+      "members": {
+        "resource": "Arn",
+        "input": "SensitiveData",
+        "inputDetails": "HistoryEventExecutionDataDetails",
+        "timeoutInSeconds": "TimeoutInSeconds",
+        "heartbeatInSeconds": "TimeoutInSeconds"
+      }
+    },
+    "ActivityStartedEventDetails": {
+      "type": "structure",
+      "members": {
+        "workerName": "Identity"
+      }
+    },
+    "ActivitySucceededEventDetails": {
+      "type": "structure",
+      "members": {
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "ActivityTimedOutEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "AliasDescription": {
+      "type": "string",
+      "sensitive": true
+    },
+    "Arn": {
+      "type": "string"
+    },
+    "AssignedVariables": {
+      "type": "map",
+      "value": "VariableValue"
+    },
+    "AssignedVariablesDetails": {
+      "type": "structure",
+      "members": {
+        "truncated": "truncated"
+      }
+    },
+    "CharacterRestrictedName": {
+      "type": "string"
+    },
+    "CloudWatchEventsExecutionDataDetails": {
+      "type": "structure",
+      "members": {
+        "included": "includedDetails"
+      }
+    },
+    "CloudWatchLogsLogGroup": {
+      "type": "structure",
+      "members": {
+        "logGroupArn": "Arn"
+      }
+    },
+    "ConnectorParameters": {
+      "type": "string",
+      "sensitive": true
+    },
+    "CreateActivityInput": {
+      "type": "structure",
+      "members": {
+        "name": "Name",
+        "tags": "TagList",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "CreateActivityOutput": {
+      "type": "structure",
+      "members": {
+        "activityArn": "Arn",
+        "creationDate": "Timestamp"
+      }
+    },
+    "CreateStateMachineAliasInput": {
+      "type": "structure",
+      "members": {
+        "description": "AliasDescription",
+        "name": "CharacterRestrictedName",
+        "routingConfiguration": "RoutingConfigurationList"
+      }
+    },
+    "CreateStateMachineAliasOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "Arn",
+        "creationDate": "Timestamp"
+      }
+    },
+    "CreateStateMachineInput": {
+      "type": "structure",
+      "members": {
+        "name": "Name",
+        "definition": "Definition",
+        "roleArn": "Arn",
+        "type": "StateMachineType",
+        "loggingConfiguration": "LoggingConfiguration",
+        "tags": "TagList",
+        "tracingConfiguration": "TracingConfiguration",
+        "publish": "Publish",
+        "versionDescription": "VersionDescription",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "CreateStateMachineOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "creationDate": "Timestamp",
+        "stateMachineVersionArn": "Arn"
+      }
+    },
+    "Definition": {
+      "type": "string",
+      "sensitive": true
+    },
+    "DeleteActivityInput": {
+      "type": "structure",
+      "members": {
+        "activityArn": "Arn"
+      }
+    },
+    "DeleteActivityOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteStateMachineAliasInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "Arn"
+      }
+    },
+    "DeleteStateMachineAliasOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteStateMachineInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn"
+      }
+    },
+    "DeleteStateMachineOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteStateMachineVersionInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineVersionArn": "LongArn"
+      }
+    },
+    "DeleteStateMachineVersionOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeActivityInput": {
+      "type": "structure",
+      "members": {
+        "activityArn": "Arn"
+      }
+    },
+    "DescribeActivityOutput": {
+      "type": "structure",
+      "members": {
+        "activityArn": "Arn",
+        "name": "Name",
+        "creationDate": "Timestamp",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "DescribeExecutionInput": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "includedData": "IncludedData"
+      }
+    },
+    "DescribeExecutionOutput": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "stateMachineArn": "Arn",
+        "name": "Name",
+        "status": "ExecutionStatus",
+        "startDate": "Timestamp",
+        "stopDate": "Timestamp",
+        "input": "SensitiveData",
+        "inputDetails": "CloudWatchEventsExecutionDataDetails",
+        "output": "SensitiveData",
+        "outputDetails": "CloudWatchEventsExecutionDataDetails",
+        "traceHeader": "TraceHeader",
+        "mapRunArn": "LongArn",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause",
+        "stateMachineVersionArn": "Arn",
+        "stateMachineAliasArn": "Arn",
+        "redriveCount": "RedriveCount",
+        "redriveDate": "Timestamp",
+        "redriveStatus": "ExecutionRedriveStatus",
+        "redriveStatusReason": "SensitiveData"
+      }
+    },
+    "DescribeMapRunInput": {
+      "type": "structure",
+      "members": {
+        "mapRunArn": "LongArn"
+      }
+    },
+    "DescribeMapRunOutput": {
+      "type": "structure",
+      "members": {
+        "mapRunArn": "LongArn",
+        "executionArn": "Arn",
+        "status": "MapRunStatus",
+        "startDate": "Timestamp",
+        "stopDate": "Timestamp",
+        "maxConcurrency": "MaxConcurrency",
+        "toleratedFailurePercentage": "ToleratedFailurePercentage",
+        "toleratedFailureCount": "ToleratedFailureCount",
+        "itemCounts": "MapRunItemCounts",
+        "executionCounts": "MapRunExecutionCounts",
+        "redriveCount": "RedriveCount",
+        "redriveDate": "Timestamp"
+      }
+    },
+    "DescribeStateMachineAliasInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "Arn"
+      }
+    },
+    "DescribeStateMachineAliasOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "Arn",
+        "name": "Name",
+        "description": "AliasDescription",
+        "routingConfiguration": "RoutingConfigurationList",
+        "creationDate": "Timestamp",
+        "updateDate": "Timestamp"
+      }
+    },
+    "DescribeStateMachineInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "includedData": "IncludedData"
+      }
+    },
+    "DescribeStateMachineOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "name": "Name",
+        "status": "StateMachineStatus",
+        "definition": "Definition",
+        "roleArn": "Arn",
+        "type": "StateMachineType",
+        "creationDate": "Timestamp",
+        "loggingConfiguration": "LoggingConfiguration",
+        "tracingConfiguration": "TracingConfiguration",
+        "label": "MapRunLabel",
+        "revisionId": "RevisionId",
+        "description": "VersionDescription",
+        "encryptionConfiguration": "EncryptionConfiguration",
+        "variableReferences": "VariableReferences"
+      }
+    },
+    "Enabled": {
+      "type": "boolean"
+    },
+    "EncryptionConfiguration": {
+      "type": "structure",
+      "members": {
+        "kmsKeyId": "KmsKeyId",
+        "kmsDataKeyReusePeriodSeconds": "KmsDataKeyReusePeriodSeconds",
+        "type": "EncryptionType"
+      }
+    },
+    "EncryptionType": {
+      "type": "string"
+    },
+    "EvaluationFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause",
+        "location": "EvaluationFailureLocation",
+        "state": "StateName"
+      }
+    },
+    "EvaluationFailureLocation": {
+      "type": "string",
+      "sensitive": true
+    },
+    "EventId": {
+      "type": "long"
+    },
+    "ExecutionAbortedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "ExecutionFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "ExecutionList": {
+      "type": "list",
+      "member": "ExecutionListItem"
+    },
+    "ExecutionListItem": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "stateMachineArn": "Arn",
+        "name": "Name",
+        "status": "ExecutionStatus",
+        "startDate": "Timestamp",
+        "stopDate": "Timestamp",
+        "mapRunArn": "LongArn",
+        "itemCount": "UnsignedInteger",
+        "stateMachineVersionArn": "Arn",
+        "stateMachineAliasArn": "Arn",
+        "redriveCount": "RedriveCount",
+        "redriveDate": "Timestamp"
+      }
+    },
+    "ExecutionRedriveFilter": {
+      "type": "string"
+    },
+    "ExecutionRedriveStatus": {
+      "type": "string"
+    },
+    "ExecutionRedrivenEventDetails": {
+      "type": "structure",
+      "members": {
+        "redriveCount": "RedriveCount"
+      }
+    },
+    "ExecutionStartedEventDetails": {
+      "type": "structure",
+      "members": {
+        "input": "SensitiveData",
+        "inputDetails": "HistoryEventExecutionDataDetails",
+        "roleArn": "Arn",
+        "stateMachineAliasArn": "Arn",
+        "stateMachineVersionArn": "Arn"
+      }
+    },
+    "ExecutionStatus": {
+      "type": "string"
+    },
+    "ExecutionSucceededEventDetails": {
+      "type": "structure",
+      "members": {
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "ExecutionTimedOutEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "GetExecutionHistoryInput": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "maxResults": "PageSize",
+        "reverseOrder": "ReverseOrder",
+        "nextToken": "PageToken",
+        "includeExecutionData": "IncludeExecutionDataGetExecutionHistory"
+      }
+    },
+    "GetExecutionHistoryOutput": {
+      "type": "structure",
+      "members": {
+        "events": "HistoryEventList",
+        "nextToken": "PageToken"
+      }
+    },
+    "HistoryEvent": {
+      "type": "structure",
+      "members": {
+        "timestamp": "Timestamp",
+        "type": "HistoryEventType",
+        "id": "EventId",
+        "previousEventId": "EventId",
+        "activityFailedEventDetails": "ActivityFailedEventDetails",
+        "activityScheduleFailedEventDetails": "ActivityScheduleFailedEventDetails",
+        "activityScheduledEventDetails": "ActivityScheduledEventDetails",
+        "activityStartedEventDetails": "ActivityStartedEventDetails",
+        "activitySucceededEventDetails": "ActivitySucceededEventDetails",
+        "activityTimedOutEventDetails": "ActivityTimedOutEventDetails",
+        "taskFailedEventDetails": "TaskFailedEventDetails",
+        "taskScheduledEventDetails": "TaskScheduledEventDetails",
+        "taskStartFailedEventDetails": "TaskStartFailedEventDetails",
+        "taskStartedEventDetails": "TaskStartedEventDetails",
+        "taskSubmitFailedEventDetails": "TaskSubmitFailedEventDetails",
+        "taskSubmittedEventDetails": "TaskSubmittedEventDetails",
+        "taskSucceededEventDetails": "TaskSucceededEventDetails",
+        "taskTimedOutEventDetails": "TaskTimedOutEventDetails",
+        "executionFailedEventDetails": "ExecutionFailedEventDetails",
+        "executionStartedEventDetails": "ExecutionStartedEventDetails",
+        "executionSucceededEventDetails": "ExecutionSucceededEventDetails",
+        "executionAbortedEventDetails": "ExecutionAbortedEventDetails",
+        "executionTimedOutEventDetails": "ExecutionTimedOutEventDetails",
+        "executionRedrivenEventDetails": "ExecutionRedrivenEventDetails",
+        "mapStateStartedEventDetails": "MapStateStartedEventDetails",
+        "mapIterationStartedEventDetails": "MapIterationEventDetails",
+        "mapIterationSucceededEventDetails": "MapIterationEventDetails",
+        "mapIterationFailedEventDetails": "MapIterationEventDetails",
+        "mapIterationAbortedEventDetails": "MapIterationEventDetails",
+        "lambdaFunctionFailedEventDetails": "LambdaFunctionFailedEventDetails",
+        "lambdaFunctionScheduleFailedEventDetails": "LambdaFunctionScheduleFailedEventDetails",
+        "lambdaFunctionScheduledEventDetails": "LambdaFunctionScheduledEventDetails",
+        "lambdaFunctionStartFailedEventDetails": "LambdaFunctionStartFailedEventDetails",
+        "lambdaFunctionSucceededEventDetails": "LambdaFunctionSucceededEventDetails",
+        "lambdaFunctionTimedOutEventDetails": "LambdaFunctionTimedOutEventDetails",
+        "stateEnteredEventDetails": "StateEnteredEventDetails",
+        "stateExitedEventDetails": "StateExitedEventDetails",
+        "mapRunStartedEventDetails": "MapRunStartedEventDetails",
+        "mapRunFailedEventDetails": "MapRunFailedEventDetails",
+        "mapRunRedrivenEventDetails": "MapRunRedrivenEventDetails",
+        "evaluationFailedEventDetails": "EvaluationFailedEventDetails"
+      }
+    },
+    "HistoryEventExecutionDataDetails": {
+      "type": "structure",
+      "members": {
+        "truncated": "truncated"
+      }
+    },
+    "HistoryEventList": {
+      "type": "list",
+      "member": "HistoryEvent"
+    },
+    "HistoryEventType": {
+      "type": "string"
+    },
+    "Identity": {
+      "type": "string"
+    },
+    "IncludeExecutionData": {
+      "type": "boolean"
+    },
+    "IncludeExecutionDataGetExecutionHistory": {
+      "type": "boolean"
+    },
+    "IncludedData": {
+      "type": "string"
+    },
+    "KmsDataKeyReusePeriodSeconds": {
+      "type": "integer"
+    },
+    "KmsKeyId": {
+      "type": "string"
+    },
+    "LambdaFunctionFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "LambdaFunctionScheduleFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "LambdaFunctionScheduledEventDetails": {
+      "type": "structure",
+      "members": {
+        "resource": "Arn",
+        "input": "SensitiveData",
+        "inputDetails": "HistoryEventExecutionDataDetails",
+        "timeoutInSeconds": "TimeoutInSeconds",
+        "taskCredentials": "TaskCredentials"
+      }
+    },
+    "LambdaFunctionStartFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "LambdaFunctionSucceededEventDetails": {
+      "type": "structure",
+      "members": {
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "LambdaFunctionTimedOutEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "ListActivitiesInput": {
+      "type": "structure",
+      "members": {
+        "maxResults": "PageSize",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListActivitiesOutput": {
+      "type": "structure",
+      "members": {
+        "activities": "ActivityList",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListExecutionsInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "statusFilter": "ExecutionStatus",
+        "maxResults": "PageSize",
+        "nextToken": "ListExecutionsPageToken",
+        "mapRunArn": "LongArn",
+        "redriveFilter": "ExecutionRedriveFilter"
+      }
+    },
+    "ListExecutionsOutput": {
+      "type": "structure",
+      "members": {
+        "executions": "ExecutionList",
+        "nextToken": "ListExecutionsPageToken"
+      }
+    },
+    "ListExecutionsPageToken": {
+      "type": "string"
+    },
+    "ListStateMachineAliasesInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "nextToken": "PageToken",
+        "maxResults": "PageSize"
+      }
+    },
+    "ListStateMachineAliasesOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliases": "StateMachineAliasList",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListStateMachineVersionsInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "nextToken": "PageToken",
+        "maxResults": "PageSize"
+      }
+    },
+    "ListStateMachineVersionsOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachineVersions": "StateMachineVersionList",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListStateMachinesInput": {
+      "type": "structure",
+      "members": {
+        "maxResults": "PageSize",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListStateMachinesOutput": {
+      "type": "structure",
+      "members": {
+        "stateMachines": "StateMachineList",
+        "nextToken": "PageToken"
+      }
+    },
+    "ListTagsForResourceInput": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn"
+      }
+    },
+    "ListTagsForResourceOutput": {
+      "type": "structure",
+      "members": {
+        "tags": "TagList"
+      }
+    },
+    "LogDestination": {
+      "type": "structure",
+      "members": {
+        "cloudWatchLogsLogGroup": "CloudWatchLogsLogGroup"
+      }
+    },
+    "LogDestinationList": {
+      "type": "list",
+      "member": "LogDestination"
+    },
+    "LogLevel": {
+      "type": "string"
+    },
+    "LoggingConfiguration": {
+      "type": "structure",
+      "members": {
+        "level": "LogLevel",
+        "includeExecutionData": "IncludeExecutionData",
+        "destinations": "LogDestinationList"
+      }
+    },
+    "LongArn": {
+      "type": "string"
+    },
+    "LongObject": {
+      "type": "long"
+    },
+    "MapIterationEventDetails": {
+      "type": "structure",
+      "members": {
+        "name": "Name",
+        "index": "UnsignedInteger"
+      }
+    },
+    "MapRunExecutionCounts": {
+      "type": "structure",
+      "members": {
+        "pending": "UnsignedLong",
+        "running": "UnsignedLong",
+        "succeeded": "UnsignedLong",
+        "failed": "UnsignedLong",
+        "timedOut": "UnsignedLong",
+        "aborted": "UnsignedLong",
+        "total": "UnsignedLong",
+        "resultsWritten": "UnsignedLong",
+        "failuresNotRedrivable": "LongObject",
+        "pendingRedrive": "LongObject"
+      }
+    },
+    "MapRunFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "MapRunItemCounts": {
+      "type": "structure",
+      "members": {
+        "pending": "UnsignedLong",
+        "running": "UnsignedLong",
+        "succeeded": "UnsignedLong",
+        "failed": "UnsignedLong",
+        "timedOut": "UnsignedLong",
+        "aborted": "UnsignedLong",
+        "total": "UnsignedLong",
+        "resultsWritten": "UnsignedLong",
+        "failuresNotRedrivable": "LongObject",
+        "pendingRedrive": "LongObject"
+      }
+    },
+    "MapRunLabel": {
+      "type": "string"
+    },
+    "MapRunRedrivenEventDetails": {
+      "type": "structure",
+      "members": {
+        "mapRunArn": "LongArn",
+        "redriveCount": "RedriveCount"
+      }
+    },
+    "MapRunStartedEventDetails": {
+      "type": "structure",
+      "members": {
+        "mapRunArn": "LongArn"
+      }
+    },
+    "MapRunStatus": {
+      "type": "string"
+    },
+    "MapStateStartedEventDetails": {
+      "type": "structure",
+      "members": {
+        "length": "UnsignedInteger"
+      }
+    },
+    "MaxConcurrency": {
+      "type": "integer"
+    },
+    "Name": {
+      "type": "string"
+    },
+    "PageSize": {
+      "type": "integer"
+    },
+    "PageToken": {
+      "type": "string"
+    },
+    "Publish": {
+      "type": "boolean"
+    },
+    "PublishStateMachineVersionInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "revisionId": "RevisionId",
+        "description": "VersionDescription"
+      }
+    },
+    "PublishStateMachineVersionOutput": {
+      "type": "structure",
+      "members": {
+        "creationDate": "Timestamp",
+        "stateMachineVersionArn": "Arn"
+      }
+    },
+    "RedriveCount": {
+      "type": "integer"
+    },
+    "ReverseOrder": {
+      "type": "boolean"
+    },
+    "RevisionId": {
+      "type": "string"
+    },
+    "RoutingConfigurationList": {
+      "type": "list",
+      "member": "RoutingConfigurationListItem"
+    },
+    "RoutingConfigurationListItem": {
+      "type": "structure",
+      "members": {
+        "stateMachineVersionArn": "Arn",
+        "weight": "VersionWeight"
+      }
+    },
+    "SendTaskFailureInput": {
+      "type": "structure",
+      "members": {
+        "taskToken": "TaskToken",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "SendTaskFailureOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "SendTaskHeartbeatInput": {
+      "type": "structure",
+      "members": {
+        "taskToken": "TaskToken"
+      }
+    },
+    "SendTaskHeartbeatOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "SendTaskSuccessInput": {
+      "type": "structure",
+      "members": {
+        "taskToken": "TaskToken",
+        "output": "SensitiveData"
+      }
+    },
+    "SendTaskSuccessOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "SensitiveCause": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SensitiveData": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SensitiveError": {
+      "type": "string",
+      "sensitive": true
+    },
+    "StartExecutionInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "name": "Name",
+        "input": "SensitiveData",
+        "traceHeader": "TraceHeader"
+      }
+    },
+    "StartExecutionOutput": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "startDate": "Timestamp"
+      }
+    },
+    "StateEnteredEventDetails": {
+      "type": "structure",
+      "members": {
+        "name": "Name",
+        "input": "SensitiveData",
+        "inputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "StateExitedEventDetails": {
+      "type": "structure",
+      "members": {
+        "name": "Name",
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails",
+        "assignedVariables": "AssignedVariables",
+        "assignedVariablesDetails": "AssignedVariablesDetails"
+      }
+    },
+    "StateMachineAliasList": {
+      "type": "list",
+      "member": "StateMachineAliasListItem"
+    },
+    "StateMachineAliasListItem": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "LongArn",
+        "creationDate": "Timestamp"
+      }
+    },
+    "StateMachineList": {
+      "type": "list",
+      "member": "StateMachineListItem"
+    },
+    "StateMachineListItem": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "name": "Name",
+        "type": "StateMachineType",
+        "creationDate": "Timestamp"
+      }
+    },
+    "StateMachineStatus": {
+      "type": "string"
+    },
+    "StateMachineType": {
+      "type": "string"
+    },
+    "StateMachineVersionList": {
+      "type": "list",
+      "member": "StateMachineVersionListItem"
+    },
+    "StateMachineVersionListItem": {
+      "type": "structure",
+      "members": {
+        "stateMachineVersionArn": "LongArn",
+        "creationDate": "Timestamp"
+      }
+    },
+    "StateName": {
+      "type": "string"
+    },
+    "StopExecutionInput": {
+      "type": "structure",
+      "members": {
+        "executionArn": "Arn",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "StopExecutionOutput": {
+      "type": "structure",
+      "members": {
+        "stopDate": "Timestamp"
+      }
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "key": "TagKey",
+        "value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagResourceInput": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn",
+        "tags": "TagList"
+      }
+    },
+    "TagResourceOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TaskCredentials": {
+      "type": "structure",
+      "members": {
+        "roleArn": "LongArn"
+      }
+    },
+    "TaskFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "TaskScheduledEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "region": "Name",
+        "parameters": "ConnectorParameters",
+        "timeoutInSeconds": "TimeoutInSeconds",
+        "heartbeatInSeconds": "TimeoutInSeconds",
+        "taskCredentials": "TaskCredentials"
+      }
+    },
+    "TaskStartFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "TaskStartedEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name"
+      }
+    },
+    "TaskSubmitFailedEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "TaskSubmittedEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "TaskSucceededEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "output": "SensitiveData",
+        "outputDetails": "HistoryEventExecutionDataDetails"
+      }
+    },
+    "TaskTimedOutEventDetails": {
+      "type": "structure",
+      "members": {
+        "resourceType": "Name",
+        "resource": "Name",
+        "error": "SensitiveError",
+        "cause": "SensitiveCause"
+      }
+    },
+    "TaskToken": {
+      "type": "string",
+      "sensitive": true
+    },
+    "TimeoutInSeconds": {
+      "type": "long"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "ToleratedFailureCount": {
+      "type": "long"
+    },
+    "ToleratedFailurePercentage": {
+      "type": "float"
+    },
+    "TraceHeader": {
+      "type": "string"
+    },
+    "TracingConfiguration": {
+      "type": "structure",
+      "members": {
+        "enabled": "Enabled"
+      }
+    },
+    "UnsignedInteger": {
+      "type": "integer"
+    },
+    "UnsignedLong": {
+      "type": "long"
+    },
+    "UntagResourceInput": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn",
+        "tagKeys": "TagKeyList"
+      }
+    },
+    "UntagResourceOutput": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateStateMachineAliasInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineAliasArn": "Arn",
+        "description": "AliasDescription",
+        "routingConfiguration": "RoutingConfigurationList"
+      }
+    },
+    "UpdateStateMachineAliasOutput": {
+      "type": "structure",
+      "members": {
+        "updateDate": "Timestamp"
+      }
+    },
+    "UpdateStateMachineInput": {
+      "type": "structure",
+      "members": {
+        "stateMachineArn": "Arn",
+        "definition": "Definition",
+        "roleArn": "Arn",
+        "loggingConfiguration": "LoggingConfiguration",
+        "tracingConfiguration": "TracingConfiguration",
+        "publish": "Publish",
+        "versionDescription": "VersionDescription",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "UpdateStateMachineOutput": {
+      "type": "structure",
+      "members": {
+        "updateDate": "Timestamp",
+        "revisionId": "RevisionId",
+        "stateMachineVersionArn": "Arn"
+      }
+    },
+    "ValidateStateMachineDefinitionCode": {
+      "type": "string",
+      "sensitive": true
+    },
+    "ValidateStateMachineDefinitionDiagnostic": {
+      "type": "structure",
+      "members": {
+        "severity": "ValidateStateMachineDefinitionSeverity",
+        "code": "ValidateStateMachineDefinitionCode",
+        "message": "ValidateStateMachineDefinitionMessage",
+        "location": "ValidateStateMachineDefinitionLocation"
+      }
+    },
+    "ValidateStateMachineDefinitionDiagnosticList": {
+      "type": "list",
+      "member": "ValidateStateMachineDefinitionDiagnostic"
+    },
+    "ValidateStateMachineDefinitionInput": {
+      "type": "structure",
+      "members": {
+        "definition": "Definition",
+        "type": "StateMachineType",
+        "severity": "ValidateStateMachineDefinitionSeverity",
+        "maxResults": "ValidateStateMachineDefinitionMaxResult"
+      }
+    },
+    "ValidateStateMachineDefinitionLocation": {
+      "type": "string",
+      "sensitive": true
+    },
+    "ValidateStateMachineDefinitionMaxResult": {
+      "type": "integer"
+    },
+    "ValidateStateMachineDefinitionMessage": {
+      "type": "string",
+      "sensitive": true
+    },
+    "ValidateStateMachineDefinitionOutput": {
+      "type": "structure",
+      "members": {
+        "result": "ValidateStateMachineDefinitionResultCode",
+        "diagnostics": "ValidateStateMachineDefinitionDiagnosticList",
+        "truncated": "ValidateStateMachineDefinitionTruncated"
+      }
+    },
+    "ValidateStateMachineDefinitionResultCode": {
+      "type": "string"
+    },
+    "ValidateStateMachineDefinitionSeverity": {
+      "type": "string"
+    },
+    "ValidateStateMachineDefinitionTruncated": {
+      "type": "boolean"
+    },
+    "VariableName": {
+      "type": "string",
+      "sensitive": true
+    },
+    "VariableNameList": {
+      "type": "list",
+      "member": "VariableName"
+    },
+    "VariableReferences": {
+      "type": "map",
+      "sensitive": true,
+      "value": "VariableNameList"
+    },
+    "VariableValue": {
+      "type": "string",
+      "sensitive": true
+    },
+    "VersionDescription": {
+      "type": "string",
+      "sensitive": true
+    },
+    "VersionWeight": {
+      "type": "integer"
+    },
+    "includedDetails": {
+      "type": "boolean"
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "errors": {
+    "ActivityAlreadyExists": "ActivityAlreadyExists",
+    "ActivityDoesNotExist": "ActivityDoesNotExist",
+    "ActivityLimitExceeded": "ActivityLimitExceeded",
+    "ActivityWorkerLimitExceeded": "ActivityWorkerLimitExceeded",
+    "ConflictException": "ConflictException",
+    "ExecutionAlreadyExists": "ExecutionAlreadyExists",
+    "ExecutionDoesNotExist": "ExecutionDoesNotExist",
+    "ExecutionLimitExceeded": "ExecutionLimitExceeded",
+    "ExecutionNotRedrivable": "ExecutionNotRedrivable",
+    "InvalidArn": "InvalidArn",
+    "InvalidDefinition": "InvalidDefinition",
+    "InvalidEncryptionConfiguration": "InvalidEncryptionConfiguration",
+    "InvalidExecutionInput": "InvalidExecutionInput",
+    "InvalidLoggingConfiguration": "InvalidLoggingConfiguration",
+    "InvalidName": "InvalidName",
+    "InvalidOutput": "InvalidOutput",
+    "InvalidToken": "InvalidToken",
+    "InvalidTracingConfiguration": "InvalidTracingConfiguration",
+    "KmsAccessDeniedException": "KmsAccessDeniedException",
+    "KmsInvalidStateException": "KmsInvalidStateException",
+    "KmsThrottlingException": "KmsThrottlingException",
+    "MissingRequiredParameter": "MissingRequiredParameter",
+    "ResourceNotFound": "ResourceNotFound",
+    "ServiceQuotaExceededException": "ServiceQuotaExceededException",
+    "StateMachineAlreadyExists": "StateMachineAlreadyExists",
+    "StateMachineDeleting": "StateMachineDeleting",
+    "StateMachineDoesNotExist": "StateMachineDoesNotExist",
+    "StateMachineLimitExceeded": "StateMachineLimitExceeded",
+    "StateMachineTypeNotSupported": "StateMachineTypeNotSupported",
+    "TaskDoesNotExist": "TaskDoesNotExist",
+    "TaskTimedOut": "TaskTimedOut",
+    "TooManyTags": "TooManyTags",
+    "ValidationException": "ValidationException"
+  }
+}

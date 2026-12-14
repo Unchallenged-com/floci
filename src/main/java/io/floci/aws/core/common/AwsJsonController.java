@@ -13,6 +13,7 @@ import io.floci.aws.services.networkfirewall.NetworkFirewallJsonHandler;
 import io.floci.aws.services.paymentcryptography.PaymentCryptographyJsonHandler;
 import io.floci.aws.services.sns.SnsJsonHandler;
 import io.floci.aws.services.sqs.SqsJsonHandler;
+import io.floci.aws.services.stepfunctions.StepFunctionsCloudTrailEvents;
 import io.floci.aws.services.stepfunctions.StepFunctionsJsonHandler;
 import io.floci.aws.services.swf.SwfJsonHandler;
 import io.floci.aws.services.timestreaminfluxdb.TimestreamInfluxDbJsonHandler;
@@ -65,6 +66,7 @@ public class AwsJsonController {
     private final SqsJsonHandler sqsJsonHandler;
     private final SnsJsonHandler snsJsonHandler;
     private final StepFunctionsJsonHandler sfnJsonHandler;
+    private final StepFunctionsCloudTrailEvents sfnCloudTrailEvents;
     private final CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler;
     private final CloudControlJsonHandler cloudControlJsonHandler;
     private final SwfJsonHandler swfJsonHandler;
@@ -83,6 +85,7 @@ public class AwsJsonController {
                              DynamoDbStreamsJsonHandler dynamoDbStreamsJsonHandler,
                              SqsJsonHandler sqsJsonHandler, SnsJsonHandler snsJsonHandler,
                              StepFunctionsJsonHandler sfnJsonHandler,
+                             StepFunctionsCloudTrailEvents sfnCloudTrailEvents,
                              CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler,
                              CloudControlJsonHandler cloudControlJsonHandler,
                              SwfJsonHandler swfJsonHandler,
@@ -102,6 +105,7 @@ public class AwsJsonController {
         this.sqsJsonHandler = sqsJsonHandler;
         this.snsJsonHandler = snsJsonHandler;
         this.sfnJsonHandler = sfnJsonHandler;
+        this.sfnCloudTrailEvents = sfnCloudTrailEvents;
         this.cloudWatchMetricsJsonHandler = cloudWatchMetricsJsonHandler;
         this.cloudControlJsonHandler = cloudControlJsonHandler;
         this.swfJsonHandler = swfJsonHandler;
@@ -241,7 +245,8 @@ public class AwsJsonController {
             }
             case "sqs" -> sqsJsonHandler.handleApiCall(action, request, region);
             case "sns" -> snsJsonHandler.handle(action, request, region);
-            case "states" -> sfnJsonHandler.handle(action, request, region, authorization);
+            case "states" -> sfnCloudTrailEvents.recorded(action, request, region,
+                    () -> sfnJsonHandler.handle(action, request, region, authorization));
             case "swf" -> swfJsonHandler.handle(action, request, region);
             case "monitoring" -> targetMatch.jsonOnly()
                     ? cloudWatchMetricsJsonHandler.handleLegacy(action, request, region)

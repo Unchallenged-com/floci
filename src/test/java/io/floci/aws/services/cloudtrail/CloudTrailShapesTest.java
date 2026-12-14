@@ -72,6 +72,21 @@ class CloudTrailShapesTest {
     }
 
     @Test
+    void aStyleThatHidesSensitiveMembersWritesThemAsHidden() {
+        ObjectNode request = MAPPER.createObjectNode().put("name", "sm").put("definition", "{}")
+                .put("roleArn", "arn:aws:iam::123456789012:role/r");
+        CloudTrailShapes states = CloudTrailShapes.of("states");
+
+        ObjectNode hidden = states.requestParameters("CreateStateMachine", request,
+                new CloudTrailShapes.JsonStyle(false, null, CloudTrailShapes.HIDDEN));
+        ObjectNode left = states.requestParameters("CreateStateMachine", request);
+
+        assertThat(hidden.path("definition").asString(), equalTo(CloudTrailShapes.HIDDEN));
+        assertThat(hidden.path("name").asString(), equalTo("sm"));
+        assertThat(left.has("definition"), equalTo(false));
+    }
+
+    @Test
     void anOperationTheModelDoesNotCarryHasNoRequestParameters() {
         assertThat(SHAPES.requestParameters("MadeUpOperation", params("UserName", "alice")), nullValue());
     }

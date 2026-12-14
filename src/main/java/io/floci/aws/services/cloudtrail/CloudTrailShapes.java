@@ -403,7 +403,8 @@ public final class CloudTrailShapes {
      * the call as sent: {@code omitBlobs} leaves out every binary member (KMS records no ciphertext,
      * import token or signature), {@code timestamps}, when set, writes a timestamp member in that
      * format rather than as the epoch seconds sent, and {@code hiddenSensitive}, when set, writes a
-     * sensitive member as that text rather than leaving it out.
+     * sensitive member as that text rather than leaving it out (Step Functions records a state
+     * machine's {@code "definition"} and an execution's {@code "input"} as {@link #HIDDEN}).
      */
     public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps, String hiddenSensitive) {
         /** The members as the call carried them. */

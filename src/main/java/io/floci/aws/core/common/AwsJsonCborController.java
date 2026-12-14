@@ -10,6 +10,7 @@ import io.floci.aws.services.kinesis.KinesisJsonHandler;
 import io.floci.aws.services.marketplace.MarketplaceEntitlementController;
 import io.floci.aws.services.sns.SnsJsonHandler;
 import io.floci.aws.services.sqs.SqsJsonHandler;
+import io.floci.aws.services.stepfunctions.StepFunctionsCloudTrailEvents;
 import io.floci.aws.services.stepfunctions.StepFunctionsJsonHandler;
 import io.floci.aws.services.translate.TranslateJsonHandler;
 import io.smallrye.common.annotation.RunOnVirtualThread;
@@ -81,6 +82,7 @@ public class AwsJsonCborController {
     private final SnsJsonHandler snsJsonHandler;
     private final KinesisJsonHandler kinesisJsonHandler;
     private final StepFunctionsJsonHandler sfnJsonHandler;
+    private final StepFunctionsCloudTrailEvents sfnCloudTrailEvents;
     private final CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler;
     private final MarketplaceEntitlementController marketplaceEntitlementController;
     private final EventBridgeV2Handler eventBridgeV2Handler;
@@ -94,6 +96,7 @@ public class AwsJsonCborController {
                                  SqsJsonHandler sqsJsonHandler, SnsJsonHandler snsJsonHandler,
                                  KinesisJsonHandler kinesisJsonHandler,
                                  StepFunctionsJsonHandler sfnJsonHandler,
+                                 StepFunctionsCloudTrailEvents sfnCloudTrailEvents,
                                  CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler,
                                  MarketplaceEntitlementController marketplaceEntitlementController,
                                  EventBridgeV2Handler eventBridgeV2Handler,
@@ -110,6 +113,7 @@ public class AwsJsonCborController {
         this.snsJsonHandler = snsJsonHandler;
         this.kinesisJsonHandler = kinesisJsonHandler;
         this.sfnJsonHandler = sfnJsonHandler;
+        this.sfnCloudTrailEvents = sfnCloudTrailEvents;
         this.cloudWatchMetricsJsonHandler = cloudWatchMetricsJsonHandler;
         this.marketplaceEntitlementController = marketplaceEntitlementController;
         this.eventBridgeV2Handler = eventBridgeV2Handler;
@@ -483,8 +487,9 @@ public class AwsJsonCborController {
                 case "sqs" -> sqsJsonHandler.handle(action, request, region);
                 case "sns" -> snsJsonHandler.handle(action, request, region);
                 case "kinesis" -> kinesisJsonHandler.handle(action, request, region);
-                case "states" -> sfnJsonHandler.handle(action, request, region,
-                        AwsJson11Controller.requestAuthorization(httpHeaders, uriInfo));
+                case "states" -> sfnCloudTrailEvents.recorded(action, request, region,
+                        () -> sfnJsonHandler.handle(action, request, region,
+                                AwsJson11Controller.requestAuthorization(httpHeaders, uriInfo)));
                 case "monitoring" -> cloudWatchMetricsJsonHandler.handle(action, request, region);
                 default -> throw new AwsException("UnknownOperationException", "Unknown operation: " + target, 404);
             };
@@ -558,8 +563,9 @@ public class AwsJsonCborController {
             case "sqs" -> sqsJsonHandler.handle(operation, request, region);
             case "sns" -> snsJsonHandler.handle(operation, request, region);
             case "kinesis" -> kinesisJsonHandler.handle(operation, request, region);
-            case "states" -> sfnJsonHandler.handle(operation, request, region,
-                    AwsJson11Controller.requestAuthorization(headers, uriInfo));
+            case "states" -> sfnCloudTrailEvents.recorded(operation, request, region,
+                    () -> sfnJsonHandler.handle(operation, request, region,
+                            AwsJson11Controller.requestAuthorization(headers, uriInfo)));
             case "monitoring" -> cloudWatchMetricsJsonHandler.handle(operation, request, region);
             case "marketplace" -> descriptor.cborSdkServiceIds().contains(serviceId)
                     ? marketplaceEntitlementController.handle(operation, request, region)

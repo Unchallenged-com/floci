@@ -1588,6 +1588,11 @@ without `JobRunId`, fails with `States.TaskFailed` before EMR Serverless sees it
 `.waitForTaskToken`, which AWS does not offer for EMR Serverless, and `.sync:2` fail as an
 unsupported resource.
 
+## CloudTrail
+
+The Step Functions calls the guide lists as management events, the ones IAM enforcement refuses included, are
+recorded in CloudTrail ([CloudTrail, Step Functions Coverage](cloudtrail.md#step-functions-coverage)).
+
 ## Configuration
 
 | Variable | Default | Description |
