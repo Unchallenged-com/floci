@@ -867,6 +867,11 @@ authorizes as an action of its own, a portal's, a routing rule's or
 `RejectDomainNameAccessAssociation`'s, is checked as that action on the resources the Service
 Reference gives it.
 
+## CloudTrail
+
+Every API Gateway call of REST, HTTP and WebSocket APIs, the ones IAM enforcement refuses included, is recorded in
+CloudTrail as a management event ([CloudTrail, API Gateway Coverage](cloudtrail.md#api-gateway-coverage)).
+
 ## Partitions
 
 Edge-optimized APIs and custom domains (`EDGE`) exist only in the commercial partition: China

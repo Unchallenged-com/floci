@@ -1,0 +1,3296 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_apigateway_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "CreateApiKey": "CreateApiKeyRequest",
+    "CreateAuthorizer": "CreateAuthorizerRequest",
+    "CreateBasePathMapping": "CreateBasePathMappingRequest",
+    "CreateDeployment": "CreateDeploymentRequest",
+    "CreateDocumentationPart": "CreateDocumentationPartRequest",
+    "CreateDomainName": "CreateDomainNameRequest",
+    "CreateModel": "CreateModelRequest",
+    "CreateRequestValidator": "CreateRequestValidatorRequest",
+    "CreateResource": "CreateResourceRequest",
+    "CreateRestApi": "CreateRestApiRequest",
+    "CreateStage": "CreateStageRequest",
+    "CreateUsagePlan": "CreateUsagePlanRequest",
+    "CreateUsagePlanKey": "CreateUsagePlanKeyRequest",
+    "CreateVpcLink": "CreateVpcLinkRequest",
+    "DeleteApiKey": "DeleteApiKeyRequest",
+    "DeleteAuthorizer": "DeleteAuthorizerRequest",
+    "DeleteBasePathMapping": "DeleteBasePathMappingRequest",
+    "DeleteDeployment": "DeleteDeploymentRequest",
+    "DeleteDocumentationPart": "DeleteDocumentationPartRequest",
+    "DeleteDomainName": "DeleteDomainNameRequest",
+    "DeleteGatewayResponse": "DeleteGatewayResponseRequest",
+    "DeleteIntegration": "DeleteIntegrationRequest",
+    "DeleteIntegrationResponse": "DeleteIntegrationResponseRequest",
+    "DeleteMethod": "DeleteMethodRequest",
+    "DeleteMethodResponse": "DeleteMethodResponseRequest",
+    "DeleteModel": "DeleteModelRequest",
+    "DeleteRequestValidator": "DeleteRequestValidatorRequest",
+    "DeleteResource": "DeleteResourceRequest",
+    "DeleteRestApi": "DeleteRestApiRequest",
+    "DeleteStage": "DeleteStageRequest",
+    "DeleteUsagePlan": "DeleteUsagePlanRequest",
+    "DeleteUsagePlanKey": "DeleteUsagePlanKeyRequest",
+    "DeleteVpcLink": "DeleteVpcLinkRequest",
+    "FlushStageAuthorizersCache": "FlushStageAuthorizersCacheRequest",
+    "GetAccount": "GetAccountRequest",
+    "GetApiKey": "GetApiKeyRequest",
+    "GetApiKeys": "GetApiKeysRequest",
+    "GetAuthorizer": "GetAuthorizerRequest",
+    "GetAuthorizers": "GetAuthorizersRequest",
+    "GetBasePathMapping": "GetBasePathMappingRequest",
+    "GetBasePathMappings": "GetBasePathMappingsRequest",
+    "GetDeployment": "GetDeploymentRequest",
+    "GetDeployments": "GetDeploymentsRequest",
+    "GetDocumentationPart": "GetDocumentationPartRequest",
+    "GetDocumentationParts": "GetDocumentationPartsRequest",
+    "GetDomainName": "GetDomainNameRequest",
+    "GetDomainNames": "GetDomainNamesRequest",
+    "GetExport": "GetExportRequest",
+    "GetGatewayResponse": "GetGatewayResponseRequest",
+    "GetGatewayResponses": "GetGatewayResponsesRequest",
+    "GetIntegration": "GetIntegrationRequest",
+    "GetIntegrationResponse": "GetIntegrationResponseRequest",
+    "GetMethod": "GetMethodRequest",
+    "GetMethodResponse": "GetMethodResponseRequest",
+    "GetModel": "GetModelRequest",
+    "GetModelTemplate": "GetModelTemplateRequest",
+    "GetModels": "GetModelsRequest",
+    "GetRequestValidator": "GetRequestValidatorRequest",
+    "GetRequestValidators": "GetRequestValidatorsRequest",
+    "GetResource": "GetResourceRequest",
+    "GetResources": "GetResourcesRequest",
+    "GetRestApi": "GetRestApiRequest",
+    "GetRestApis": "GetRestApisRequest",
+    "GetStage": "GetStageRequest",
+    "GetStages": "GetStagesRequest",
+    "GetTags": "GetTagsRequest",
+    "GetUsage": "GetUsageRequest",
+    "GetUsagePlan": "GetUsagePlanRequest",
+    "GetUsagePlanKey": "GetUsagePlanKeyRequest",
+    "GetUsagePlanKeys": "GetUsagePlanKeysRequest",
+    "GetUsagePlans": "GetUsagePlansRequest",
+    "GetVpcLink": "GetVpcLinkRequest",
+    "GetVpcLinks": "GetVpcLinksRequest",
+    "ImportApiKeys": "ImportApiKeysRequest",
+    "ImportRestApi": "ImportRestApiRequest",
+    "PutGatewayResponse": "PutGatewayResponseRequest",
+    "PutIntegration": "PutIntegrationRequest",
+    "PutIntegrationResponse": "PutIntegrationResponseRequest",
+    "PutMethod": "PutMethodRequest",
+    "PutMethodResponse": "PutMethodResponseRequest",
+    "PutRestApi": "PutRestApiRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdateAccount": "UpdateAccountRequest",
+    "UpdateApiKey": "UpdateApiKeyRequest",
+    "UpdateAuthorizer": "UpdateAuthorizerRequest",
+    "UpdateBasePathMapping": "UpdateBasePathMappingRequest",
+    "UpdateDeployment": "UpdateDeploymentRequest",
+    "UpdateDocumentationPart": "UpdateDocumentationPartRequest",
+    "UpdateDomainName": "UpdateDomainNameRequest",
+    "UpdateGatewayResponse": "UpdateGatewayResponseRequest",
+    "UpdateIntegration": "UpdateIntegrationRequest",
+    "UpdateIntegrationResponse": "UpdateIntegrationResponseRequest",
+    "UpdateMethod": "UpdateMethodRequest",
+    "UpdateMethodResponse": "UpdateMethodResponseRequest",
+    "UpdateModel": "UpdateModelRequest",
+    "UpdateRequestValidator": "UpdateRequestValidatorRequest",
+    "UpdateResource": "UpdateResourceRequest",
+    "UpdateRestApi": "UpdateRestApiRequest",
+    "UpdateStage": "UpdateStageRequest",
+    "UpdateUsagePlan": "UpdateUsagePlanRequest",
+    "UpdateVpcLink": "UpdateVpcLinkRequest"
+  },
+  "results": {
+    "CreateApiKey": {
+      "shape": "ApiKey",
+      "resultWrapper": null
+    },
+    "CreateAuthorizer": {
+      "shape": "Authorizer",
+      "resultWrapper": null
+    },
+    "CreateBasePathMapping": {
+      "shape": "BasePathMapping",
+      "resultWrapper": null
+    },
+    "CreateDeployment": {
+      "shape": "Deployment",
+      "resultWrapper": null
+    },
+    "CreateDocumentationPart": {
+      "shape": "DocumentationPart",
+      "resultWrapper": null
+    },
+    "CreateDomainName": {
+      "shape": "DomainName",
+      "resultWrapper": null
+    },
+    "CreateModel": {
+      "shape": "Model",
+      "resultWrapper": null
+    },
+    "CreateRequestValidator": {
+      "shape": "RequestValidator",
+      "resultWrapper": null
+    },
+    "CreateResource": {
+      "shape": "Resource",
+      "resultWrapper": null
+    },
+    "CreateRestApi": {
+      "shape": "RestApi",
+      "resultWrapper": null
+    },
+    "CreateStage": {
+      "shape": "Stage",
+      "resultWrapper": null
+    },
+    "CreateUsagePlan": {
+      "shape": "UsagePlan",
+      "resultWrapper": null
+    },
+    "CreateUsagePlanKey": {
+      "shape": "UsagePlanKey",
+      "resultWrapper": null
+    },
+    "CreateVpcLink": {
+      "shape": "VpcLink",
+      "resultWrapper": null
+    },
+    "GetAccount": {
+      "shape": "Account",
+      "resultWrapper": null
+    },
+    "GetApiKey": {
+      "shape": "ApiKey",
+      "resultWrapper": null
+    },
+    "GetApiKeys": {
+      "shape": "ApiKeys",
+      "resultWrapper": null
+    },
+    "GetAuthorizer": {
+      "shape": "Authorizer",
+      "resultWrapper": null
+    },
+    "GetAuthorizers": {
+      "shape": "Authorizers",
+      "resultWrapper": null
+    },
+    "GetBasePathMapping": {
+      "shape": "BasePathMapping",
+      "resultWrapper": null
+    },
+    "GetBasePathMappings": {
+      "shape": "BasePathMappings",
+      "resultWrapper": null
+    },
+    "GetDeployment": {
+      "shape": "Deployment",
+      "resultWrapper": null
+    },
+    "GetDeployments": {
+      "shape": "Deployments",
+      "resultWrapper": null
+    },
+    "GetDocumentationPart": {
+      "shape": "DocumentationPart",
+      "resultWrapper": null
+    },
+    "GetDocumentationParts": {
+      "shape": "DocumentationParts",
+      "resultWrapper": null
+    },
+    "GetDomainName": {
+      "shape": "DomainName",
+      "resultWrapper": null
+    },
+    "GetDomainNames": {
+      "shape": "DomainNames",
+      "resultWrapper": null
+    },
+    "GetExport": {
+      "shape": "ExportResponse",
+      "resultWrapper": null
+    },
+    "GetGatewayResponse": {
+      "shape": "GatewayResponse",
+      "resultWrapper": null
+    },
+    "GetGatewayResponses": {
+      "shape": "GatewayResponses",
+      "resultWrapper": null
+    },
+    "GetIntegration": {
+      "shape": "Integration",
+      "resultWrapper": null
+    },
+    "GetIntegrationResponse": {
+      "shape": "IntegrationResponse",
+      "resultWrapper": null
+    },
+    "GetMethod": {
+      "shape": "Method",
+      "resultWrapper": null
+    },
+    "GetMethodResponse": {
+      "shape": "MethodResponse",
+      "resultWrapper": null
+    },
+    "GetModel": {
+      "shape": "Model",
+      "resultWrapper": null
+    },
+    "GetModelTemplate": {
+      "shape": "Template",
+      "resultWrapper": null
+    },
+    "GetModels": {
+      "shape": "Models",
+      "resultWrapper": null
+    },
+    "GetRequestValidator": {
+      "shape": "RequestValidator",
+      "resultWrapper": null
+    },
+    "GetRequestValidators": {
+      "shape": "RequestValidators",
+      "resultWrapper": null
+    },
+    "GetResource": {
+      "shape": "Resource",
+      "resultWrapper": null
+    },
+    "GetResources": {
+      "shape": "Resources",
+      "resultWrapper": null
+    },
+    "GetRestApi": {
+      "shape": "RestApi",
+      "resultWrapper": null
+    },
+    "GetRestApis": {
+      "shape": "RestApis",
+      "resultWrapper": null
+    },
+    "GetStage": {
+      "shape": "Stage",
+      "resultWrapper": null
+    },
+    "GetStages": {
+      "shape": "Stages",
+      "resultWrapper": null
+    },
+    "GetTags": {
+      "shape": "Tags",
+      "resultWrapper": null
+    },
+    "GetUsage": {
+      "shape": "Usage",
+      "resultWrapper": null
+    },
+    "GetUsagePlan": {
+      "shape": "UsagePlan",
+      "resultWrapper": null
+    },
+    "GetUsagePlanKey": {
+      "shape": "UsagePlanKey",
+      "resultWrapper": null
+    },
+    "GetUsagePlanKeys": {
+      "shape": "UsagePlanKeys",
+      "resultWrapper": null
+    },
+    "GetUsagePlans": {
+      "shape": "UsagePlans",
+      "resultWrapper": null
+    },
+    "GetVpcLink": {
+      "shape": "VpcLink",
+      "resultWrapper": null
+    },
+    "GetVpcLinks": {
+      "shape": "VpcLinks",
+      "resultWrapper": null
+    },
+    "ImportApiKeys": {
+      "shape": "ApiKeyIds",
+      "resultWrapper": null
+    },
+    "ImportRestApi": {
+      "shape": "RestApi",
+      "resultWrapper": null
+    },
+    "PutGatewayResponse": {
+      "shape": "GatewayResponse",
+      "resultWrapper": null
+    },
+    "PutIntegration": {
+      "shape": "Integration",
+      "resultWrapper": null
+    },
+    "PutIntegrationResponse": {
+      "shape": "IntegrationResponse",
+      "resultWrapper": null
+    },
+    "PutMethod": {
+      "shape": "Method",
+      "resultWrapper": null
+    },
+    "PutMethodResponse": {
+      "shape": "MethodResponse",
+      "resultWrapper": null
+    },
+    "PutRestApi": {
+      "shape": "RestApi",
+      "resultWrapper": null
+    },
+    "UpdateAccount": {
+      "shape": "Account",
+      "resultWrapper": null
+    },
+    "UpdateApiKey": {
+      "shape": "ApiKey",
+      "resultWrapper": null
+    },
+    "UpdateAuthorizer": {
+      "shape": "Authorizer",
+      "resultWrapper": null
+    },
+    "UpdateBasePathMapping": {
+      "shape": "BasePathMapping",
+      "resultWrapper": null
+    },
+    "UpdateDeployment": {
+      "shape": "Deployment",
+      "resultWrapper": null
+    },
+    "UpdateDocumentationPart": {
+      "shape": "DocumentationPart",
+      "resultWrapper": null
+    },
+    "UpdateDomainName": {
+      "shape": "DomainName",
+      "resultWrapper": null
+    },
+    "UpdateGatewayResponse": {
+      "shape": "GatewayResponse",
+      "resultWrapper": null
+    },
+    "UpdateIntegration": {
+      "shape": "Integration",
+      "resultWrapper": null
+    },
+    "UpdateIntegrationResponse": {
+      "shape": "IntegrationResponse",
+      "resultWrapper": null
+    },
+    "UpdateMethod": {
+      "shape": "Method",
+      "resultWrapper": null
+    },
+    "UpdateMethodResponse": {
+      "shape": "MethodResponse",
+      "resultWrapper": null
+    },
+    "UpdateModel": {
+      "shape": "Model",
+      "resultWrapper": null
+    },
+    "UpdateRequestValidator": {
+      "shape": "RequestValidator",
+      "resultWrapper": null
+    },
+    "UpdateResource": {
+      "shape": "Resource",
+      "resultWrapper": null
+    },
+    "UpdateRestApi": {
+      "shape": "RestApi",
+      "resultWrapper": null
+    },
+    "UpdateStage": {
+      "shape": "Stage",
+      "resultWrapper": null
+    },
+    "UpdateUsagePlan": {
+      "shape": "UsagePlan",
+      "resultWrapper": null
+    },
+    "UpdateVpcLink": {
+      "shape": "VpcLink",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccessLogSettings": {
+      "type": "structure",
+      "members": {
+        "format": "String",
+        "destinationArn": "String"
+      }
+    },
+    "Account": {
+      "type": "structure",
+      "members": {
+        "cloudwatchRoleArn": "String",
+        "throttleSettings": "ThrottleSettings",
+        "features": "ListOfString",
+        "apiKeyVersion": "String"
+      }
+    },
+    "ApiKey": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "value": "String",
+        "name": "String",
+        "customerId": "String",
+        "description": "String",
+        "enabled": "Boolean",
+        "createdDate": "Timestamp",
+        "lastUpdatedDate": "Timestamp",
+        "stageKeys": "ListOfString",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "ApiKeyIds": {
+      "type": "structure",
+      "members": {
+        "ids": "ListOfString",
+        "warnings": "ListOfString"
+      }
+    },
+    "ApiKeySourceType": {
+      "type": "string"
+    },
+    "ApiKeys": {
+      "type": "structure",
+      "members": {
+        "warnings": "ListOfString",
+        "position": "String",
+        "items": "ListOfApiKey"
+      }
+    },
+    "ApiKeysFormat": {
+      "type": "string"
+    },
+    "ApiStage": {
+      "type": "structure",
+      "members": {
+        "apiId": "String",
+        "stage": "String",
+        "throttle": "MapOfApiStageThrottleSettings"
+      }
+    },
+    "ApiStatus": {
+      "type": "string"
+    },
+    "Authorizer": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "type": "AuthorizerType",
+        "providerARNs": "ListOfARNs",
+        "authType": "String",
+        "authorizerUri": "String",
+        "authorizerCredentials": "String",
+        "identitySource": "String",
+        "identityValidationExpression": "String",
+        "authorizerResultTtlInSeconds": "NullableInteger",
+        "jwtConfiguration": "JwtConfiguration"
+      }
+    },
+    "AuthorizerType": {
+      "type": "string"
+    },
+    "Authorizers": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfAuthorizer"
+      }
+    },
+    "BasePathMapping": {
+      "type": "structure",
+      "members": {
+        "basePath": "String",
+        "restApiId": "String",
+        "stage": "String"
+      }
+    },
+    "BasePathMappings": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfBasePathMapping"
+      }
+    },
+    "Blob": {
+      "type": "blob"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "CacheClusterSize": {
+      "type": "string"
+    },
+    "CacheClusterStatus": {
+      "type": "string"
+    },
+    "CanarySettings": {
+      "type": "structure",
+      "members": {
+        "percentTraffic": "Double",
+        "deploymentId": "String",
+        "stageVariableOverrides": "MapOfStringToString",
+        "useStageCache": "Boolean"
+      }
+    },
+    "ConnectionType": {
+      "type": "string"
+    },
+    "ContentHandlingStrategy": {
+      "type": "string"
+    },
+    "CreateApiKeyRequest": {
+      "type": "structure",
+      "members": {
+        "name": "String",
+        "description": "String",
+        "enabled": "Boolean",
+        "generateDistinctId": "Boolean",
+        "value": "String",
+        "stageKeys": "ListOfStageKeys",
+        "customerId": "String",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "CreateAuthorizerRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "name": "String",
+        "type": "AuthorizerType",
+        "providerARNs": "ListOfARNs",
+        "authType": "String",
+        "authorizerUri": "String",
+        "authorizerCredentials": "String",
+        "identitySource": "String",
+        "identityValidationExpression": "String",
+        "authorizerResultTtlInSeconds": "NullableInteger",
+        "jwtConfiguration": "JwtConfigurationInput"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateBasePathMappingRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "basePath": "String",
+        "restApiId": "String",
+        "stage": "String"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        }
+      }
+    },
+    "CreateDeploymentRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String",
+        "stageDescription": "String",
+        "description": "String",
+        "cacheClusterEnabled": "NullableBoolean",
+        "cacheClusterSize": "CacheClusterSize",
+        "variables": "MapOfStringToString",
+        "canarySettings": "DeploymentCanarySettings",
+        "tracingEnabled": "NullableBoolean"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateDocumentationPartRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "location": "DocumentationPartLocation",
+        "properties": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateDomainNameRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "certificateName": "String",
+        "certificateBody": "String",
+        "certificatePrivateKey": "String",
+        "certificateChain": "String",
+        "certificateArn": "String",
+        "regionalCertificateName": "String",
+        "regionalCertificateArn": "String",
+        "endpointConfiguration": "EndpointConfiguration",
+        "tags": "MapOfStringToString",
+        "securityPolicy": "SecurityPolicy",
+        "endpointAccessMode": "EndpointAccessMode",
+        "mutualTlsAuthentication": "MutualTlsAuthenticationInput",
+        "ownershipVerificationCertificateArn": "String",
+        "policy": "String",
+        "routingMode": "RoutingMode"
+      }
+    },
+    "CreateModelRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "name": "String",
+        "description": "String",
+        "schema": "String",
+        "contentType": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateRequestValidatorRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "name": "String",
+        "validateRequestBody": "Boolean",
+        "validateRequestParameters": "Boolean"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateResourceRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "parentId": "String",
+        "pathPart": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "parentId": {
+          "location": "uri",
+          "name": "parent_id"
+        }
+      }
+    },
+    "CreateRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "name": "String",
+        "description": "String",
+        "version": "String",
+        "cloneFrom": "String",
+        "binaryMediaTypes": "ListOfString",
+        "minimumCompressionSize": "NullableInteger",
+        "apiKeySource": "ApiKeySourceType",
+        "endpointConfiguration": "EndpointConfiguration",
+        "policy": "String",
+        "tags": "MapOfStringToString",
+        "disableExecuteApiEndpoint": "Boolean",
+        "securityPolicy": "SecurityPolicy",
+        "endpointAccessMode": "EndpointAccessMode"
+      }
+    },
+    "CreateStageRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String",
+        "deploymentId": "String",
+        "description": "String",
+        "cacheClusterEnabled": "Boolean",
+        "cacheClusterSize": "CacheClusterSize",
+        "variables": "MapOfStringToString",
+        "documentationVersion": "String",
+        "canarySettings": "CanarySettings",
+        "tracingEnabled": "Boolean",
+        "tags": "MapOfStringToString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "CreateUsagePlanKeyRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "keyId": "String",
+        "keyType": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        }
+      }
+    },
+    "CreateUsagePlanRequest": {
+      "type": "structure",
+      "members": {
+        "name": "String",
+        "description": "String",
+        "apiStages": "ListOfApiStage",
+        "throttle": "ThrottleSettings",
+        "quota": "QuotaSettings",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "CreateVpcLinkRequest": {
+      "type": "structure",
+      "members": {
+        "name": "String",
+        "description": "String",
+        "targetArns": "ListOfString",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "DeleteApiKeyRequest": {
+      "type": "structure",
+      "members": {
+        "apiKey": "String"
+      },
+      "locations": {
+        "apiKey": {
+          "location": "uri",
+          "name": "api_Key"
+        }
+      }
+    },
+    "DeleteAuthorizerRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "authorizerId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "authorizerId": {
+          "location": "uri",
+          "name": "authorizer_id"
+        }
+      }
+    },
+    "DeleteBasePathMappingRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "basePath": "String"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        },
+        "basePath": {
+          "location": "uri",
+          "name": "base_path"
+        }
+      }
+    },
+    "DeleteDeploymentRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "deploymentId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "deploymentId": {
+          "location": "uri",
+          "name": "deployment_id"
+        }
+      }
+    },
+    "DeleteDocumentationPartRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "documentationPartId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "documentationPartId": {
+          "location": "uri",
+          "name": "part_id"
+        }
+      }
+    },
+    "DeleteDomainNameRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        }
+      }
+    },
+    "DeleteGatewayResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "responseType": "GatewayResponseType"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "responseType": {
+          "location": "uri",
+          "name": "response_type"
+        }
+      }
+    },
+    "DeleteIntegrationRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "DeleteIntegrationResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "DeleteMethodRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "DeleteMethodResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "DeleteModelRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "modelName": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "modelName": {
+          "location": "uri",
+          "name": "model_name"
+        }
+      }
+    },
+    "DeleteRequestValidatorRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "requestValidatorId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "requestValidatorId": {
+          "location": "uri",
+          "name": "requestvalidator_id"
+        }
+      }
+    },
+    "DeleteResourceRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        }
+      }
+    },
+    "DeleteRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "DeleteStageRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "stageName": {
+          "location": "uri",
+          "name": "stage_name"
+        }
+      }
+    },
+    "DeleteUsagePlanKeyRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "keyId": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        },
+        "keyId": {
+          "location": "uri",
+          "name": "keyId"
+        }
+      }
+    },
+    "DeleteUsagePlanRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        }
+      }
+    },
+    "DeleteVpcLinkRequest": {
+      "type": "structure",
+      "members": {
+        "vpcLinkId": "String"
+      },
+      "locations": {
+        "vpcLinkId": {
+          "location": "uri",
+          "name": "vpclink_id"
+        }
+      }
+    },
+    "Deployment": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "description": "String",
+        "createdDate": "Timestamp",
+        "apiSummary": "PathToMapOfMethodSnapshot"
+      }
+    },
+    "DeploymentCanarySettings": {
+      "type": "structure",
+      "members": {
+        "percentTraffic": "Double",
+        "stageVariableOverrides": "MapOfStringToString",
+        "useStageCache": "Boolean"
+      }
+    },
+    "Deployments": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfDeployment"
+      }
+    },
+    "DocumentationPart": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "location": "DocumentationPartLocation",
+        "properties": "String"
+      }
+    },
+    "DocumentationPartLocation": {
+      "type": "structure",
+      "members": {
+        "type": "DocumentationPartType",
+        "path": "String",
+        "method": "String",
+        "statusCode": "DocumentationPartLocationStatusCode",
+        "name": "String"
+      }
+    },
+    "DocumentationPartLocationStatusCode": {
+      "type": "string"
+    },
+    "DocumentationPartType": {
+      "type": "string"
+    },
+    "DocumentationParts": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfDocumentationPart"
+      }
+    },
+    "DomainName": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "domainNameArn": "String",
+        "certificateName": "String",
+        "certificateArn": "String",
+        "certificateUploadDate": "Timestamp",
+        "regionalDomainName": "String",
+        "regionalHostedZoneId": "String",
+        "regionalCertificateName": "String",
+        "regionalCertificateArn": "String",
+        "distributionDomainName": "String",
+        "distributionHostedZoneId": "String",
+        "endpointConfiguration": "EndpointConfiguration",
+        "domainNameStatus": "DomainNameStatus",
+        "domainNameStatusMessage": "String",
+        "securityPolicy": "SecurityPolicy",
+        "endpointAccessMode": "EndpointAccessMode",
+        "tags": "MapOfStringToString",
+        "mutualTlsAuthentication": "MutualTlsAuthentication",
+        "ownershipVerificationCertificateArn": "String",
+        "managementPolicy": "String",
+        "policy": "String",
+        "routingMode": "RoutingMode"
+      }
+    },
+    "DomainNameStatus": {
+      "type": "string"
+    },
+    "DomainNames": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfDomainName"
+      }
+    },
+    "Double": {
+      "type": "double"
+    },
+    "EndpointAccessMode": {
+      "type": "string"
+    },
+    "EndpointConfiguration": {
+      "type": "structure",
+      "members": {
+        "types": "ListOfEndpointType",
+        "ipAddressType": "IpAddressType",
+        "vpcEndpointIds": "ListOfString"
+      }
+    },
+    "EndpointType": {
+      "type": "string"
+    },
+    "ExportResponse": {
+      "type": "structure",
+      "members": {
+        "contentType": "String",
+        "contentDisposition": "String",
+        "body": "Blob"
+      },
+      "locations": {
+        "contentType": {
+          "location": "header",
+          "name": "Content-Type"
+        },
+        "contentDisposition": {
+          "location": "header",
+          "name": "Content-Disposition"
+        }
+      }
+    },
+    "FlushStageAuthorizersCacheRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "stageName": {
+          "location": "uri",
+          "name": "stage_name"
+        }
+      }
+    },
+    "GatewayResponse": {
+      "type": "structure",
+      "members": {
+        "responseType": "GatewayResponseType",
+        "statusCode": "StatusCode",
+        "responseParameters": "MapOfStringToString",
+        "responseTemplates": "MapOfStringToString",
+        "defaultResponse": "Boolean"
+      }
+    },
+    "GatewayResponseType": {
+      "type": "string"
+    },
+    "GatewayResponses": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfGatewayResponse"
+      }
+    },
+    "GetAccountRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "GetApiKeyRequest": {
+      "type": "structure",
+      "members": {
+        "apiKey": "String",
+        "includeValue": "NullableBoolean"
+      },
+      "locations": {
+        "apiKey": {
+          "location": "uri",
+          "name": "api_Key"
+        },
+        "includeValue": {
+          "location": "querystring",
+          "name": "includeValue"
+        }
+      }
+    },
+    "GetApiKeysRequest": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "limit": "NullableInteger",
+        "nameQuery": "String",
+        "customerId": "String",
+        "includeValues": "NullableBoolean"
+      },
+      "locations": {
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        },
+        "nameQuery": {
+          "location": "querystring",
+          "name": "name"
+        },
+        "customerId": {
+          "location": "querystring",
+          "name": "customerId"
+        },
+        "includeValues": {
+          "location": "querystring",
+          "name": "includeValues"
+        }
+      }
+    },
+    "GetAuthorizerRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "authorizerId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "authorizerId": {
+          "location": "uri",
+          "name": "authorizer_id"
+        }
+      }
+    },
+    "GetAuthorizersRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetBasePathMappingRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "basePath": "String"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        },
+        "basePath": {
+          "location": "uri",
+          "name": "base_path"
+        }
+      }
+    },
+    "GetBasePathMappingsRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetDeploymentRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "deploymentId": "String",
+        "embed": "ListOfString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "deploymentId": {
+          "location": "uri",
+          "name": "deployment_id"
+        },
+        "embed": {
+          "location": "querystring",
+          "name": "embed"
+        }
+      }
+    },
+    "GetDeploymentsRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetDocumentationPartRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "documentationPartId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "documentationPartId": {
+          "location": "uri",
+          "name": "part_id"
+        }
+      }
+    },
+    "GetDocumentationPartsRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "type": "DocumentationPartType",
+        "nameQuery": "String",
+        "path": "String",
+        "position": "String",
+        "limit": "NullableInteger",
+        "locationStatus": "LocationStatusType"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "type": {
+          "location": "querystring",
+          "name": "type"
+        },
+        "nameQuery": {
+          "location": "querystring",
+          "name": "name"
+        },
+        "path": {
+          "location": "querystring",
+          "name": "path"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        },
+        "locationStatus": {
+          "location": "querystring",
+          "name": "locationStatus"
+        }
+      }
+    },
+    "GetDomainNameRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        }
+      }
+    },
+    "GetDomainNamesRequest": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "limit": "NullableInteger",
+        "resourceOwner": "ResourceOwner"
+      },
+      "locations": {
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        },
+        "resourceOwner": {
+          "location": "querystring",
+          "name": "resourceOwner"
+        }
+      }
+    },
+    "GetExportRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String",
+        "exportType": "String",
+        "parameters": "MapOfStringToString",
+        "accepts": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "stageName": {
+          "location": "uri",
+          "name": "stage_name"
+        },
+        "exportType": {
+          "location": "uri",
+          "name": "export_type"
+        },
+        "parameters": {
+          "location": "querystring",
+          "name": "parameters"
+        },
+        "accepts": {
+          "location": "header",
+          "name": "Accept"
+        }
+      }
+    },
+    "GetGatewayResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "responseType": "GatewayResponseType"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "responseType": {
+          "location": "uri",
+          "name": "response_type"
+        }
+      }
+    },
+    "GetGatewayResponsesRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetIntegrationRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "GetIntegrationResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "GetMethodRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "GetMethodResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "GetModelRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "modelName": "String",
+        "flatten": "Boolean"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "modelName": {
+          "location": "uri",
+          "name": "model_name"
+        },
+        "flatten": {
+          "location": "querystring",
+          "name": "flatten"
+        }
+      }
+    },
+    "GetModelTemplateRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "modelName": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "modelName": {
+          "location": "uri",
+          "name": "model_name"
+        }
+      }
+    },
+    "GetModelsRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetRequestValidatorRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "requestValidatorId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "requestValidatorId": {
+          "location": "uri",
+          "name": "requestvalidator_id"
+        }
+      }
+    },
+    "GetRequestValidatorsRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetResourceRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "embed": "ListOfString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "embed": {
+          "location": "querystring",
+          "name": "embed"
+        }
+      }
+    },
+    "GetResourcesRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "position": "String",
+        "limit": "NullableInteger",
+        "embed": "ListOfString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        },
+        "embed": {
+          "location": "querystring",
+          "name": "embed"
+        }
+      }
+    },
+    "GetRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "GetRestApisRequest": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetStageRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "stageName": {
+          "location": "uri",
+          "name": "stage_name"
+        }
+      }
+    },
+    "GetStagesRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "deploymentId": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "deploymentId": {
+          "location": "querystring",
+          "name": "deploymentId"
+        }
+      }
+    },
+    "GetTagsRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "resourceArn": {
+          "location": "uri",
+          "name": "resource_arn"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetUsagePlanKeyRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "keyId": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        },
+        "keyId": {
+          "location": "uri",
+          "name": "keyId"
+        }
+      }
+    },
+    "GetUsagePlanKeysRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "position": "String",
+        "limit": "NullableInteger",
+        "nameQuery": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        },
+        "nameQuery": {
+          "location": "querystring",
+          "name": "name"
+        }
+      }
+    },
+    "GetUsagePlanRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        }
+      }
+    },
+    "GetUsagePlansRequest": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "keyId": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "keyId": {
+          "location": "querystring",
+          "name": "keyId"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetUsageRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "keyId": "String",
+        "startDate": "String",
+        "endDate": "String",
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        },
+        "keyId": {
+          "location": "querystring",
+          "name": "keyId"
+        },
+        "startDate": {
+          "location": "querystring",
+          "name": "startDate"
+        },
+        "endDate": {
+          "location": "querystring",
+          "name": "endDate"
+        },
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "GetVpcLinkRequest": {
+      "type": "structure",
+      "members": {
+        "vpcLinkId": "String"
+      },
+      "locations": {
+        "vpcLinkId": {
+          "location": "uri",
+          "name": "vpclink_id"
+        }
+      }
+    },
+    "GetVpcLinksRequest": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "limit": "NullableInteger"
+      },
+      "locations": {
+        "position": {
+          "location": "querystring",
+          "name": "position"
+        },
+        "limit": {
+          "location": "querystring",
+          "name": "limit"
+        }
+      }
+    },
+    "ImportApiKeysRequest": {
+      "type": "structure",
+      "members": {
+        "body": "Blob",
+        "format": "ApiKeysFormat",
+        "failOnWarnings": "Boolean"
+      },
+      "locations": {
+        "format": {
+          "location": "querystring",
+          "name": "format"
+        },
+        "failOnWarnings": {
+          "location": "querystring",
+          "name": "failonwarnings"
+        }
+      }
+    },
+    "ImportRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "failOnWarnings": "Boolean",
+        "parameters": "MapOfStringToString",
+        "body": "Blob"
+      },
+      "locations": {
+        "failOnWarnings": {
+          "location": "querystring",
+          "name": "failonwarnings"
+        },
+        "parameters": {
+          "location": "querystring",
+          "name": "parameters"
+        }
+      }
+    },
+    "Integer": {
+      "type": "integer"
+    },
+    "Integration": {
+      "type": "structure",
+      "members": {
+        "type": "IntegrationType",
+        "httpMethod": "String",
+        "uri": "String",
+        "connectionType": "ConnectionType",
+        "connectionId": "String",
+        "credentials": "String",
+        "requestParameters": "MapOfStringToString",
+        "requestTemplates": "MapOfStringToString",
+        "passthroughBehavior": "String",
+        "contentHandling": "ContentHandlingStrategy",
+        "timeoutInMillis": "Integer",
+        "cacheNamespace": "String",
+        "cacheKeyParameters": "ListOfString",
+        "integrationResponses": "MapOfIntegrationResponse",
+        "tlsConfig": "TlsConfig",
+        "responseTransferMode": "ResponseTransferMode",
+        "integrationTarget": "String"
+      }
+    },
+    "IntegrationResponse": {
+      "type": "structure",
+      "members": {
+        "statusCode": "StatusCode",
+        "selectionPattern": "String",
+        "responseParameters": "MapOfStringToString",
+        "responseTemplates": "MapOfStringToString",
+        "contentHandling": "ContentHandlingStrategy"
+      }
+    },
+    "IntegrationType": {
+      "type": "string"
+    },
+    "IpAddressType": {
+      "type": "string"
+    },
+    "JwtAdditionalClaim": {
+      "type": "structure",
+      "members": {
+        "claimName": "String",
+        "format": "JwtClaimFormat",
+        "required": "Boolean",
+        "expectedValues": "ListOfString"
+      }
+    },
+    "JwtClaimFormat": {
+      "type": "string"
+    },
+    "JwtConfiguration": {
+      "type": "structure",
+      "members": {
+        "issuers": "ListOfJwtIssuer",
+        "defaultAlgorithms": "ListOfJwtSigningAlgorithm"
+      }
+    },
+    "JwtConfigurationInput": {
+      "type": "structure",
+      "members": {
+        "issuers": "ListOfJwtIssuerInput",
+        "defaultAlgorithms": "ListOfJwtSigningAlgorithm"
+      }
+    },
+    "JwtIssuer": {
+      "type": "structure",
+      "members": {
+        "issuer": "String",
+        "audiences": "ListOfString",
+        "additionalClaims": "ListOfJwtAdditionalClaim",
+        "jwksUri": "String"
+      }
+    },
+    "JwtIssuerInput": {
+      "type": "structure",
+      "members": {
+        "issuer": "String",
+        "audiences": "ListOfString",
+        "additionalClaims": "ListOfJwtAdditionalClaim"
+      }
+    },
+    "JwtSigningAlgorithm": {
+      "type": "string"
+    },
+    "ListOfARNs": {
+      "type": "list",
+      "member": "ProviderARN"
+    },
+    "ListOfApiKey": {
+      "type": "list",
+      "member": "ApiKey"
+    },
+    "ListOfApiStage": {
+      "type": "list",
+      "member": "ApiStage"
+    },
+    "ListOfAuthorizer": {
+      "type": "list",
+      "member": "Authorizer"
+    },
+    "ListOfBasePathMapping": {
+      "type": "list",
+      "member": "BasePathMapping"
+    },
+    "ListOfDeployment": {
+      "type": "list",
+      "member": "Deployment"
+    },
+    "ListOfDocumentationPart": {
+      "type": "list",
+      "member": "DocumentationPart"
+    },
+    "ListOfDomainName": {
+      "type": "list",
+      "member": "DomainName"
+    },
+    "ListOfEndpointType": {
+      "type": "list",
+      "member": "EndpointType"
+    },
+    "ListOfGatewayResponse": {
+      "type": "list",
+      "member": "GatewayResponse"
+    },
+    "ListOfJwtAdditionalClaim": {
+      "type": "list",
+      "member": "JwtAdditionalClaim"
+    },
+    "ListOfJwtIssuer": {
+      "type": "list",
+      "member": "JwtIssuer"
+    },
+    "ListOfJwtIssuerInput": {
+      "type": "list",
+      "member": "JwtIssuerInput"
+    },
+    "ListOfJwtSigningAlgorithm": {
+      "type": "list",
+      "member": "JwtSigningAlgorithm"
+    },
+    "ListOfLong": {
+      "type": "list",
+      "member": "Long"
+    },
+    "ListOfModel": {
+      "type": "list",
+      "member": "Model"
+    },
+    "ListOfPatchOperation": {
+      "type": "list",
+      "member": "PatchOperation"
+    },
+    "ListOfRequestValidator": {
+      "type": "list",
+      "member": "RequestValidator"
+    },
+    "ListOfResource": {
+      "type": "list",
+      "member": "Resource"
+    },
+    "ListOfRestApi": {
+      "type": "list",
+      "member": "RestApi"
+    },
+    "ListOfStage": {
+      "type": "list",
+      "member": "Stage"
+    },
+    "ListOfStageKeys": {
+      "type": "list",
+      "member": "StageKey"
+    },
+    "ListOfString": {
+      "type": "list",
+      "member": "String"
+    },
+    "ListOfUsage": {
+      "type": "list",
+      "member": "ListOfLong"
+    },
+    "ListOfUsagePlan": {
+      "type": "list",
+      "member": "UsagePlan"
+    },
+    "ListOfUsagePlanKey": {
+      "type": "list",
+      "member": "UsagePlanKey"
+    },
+    "ListOfVpcLink": {
+      "type": "list",
+      "member": "VpcLink"
+    },
+    "LocationStatusType": {
+      "type": "string"
+    },
+    "Long": {
+      "type": "long"
+    },
+    "MapOfApiStageThrottleSettings": {
+      "type": "map",
+      "value": "ThrottleSettings"
+    },
+    "MapOfIntegrationResponse": {
+      "type": "map",
+      "value": "IntegrationResponse"
+    },
+    "MapOfKeyUsages": {
+      "type": "map",
+      "value": "ListOfUsage"
+    },
+    "MapOfMethod": {
+      "type": "map",
+      "value": "Method"
+    },
+    "MapOfMethodResponse": {
+      "type": "map",
+      "value": "MethodResponse"
+    },
+    "MapOfMethodSettings": {
+      "type": "map",
+      "value": "MethodSetting"
+    },
+    "MapOfMethodSnapshot": {
+      "type": "map",
+      "value": "MethodSnapshot"
+    },
+    "MapOfStringToBoolean": {
+      "type": "map",
+      "value": "NullableBoolean"
+    },
+    "MapOfStringToString": {
+      "type": "map",
+      "value": "String"
+    },
+    "Method": {
+      "type": "structure",
+      "members": {
+        "httpMethod": "String",
+        "authorizationType": "String",
+        "authorizerId": "String",
+        "apiKeyRequired": "NullableBoolean",
+        "requestValidatorId": "String",
+        "operationName": "String",
+        "requestParameters": "MapOfStringToBoolean",
+        "requestModels": "MapOfStringToString",
+        "methodResponses": "MapOfMethodResponse",
+        "methodIntegration": "Integration",
+        "authorizationScopes": "ListOfString"
+      }
+    },
+    "MethodResponse": {
+      "type": "structure",
+      "members": {
+        "statusCode": "StatusCode",
+        "responseParameters": "MapOfStringToBoolean",
+        "responseModels": "MapOfStringToString"
+      }
+    },
+    "MethodSetting": {
+      "type": "structure",
+      "members": {
+        "metricsEnabled": "Boolean",
+        "loggingLevel": "String",
+        "dataTraceEnabled": "Boolean",
+        "throttlingBurstLimit": "Integer",
+        "throttlingRateLimit": "Double",
+        "cachingEnabled": "Boolean",
+        "cacheTtlInSeconds": "Integer",
+        "cacheDataEncrypted": "Boolean",
+        "requireAuthorizationForCacheControl": "Boolean",
+        "unauthorizedCacheControlHeaderStrategy": "UnauthorizedCacheControlHeaderStrategy"
+      }
+    },
+    "MethodSnapshot": {
+      "type": "structure",
+      "members": {
+        "authorizationType": "String",
+        "apiKeyRequired": "Boolean"
+      }
+    },
+    "Model": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "description": "String",
+        "schema": "String",
+        "contentType": "String"
+      }
+    },
+    "Models": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfModel"
+      }
+    },
+    "MutualTlsAuthentication": {
+      "type": "structure",
+      "members": {
+        "truststoreUri": "String",
+        "truststoreVersion": "String",
+        "truststoreWarnings": "ListOfString"
+      }
+    },
+    "MutualTlsAuthenticationInput": {
+      "type": "structure",
+      "members": {
+        "truststoreUri": "String",
+        "truststoreVersion": "String"
+      }
+    },
+    "NullableBoolean": {
+      "type": "boolean"
+    },
+    "NullableInteger": {
+      "type": "integer"
+    },
+    "Op": {
+      "type": "string"
+    },
+    "PatchOperation": {
+      "type": "structure",
+      "members": {
+        "op": "Op",
+        "path": "String",
+        "value": "String",
+        "from": "String"
+      }
+    },
+    "PathToMapOfMethodSnapshot": {
+      "type": "map",
+      "value": "MapOfMethodSnapshot"
+    },
+    "ProviderARN": {
+      "type": "string"
+    },
+    "PutGatewayResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "responseType": "GatewayResponseType",
+        "statusCode": "StatusCode",
+        "responseParameters": "MapOfStringToString",
+        "responseTemplates": "MapOfStringToString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "responseType": {
+          "location": "uri",
+          "name": "response_type"
+        }
+      }
+    },
+    "PutIntegrationRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "type": "IntegrationType",
+        "integrationHttpMethod": "String",
+        "uri": "String",
+        "connectionType": "ConnectionType",
+        "connectionId": "String",
+        "credentials": "String",
+        "requestParameters": "MapOfStringToString",
+        "requestTemplates": "MapOfStringToString",
+        "passthroughBehavior": "String",
+        "cacheNamespace": "String",
+        "cacheKeyParameters": "ListOfString",
+        "contentHandling": "ContentHandlingStrategy",
+        "timeoutInMillis": "NullableInteger",
+        "tlsConfig": "TlsConfig",
+        "responseTransferMode": "ResponseTransferMode",
+        "integrationTarget": "String"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "PutIntegrationResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode",
+        "selectionPattern": "String",
+        "responseParameters": "MapOfStringToString",
+        "responseTemplates": "MapOfStringToString",
+        "contentHandling": "ContentHandlingStrategy"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "PutMethodRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "authorizationType": "String",
+        "authorizerId": "String",
+        "apiKeyRequired": "Boolean",
+        "operationName": "String",
+        "requestParameters": "MapOfStringToBoolean",
+        "requestModels": "MapOfStringToString",
+        "requestValidatorId": "String",
+        "authorizationScopes": "ListOfString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "PutMethodResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode",
+        "responseParameters": "MapOfStringToBoolean",
+        "responseModels": "MapOfStringToString"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "PutMode": {
+      "type": "string"
+    },
+    "PutRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "mode": "PutMode",
+        "failOnWarnings": "Boolean",
+        "parameters": "MapOfStringToString",
+        "body": "Blob"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "mode": {
+          "location": "querystring",
+          "name": "mode"
+        },
+        "failOnWarnings": {
+          "location": "querystring",
+          "name": "failonwarnings"
+        },
+        "parameters": {
+          "location": "querystring",
+          "name": "parameters"
+        }
+      }
+    },
+    "QuotaPeriodType": {
+      "type": "string"
+    },
+    "QuotaSettings": {
+      "type": "structure",
+      "members": {
+        "limit": "Integer",
+        "offset": "Integer",
+        "period": "QuotaPeriodType"
+      }
+    },
+    "RequestValidator": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "validateRequestBody": "Boolean",
+        "validateRequestParameters": "Boolean"
+      }
+    },
+    "RequestValidators": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfRequestValidator"
+      }
+    },
+    "Resource": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "parentId": "String",
+        "pathPart": "String",
+        "path": "String",
+        "resourceMethods": "MapOfMethod"
+      }
+    },
+    "ResourceOwner": {
+      "type": "string"
+    },
+    "Resources": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfResource"
+      }
+    },
+    "ResponseTransferMode": {
+      "type": "string"
+    },
+    "RestApi": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "description": "String",
+        "createdDate": "Timestamp",
+        "version": "String",
+        "warnings": "ListOfString",
+        "binaryMediaTypes": "ListOfString",
+        "minimumCompressionSize": "NullableInteger",
+        "apiKeySource": "ApiKeySourceType",
+        "endpointConfiguration": "EndpointConfiguration",
+        "policy": "String",
+        "tags": "MapOfStringToString",
+        "disableExecuteApiEndpoint": "Boolean",
+        "rootResourceId": "String",
+        "securityPolicy": "SecurityPolicy",
+        "endpointAccessMode": "EndpointAccessMode",
+        "apiStatus": "ApiStatus",
+        "apiStatusMessage": "String"
+      }
+    },
+    "RestApis": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfRestApi"
+      }
+    },
+    "RoutingMode": {
+      "type": "string"
+    },
+    "SecurityPolicy": {
+      "type": "string"
+    },
+    "Stage": {
+      "type": "structure",
+      "members": {
+        "deploymentId": "String",
+        "clientCertificateId": "String",
+        "stageName": "String",
+        "description": "String",
+        "cacheClusterEnabled": "Boolean",
+        "cacheClusterSize": "CacheClusterSize",
+        "cacheClusterStatus": "CacheClusterStatus",
+        "methodSettings": "MapOfMethodSettings",
+        "variables": "MapOfStringToString",
+        "documentationVersion": "String",
+        "accessLogSettings": "AccessLogSettings",
+        "canarySettings": "CanarySettings",
+        "tracingEnabled": "Boolean",
+        "webAclArn": "String",
+        "tags": "MapOfStringToString",
+        "createdDate": "Timestamp",
+        "lastUpdatedDate": "Timestamp"
+      }
+    },
+    "StageKey": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String"
+      }
+    },
+    "Stages": {
+      "type": "structure",
+      "members": {
+        "item": "ListOfStage"
+      }
+    },
+    "StatusCode": {
+      "type": "string"
+    },
+    "String": {
+      "type": "string"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "String",
+        "tags": "MapOfStringToString"
+      },
+      "locations": {
+        "resourceArn": {
+          "location": "uri",
+          "name": "resource_arn"
+        }
+      }
+    },
+    "Tags": {
+      "type": "structure",
+      "members": {
+        "tags": "MapOfStringToString"
+      }
+    },
+    "Template": {
+      "type": "structure",
+      "members": {
+        "value": "String"
+      }
+    },
+    "ThrottleSettings": {
+      "type": "structure",
+      "members": {
+        "burstLimit": "Integer",
+        "rateLimit": "Double"
+      }
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "TlsConfig": {
+      "type": "structure",
+      "members": {
+        "insecureSkipVerification": "Boolean"
+      }
+    },
+    "UnauthorizedCacheControlHeaderStrategy": {
+      "type": "string"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "String",
+        "tagKeys": "ListOfString"
+      },
+      "locations": {
+        "resourceArn": {
+          "location": "uri",
+          "name": "resource_arn"
+        },
+        "tagKeys": {
+          "location": "querystring",
+          "name": "tagKeys"
+        }
+      }
+    },
+    "UpdateAccountRequest": {
+      "type": "structure",
+      "members": {
+        "patchOperations": "ListOfPatchOperation"
+      }
+    },
+    "UpdateApiKeyRequest": {
+      "type": "structure",
+      "members": {
+        "apiKey": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "apiKey": {
+          "location": "uri",
+          "name": "api_Key"
+        }
+      }
+    },
+    "UpdateAuthorizerRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "authorizerId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "authorizerId": {
+          "location": "uri",
+          "name": "authorizer_id"
+        }
+      }
+    },
+    "UpdateBasePathMappingRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "basePath": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        },
+        "basePath": {
+          "location": "uri",
+          "name": "base_path"
+        }
+      }
+    },
+    "UpdateDeploymentRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "deploymentId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "deploymentId": {
+          "location": "uri",
+          "name": "deployment_id"
+        }
+      }
+    },
+    "UpdateDocumentationPartRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "documentationPartId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "documentationPartId": {
+          "location": "uri",
+          "name": "part_id"
+        }
+      }
+    },
+    "UpdateDomainNameRequest": {
+      "type": "structure",
+      "members": {
+        "domainName": "String",
+        "domainNameId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "domainName": {
+          "location": "uri",
+          "name": "domain_name"
+        },
+        "domainNameId": {
+          "location": "querystring",
+          "name": "domainNameId"
+        }
+      }
+    },
+    "UpdateGatewayResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "responseType": "GatewayResponseType",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "responseType": {
+          "location": "uri",
+          "name": "response_type"
+        }
+      }
+    },
+    "UpdateIntegrationRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "UpdateIntegrationResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "UpdateMethodRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        }
+      }
+    },
+    "UpdateMethodResponseRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "httpMethod": "String",
+        "statusCode": "StatusCode",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        },
+        "httpMethod": {
+          "location": "uri",
+          "name": "http_method"
+        },
+        "statusCode": {
+          "location": "uri",
+          "name": "status_code"
+        }
+      }
+    },
+    "UpdateModelRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "modelName": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "modelName": {
+          "location": "uri",
+          "name": "model_name"
+        }
+      }
+    },
+    "UpdateRequestValidatorRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "requestValidatorId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "requestValidatorId": {
+          "location": "uri",
+          "name": "requestvalidator_id"
+        }
+      }
+    },
+    "UpdateResourceRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "resourceId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "resourceId": {
+          "location": "uri",
+          "name": "resource_id"
+        }
+      }
+    },
+    "UpdateRestApiRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        }
+      }
+    },
+    "UpdateStageRequest": {
+      "type": "structure",
+      "members": {
+        "restApiId": "String",
+        "stageName": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "restApiId": {
+          "location": "uri",
+          "name": "restapi_id"
+        },
+        "stageName": {
+          "location": "uri",
+          "name": "stage_name"
+        }
+      }
+    },
+    "UpdateUsagePlanRequest": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "usagePlanId": {
+          "location": "uri",
+          "name": "usageplanId"
+        }
+      }
+    },
+    "UpdateVpcLinkRequest": {
+      "type": "structure",
+      "members": {
+        "vpcLinkId": "String",
+        "patchOperations": "ListOfPatchOperation"
+      },
+      "locations": {
+        "vpcLinkId": {
+          "location": "uri",
+          "name": "vpclink_id"
+        }
+      }
+    },
+    "Usage": {
+      "type": "structure",
+      "members": {
+        "usagePlanId": "String",
+        "startDate": "String",
+        "endDate": "String",
+        "position": "String",
+        "items": "MapOfKeyUsages"
+      }
+    },
+    "UsagePlan": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "description": "String",
+        "apiStages": "ListOfApiStage",
+        "throttle": "ThrottleSettings",
+        "quota": "QuotaSettings",
+        "productCode": "String",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "UsagePlanKey": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "type": "String",
+        "value": "String",
+        "name": "String"
+      }
+    },
+    "UsagePlanKeys": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfUsagePlanKey"
+      }
+    },
+    "UsagePlans": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfUsagePlan"
+      }
+    },
+    "VpcLink": {
+      "type": "structure",
+      "members": {
+        "id": "String",
+        "name": "String",
+        "description": "String",
+        "targetArns": "ListOfString",
+        "status": "VpcLinkStatus",
+        "statusMessage": "String",
+        "tags": "MapOfStringToString"
+      }
+    },
+    "VpcLinkStatus": {
+      "type": "string"
+    },
+    "VpcLinks": {
+      "type": "structure",
+      "members": {
+        "position": "String",
+        "items": "ListOfVpcLink"
+      }
+    }
+  },
+  "errors": {
+    "BadRequestException": "BadRequestException",
+    "ConflictException": "ConflictException",
+    "LimitExceededException": "LimitExceededException",
+    "NotFoundException": "NotFoundException",
+    "ServiceUnavailableException": "ServiceUnavailableException",
+    "TooManyRequestsException": "TooManyRequestsException",
+    "UnauthorizedException": "UnauthorizedException"
+  }
+}

@@ -4,7 +4,7 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Secrets Manager, KMS, CloudWatch Logs, Lambda and API Gateway API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -366,6 +366,36 @@ guide gives without a version where records of its neighbors carry one.
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
+
+## API Gateway Coverage
+
+"Amazon API Gateway logs all API Gateway actions as management events, except for TestInvokeAuthorizer and
+TestInvokeMethod" ([API Gateway Developer Guide](https://docs.aws.amazon.com/apigateway/latest/developerguide/cloudtrail.html)).
+Floci records every API Gateway call it serves (`apigateway-cloudtrail-events.json`), those of REST APIs and of HTTP and
+WebSocket APIs (V2) alike, under the call's own name.
+
+- `eventSource` is `apigateway.amazonaws.com` for both, with no `apiVersion` and no `resources`. `readOnly` is `true`
+  for the calls made with `GET`: AWS's service reference ([`apigateway.json`](https://servicereference.us-east-1.amazonaws.com/v1/apigateway/apigateway.json))
+  authorizes API Gateway's calls by their HTTP method, and gives only `apigateway:GET` no mutating access level.
+- A timestamp is written to the second (`"createdDate": "2026-09-24T20:16:07Z"`). `responseElements` is `null` for a
+  read-only call and for a call that answers nothing (`DeleteRestApi`).
+- A REST API call's `requestParameters` hold the members its path and its query carry (`"restApiId"`, `"resourceId"`,
+  `"httpMethod"`), its body as sent under the call's name with a lower first letter (`"createRestApiInput"`,
+  `"putIntegrationInput"`), and `"template": false`, as the guide's example and records of 2026 show. A
+  `CreateRestApi` that sends no `disableExecuteApiEndpoint`, and a `PutMethod` that sends no `apiKeyRequired`, are
+  recorded with it `false`. The body of `ImportRestApi`, `PutRestApi` and `ImportApiKeys`, a document rather than
+  members, is not written.
+- A REST API call's `responseElements` are its answer (`apigateway-cloudtrail-shapes.json`). Those of `CreateRestApi`,
+  `CreateResource`, `PutMethod`, `PutIntegration`, `CreateDeployment` and `CreateAuthorizer` also carry the links
+  records of 2026 show (`"self": {"restApiId": "...", "template": false}`, `"methodPut": {..., "template": true}`).
+- A V2 call's `requestParameters` and `responseElements` hold its members by the names its JSON gives them
+  (`"apiId"`, `"routeKey"`, `apigatewayv2-cloudtrail-shapes.json`), a member of its path as the path carried it,
+  percent-encoded (`"stageName": "%24default"`), and a stage's variables in an answer as `"***"`.
+- A failed call keeps its members, under its error's type (`NotFoundException`). A REST API call's record carries the
+  error's message as `errorMessage`; a V2 call's carries none, and writes it as `responseElements`
+  (`{"message": "..."}`) when the call is not read-only. A call IAM enforcement refuses is recorded as `AccessDenied`
+  with `"requestParameters": null` and the message its refusal answers with.
+- The calls an API's clients make to it (`execute-api`) are not API Gateway's API, and are not recorded here.
 
 ## EventBridge delivery
 
