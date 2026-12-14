@@ -10,8 +10,9 @@ import regen_dynamodb_cloudtrail_shapes as dynamodb
 import regen_dynamodbstreams_cloudtrail_shapes as streams
 
 
-def test_the_vendored_operations_are_the_recorded_management_events():
-    assert sorted(dynamodb.OPERATIONS + streams.OPERATIONS) == sorted(events.SERVICES["dynamodb"].management_events)
+def test_the_vendored_operations_are_the_recorded_management_and_data_events():
+    recorded = events.SERVICES["dynamodb"].management_events + events.SERVICES["dynamodb"].data_events
+    assert sorted(dynamodb.OPERATIONS + streams.OPERATIONS) == sorted(recorded)
 
 
 def test_no_operation_is_vendored_from_both_models():

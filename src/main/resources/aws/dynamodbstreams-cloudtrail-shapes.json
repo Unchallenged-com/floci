@@ -5,11 +5,21 @@
   },
   "operations": {
     "DescribeStream": "DescribeStreamInput",
+    "GetRecords": "GetRecordsInput",
+    "GetShardIterator": "GetShardIteratorInput",
     "ListStreams": "ListStreamsInput"
   },
   "results": {
     "DescribeStream": {
       "shape": "DescribeStreamOutput",
+      "resultWrapper": null
+    },
+    "GetRecords": {
+      "shape": "GetRecordsOutput",
+      "resultWrapper": null
+    },
+    "GetShardIterator": {
+      "shape": "GetShardIteratorOutput",
       "resultWrapper": null
     },
     "ListStreams": {
@@ -18,6 +28,35 @@
     }
   },
   "shapes": {
+    "AttributeMap": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
+    "AttributeValue": {
+      "type": "structure",
+      "members": {
+        "S": "StringAttributeValue",
+        "N": "NumberAttributeValue",
+        "B": "BinaryAttributeValue",
+        "SS": "StringSetAttributeValue",
+        "NS": "NumberSetAttributeValue",
+        "BS": "BinarySetAttributeValue",
+        "M": "MapAttributeValue",
+        "L": "ListAttributeValue",
+        "NULL": "NullAttributeValue",
+        "BOOL": "BooleanAttributeValue"
+      }
+    },
+    "BinaryAttributeValue": {
+      "type": "blob"
+    },
+    "BinarySetAttributeValue": {
+      "type": "list",
+      "member": "BinaryAttributeValue"
+    },
+    "BooleanAttributeValue": {
+      "type": "boolean"
+    },
     "Date": {
       "type": "timestamp"
     },
@@ -34,6 +73,43 @@
       "type": "structure",
       "members": {
         "StreamDescription": "StreamDescription"
+      }
+    },
+    "GetRecordsInput": {
+      "type": "structure",
+      "members": {
+        "ShardIterator": "ShardIterator",
+        "Limit": "PositiveIntegerObject"
+      }
+    },
+    "GetRecordsOutput": {
+      "type": "structure",
+      "members": {
+        "Records": "RecordList",
+        "NextShardIterator": "ShardIterator"
+      }
+    },
+    "GetShardIteratorInput": {
+      "type": "structure",
+      "members": {
+        "StreamArn": "StreamArn",
+        "ShardId": "ShardId",
+        "ShardIteratorType": "ShardIteratorType",
+        "SequenceNumber": "SequenceNumber",
+        "Timestamp": "Timestamp"
+      }
+    },
+    "GetShardIteratorOutput": {
+      "type": "structure",
+      "members": {
+        "ShardIterator": "ShardIterator"
+      }
+    },
+    "Identity": {
+      "type": "structure",
+      "members": {
+        "PrincipalId": "String",
+        "Type": "String"
       }
     },
     "KeySchema": {
@@ -53,6 +129,10 @@
     "KeyType": {
       "type": "string"
     },
+    "ListAttributeValue": {
+      "type": "list",
+      "member": "AttributeValue"
+    },
     "ListStreamsInput": {
       "type": "structure",
       "members": {
@@ -68,8 +148,44 @@
         "LastEvaluatedStreamArn": "StreamArn"
       }
     },
+    "MapAttributeValue": {
+      "type": "map",
+      "value": "AttributeValue"
+    },
+    "NullAttributeValue": {
+      "type": "boolean"
+    },
+    "NumberAttributeValue": {
+      "type": "string"
+    },
+    "NumberSetAttributeValue": {
+      "type": "list",
+      "member": "NumberAttributeValue"
+    },
+    "OperationType": {
+      "type": "string"
+    },
     "PositiveIntegerObject": {
       "type": "integer"
+    },
+    "PositiveLongObject": {
+      "type": "long"
+    },
+    "Record": {
+      "type": "structure",
+      "members": {
+        "eventID": "String",
+        "eventName": "OperationType",
+        "eventVersion": "String",
+        "eventSource": "String",
+        "awsRegion": "String",
+        "dynamodb": "StreamRecord",
+        "userIdentity": "Identity"
+      }
+    },
+    "RecordList": {
+      "type": "list",
+      "member": "Record"
     },
     "SequenceNumber": {
       "type": "string"
@@ -106,6 +222,12 @@
     "ShardId": {
       "type": "string"
     },
+    "ShardIterator": {
+      "type": "string"
+    },
+    "ShardIteratorType": {
+      "type": "string"
+    },
     "Stream": {
       "type": "structure",
       "members": {
@@ -135,6 +257,18 @@
       "type": "list",
       "member": "Stream"
     },
+    "StreamRecord": {
+      "type": "structure",
+      "members": {
+        "ApproximateCreationDateTime": "Date",
+        "Keys": "AttributeMap",
+        "NewImage": "AttributeMap",
+        "OldImage": "AttributeMap",
+        "SequenceNumber": "SequenceNumber",
+        "SizeBytes": "PositiveLongObject",
+        "StreamViewType": "StreamViewType"
+      }
+    },
     "StreamStatus": {
       "type": "string"
     },
@@ -144,8 +278,18 @@
     "String": {
       "type": "string"
     },
+    "StringAttributeValue": {
+      "type": "string"
+    },
+    "StringSetAttributeValue": {
+      "type": "list",
+      "member": "StringAttributeValue"
+    },
     "TableName": {
       "type": "string"
+    },
+    "Timestamp": {
+      "type": "timestamp"
     }
   },
   "errors": {

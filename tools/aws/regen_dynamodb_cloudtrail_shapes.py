@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Regenerate src/main/resources/aws/dynamodb-cloudtrail-shapes.json from botocore's DynamoDB model.
 
-CloudTrail records DynamoDB's control plane calls, and `DynamoDbCloudTrailEvents` writes each record's
-`requestParameters` and `responseElements` from the call's request and result. The file is
+CloudTrail records DynamoDB's control plane calls as management events and its item and PartiQL calls as data
+events, and `DynamoDbCloudTrailEvents` writes each record's `requestParameters` and `responseElements` from the
+call's request and result. The file is
 `request_shapes.build`'s, as CloudWatch Logs' (`regen_logs_cloudtrail_shapes.py`): each operation's input
 shape, its result shape, every shape they reach with its type and the `sensitive` flag, and every error
 DynamoDB models, from the code it answers with to its shape's name.
 
-Only the calls recorded as management events are vendored (`OPERATIONS`), as `regen_cloudtrail_events.py`
-lists them for the service, without the DynamoDB Streams ones, whose model is another
+Only the calls recorded are vendored (`OPERATIONS`), as `regen_cloudtrail_events.py` lists them for the
+service, management and data events, without the DynamoDB Streams ones, whose model is another
 (`regen_dynamodbstreams_cloudtrail_shapes.py`).
 
 DynamoDB's model is a JSON one. Beside the shape a member names, these member traits say nothing of how a
@@ -35,8 +36,8 @@ from request_shapes import REPO_ROOT
 OUTPUT = REPO_ROOT / "src/main/resources/aws/dynamodb-cloudtrail-shapes.json"
 MODEL = Path("dynamodb/2012-08-10")
 
-# The DynamoDB calls recorded as management events, whose shapes are vendored: the guide's list, then the
-# other calls Floci serves that its data plane list leaves out.
+# The DynamoDB calls recorded, whose shapes are vendored: the guide's list of management events, then the
+# other calls Floci serves that its data plane list leaves out, then that data plane list.
 OPERATIONS = (
     "CreateBackup", "CreateGlobalTable", "CreateTable", "DeleteBackup", "DeleteTable", "DescribeBackup",
     "DescribeContinuousBackups", "DescribeGlobalTable", "DescribeLimits", "DescribeTable",
@@ -48,6 +49,9 @@ OPERATIONS = (
     "EnableKinesisStreamingDestination", "ExportTableToPointInTime", "GetResourcePolicy", "ImportTable",
     "ListContributorInsights", "ListExports", "ListImports", "PutResourcePolicy", "UpdateContinuousBackups",
     "UpdateContributorInsights", "UpdateKinesisStreamingDestination",
+    "BatchExecuteStatement", "BatchGetItem", "BatchWriteItem", "DeleteItem", "ExecuteStatement",
+    "ExecuteTransaction", "GetItem", "PutItem", "Query", "Scan", "SearchVectors", "TransactGetItems",
+    "TransactWriteItems", "UpdateItem",
 )
 
 MEMBER_TRAITS = {"shape", "documentation", "contextParam", "idempotencyToken"}
