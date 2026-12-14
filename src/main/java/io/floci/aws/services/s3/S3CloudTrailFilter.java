@@ -38,6 +38,8 @@ import java.io.SequenceInputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -58,6 +60,8 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
 
     private static final Logger LOG = Logger.getLogger(S3CloudTrailFilter.class);
     private static final String BODY_PROPERTY = S3CloudTrailFilter.class.getName() + ".body";
+    private static final String PENDING_KEY = S3CloudTrailFilter.class.getName() + ".pending";
+    private static final String EXTENDED_REQUEST_ID = "x-amz-id-2";
     private static final String EVENT_SOURCE = ServicePrincipals.of("s3");
     /** A bucket configuration is small; a larger body is not held to be recorded. */
     private static final int MAX_RECORDED_BODY = 64 * 1024;
@@ -91,7 +95,12 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
      */
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
-        if (!S3SignatureFilterScope.routedToS3(resourceInfo) || !"PUT".equalsIgnoreCase(request.getMethod())) {
+        if (!S3SignatureFilterScope.routedToS3(resourceInfo)) {
+            return;
+        }
+        // The request's start, which its record carries, unless a filter before this one asked first.
+        S3RequestTrace.of(currentRequest.getCurrent());
+        if (!"PUT".equalsIgnoreCase(request.getMethod())) {
             return;
         }
         S3CloudTrailEvents.Event event = event(request);
@@ -123,9 +132,40 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         return new HeldBody(null, new SequenceInputStream(new ByteArrayInputStream(head), entity));
     }
 
+    /**
+     * Records {@code event}, a data event {@code S3Controller} built while serving the current request, once the
+     * request is answered, with the exchange its record carries; at once off a request.
+     */
+    public static void recordOnResponse(CloudTrailService cloudTrail, RoutingContext request,
+                                        CloudTrailService.S3EventInput.Builder event) {
+        if (request == null) {
+            cloudTrail.emitS3DataEvent(event.build());
+            return;
+        }
+        if (!(request.get(PENDING_KEY) instanceof List<?>)) {
+            request.put(PENDING_KEY, new ArrayList<CloudTrailService.S3EventInput.Builder>());
+        }
+        List<CloudTrailService.S3EventInput.Builder> pending = request.get(PENDING_KEY);
+        pending.add(event);
+    }
+
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
-        if (!S3SignatureFilterScope.routedToS3(resourceInfo) || request.getProperty(RECORDED_PROPERTY) != null) {
+        if (!S3SignatureFilterScope.routedToS3(resourceInfo)) {
+            return;
+        }
+        RoutingContext routingContext = currentRequest.getCurrent();
+        S3RequestTrace trace = S3RequestTrace.of(routingContext);
+        // The ID the request's record carries, whichever filter set the header first.
+        response.getHeaders().putSingle(EXTENDED_REQUEST_ID, trace.extendedRequestId());
+        S3RequestTrace.Exchange exchange = trace.end(response.getStatus());
+        if (routingContext != null && routingContext.get(PENDING_KEY) instanceof List<?> pending) {
+            routingContext.remove(PENDING_KEY);
+            for (Object event : pending) {
+                cloudTrail.emitS3DataEvent(((CloudTrailService.S3EventInput.Builder) event).exchange(exchange).build());
+            }
+        }
+        if (request.getProperty(RECORDED_PROPERTY) != null) {
             return;
         }
         try {
@@ -136,7 +176,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
                     || isServiceRootCompanion(request)) {
                 return;
             }
-            record(request, response, event);
+            record(request, response, event, exchange);
         } catch (RuntimeException e) {
             // The response is already decided; a record that could not be written is logged, not raised.
             LOG.warnv(e, "CloudTrail: could not record S3 {0} {1}", request.getMethod(),
@@ -159,7 +199,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
     }
 
     private void record(ContainerRequestContext request, ContainerResponseContext response,
-                        S3CloudTrailEvents.Event event) {
+                        S3CloudTrailEvents.Event event, S3RequestTrace.Exchange exchange) {
         String bucket = request.getUriInfo().getPathParameters().getFirst("bucket");
         RoutingContext routingContext = currentRequest.getCurrent();
         HttpServerRequest http = routingContext == null ? null : routingContext.request();
@@ -170,7 +210,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
         String region = requestContext.getRegion() != null ? requestContext.getRegion()
                 : regionResolver.getDefaultRegion();
         String sourceIp = http == null ? null : RequestSourceAddress.of(http);
-        String userAgent = request.getHeaderString("User-Agent");
+        String userAgent = S3CloudTrailEvents.recordedUserAgent(request.getHeaderString("User-Agent"));
         String entity = entityText(response.getEntity());
         String errorCode = response.getStatus() >= 400 ? errorCode(entity, response.getStatus()) : null;
         if (response.getStatus() >= 400 && errorCode == null) {
@@ -216,13 +256,14 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, event.name(),
                     region, accessKeyId, parameters, null, event.readOnly(), sourceIp, userAgent,
                     AwsRequestIds.s3(), errorCode, errorMessage, false, null,
-                    cloudTrail.s3AdditionalEventData(bytesIn, bytesOut), resources));
+                    cloudTrail.s3AdditionalEventData(event.name(), errorCode != null, bytesIn, bytesOut, exchange),
+                    resources));
             return;
         }
         cloudTrail.emitS3DataEvent(dataEvent(region, event.name(), bucket, key, accessKeyId, sourceIp, userAgent,
                 errorCode, errorMessage).queryParameters(query)
                 .requestHeaders(S3CloudTrailEvents.recordedRequestHeaders(event.name(), request::getHeaderString))
-                .bytesIn(bytesIn).bytesOut(bytesOut)
+                .bytesIn(bytesIn).bytesOut(bytesOut).exchange(exchange)
                 .objectRetentionInfo(errorCode == null ? objectRetentionInfo(event.name(), bucket, key, query) : null)
                 .responseElements(errorCode == null
                         ? S3CloudTrailEvents.responseElements(event.name(), response::getHeaderString, query) : null)
@@ -233,7 +274,7 @@ public class S3CloudTrailFilter implements ContainerRequestFilter, ContainerResp
             // leaves out of its body.
             for (S3Service.DeleteResult deleted : S3AccessLogFilter.deletedObjects(currentRequest)) {
                 cloudTrail.emitS3DataEvent(dataEvent(region, "DeleteObject", bucket, deleted.key(), accessKeyId,
-                        sourceIp, userAgent, null, null).build());
+                        sourceIp, userAgent, null, null).exchange(exchange).build());
             }
         }
     }

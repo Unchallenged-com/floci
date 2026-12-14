@@ -163,6 +163,23 @@ named the same way, as AWS's sample events and EventBridge schema for S3's Cloud
   `GetBucketWebsite`, `PutBucketRequestPayment` and `PutBucketTagging`. The record carries the bucket in `resources`
   (except for `CreateBucket`) and `additionalEventData`, and `responseElements` is `null`.
 
+Every S3 record, data or management event, also carries what records captured from S3 in 2024 and since carry:
+
+- `userAgent` is the caller's `User-Agent` in brackets (`[aws-cli/2.43.7 ...]`), as S3 writes it and no other
+  service does; a write Floci makes itself, such as a trail's delivery, names its service principal as it is
+  (`cloudtrail.amazonaws.com`).
+- `ListObjects`, `ListObjectVersions`, `HeadBucket` and `DeleteObjects` name the objects they cover after the
+  bucket in `resources`, as `{"type": "AWS::S3::Object", "ARNPrefix": "arn:aws:s3:::<bucket>/<prefix>"}`: the
+  listing's `prefix`, or none.
+- `additionalEventData` carries, beside `SignatureVersion`, `CipherSuite`, `AuthenticationMethod` and the bytes
+  transferred, the request's `startTime` and `endTime` in epoch milliseconds, the `x-amz-id-2` it was answered with
+  (96 base64 characters, the same as the response header) and its `httpStatusCode`, for a refusal too. The events
+  S3's records give a `turnAroundTime` carry one, the milliseconds between the two times: on success, the object
+  reads and writes (`GetObject`, `PutObject`, `CopyObject`, `GetObjectTagging`, `GetObjectAttributes`,
+  `RestoreObject`), the multipart upload calls, the listings, `HeadBucket`, `ListBuckets`, and the bucket tagging,
+  CORS, website, ownership controls, replication and lifecycle calls that S3's records show with one; on failure,
+  `CompleteMultipartUpload`, `GetObjectAttributes`, `GetBucketLifecycle` and `GetBucketOwnershipControls` alone.
+
 A request the guide lists no event for, such as `ListMultipartUploads`, is not recorded. Both success and error paths
 emit; an error populates `errorCode` and `errorMessage` (`NoSuchKey`, `NoSuchBucketPolicy`, etc.), and a failure
 whose response carries no error code, such as a failed `HEAD`, is not recorded.
