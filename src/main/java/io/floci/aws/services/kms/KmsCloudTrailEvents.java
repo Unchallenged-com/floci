@@ -42,8 +42,9 @@ import java.util.Set;
  *   plaintext the model marks sensitive and without any binary member: "The ciphertext in the
  *   request and the plaintext in the response are omitted" (Decrypt), and the ReEncrypt, Sign and
  *   ImportKeyMaterial examples carry no ciphertext, message or import token. A timestamp is written
- *   as those examples write one ({@code "validTo": "May 21, 2025, 5:47:45 AM"},
- *   {@code "creationDate": "Aug 10, 2022, 10:38:27 PM"}).</li>
+ *   in ISO 8601 to the second, as records of eventVersion 1.11 write one
+ *   ({@code "creationDate": "2026-09-24T06:29:24Z"}, {@code "deletionDate": "2026-10-01T06:33:08Z"}); the
+ *   examples ({@code "creationDate": "Aug 10, 2022, 10:38:27 PM"}) show an earlier version's form.</li>
  *   <li>A Decrypt record "always includes the encryptionAlgorithm in the requestParameters even if
  *   the encryption algorithm wasn't specified in the request", and the key it used as {@code keyId}.</li>
  *   <li>"some fields are omitted ... the response to GetKeyPolicy or any cryptographic operation":
@@ -72,7 +73,7 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final String KEY_TYPE = "AWS::KMS::Key";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(true,
-            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
+            CloudTrailShapes.RECORD_TIMESTAMP);
 
     /** The operations whose record carries the key's ARN as {@code responseElements.keyId} (the guide's list). */
     static final Set<String> KEY_ARN_IN_RESPONSE = Set.of("CreateAlias", "CreateGrant", "DeleteAlias",
