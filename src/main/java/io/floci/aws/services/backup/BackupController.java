@@ -102,7 +102,7 @@ public class BackupController {
                                        @PathParam("backupVaultName") String vaultName) {
         String region = regionResolver.resolveRegion(headers);
         service.deleteBackupVault(vaultName, region);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @GET
@@ -159,7 +159,7 @@ public class BackupController {
         String policy = policyNode.isMissingNode() || policyNode.isNull() ? null
                 : (policyNode.isString() ? JsonNodes.asText(policyNode) : policyNode.toString());
         service.putBackupVaultAccessPolicy(vaultName, region, policy);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @GET
@@ -182,7 +182,7 @@ public class BackupController {
                                                    @PathParam("backupVaultName") String vaultName) {
         String region = regionResolver.resolveRegion(headers);
         service.deleteBackupVaultAccessPolicy(vaultName, region);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     // ── Vault notifications ────────────────────────────────────────────────────
@@ -201,7 +201,7 @@ public class BackupController {
         List<String> events = eventsNode.isMissingNode() || eventsNode.isNull() ? null
                 : readStringList(eventsNode);
         service.putBackupVaultNotifications(vaultName, region, stringOrNull(req, "SNSTopicArn"), events);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @GET
@@ -226,7 +226,7 @@ public class BackupController {
                                                     @PathParam("backupVaultName") String vaultName) {
         String region = regionResolver.resolveRegion(headers);
         service.deleteBackupVaultNotifications(vaultName, region);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     // ── Vault lock ─────────────────────────────────────────────────────────────
@@ -242,7 +242,7 @@ public class BackupController {
                 longOrNull(req, "MinRetentionDays"),
                 longOrNull(req, "MaxRetentionDays"),
                 longOrNull(req, "ChangeableForDays"));
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @DELETE
@@ -251,7 +251,7 @@ public class BackupController {
                                                         @PathParam("backupVaultName") String vaultName) {
         String region = regionResolver.resolveRegion(headers);
         service.deleteBackupVaultLockConfiguration(vaultName, region);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     // ── Plan ───────────────────────────────────────────────────────────────────
@@ -396,7 +396,7 @@ public class BackupController {
     public Response deleteBackupSelection(@PathParam("backupPlanId") String planId,
                                            @PathParam("selectionId") String selectionId) {
         service.deleteBackupSelection(planId, selectionId);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @GET
@@ -451,7 +451,7 @@ public class BackupController {
     @Path("/backup-jobs/{backupJobId}")
     public Response stopBackupJob(@PathParam("backupJobId") String jobId) {
         service.stopBackupJob(jobId);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     @GET
@@ -515,7 +515,7 @@ public class BackupController {
                                          @PathParam("recoveryPointArn") String recoveryPointArn) {
         String region = regionResolver.resolveRegion(headers);
         service.deleteRecoveryPoint(vaultName, recoveryPointArn, region);
-        return Response.noContent().build();
+        return Response.ok().build();
     }
 
     // ── Untag (POST /untag/{arn} with body — distinct from shared DELETE /tags pattern) ──

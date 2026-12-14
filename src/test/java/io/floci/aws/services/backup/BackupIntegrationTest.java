@@ -543,7 +543,8 @@ class BackupIntegrationTest {
         .when()
             .delete("/backup-vaults/" + VAULT_NAME + "/recovery-points/" + recoveryPointArn)
         .then()
-            .statusCode(204);
+            .statusCode(200)
+            .body(emptyString());
     }
 
     @Test
@@ -739,7 +740,8 @@ class BackupIntegrationTest {
         .when()
             .delete("/backup/plans/" + planId + "/selections/" + selectionId)
         .then()
-            .statusCode(204);
+            .statusCode(200)
+            .body(emptyString());
     }
 
     @Test
@@ -780,7 +782,8 @@ class BackupIntegrationTest {
         .when()
             .delete("/backup-vaults/" + VAULT_NAME)
         .then()
-            .statusCode(204);
+            .statusCode(200)
+            .body(emptyString());
     }
 
     @Test
@@ -851,7 +854,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"Policy\":\"" + POLICY.replace("\"", "\\\"") + "\"}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/access-policy")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/access-policy")
@@ -869,7 +872,7 @@ class BackupIntegrationTest {
         // what proves the omission cleared it rather than simply finding nothing there.
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/access-policy")
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/access-policy")
@@ -892,7 +895,7 @@ class BackupIntegrationTest {
     void deleteAccessPolicyLeavesItUnconfigured() {
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + SUB_VAULT + "/access-policy")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/access-policy")
@@ -905,7 +908,7 @@ class BackupIntegrationTest {
         // Terraform destroys a configuration it has already destroyed on a re-run.
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + SUB_VAULT + "/access-policy")
-        .then().statusCode(204);
+        .then().statusCode(200);
     }
 
     @Test
@@ -926,7 +929,7 @@ class BackupIntegrationTest {
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\","
                 + "\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\",\"RESTORE_JOB_FAILED\"]}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
@@ -991,7 +994,7 @@ class BackupIntegrationTest {
     void deleteNotificationsLeavesThemUnconfigured() {
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
@@ -1012,7 +1015,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":7,\"MaxRetentionDays\":30,\"ChangeableForDays\":3}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
@@ -1031,7 +1034,7 @@ class BackupIntegrationTest {
         // with a three-day cooling-off period, so it is inside that window.
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock")
-        .then().statusCode(204);
+        .then().statusCode(200).body(emptyString());
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
@@ -1049,7 +1052,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":7,\"MaxRetentionDays\":30}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
@@ -1059,7 +1062,7 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock")
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
@@ -1071,11 +1074,11 @@ class BackupIntegrationTest {
     void aGovernanceLockCanBeReconfiguredInPlace() {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":7}")
-        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":14,\"MaxRetentionDays\":100}")
-        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
@@ -1084,7 +1087,7 @@ class BackupIntegrationTest {
             .body("MaxRetentionDays", equalTo(100));
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(204);
+        .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(200);
     }
 
     @Test
@@ -1157,10 +1160,10 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":7,\"ChangeableForDays\":3}")
-        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
     }
 
     @Test
@@ -1172,14 +1175,14 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"Policy\":{\"Version\":\"2012-10-17\",\"Statement\":[]}}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/access-policy")
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT + "/access-policy")
         .then().statusCode(200).body("Policy", containsString("2012-10-17"));
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + SUB_VAULT + "/access-policy").then().statusCode(204);
+        .when().delete("/backup-vaults/" + SUB_VAULT + "/access-policy").then().statusCode(200);
     }
 
     @Test
@@ -1195,10 +1198,10 @@ class BackupIntegrationTest {
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\","
                 + "\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
         .when().put("/backup-vaults/" + vault + "/notification-configuration")
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
@@ -1219,10 +1222,10 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"Policy\":\"{}\"}")
-        .when().put("/backup-vaults/" + vault + "/access-policy").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/access-policy").then().statusCode(200);
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
@@ -1254,14 +1257,14 @@ class BackupIntegrationTest {
         // pointing the other way.
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":40000}")
-        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + SUB_VAULT)
         .then().statusCode(200).body("MinRetentionDays", equalTo(40000));
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(204);
+        .when().delete("/backup-vaults/" + SUB_VAULT + "/vault-lock").then().statusCode(200);
     }
 
     @Test
@@ -1322,7 +1325,7 @@ class BackupIntegrationTest {
         // override that would let a privileged caller through on real AWS.
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":30,\"MaxRetentionDays\":365}")
-        .when().put("/backup-vaults/" + LOCK_VAULT + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + LOCK_VAULT + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + LOCK_VAULT + "/recovery-points/" + rpArn)
@@ -1365,11 +1368,11 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MaxRetentionDays\":365}")
-        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + vault + "/recovery-points/" + rpArn)
-        .then().statusCode(204);
+        .then().statusCode(200);
     }
 
     @Test
@@ -1454,7 +1457,7 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"MinRetentionDays\":30}")
-        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/vault-lock").then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("""
@@ -1486,14 +1489,14 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\",\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
-        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + vault + "/notification-configuration")
         .then().statusCode(200).body("SNSTopicArn", equalTo(TOPIC));
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
@@ -1520,7 +1523,7 @@ class BackupIntegrationTest {
         // A real document still works, so the check refuses only what it should.
         given().header("Authorization", AUTH).contentType("application/json")
             .body(Map.of("Policy", POLICY))
-        .when().put("/backup-vaults/" + SUB_VAULT + "/access-policy").then().statusCode(204);
+        .when().put("/backup-vaults/" + SUB_VAULT + "/access-policy").then().statusCode(200);
     }
 
     @Test
@@ -1540,7 +1543,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\",\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
-        .then().statusCode(204);
+        .then().statusCode(200);
     }
 
     @Test
@@ -1562,10 +1565,10 @@ class BackupIntegrationTest {
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\",\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
-        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(200);
 
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
 
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
@@ -1641,7 +1644,7 @@ class BackupIntegrationTest {
         .when().put("/backup-jobs").then().statusCode(200).extract().path("BackupJobId");
 
         given().header("Authorization", OTHER_ACCOUNT_AUTH).contentType("application/json").body("{}")
-        .when().post("/backup-jobs/" + jid).then().statusCode(204);
+        .when().post("/backup-jobs/" + jid).then().statusCode(200).body(emptyString());
 
         awaitJobState(OTHER_ACCOUNT_AUTH, jid, "ABORTED");
     }
@@ -1691,7 +1694,7 @@ class BackupIntegrationTest {
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"%s\",\"BackupVaultEvents\":[\"%s\"]}".formatted(topicArn, event))
-        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(204);
+        .when().put("/backup-vaults/" + vault + "/notification-configuration").then().statusCode(200);
         return given().header("Authorization", AUTH).contentType("application/json")
             .body("""
                 {
@@ -1803,7 +1806,7 @@ class BackupIntegrationTest {
                 """.formatted(vault, RESOURCE_ARN, IAM_ROLE))
         .when().put("/backup-jobs").then().statusCode(200).extract().path("BackupJobId");
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
         // Recreates the name and points it at a topic the old job must never reach.
         startJobInNotifiedVault(vault, replacementTopic, "BACKUP_JOB_COMPLETED");
         // Completions run in start order on one thread: once this one is delivered, the
@@ -1975,7 +1978,7 @@ class BackupIntegrationTest {
     void deleteBackupVaultRemovesTheAirGappedVault() {
         given().header("Authorization", AUTH)
         .when().delete("/backup-vaults/" + AIR_GAPPED_VAULT)
-        .then().statusCode(204);
+        .then().statusCode(200);
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + AIR_GAPPED_VAULT)
@@ -2040,7 +2043,7 @@ class BackupIntegrationTest {
                 """.formatted(vault, RESOURCE_ARN, IAM_ROLE))
         .when().put("/backup-jobs").then().statusCode(200).extract().path("BackupJobId");
         given().header("Authorization", AUTH)
-        .when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        .when().delete("/backup-vaults/" + vault).then().statusCode(200);
         given().header("Authorization", AUTH).contentType("application/json").body("{}")
         .when().put("/backup-vaults/" + vault).then().statusCode(200);
 
@@ -2210,13 +2213,13 @@ class BackupIntegrationTest {
                 .when().post("/tags/" + vaultArn).then().statusCode(200);
 
         given().header("Authorization", AUTH)
-                .when().delete("/backup-vaults/" + vault + "/recovery-points/" + point).then().statusCode(204);
+                .when().delete("/backup-vaults/" + vault + "/recovery-points/" + point).then().statusCode(200);
         given().header("Authorization", AUTH)
                 .when().delete("/backup/plans/" + regionPlanId + "/selections/" + regionSelectionId)
-                .then().statusCode(204);
+                .then().statusCode(200);
         given().header("Authorization", AUTH).when().delete("/backup/plans/" + regionPlanId).then().statusCode(200);
-        given().header("Authorization", AUTH).when().delete("/backup-vaults/" + vault).then().statusCode(204);
-        given().header("Authorization", EU_AUTH).when().delete("/backup-vaults/" + vault).then().statusCode(204);
+        given().header("Authorization", AUTH).when().delete("/backup-vaults/" + vault).then().statusCode(200);
+        given().header("Authorization", EU_AUTH).when().delete("/backup-vaults/" + vault).then().statusCode(200);
     }
 
     private static void assertNotFound(ValidatableResponse response) {

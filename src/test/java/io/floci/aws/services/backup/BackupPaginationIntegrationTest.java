@@ -249,7 +249,7 @@ class BackupPaginationIntegrationTest {
                 .body("BackupVaultList.BackupVaultName", contains("delete-a"))
                 .extract().path("NextToken");
         assertNotNull(token);
-        given().header("Authorization", AUTH).delete("/backup-vaults/delete-a").then().statusCode(204);
+        given().header("Authorization", AUTH).delete("/backup-vaults/delete-a").then().statusCode(200);
         vaultNames.remove("delete-a");
 
         given().header("Authorization", AUTH).queryParam("nextToken", token)
