@@ -669,15 +669,18 @@ public final class RequestResources {
     /**
      * A request an operation's service makes to another service as the caller, which the caller needs permission for
      * too: {@code action} on {@code resource}, sent from {@code endpoint}, the operation's endpoint prefix, which the
-     * condition key {@code viaService} names where the action takes one (null otherwise). {@code refusal} is why the
-     * action's service refuses the request whatever the policies say, so the operation fails: it holds no resource of
-     * that name ({@code resource} then being the value the record holds), or holds it in a state it does not act on
-     * (a disabled key); null when it would act on it. {@code error} is what the operation's service answers when the
-     * request fails, for {@code refusal}, or for the caller's policies refusing it where {@code refusal} is null
-     * ({@link StoredResourceArns#forwardedRefusal}: SQS's {@code KmsAccessDenied}); null for an access denied answer.
+     * condition key {@code viaService} names where the action takes one (null otherwise), with the condition keys
+     * {@code keys} its request carries besides (the encryption context EventBridge passes, naming the event bus).
+     * {@code refusal} is why the action's service refuses the request whatever the policies say, so the operation
+     * fails: it holds no resource of that name ({@code resource} then being the value the record or the request
+     * holds), or holds it in a state it does not act on (a disabled key); null when it would act on it. {@code error}
+     * is what the operation's service answers when the request fails, for {@code refusal}, or for the caller's
+     * policies refusing it where {@code refusal} is null ({@link StoredResourceArns#forwardedRefusal}: SQS's
+     * {@code KmsAccessDenied}); null for an access denied answer.
      */
     public record Forwarded(String action, String resource, String viaService, String endpoint,
-                            StoredResourceArns.ForwardRefusal refusal, AwsException error) {
+                            StoredResourceArns.ForwardRefusal refusal, AwsException error,
+                            Map<String, List<String>> keys) {
 
         /** Whether the action's service holds the resource in a state it acts on, so the policies decide. */
         public boolean held() {
@@ -686,17 +689,21 @@ public final class RequestResources {
     }
 
     /**
-     * The requests the operation's service makes to another as the caller (the table's {@code forwarded}), for the
-     * resources the request is checked on: for each of {@code resources} of the type whose record holds what the
-     * action acts on, the resource that record's member names, as the action's service finds it in the account and
-     * Region of the ARN, the caller's ({@code find}) or another's ({@code findInAccount}), or the value itself, not
-     * held, when it finds none or one it does not act on for such a request ({@link StoredResourceArns#unusable}: a
-     * disabled key). None for a resource whose service records nothing there (a snapshot under AWS's own
-     * key records no key of the account's), or one whose policy lets every principal of its account have the service
-     * act on it ({@link StoredResourceArns#grantsItsAccountThroughServices}: an AWS managed key). {@code held} is the
-     * operation's service, and {@code services} gives the action's.
+     * The requests the operation's service makes to another as the caller (the table's {@code forwarded}): for each of
+     * {@code resources} of the type whose record holds what the action acts on, or each resource of that type the
+     * request {@code ctx} names where the table reads it from the request (the event bus a rule call names, its
+     * service's default one for a request naming none), the resource that record's member names, or the request's
+     * own member where the table names it (the key an event bus is created with), as the action's service finds it in
+     * the account and Region of the ARN, the caller's ({@code find}) or another's ({@code findInAccount}), or the value
+     * itself, not held, when it finds none or one it does not act on for such a request
+     * ({@link StoredResourceArns#unusable}: a disabled key). None for a resource whose service records nothing there (a
+     * snapshot under AWS's own key records no key of the account's), or one whose policy lets every principal of its
+     * account have the service act on it ({@link StoredResourceArns#grantsItsAccountThroughServices}: an AWS managed
+     * key). {@code held} is the operation's service, and {@code services} gives the action's; a request read in
+     * {@code partition} and {@code region}, or none ({@code ctx} null), which names nothing.
      */
-    public static List<Forwarded> forwarded(String operation, List<String> resources, String accountId,
+    public static List<Forwarded> forwarded(String operation, List<String> resources, ContainerRequestContext ctx,
+                                            String partition, String region, String accountId,
                                             StoredResourceArns held, Function<String, StoredResourceArns> services) {
         RequestResourceMembers.Table table = RequestResourceMembers.table();
         List<RequestResourceMembers.Forwarded> uses = operation == null ? List.of()
@@ -705,6 +712,11 @@ public final class RequestResources {
             return List.of();
         }
         Map<String, RequestResourceMembers.ArnFormat> formats = formats(table, operation);
+        Map<String, String> form = ctx == null ? Map.of()
+                : ec2Query(table, operation, located(table, operation, IamConditionContextResolver.formParameters(ctx),
+                        ctx, Map.of()));
+        JsonNode body = ctx == null || !form.isEmpty() ? null
+                : located(table, operation, PassedRoles.jsonBody(ctx), ctx, Map.of());
         List<Forwarded> found = new ArrayList<>();
         for (RequestResourceMembers.Forwarded use : uses) {
             StoredResourceArns service = services.apply(use.action().substring(0, use.action().indexOf(':')));
@@ -712,28 +724,38 @@ public final class RequestResources {
             if (service == null || of == null) {
                 continue;
             }
-            for (String resource : resources) {
+            List<String> on = use.on().isEmpty() ? resources : ctx == null ? List.of()
+                    : named(operation, use.on(), formats, form, body, partition, region, accountId, held);
+            for (String resource : on) {
                 if (!of.pattern().matcher(resource).matches()) {
                     continue;
                 }
                 AwsArnUtils.Arn arn = AwsArnUtils.parse(resource);
-                Optional<String> named = held.recorded(resource, use.member());
-                if (named.isEmpty()) {
-                    continue;
-                }
-                Optional<String> target = arn.accountId().equals(accountId)
-                        ? service.find(use.type(), List.of(named.get()), arn.region())
-                        : service.findInAccount(use.type(), List.of(named.get()), arn.accountId(), arn.region());
-                Optional<StoredResourceArns.ForwardRefusal> unusable = target.isEmpty()
-                        ? Optional.of(StoredResourceArns.ForwardRefusal.NOT_HELD)
-                        : service.unusable(target.get());
-                if (unusable.isPresent()) {
-                    found.add(new Forwarded(use.action(), target.orElse(named.get()), use.viaService(), use.endpoint(),
-                            unusable.get(), held.forwardedRefusal(use.action(), unusable.get()).orElse(null)));
-                } else if (!service.grantsItsAccountThroughServices(target.get())) {
-                    found.add(new Forwarded(use.action(), target.get(), use.viaService(), use.endpoint(), null,
-                            held.forwardedRefusal(use.action(), StoredResourceArns.ForwardRefusal.ACCESS_DENIED)
-                                    .orElse(null)));
+                List<String> keys = !use.named() ? held.recorded(resource, use.member()).stream().toList()
+                        : ctx == null ? List.of() : values(form, body, RequestResourceMembers.selector(use.member()));
+                Map<String, List<String>> context = use.context() == null ? Map.of() : Map.of(
+                        use.encryptionContext() + use.context(), List.of(resource),
+                        use.encryptionContext().substring(0, use.encryptionContext().length() - 1) + "Keys",
+                        List.of(use.context()));
+                for (String named : keys) {
+                    if (named.isBlank()) {
+                        continue;
+                    }
+                    Optional<String> target = arn.accountId().equals(accountId)
+                            ? service.find(use.type(), List.of(named), arn.region())
+                            : service.findInAccount(use.type(), List.of(named), arn.accountId(), arn.region());
+                    Optional<StoredResourceArns.ForwardRefusal> unusable = target.isEmpty()
+                            ? Optional.of(StoredResourceArns.ForwardRefusal.NOT_HELD)
+                            : service.unusable(target.get());
+                    if (unusable.isPresent()) {
+                        found.add(new Forwarded(use.action(), target.orElse(named), use.viaService(), use.endpoint(),
+                                unusable.get(), held.forwardedRefusal(use.action(), unusable.get()).orElse(null),
+                                context));
+                    } else if (!service.grantsItsAccountThroughServices(target.get())) {
+                        found.add(new Forwarded(use.action(), target.get(), use.viaService(), use.endpoint(), null,
+                                held.forwardedRefusal(use.action(), StoredResourceArns.ForwardRefusal.ACCESS_DENIED)
+                                        .orElse(null), context));
+                    }
                 }
             }
         }
