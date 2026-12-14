@@ -230,7 +230,8 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
   `tags: [{"key": ..., "value": ...}]`, `"sessionTokenSize": 1428`). A member the model marks sensitive (the SAML
   assertion, the web identity token, a trade-in token, `secretAccessKey`) is left out, and so is the MFA code
   (`tokenCode`), which the guide's records leave out beside the `serialNumber` they keep. A credential's `expiration`
-  is written as the guide's records write it (`Feb 12, 2025, 11:16:48 PM`).
+  is written in ISO 8601 to the second (`2026-09-15T21:18:26Z`), as records of `eventVersion` 1.11 write it; the
+  guide's examples (`Feb 12, 2025, 11:16:48 PM`) show an earlier format.
 - A successful call records `additionalEventData.RequestDetails`: `endpointType` (`global` for a request to the
   global endpoint, `regional` otherwise) and `awsServingRegion`. It also records `ExtendedRequestId` as current
   CloudTrail records carry it, which AWS does not document: the base64 of
