@@ -1,0 +1,705 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_kinesis_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AddTagsToStream": "AddTagsToStreamInput",
+    "CreateStream": "CreateStreamInput",
+    "DecreaseStreamRetentionPeriod": "DecreaseStreamRetentionPeriodInput",
+    "DeleteStream": "DeleteStreamInput",
+    "DeregisterStreamConsumer": "DeregisterStreamConsumerInput",
+    "DescribeStream": "DescribeStreamInput",
+    "DescribeStreamConsumer": "DescribeStreamConsumerInput",
+    "DescribeStreamSummary": "DescribeStreamSummaryInput",
+    "DisableEnhancedMonitoring": "DisableEnhancedMonitoringInput",
+    "EnableEnhancedMonitoring": "EnableEnhancedMonitoringInput",
+    "IncreaseStreamRetentionPeriod": "IncreaseStreamRetentionPeriodInput",
+    "ListShards": "ListShardsInput",
+    "ListStreamConsumers": "ListStreamConsumersInput",
+    "ListStreams": "ListStreamsInput",
+    "ListTagsForResource": "ListTagsForResourceInput",
+    "ListTagsForStream": "ListTagsForStreamInput",
+    "MergeShards": "MergeShardsInput",
+    "RegisterStreamConsumer": "RegisterStreamConsumerInput",
+    "RemoveTagsFromStream": "RemoveTagsFromStreamInput",
+    "SplitShard": "SplitShardInput",
+    "StartStreamEncryption": "StartStreamEncryptionInput",
+    "StopStreamEncryption": "StopStreamEncryptionInput",
+    "TagResource": "TagResourceInput",
+    "UntagResource": "UntagResourceInput",
+    "UpdateMaxRecordSize": "UpdateMaxRecordSizeInput",
+    "UpdateShardCount": "UpdateShardCountInput",
+    "UpdateStreamMode": "UpdateStreamModeInput"
+  },
+  "results": {
+    "DescribeStream": {
+      "shape": "DescribeStreamOutput",
+      "resultWrapper": null
+    },
+    "DescribeStreamConsumer": {
+      "shape": "DescribeStreamConsumerOutput",
+      "resultWrapper": null
+    },
+    "DescribeStreamSummary": {
+      "shape": "DescribeStreamSummaryOutput",
+      "resultWrapper": null
+    },
+    "DisableEnhancedMonitoring": {
+      "shape": "EnhancedMonitoringOutput",
+      "resultWrapper": null
+    },
+    "EnableEnhancedMonitoring": {
+      "shape": "EnhancedMonitoringOutput",
+      "resultWrapper": null
+    },
+    "ListShards": {
+      "shape": "ListShardsOutput",
+      "resultWrapper": null
+    },
+    "ListStreamConsumers": {
+      "shape": "ListStreamConsumersOutput",
+      "resultWrapper": null
+    },
+    "ListStreams": {
+      "shape": "ListStreamsOutput",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceOutput",
+      "resultWrapper": null
+    },
+    "ListTagsForStream": {
+      "shape": "ListTagsForStreamOutput",
+      "resultWrapper": null
+    },
+    "RegisterStreamConsumer": {
+      "shape": "RegisterStreamConsumerOutput",
+      "resultWrapper": null
+    },
+    "UpdateShardCount": {
+      "shape": "UpdateShardCountOutput",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AddTagsToStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "Tags": "TagMap",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "BooleanObject": {
+      "type": "boolean"
+    },
+    "ChannelCountObject": {
+      "type": "integer"
+    },
+    "Consumer": {
+      "type": "structure",
+      "members": {
+        "ConsumerName": "ConsumerName",
+        "ConsumerARN": "ConsumerARN",
+        "ConsumerStatus": "ConsumerStatus",
+        "ConsumerCreationTimestamp": "Timestamp"
+      }
+    },
+    "ConsumerARN": {
+      "type": "string"
+    },
+    "ConsumerCountObject": {
+      "type": "integer"
+    },
+    "ConsumerDescription": {
+      "type": "structure",
+      "members": {
+        "ConsumerName": "ConsumerName",
+        "ConsumerARN": "ConsumerARN",
+        "ConsumerStatus": "ConsumerStatus",
+        "ConsumerCreationTimestamp": "Timestamp",
+        "StreamARN": "StreamARN"
+      }
+    },
+    "ConsumerList": {
+      "type": "list",
+      "member": "Consumer"
+    },
+    "ConsumerName": {
+      "type": "string"
+    },
+    "ConsumerStatus": {
+      "type": "string"
+    },
+    "CreateStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardCount": "PositiveIntegerObject",
+        "StreamModeDetails": "StreamModeDetails",
+        "Tags": "TagMap",
+        "WarmThroughputMiBps": "NaturalIntegerObject",
+        "MaxRecordSizeInKiB": "MaxRecordSizeInKiB",
+        "RecordDistributionStrategy": "RecordDistributionStrategy"
+      }
+    },
+    "DecreaseStreamRetentionPeriodInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "RetentionPeriodHours": "RetentionPeriodHours",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DeleteStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "EnforceConsumerDeletion": "BooleanObject",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DeregisterStreamConsumerInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "ConsumerName": "ConsumerName",
+        "ConsumerARN": "ConsumerARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DescribeStreamConsumerInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "ConsumerName": "ConsumerName",
+        "ConsumerARN": "ConsumerARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DescribeStreamConsumerOutput": {
+      "type": "structure",
+      "members": {
+        "ConsumerDescription": "ConsumerDescription"
+      }
+    },
+    "DescribeStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "Limit": "DescribeStreamInputLimit",
+        "ExclusiveStartShardId": "ShardId",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DescribeStreamInputLimit": {
+      "type": "integer"
+    },
+    "DescribeStreamOutput": {
+      "type": "structure",
+      "members": {
+        "StreamDescription": "StreamDescription"
+      }
+    },
+    "DescribeStreamSummaryInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "DescribeStreamSummaryOutput": {
+      "type": "structure",
+      "members": {
+        "StreamDescriptionSummary": "StreamDescriptionSummary"
+      }
+    },
+    "DisableEnhancedMonitoringInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardLevelMetrics": "MetricsNameList",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "EnableEnhancedMonitoringInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardLevelMetrics": "MetricsNameList",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "EncryptionType": {
+      "type": "string"
+    },
+    "EnhancedMetrics": {
+      "type": "structure",
+      "members": {
+        "ShardLevelMetrics": "MetricsNameList"
+      }
+    },
+    "EnhancedMonitoringList": {
+      "type": "list",
+      "member": "EnhancedMetrics"
+    },
+    "EnhancedMonitoringOutput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "CurrentShardLevelMetrics": "MetricsNameList",
+        "DesiredShardLevelMetrics": "MetricsNameList",
+        "StreamARN": "StreamARN"
+      }
+    },
+    "HashKey": {
+      "type": "string"
+    },
+    "HashKeyRange": {
+      "type": "structure",
+      "members": {
+        "StartingHashKey": "HashKey",
+        "EndingHashKey": "HashKey"
+      }
+    },
+    "IncreaseStreamRetentionPeriodInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "RetentionPeriodHours": "RetentionPeriodHours",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "KeyId": {
+      "type": "string"
+    },
+    "ListShardsInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "NextToken": "NextToken",
+        "ExclusiveStartShardId": "ShardId",
+        "MaxResults": "ListShardsInputLimit",
+        "StreamCreationTimestamp": "Timestamp",
+        "ShardFilter": "ShardFilter",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "ListShardsInputLimit": {
+      "type": "integer"
+    },
+    "ListShardsOutput": {
+      "type": "structure",
+      "members": {
+        "Shards": "ShardList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStreamConsumersInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "NextToken": "NextToken",
+        "MaxResults": "ListStreamConsumersInputLimit",
+        "StreamCreationTimestamp": "Timestamp",
+        "StreamId": "StreamId"
+      }
+    },
+    "ListStreamConsumersInputLimit": {
+      "type": "integer"
+    },
+    "ListStreamConsumersOutput": {
+      "type": "structure",
+      "members": {
+        "Consumers": "ConsumerList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStreamsInput": {
+      "type": "structure",
+      "members": {
+        "Limit": "ListStreamsInputLimit",
+        "ExclusiveStartStreamName": "StreamName",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListStreamsInputLimit": {
+      "type": "integer"
+    },
+    "ListStreamsOutput": {
+      "type": "structure",
+      "members": {
+        "StreamNames": "StreamNameList",
+        "HasMoreStreams": "BooleanObject",
+        "NextToken": "NextToken",
+        "StreamSummaries": "StreamSummaryList"
+      }
+    },
+    "ListTagsForResourceInput": {
+      "type": "structure",
+      "members": {
+        "ResourceARN": "ResourceARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "ListTagsForResourceOutput": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagList"
+      }
+    },
+    "ListTagsForStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ExclusiveStartTagKey": "TagKey",
+        "Limit": "ListTagsForStreamInputLimit",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "ListTagsForStreamInputLimit": {
+      "type": "integer"
+    },
+    "ListTagsForStreamOutput": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagList",
+        "HasMoreTags": "BooleanObject"
+      }
+    },
+    "MaxRecordSizeInKiB": {
+      "type": "integer"
+    },
+    "MergeShardsInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardToMerge": "ShardId",
+        "AdjacentShardToMerge": "ShardId",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "MetricsName": {
+      "type": "string"
+    },
+    "MetricsNameList": {
+      "type": "list",
+      "member": "MetricsName"
+    },
+    "NaturalIntegerObject": {
+      "type": "integer"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "PositiveIntegerObject": {
+      "type": "integer"
+    },
+    "QueueCountObject": {
+      "type": "integer"
+    },
+    "RecordDistributionStrategy": {
+      "type": "string"
+    },
+    "RegisterStreamConsumerInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "ConsumerName": "ConsumerName",
+        "StreamId": "StreamId",
+        "Tags": "TagMap"
+      }
+    },
+    "RegisterStreamConsumerOutput": {
+      "type": "structure",
+      "members": {
+        "Consumer": "Consumer"
+      }
+    },
+    "RemoveTagsFromStreamInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "TagKeys": "TagKeyList",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "ResourceARN": {
+      "type": "string"
+    },
+    "RetentionPeriodHours": {
+      "type": "integer"
+    },
+    "ScalingType": {
+      "type": "string"
+    },
+    "SequenceNumber": {
+      "type": "string"
+    },
+    "SequenceNumberRange": {
+      "type": "structure",
+      "members": {
+        "StartingSequenceNumber": "SequenceNumber",
+        "EndingSequenceNumber": "SequenceNumber"
+      }
+    },
+    "Shard": {
+      "type": "structure",
+      "members": {
+        "ShardId": "ShardId",
+        "ParentShardId": "ShardId",
+        "AdjacentParentShardId": "ShardId",
+        "HashKeyRange": "HashKeyRange",
+        "SequenceNumberRange": "SequenceNumberRange"
+      }
+    },
+    "ShardCountObject": {
+      "type": "integer"
+    },
+    "ShardFilter": {
+      "type": "structure",
+      "members": {
+        "Type": "ShardFilterType",
+        "ShardId": "ShardId",
+        "Timestamp": "Timestamp"
+      }
+    },
+    "ShardFilterType": {
+      "type": "string"
+    },
+    "ShardId": {
+      "type": "string"
+    },
+    "ShardList": {
+      "type": "list",
+      "member": "Shard"
+    },
+    "SplitShardInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardToSplit": "ShardId",
+        "NewStartingHashKey": "HashKey",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "StartStreamEncryptionInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "EncryptionType": "EncryptionType",
+        "KeyId": "KeyId",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "StopStreamEncryptionInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "EncryptionType": "EncryptionType",
+        "KeyId": "KeyId",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "StreamARN": {
+      "type": "string"
+    },
+    "StreamDescription": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "StreamARN": "StreamARN",
+        "StreamStatus": "StreamStatus",
+        "StreamModeDetails": "StreamModeDetails",
+        "Shards": "ShardList",
+        "HasMoreShards": "BooleanObject",
+        "RetentionPeriodHours": "RetentionPeriodHours",
+        "StreamCreationTimestamp": "Timestamp",
+        "EnhancedMonitoring": "EnhancedMonitoringList",
+        "EncryptionType": "EncryptionType",
+        "KeyId": "KeyId"
+      }
+    },
+    "StreamDescriptionSummary": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "StreamStatus": "StreamStatus",
+        "StreamModeDetails": "StreamModeDetails",
+        "RetentionPeriodHours": "RetentionPeriodHours",
+        "StreamCreationTimestamp": "Timestamp",
+        "EnhancedMonitoring": "EnhancedMonitoringList",
+        "EncryptionType": "EncryptionType",
+        "KeyId": "KeyId",
+        "OpenShardCount": "ShardCountObject",
+        "ConsumerCount": "ConsumerCountObject",
+        "WarmThroughput": "WarmThroughputObject",
+        "MaxRecordSizeInKiB": "MaxRecordSizeInKiB",
+        "ChannelCount": "ChannelCountObject",
+        "RecordDistributionStrategy": "RecordDistributionStrategy",
+        "QueueCount": "QueueCountObject"
+      }
+    },
+    "StreamId": {
+      "type": "string"
+    },
+    "StreamMode": {
+      "type": "string"
+    },
+    "StreamModeDetails": {
+      "type": "structure",
+      "members": {
+        "StreamMode": "StreamMode"
+      }
+    },
+    "StreamName": {
+      "type": "string"
+    },
+    "StreamNameList": {
+      "type": "list",
+      "member": "StreamName"
+    },
+    "StreamStatus": {
+      "type": "string"
+    },
+    "StreamSummary": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "StreamARN": "StreamARN",
+        "StreamStatus": "StreamStatus",
+        "StreamModeDetails": "StreamModeDetails",
+        "StreamCreationTimestamp": "Timestamp"
+      }
+    },
+    "StreamSummaryList": {
+      "type": "list",
+      "member": "StreamSummary"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagMap": {
+      "type": "map",
+      "value": "TagValue"
+    },
+    "TagResourceInput": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagMap",
+        "ResourceARN": "ResourceARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "UntagResourceInput": {
+      "type": "structure",
+      "members": {
+        "TagKeys": "TagKeyList",
+        "ResourceARN": "ResourceARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "UpdateMaxRecordSizeInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "MaxRecordSizeInKiB": "MaxRecordSizeInKiB"
+      }
+    },
+    "UpdateShardCountInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "TargetShardCount": "PositiveIntegerObject",
+        "ScalingType": "ScalingType",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId"
+      }
+    },
+    "UpdateShardCountOutput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "CurrentShardCount": "PositiveIntegerObject",
+        "TargetShardCount": "PositiveIntegerObject",
+        "StreamARN": "StreamARN"
+      }
+    },
+    "UpdateStreamModeInput": {
+      "type": "structure",
+      "members": {
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "StreamModeDetails": "StreamModeDetails",
+        "WarmThroughputMiBps": "NaturalIntegerObject"
+      }
+    },
+    "WarmThroughputObject": {
+      "type": "structure",
+      "members": {
+        "TargetMiBps": "NaturalIntegerObject",
+        "CurrentMiBps": "NaturalIntegerObject"
+      }
+    }
+  },
+  "errors": {
+    "AccessDeniedException": "AccessDeniedException",
+    "DryRunOperationException": "DryRunOperationException",
+    "ExpiredIteratorException": "ExpiredIteratorException",
+    "ExpiredNextTokenException": "ExpiredNextTokenException",
+    "InternalFailureException": "InternalFailureException",
+    "InvalidArgumentException": "InvalidArgumentException",
+    "KMSAccessDeniedException": "KMSAccessDeniedException",
+    "KMSDisabledException": "KMSDisabledException",
+    "KMSInvalidStateException": "KMSInvalidStateException",
+    "KMSNotFoundException": "KMSNotFoundException",
+    "KMSOptInRequired": "KMSOptInRequired",
+    "KMSThrottlingException": "KMSThrottlingException",
+    "LimitExceededException": "LimitExceededException",
+    "ProvisionedThroughputExceededException": "ProvisionedThroughputExceededException",
+    "ResourceInUseException": "ResourceInUseException",
+    "ResourceNotFoundException": "ResourceNotFoundException",
+    "ThrottlingException": "ThrottlingException",
+    "ValidationException": "ValidationException"
+  }
+}

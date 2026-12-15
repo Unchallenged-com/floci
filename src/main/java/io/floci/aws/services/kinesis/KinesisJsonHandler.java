@@ -48,16 +48,25 @@ public class KinesisJsonHandler {
     private final KinesisService service;
     private final ObjectMapper objectMapper;
     private final long nextTokenTtlMillis;
+    private final KinesisCloudTrailEvents cloudTrailEvents;
 
     @Inject
-    public KinesisJsonHandler(KinesisService service, ObjectMapper objectMapper, EmulatorConfig config) {
-        this(service, objectMapper, config.services().kinesis().listShardsNextTokenTtlMillis());
+    public KinesisJsonHandler(KinesisService service, ObjectMapper objectMapper, EmulatorConfig config,
+                              KinesisCloudTrailEvents cloudTrailEvents) {
+        this(service, objectMapper, config.services().kinesis().listShardsNextTokenTtlMillis(), cloudTrailEvents);
     }
 
+    /** A handler that records no call in CloudTrail. */
     KinesisJsonHandler(KinesisService service, ObjectMapper objectMapper, long nextTokenTtlMillis) {
+        this(service, objectMapper, nextTokenTtlMillis, null);
+    }
+
+    private KinesisJsonHandler(KinesisService service, ObjectMapper objectMapper, long nextTokenTtlMillis,
+                               KinesisCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.objectMapper = objectMapper;
         this.nextTokenTtlMillis = nextTokenTtlMillis;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
     /**
@@ -68,7 +77,15 @@ public class KinesisJsonHandler {
     private static final Set<String> DRY_RUN_OPERATIONS =
             Set.of("PutRecord", "PutRecords", "GetShardIterator", "GetRecords", "SubscribeToShard");
 
+    /** Handles a call, and records it in CloudTrail ({@link KinesisCloudTrailEvents}). */
     public Response handle(String action, JsonNode request, String region) {
+        if (cloudTrailEvents == null) {
+            return handled(action, request, region);
+        }
+        return cloudTrailEvents.recorded(action, request, region, () -> handled(action, request, region));
+    }
+
+    private Response handled(String action, JsonNode request, String region) {
         boolean dryRun = DRY_RUN_OPERATIONS.contains(action) && JsonBooleanCoercion.fromJson(request.path("DryRun"),
                 "NUMBER_VALUE can not be converted to a Boolean");
         Supplier<Response> operation = switch (action) {
