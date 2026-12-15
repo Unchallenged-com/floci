@@ -3,7 +3,7 @@
     "generator": "tools/aws/regen_cloudtrail_events.py",
     "managementEvents": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html",
     "reference": "https://servicereference.us-east-1.amazonaws.com/v1/sqs/sqs.json",
-    "retrieved": "2026-11-21"
+    "retrieved": "2026-12-14"
   },
   "managementEvents": [
     "AddPermission",
@@ -18,7 +18,27 @@
     "TagQueue",
     "UntagQueue"
   ],
+  "dataEvents": [
+    "ChangeMessageVisibility",
+    "ChangeMessageVisibilityBatch",
+    "DeleteMessage",
+    "DeleteMessageBatch",
+    "GetQueueAttributes",
+    "GetQueueUrl",
+    "ListDeadLetterSourceQueues",
+    "ListQueueTags",
+    "ListQueues",
+    "ReceiveMessage",
+    "SendMessage",
+    "SendMessageBatch"
+  ],
   "readOnlyActions": [
-    "ListMessageMoveTasks"
+    "GetQueueAttributes",
+    "GetQueueUrl",
+    "ListDeadLetterSourceQueues",
+    "ListMessageMoveTasks",
+    "ListQueueTags",
+    "ListQueues",
+    "ReceiveMessage"
   ]
 }
