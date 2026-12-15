@@ -517,12 +517,12 @@ enforcement refused.
   `GetRandomPassword`, `GetResourcePolicy`, `GetSecretValue`, `ListSecretVersionIds` and `ListSecrets`, vendored in
   `secretsmanager-cloudtrail-events.json` by `make cloudtrail-events-sync`.
 - `requestParameters` and `responseElements` hold the request's and the result's members, named with a lower first
-  letter (`secretId`, `filters: [{"key": ..., "values": [...]}]`), typed as botocore's Secrets Manager model types
-  them (`"maxResults": 100`, `secretsmanager-cloudtrail-shapes.json`). The members the model marks sensitive are left
+  letter (`secretId`, `filters: [{"key": ..., "values": [...]}]`), typed as botocore's Secrets Manager model types them
+  (`"maxResults": 100`, `secretsmanager-cloudtrail-shapes.json`), a timestamp in ISO 8601 to the second, as 2026
+  `DeleteSecret` records write `"deletionDate": "2026-09-24T06:32:38Z"`. The members the model marks sensitive are left
   out, as the API Reference says of `SecretString` and `SecretBinary`: "the service does not include it in AWS
-  CloudTrail log entries". The secret's ARN is `arn`, as CloudTrail has written it since February 2024 (it was
-  `aRN` before). `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed
-  one.
+  CloudTrail log entries". The secret's ARN is `arn`, as CloudTrail has written it since February 2024 (it was `aRN`
+  before). `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed one.
 - `BatchGetSecretValue` is recorded as one `BatchGetSecretValue` event, not one `GetSecretValue` event per secret.
 - `resources` names the secret as `[{"accountId": ..., "type": "AWS::SecretsManager::Secret", "ARN": ...}]` when the
   request names it by its full ARN, on `DeleteSecret`, `DescribeSecret`, `GetResourcePolicy`, `GetSecretValue` and

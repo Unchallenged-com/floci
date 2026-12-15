@@ -31,6 +31,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
 /**
@@ -129,6 +130,9 @@ class SecretsManagerCloudTrailIntegrationTest {
         JsonNode deleted = deletes.stream().filter(r -> !r.has("errorCode")).findFirst().orElseThrow();
         assertThat(deleted.path("requestParameters").path("forceDeleteWithoutRecovery").asBoolean(), equalTo(true));
         assertThat(deleted.path("responseElements").path("arn").asString(), equalTo(arn));
+        // As 2026 DeleteSecret records write it: ISO 8601, to the second.
+        assertThat(deleted.path("responseElements").path("deletionDate").asString(),
+                matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
 
         // The records of July 2026 that name a secret in resources all name it by its full ARN.
         for (JsonNode record : records) {
