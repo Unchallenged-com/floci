@@ -344,6 +344,18 @@ public class ScheduleInvoker {
         return request;
     }
 
+    /** {@code node} with each member, at every depth, named with a lower first letter ({@code TaskDefinition}). */
+    private static ObjectNode lowerFirstNames(ObjectNode node) {
+        ObjectNode named = node.objectNode();
+        for (Map.Entry<String, JsonNode> member : node.properties()) {
+            String name = member.getKey();
+            JsonNode value = member.getValue();
+            named.set(Character.toLowerCase(name.charAt(0)) + name.substring(1),
+                    value instanceof ObjectNode object ? lowerFirstNames(object) : value);
+        }
+        return named;
+    }
+
     private static void putIfPresent(Map<String, Object> map, String key, Object value) {
         if (value != null && !(value instanceof Collection<?> values && values.isEmpty())) {
             map.put(key, value);
@@ -415,9 +427,9 @@ public class ScheduleInvoker {
                     List.of(), network, region);
             return;
         }
-        // The request diagnostics and dead-letter messages report (materializeRequest), as recorded, with the
-        // startedBy the task is run with.
-        ObjectNode request = objectMapper.valueToTree(ecsRunTaskRequest(target));
+        // The request diagnostics and dead-letter messages report (materializeRequest), with the startedBy the task
+        // is run with, its members named as ECS's JSON protocol and CloudTrail name them.
+        ObjectNode request = lowerFirstNames(objectMapper.valueToTree(ecsRunTaskRequest(target)));
         if (startedBy != null) {
             request.put("startedBy", startedBy);
         }
