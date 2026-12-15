@@ -1075,6 +1075,12 @@ token's `username` or the ID token's `cognito:username`; Floci ignores those ent
 Not-found errors (`ResourceNotFoundException`, `UserNotFoundException`) return HTTP `400`, matching the
 Cognito JSON protocol.
 
+## CloudTrail
+
+User pool calls, the ones made without AWS credentials and the ones IAM enforcement refuses included, are recorded in
+CloudTrail, with their private members hidden ([CloudTrail, Cognito User Pools
+Coverage](cloudtrail.md#cognito-user-pools-coverage)).
+
 ## Configuration
 
 | Variable                                               | Default | Description                   |

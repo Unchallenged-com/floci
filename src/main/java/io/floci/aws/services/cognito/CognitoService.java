@@ -6524,6 +6524,49 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * The pool's persisted public key is the trust anchor; claims are never trusted before the
      * signature, issuer, client, token-use, and lifetime checks succeed.
      */
+    /**
+     * The user {@code accessToken} names, when its signature and issuer verify, whether it is still valid or
+     * not; empty for any other token and for a user no longer in its pool. Read for a CloudTrail record.
+     */
+    Optional<CognitoUser> accessTokenUser(String accessToken) {
+        try {
+            VerifiedJwt verified = verifyJwtSignatureAndIssuer(accessToken);
+            return poolUser(verified.poolId(), textClaim(verified.claims(), "username"));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The user a refresh token issued to {@code clientId} names, when its signature verifies; empty for any
+     * other token and for a user no longer in its pool. Read for a CloudTrail record.
+     */
+    Optional<CognitoUser> refreshTokenUser(String refreshToken, String clientId) {
+        String[] fields = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        if (fields == null || !fields[2].equals(clientId)) {
+            return Optional.empty();
+        }
+        return poolUser(fields[0], fields[1]);
+    }
+
+    /** The user {@code username} names in the pool of the app client {@code clientId}; empty when none. */
+    Optional<CognitoUser> clientUser(String clientId, String username) {
+        return clientId == null ? Optional.empty()
+                : clientStore.get(clientId).flatMap(client -> poolUser(client.getUserPoolId(), username));
+    }
+
+    /** The user {@code username} names in the pool {@code userPoolId}; empty when none. */
+    Optional<CognitoUser> poolUser(String userPoolId, String username) {
+        if (userPoolId == null || username == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(adminGetUser(userPoolId, username));
+        } catch (AwsException e) {
+            return Optional.empty();
+        }
+    }
+
     VerifiedAccessToken verifyAccessToken(String token) {
         try {
             VerifiedJwt verified = verifyJwtSignatureAndIssuer(token);

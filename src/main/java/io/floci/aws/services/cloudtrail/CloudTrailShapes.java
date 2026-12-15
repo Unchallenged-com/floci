@@ -17,9 +17,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -291,39 +294,66 @@ public final class CloudTrailShapes {
      * How a service's CloudTrail records write the members of a JSON call, where they differ from
      * the call as sent: {@code omitBlobs} leaves out every binary member (KMS records no ciphertext,
      * import token or signature), and {@code timestamps}, when set, writes a timestamp member in that
-     * format rather than as the epoch seconds sent.
+     * format rather than as the epoch seconds sent. {@code structureTimestamps} writes the timestamp
+     * members of the structures it names in their own format, for a service whose records write
+     * timestamps differently from one structure to another. {@code hiding}, when set, writes a member
+     * the record keeps out as {@link #HIDDEN} rather than leaving it out.
      */
-    public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps) {
+    public record JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps,
+                            Map<String, DateTimeFormatter> structureTimestamps, Hiding hiding) {
         /** The members as the call carried them. */
         public static final JsonStyle AS_SENT = new JsonStyle(false, null);
+
+        /** Every timestamp in {@code timestamps}, a sensitive member left out. */
+        public JsonStyle(boolean omitBlobs, DateTimeFormatter timestamps) {
+            this(omitBlobs, timestamps, Map.of(), null);
+        }
+    }
+
+    /**
+     * Which members a record writes as {@link #HIDDEN}: those the model marks sensitive, a list or a map
+     * that holds one, and the shapes {@code hidden} names, but the sensitive shapes {@code shown} names,
+     * which the record writes as sent.
+     */
+    public record Hiding(Set<String> hidden, Set<String> shown) {
     }
 
     private ObjectNode readJsonStructure(String shapeName, JsonNode value, JsonStyle style) {
         if (shapeName.isEmpty() || value == null || !value.isObject()) {
             return null;
         }
-        JsonNode read = readJson(shapeName, value, style);
+        JsonNode read = readJson(shapeName, value, style, style.timestamps());
         return read instanceof ObjectNode object && !object.isEmpty() ? object : null;
     }
 
-    private JsonNode readJson(String shapeName, JsonNode value, JsonStyle style) {
+    /** {@code value} as {@code shapeName} types it, a timestamp in {@code timestamps} when it is set. */
+    private JsonNode readJson(String shapeName, JsonNode value, JsonStyle style, DateTimeFormatter timestamps) {
         JsonNode shape = shapes.path(shapeName);
-        if (value == null || value.isNull() || JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+        if (value == null || value.isNull()) {
             return null;
+        }
+        if (style.hiding() == null) {
+            if (JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+                return null;
+            }
+        } else if (hidden(shapeName, style.hiding())) {
+            return MAPPER.getNodeFactory().textNode(HIDDEN);
         }
         return switch (JsonNodes.asText(shape.path("type"))) {
             case "blob" -> style.omitBlobs() ? null : value;
-            case "timestamp" -> style.timestamps() == null ? value : jsonTimestamp(value, style.timestamps());
+            case "timestamp" -> timestamps == null ? value : jsonTimestamp(value, timestamps);
             case "structure" -> {
                 if (!value.isObject()) {
                     yield null;
                 }
                 ObjectNode read = MAPPER.createObjectNode();
                 JsonNode members = shape.path("members");
+                DateTimeFormatter memberTimestamps = style.structureTimestamps().getOrDefault(shapeName, timestamps);
                 for (Map.Entry<String, JsonNode> member : value.properties()) {
                     JsonNode memberShape = members.path(member.getKey());
                     JsonNode memberValue = memberShape.isString()
-                            ? readJson(JsonNodes.asText(memberShape), member.getValue(), style) : null;
+                            ? readJson(JsonNodes.asText(memberShape), member.getValue(), style, memberTimestamps)
+                            : null;
                     if (memberValue != null) {
                         read.set(lowerFirst(member.getKey()), memberValue);
                     }
@@ -336,7 +366,8 @@ public final class CloudTrailShapes {
                 }
                 ArrayNode read = MAPPER.createArrayNode();
                 for (JsonNode element : value) {
-                    JsonNode elementValue = readJson(JsonNodes.asText(shape.path("member")), element, style);
+                    JsonNode elementValue = readJson(JsonNodes.asText(shape.path("member")), element, style,
+                            timestamps);
                     if (elementValue != null) {
                         read.add(elementValue);
                     }
@@ -349,13 +380,54 @@ public final class CloudTrailShapes {
                 }
                 ObjectNode read = MAPPER.createObjectNode();
                 for (Map.Entry<String, JsonNode> entry : value.properties()) {
-                    JsonNode entryValue = readJson(JsonNodes.asText(shape.path("value")), entry.getValue(), style);
+                    JsonNode entryValue = readJson(JsonNodes.asText(shape.path("value")), entry.getValue(), style,
+                            timestamps);
                     read.set(entry.getKey(), entryValue == null ? MAPPER.nullNode() : entryValue);
                 }
                 yield read;
             }
             default -> value.isValueNode() ? value : null;
         };
+    }
+
+    /**
+     * Whether {@code hiding} writes a member of {@code shapeName} as {@link #HIDDEN}: a sensitive shape it does
+     * not show, one it hides, or a list or a map that holds either.
+     */
+    private boolean hidden(String shapeName, Hiding hiding) {
+        if (hiding.shown().contains(shapeName)) {
+            return false;
+        }
+        JsonNode shape = shapes.path(shapeName);
+        if (hiding.hidden().contains(shapeName) || JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+            return true;
+        }
+        String type = JsonNodes.asText(shape.path("type"));
+        return ("list".equals(type) || "map".equals(type)) && holdsHidden(shapeName, hiding, new HashSet<>());
+    }
+
+    /** Whether {@code shapeName}, or a shape it reaches, is one {@code hiding} hides. */
+    private boolean holdsHidden(String shapeName, Hiding hiding, Set<String> seen) {
+        if (!seen.add(shapeName) || hiding.shown().contains(shapeName)) {
+            return false;
+        }
+        JsonNode shape = shapes.path(shapeName);
+        if (hiding.hidden().contains(shapeName) || JsonNodes.asBoolean(shape.path("sensitive"), false)) {
+            return true;
+        }
+        List<String> reached = new ArrayList<>();
+        switch (JsonNodes.asText(shape.path("type"))) {
+            case "structure" -> shape.path("members").forEach(member -> reached.add(JsonNodes.asText(member)));
+            case "list" -> reached.add(JsonNodes.asText(shape.path("member")));
+            case "map" -> reached.add(JsonNodes.asText(shape.path("value")));
+            default -> { }
+        }
+        for (String each : reached) {
+            if (holdsHidden(each, hiding, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ObjectNode readStructure(JsonNode structure, String prefix, MultivaluedMap<String, String> params) {

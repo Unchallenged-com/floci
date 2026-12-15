@@ -26,6 +26,12 @@ carries, so it stays in SERVICES below, as the guide lists them:
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action".
+- Amazon Cognito user pools (https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html):
+  "Amazon Cognito supports logging for all of the actions listed on the User pool actions page as events in
+  CloudTrail log files" and "logs user pool events to CloudTrail as management events". The file lists the
+  ones Floci serves that the Service Reference publishes, which regen_cognito_idp_cloudtrail_shapes.py vendors
+  the shapes of; the WebAuthn calls and GetUserAuthFactors, which it does not publish, have no access level
+  to read.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -99,6 +105,37 @@ SERVICES: dict[str, Service] = {
             "UntagQueue",
         ),
         read_only_anchors={"ListMessageMoveTasks": True, "DeleteQueue": False},
+    ),
+    "cognito-idp": Service(
+        guide="https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html",
+        # Every user pool call is a management event; these are the ones Floci serves that the reference publishes.
+        management_events=(
+            "AddCustomAttributes", "AddUserPoolClientSecret", "AdminAddUserToGroup", "AdminConfirmSignUp",
+            "AdminCreateUser", "AdminDeleteSoftwareToken", "AdminDeleteUser", "AdminDeleteUserAttributes",
+            "AdminDisableUser", "AdminEnableUser", "AdminGetUser", "AdminInitiateAuth", "AdminLinkProviderForUser",
+            "AdminListDevices", "AdminListGroupsForUser", "AdminListUserAuthEvents", "AdminRemoveUserFromGroup",
+            "AdminResetUserPassword", "AdminRespondToAuthChallenge", "AdminSetUserMFAPreference",
+            "AdminSetUserPassword", "AdminUpdateAuthEventFeedback", "AdminUpdateUserAttributes",
+            "AdminUserGlobalSignOut", "AssociateSoftwareToken", "ChangePassword", "ConfirmForgotPassword",
+            "ConfirmSignUp", "CreateGroup", "CreateIdentityProvider", "CreateManagedLoginBranding",
+            "CreateResourceServer", "CreateUserPool", "CreateUserPoolClient", "CreateUserPoolDomain",
+            "DeleteGroup", "DeleteIdentityProvider", "DeleteManagedLoginBranding", "DeleteResourceServer",
+            "DeleteUser", "DeleteUserAttributes", "DeleteUserPool", "DeleteUserPoolClient",
+            "DeleteUserPoolClientSecret", "DeleteUserPoolDomain", "DescribeIdentityProvider",
+            "DescribeManagedLoginBranding", "DescribeManagedLoginBrandingByClient", "DescribeResourceServer",
+            "DescribeUserPool", "DescribeUserPoolClient", "DescribeUserPoolDomain", "ForgotPassword", "GetGroup",
+            "GetLogDeliveryConfiguration", "GetTokensFromRefreshToken", "GetUser",
+            "GetUserAttributeVerificationCode", "GetUserPoolMfaConfig", "GlobalSignOut", "InitiateAuth",
+            "ListGroups", "ListIdentityProviders", "ListResourceServers", "ListTagsForResource",
+            "ListUserPoolClientSecrets", "ListUserPoolClients", "ListUserPools", "ListUsers", "ListUsersInGroup",
+            "ResendConfirmationCode", "RespondToAuthChallenge", "RevokeToken", "SetLogDeliveryConfiguration",
+            "SetUserMFAPreference", "SetUserPoolMfaConfig", "SignUp", "TagResource", "UntagResource",
+            "UpdateAuthEventFeedback", "UpdateGroup", "UpdateIdentityProvider", "UpdateManagedLoginBranding",
+            "UpdateResourceServer", "UpdateUserAttributes", "UpdateUserPool", "UpdateUserPoolClient",
+            "UpdateUserPoolDomain", "VerifySoftwareToken", "VerifyUserAttribute",
+        ),
+        read_only_anchors={"GetUser": True, "DescribeUserPool": True, "InitiateAuth": False,
+                           "AdminCreateUser": False},
     ),
     "ec2": Service(
         guide="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html",

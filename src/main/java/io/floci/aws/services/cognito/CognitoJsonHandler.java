@@ -39,14 +39,30 @@ public class CognitoJsonHandler {
 
     private final CognitoService service;
     private final ObjectMapper objectMapper;
+    private final CognitoCloudTrailEvents cloudTrailEvents;
 
     @Inject
-    public CognitoJsonHandler(CognitoService service, ObjectMapper objectMapper) {
+    public CognitoJsonHandler(CognitoService service, ObjectMapper objectMapper,
+                              CognitoCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.objectMapper = objectMapper;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
+    /** A handler that records no call in CloudTrail. */
+    CognitoJsonHandler(CognitoService service, ObjectMapper objectMapper) {
+        this(service, objectMapper, null);
+    }
+
+    /** Handles a call, and records it in CloudTrail ({@link CognitoCloudTrailEvents}). */
     public Response handle(String action, JsonNode request, String region) {
+        if (cloudTrailEvents == null) {
+            return handled(action, request, region);
+        }
+        return cloudTrailEvents.recorded(action, request, region, () -> handled(action, request, region));
+    }
+
+    private Response handled(String action, JsonNode request, String region) {
         // Every operation naming a UserPoolId is signed for the caller's region, except the unsigned
         // UpdateAuthEventFeedback, whose region Floci cannot know.
         if (region != null && request.hasNonNull("UserPoolId") && !"UpdateAuthEventFeedback".equals(action)) {

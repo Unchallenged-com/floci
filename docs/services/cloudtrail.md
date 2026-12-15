@@ -367,6 +367,37 @@ guide gives without a version where records of its neighbors carry one.
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
 
+## Cognito User Pools Coverage
+
+"Amazon Cognito supports logging for all of the actions listed on the User pool actions page as events in CloudTrail
+log files" and "logs user pool events to CloudTrail as management events"
+([Amazon Cognito Developer Guide](https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records the user pool calls it serves (`cognito-idp-cloudtrail-events.json`), the ones made without AWS
+credentials (`InitiateAuth`, `SignUp`, `GetUser`) included, except the WebAuthn calls and `GetUserAuthFactors`, which
+AWS's Service Reference does not publish.
+
+- A call made without AWS credentials is recorded as `"userIdentity": {"type": "Unknown", "principalId":
+  "Anonymous"}`.
+- `requestParameters` and `responseElements` are the call's members with a lower first letter, as botocore's Cognito
+  user pools model names and types them. "Amazon Cognito obscures some private fields in your CloudTrail events with
+  the value `HIDDEN_DUE_TO_SECURITY_REASONS`": the members the model marks sensitive (`username`, `password`,
+  `authParameters`, `session`, `accessToken`), a list or a map holding one (`userAttributes`), and
+  `challengeParameters`, as 2026 records write them. `clientId`, which the model marks sensitive, is written as sent,
+  as those records write it.
+- A timestamp is written as those records write the structure holding it: with a comma after the year in a user and
+  an app client (`"userCreateDate": "Sep 24, 2026, 1:49:57 PM"`), in ISO 8601 to the second in a group and a user pool
+  (`"creationDate": "2026-09-24T17:28:26Z"`). No record shows the others (a device, an identity provider, a client
+  secret, an authentication event, a managed login branding), which are written with a comma.
+- "Amazon Cognito records `UserSub` but not `UserName` in CloudTrail logs for requests that are specific to a user":
+  `"additionalEventData": {"sub": ...}` names the user a call names by its username and pool or app client, its access
+  token, or a refresh token issued to its app client, when that user exists, failed calls included; an
+  `AdminCreateUser`'s or a `SignUp`'s is the user it creates.
+- `responseElements` is `null` for a read-only call, a call that answers nothing and a failed one. A failed call keeps
+  its members, under its error's type (`UserNotFoundException`); a call IAM enforcement refuses is recorded as
+  `AccessDenied` with `"requestParameters": null`. No record carries `resources`.
+- The managed login, hosted UI and OAuth endpoints, which Cognito logs as `AwsServiceEvent`s, and Amazon Cognito
+  identity pools are not recorded.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them

@@ -1,0 +1,3170 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_cognito_idp_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AddCustomAttributes": "AddCustomAttributesRequest",
+    "AddUserPoolClientSecret": "AddUserPoolClientSecretRequest",
+    "AdminAddUserToGroup": "AdminAddUserToGroupRequest",
+    "AdminConfirmSignUp": "AdminConfirmSignUpRequest",
+    "AdminCreateUser": "AdminCreateUserRequest",
+    "AdminDeleteSoftwareToken": "AdminDeleteSoftwareTokenRequest",
+    "AdminDeleteUser": "AdminDeleteUserRequest",
+    "AdminDeleteUserAttributes": "AdminDeleteUserAttributesRequest",
+    "AdminDisableUser": "AdminDisableUserRequest",
+    "AdminEnableUser": "AdminEnableUserRequest",
+    "AdminGetUser": "AdminGetUserRequest",
+    "AdminInitiateAuth": "AdminInitiateAuthRequest",
+    "AdminLinkProviderForUser": "AdminLinkProviderForUserRequest",
+    "AdminListDevices": "AdminListDevicesRequest",
+    "AdminListGroupsForUser": "AdminListGroupsForUserRequest",
+    "AdminListUserAuthEvents": "AdminListUserAuthEventsRequest",
+    "AdminRemoveUserFromGroup": "AdminRemoveUserFromGroupRequest",
+    "AdminResetUserPassword": "AdminResetUserPasswordRequest",
+    "AdminRespondToAuthChallenge": "AdminRespondToAuthChallengeRequest",
+    "AdminSetUserMFAPreference": "AdminSetUserMFAPreferenceRequest",
+    "AdminSetUserPassword": "AdminSetUserPasswordRequest",
+    "AdminUpdateAuthEventFeedback": "AdminUpdateAuthEventFeedbackRequest",
+    "AdminUpdateUserAttributes": "AdminUpdateUserAttributesRequest",
+    "AdminUserGlobalSignOut": "AdminUserGlobalSignOutRequest",
+    "AssociateSoftwareToken": "AssociateSoftwareTokenRequest",
+    "ChangePassword": "ChangePasswordRequest",
+    "ConfirmForgotPassword": "ConfirmForgotPasswordRequest",
+    "ConfirmSignUp": "ConfirmSignUpRequest",
+    "CreateGroup": "CreateGroupRequest",
+    "CreateIdentityProvider": "CreateIdentityProviderRequest",
+    "CreateManagedLoginBranding": "CreateManagedLoginBrandingRequest",
+    "CreateResourceServer": "CreateResourceServerRequest",
+    "CreateUserPool": "CreateUserPoolRequest",
+    "CreateUserPoolClient": "CreateUserPoolClientRequest",
+    "CreateUserPoolDomain": "CreateUserPoolDomainRequest",
+    "DeleteGroup": "DeleteGroupRequest",
+    "DeleteIdentityProvider": "DeleteIdentityProviderRequest",
+    "DeleteManagedLoginBranding": "DeleteManagedLoginBrandingRequest",
+    "DeleteResourceServer": "DeleteResourceServerRequest",
+    "DeleteUser": "DeleteUserRequest",
+    "DeleteUserAttributes": "DeleteUserAttributesRequest",
+    "DeleteUserPool": "DeleteUserPoolRequest",
+    "DeleteUserPoolClient": "DeleteUserPoolClientRequest",
+    "DeleteUserPoolClientSecret": "DeleteUserPoolClientSecretRequest",
+    "DeleteUserPoolDomain": "DeleteUserPoolDomainRequest",
+    "DescribeIdentityProvider": "DescribeIdentityProviderRequest",
+    "DescribeManagedLoginBranding": "DescribeManagedLoginBrandingRequest",
+    "DescribeManagedLoginBrandingByClient": "DescribeManagedLoginBrandingByClientRequest",
+    "DescribeResourceServer": "DescribeResourceServerRequest",
+    "DescribeUserPool": "DescribeUserPoolRequest",
+    "DescribeUserPoolClient": "DescribeUserPoolClientRequest",
+    "DescribeUserPoolDomain": "DescribeUserPoolDomainRequest",
+    "ForgotPassword": "ForgotPasswordRequest",
+    "GetGroup": "GetGroupRequest",
+    "GetLogDeliveryConfiguration": "GetLogDeliveryConfigurationRequest",
+    "GetTokensFromRefreshToken": "GetTokensFromRefreshTokenRequest",
+    "GetUser": "GetUserRequest",
+    "GetUserAttributeVerificationCode": "GetUserAttributeVerificationCodeRequest",
+    "GetUserPoolMfaConfig": "GetUserPoolMfaConfigRequest",
+    "GlobalSignOut": "GlobalSignOutRequest",
+    "InitiateAuth": "InitiateAuthRequest",
+    "ListGroups": "ListGroupsRequest",
+    "ListIdentityProviders": "ListIdentityProvidersRequest",
+    "ListResourceServers": "ListResourceServersRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "ListUserPoolClientSecrets": "ListUserPoolClientSecretsRequest",
+    "ListUserPoolClients": "ListUserPoolClientsRequest",
+    "ListUserPools": "ListUserPoolsRequest",
+    "ListUsers": "ListUsersRequest",
+    "ListUsersInGroup": "ListUsersInGroupRequest",
+    "ResendConfirmationCode": "ResendConfirmationCodeRequest",
+    "RespondToAuthChallenge": "RespondToAuthChallengeRequest",
+    "RevokeToken": "RevokeTokenRequest",
+    "SetLogDeliveryConfiguration": "SetLogDeliveryConfigurationRequest",
+    "SetUserMFAPreference": "SetUserMFAPreferenceRequest",
+    "SetUserPoolMfaConfig": "SetUserPoolMfaConfigRequest",
+    "SignUp": "SignUpRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdateAuthEventFeedback": "UpdateAuthEventFeedbackRequest",
+    "UpdateGroup": "UpdateGroupRequest",
+    "UpdateIdentityProvider": "UpdateIdentityProviderRequest",
+    "UpdateManagedLoginBranding": "UpdateManagedLoginBrandingRequest",
+    "UpdateResourceServer": "UpdateResourceServerRequest",
+    "UpdateUserAttributes": "UpdateUserAttributesRequest",
+    "UpdateUserPool": "UpdateUserPoolRequest",
+    "UpdateUserPoolClient": "UpdateUserPoolClientRequest",
+    "UpdateUserPoolDomain": "UpdateUserPoolDomainRequest",
+    "VerifySoftwareToken": "VerifySoftwareTokenRequest",
+    "VerifyUserAttribute": "VerifyUserAttributeRequest"
+  },
+  "results": {
+    "AddCustomAttributes": {
+      "shape": "AddCustomAttributesResponse",
+      "resultWrapper": null
+    },
+    "AddUserPoolClientSecret": {
+      "shape": "AddUserPoolClientSecretResponse",
+      "resultWrapper": null
+    },
+    "AdminConfirmSignUp": {
+      "shape": "AdminConfirmSignUpResponse",
+      "resultWrapper": null
+    },
+    "AdminCreateUser": {
+      "shape": "AdminCreateUserResponse",
+      "resultWrapper": null
+    },
+    "AdminDeleteSoftwareToken": {
+      "shape": "AdminDeleteSoftwareTokenResponse",
+      "resultWrapper": null
+    },
+    "AdminDeleteUserAttributes": {
+      "shape": "AdminDeleteUserAttributesResponse",
+      "resultWrapper": null
+    },
+    "AdminDisableUser": {
+      "shape": "AdminDisableUserResponse",
+      "resultWrapper": null
+    },
+    "AdminEnableUser": {
+      "shape": "AdminEnableUserResponse",
+      "resultWrapper": null
+    },
+    "AdminGetUser": {
+      "shape": "AdminGetUserResponse",
+      "resultWrapper": null
+    },
+    "AdminInitiateAuth": {
+      "shape": "AdminInitiateAuthResponse",
+      "resultWrapper": null
+    },
+    "AdminLinkProviderForUser": {
+      "shape": "AdminLinkProviderForUserResponse",
+      "resultWrapper": null
+    },
+    "AdminListDevices": {
+      "shape": "AdminListDevicesResponse",
+      "resultWrapper": null
+    },
+    "AdminListGroupsForUser": {
+      "shape": "AdminListGroupsForUserResponse",
+      "resultWrapper": null
+    },
+    "AdminListUserAuthEvents": {
+      "shape": "AdminListUserAuthEventsResponse",
+      "resultWrapper": null
+    },
+    "AdminResetUserPassword": {
+      "shape": "AdminResetUserPasswordResponse",
+      "resultWrapper": null
+    },
+    "AdminRespondToAuthChallenge": {
+      "shape": "AdminRespondToAuthChallengeResponse",
+      "resultWrapper": null
+    },
+    "AdminSetUserMFAPreference": {
+      "shape": "AdminSetUserMFAPreferenceResponse",
+      "resultWrapper": null
+    },
+    "AdminSetUserPassword": {
+      "shape": "AdminSetUserPasswordResponse",
+      "resultWrapper": null
+    },
+    "AdminUpdateAuthEventFeedback": {
+      "shape": "AdminUpdateAuthEventFeedbackResponse",
+      "resultWrapper": null
+    },
+    "AdminUpdateUserAttributes": {
+      "shape": "AdminUpdateUserAttributesResponse",
+      "resultWrapper": null
+    },
+    "AdminUserGlobalSignOut": {
+      "shape": "AdminUserGlobalSignOutResponse",
+      "resultWrapper": null
+    },
+    "AssociateSoftwareToken": {
+      "shape": "AssociateSoftwareTokenResponse",
+      "resultWrapper": null
+    },
+    "ChangePassword": {
+      "shape": "ChangePasswordResponse",
+      "resultWrapper": null
+    },
+    "ConfirmForgotPassword": {
+      "shape": "ConfirmForgotPasswordResponse",
+      "resultWrapper": null
+    },
+    "ConfirmSignUp": {
+      "shape": "ConfirmSignUpResponse",
+      "resultWrapper": null
+    },
+    "CreateGroup": {
+      "shape": "CreateGroupResponse",
+      "resultWrapper": null
+    },
+    "CreateIdentityProvider": {
+      "shape": "CreateIdentityProviderResponse",
+      "resultWrapper": null
+    },
+    "CreateManagedLoginBranding": {
+      "shape": "CreateManagedLoginBrandingResponse",
+      "resultWrapper": null
+    },
+    "CreateResourceServer": {
+      "shape": "CreateResourceServerResponse",
+      "resultWrapper": null
+    },
+    "CreateUserPool": {
+      "shape": "CreateUserPoolResponse",
+      "resultWrapper": null
+    },
+    "CreateUserPoolClient": {
+      "shape": "CreateUserPoolClientResponse",
+      "resultWrapper": null
+    },
+    "CreateUserPoolDomain": {
+      "shape": "CreateUserPoolDomainResponse",
+      "resultWrapper": null
+    },
+    "DeleteUserAttributes": {
+      "shape": "DeleteUserAttributesResponse",
+      "resultWrapper": null
+    },
+    "DeleteUserPoolClientSecret": {
+      "shape": "DeleteUserPoolClientSecretResponse",
+      "resultWrapper": null
+    },
+    "DeleteUserPoolDomain": {
+      "shape": "DeleteUserPoolDomainResponse",
+      "resultWrapper": null
+    },
+    "DescribeIdentityProvider": {
+      "shape": "DescribeIdentityProviderResponse",
+      "resultWrapper": null
+    },
+    "DescribeManagedLoginBranding": {
+      "shape": "DescribeManagedLoginBrandingResponse",
+      "resultWrapper": null
+    },
+    "DescribeManagedLoginBrandingByClient": {
+      "shape": "DescribeManagedLoginBrandingByClientResponse",
+      "resultWrapper": null
+    },
+    "DescribeResourceServer": {
+      "shape": "DescribeResourceServerResponse",
+      "resultWrapper": null
+    },
+    "DescribeUserPool": {
+      "shape": "DescribeUserPoolResponse",
+      "resultWrapper": null
+    },
+    "DescribeUserPoolClient": {
+      "shape": "DescribeUserPoolClientResponse",
+      "resultWrapper": null
+    },
+    "DescribeUserPoolDomain": {
+      "shape": "DescribeUserPoolDomainResponse",
+      "resultWrapper": null
+    },
+    "ForgotPassword": {
+      "shape": "ForgotPasswordResponse",
+      "resultWrapper": null
+    },
+    "GetGroup": {
+      "shape": "GetGroupResponse",
+      "resultWrapper": null
+    },
+    "GetLogDeliveryConfiguration": {
+      "shape": "GetLogDeliveryConfigurationResponse",
+      "resultWrapper": null
+    },
+    "GetTokensFromRefreshToken": {
+      "shape": "GetTokensFromRefreshTokenResponse",
+      "resultWrapper": null
+    },
+    "GetUser": {
+      "shape": "GetUserResponse",
+      "resultWrapper": null
+    },
+    "GetUserAttributeVerificationCode": {
+      "shape": "GetUserAttributeVerificationCodeResponse",
+      "resultWrapper": null
+    },
+    "GetUserPoolMfaConfig": {
+      "shape": "GetUserPoolMfaConfigResponse",
+      "resultWrapper": null
+    },
+    "GlobalSignOut": {
+      "shape": "GlobalSignOutResponse",
+      "resultWrapper": null
+    },
+    "InitiateAuth": {
+      "shape": "InitiateAuthResponse",
+      "resultWrapper": null
+    },
+    "ListGroups": {
+      "shape": "ListGroupsResponse",
+      "resultWrapper": null
+    },
+    "ListIdentityProviders": {
+      "shape": "ListIdentityProvidersResponse",
+      "resultWrapper": null
+    },
+    "ListResourceServers": {
+      "shape": "ListResourceServersResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "ListUserPoolClientSecrets": {
+      "shape": "ListUserPoolClientSecretsResponse",
+      "resultWrapper": null
+    },
+    "ListUserPoolClients": {
+      "shape": "ListUserPoolClientsResponse",
+      "resultWrapper": null
+    },
+    "ListUserPools": {
+      "shape": "ListUserPoolsResponse",
+      "resultWrapper": null
+    },
+    "ListUsers": {
+      "shape": "ListUsersResponse",
+      "resultWrapper": null
+    },
+    "ListUsersInGroup": {
+      "shape": "ListUsersInGroupResponse",
+      "resultWrapper": null
+    },
+    "ResendConfirmationCode": {
+      "shape": "ResendConfirmationCodeResponse",
+      "resultWrapper": null
+    },
+    "RespondToAuthChallenge": {
+      "shape": "RespondToAuthChallengeResponse",
+      "resultWrapper": null
+    },
+    "RevokeToken": {
+      "shape": "RevokeTokenResponse",
+      "resultWrapper": null
+    },
+    "SetLogDeliveryConfiguration": {
+      "shape": "SetLogDeliveryConfigurationResponse",
+      "resultWrapper": null
+    },
+    "SetUserMFAPreference": {
+      "shape": "SetUserMFAPreferenceResponse",
+      "resultWrapper": null
+    },
+    "SetUserPoolMfaConfig": {
+      "shape": "SetUserPoolMfaConfigResponse",
+      "resultWrapper": null
+    },
+    "SignUp": {
+      "shape": "SignUpResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    },
+    "UpdateAuthEventFeedback": {
+      "shape": "UpdateAuthEventFeedbackResponse",
+      "resultWrapper": null
+    },
+    "UpdateGroup": {
+      "shape": "UpdateGroupResponse",
+      "resultWrapper": null
+    },
+    "UpdateIdentityProvider": {
+      "shape": "UpdateIdentityProviderResponse",
+      "resultWrapper": null
+    },
+    "UpdateManagedLoginBranding": {
+      "shape": "UpdateManagedLoginBrandingResponse",
+      "resultWrapper": null
+    },
+    "UpdateResourceServer": {
+      "shape": "UpdateResourceServerResponse",
+      "resultWrapper": null
+    },
+    "UpdateUserAttributes": {
+      "shape": "UpdateUserAttributesResponse",
+      "resultWrapper": null
+    },
+    "UpdateUserPool": {
+      "shape": "UpdateUserPoolResponse",
+      "resultWrapper": null
+    },
+    "UpdateUserPoolClient": {
+      "shape": "UpdateUserPoolClientResponse",
+      "resultWrapper": null
+    },
+    "UpdateUserPoolDomain": {
+      "shape": "UpdateUserPoolDomainResponse",
+      "resultWrapper": null
+    },
+    "VerifySoftwareToken": {
+      "shape": "VerifySoftwareTokenResponse",
+      "resultWrapper": null
+    },
+    "VerifyUserAttribute": {
+      "shape": "VerifyUserAttributeResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AWSAccountIdType": {
+      "type": "string"
+    },
+    "AccessTokenValidityType": {
+      "type": "integer"
+    },
+    "AccountRecoverySettingType": {
+      "type": "structure",
+      "members": {
+        "RecoveryMechanisms": "RecoveryMechanismsType"
+      }
+    },
+    "AcrConfigurationType": {
+      "type": "map",
+      "value": "AcrLevelConfigType"
+    },
+    "AcrLevelConfigType": {
+      "type": "structure",
+      "members": {
+        "AcrValue": "AcrValueType"
+      }
+    },
+    "AcrMappingType": {
+      "type": "map",
+      "value": "AcrValueType"
+    },
+    "AcrValueType": {
+      "type": "string"
+    },
+    "AddCustomAttributesRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "CustomAttributes": "CustomAttributesListType"
+      }
+    },
+    "AddCustomAttributesResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AddUserPoolClientSecretRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "ClientSecret": "ClientSecretType"
+      }
+    },
+    "AddUserPoolClientSecretResponse": {
+      "type": "structure",
+      "members": {
+        "ClientSecretDescriptor": "ClientSecretDescriptorType"
+      }
+    },
+    "AdminAddUserToGroupRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "GroupName": "GroupNameType"
+      }
+    },
+    "AdminConfirmSignUpRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "AdminConfirmSignUpResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminCreateUserConfigType": {
+      "type": "structure",
+      "members": {
+        "AllowAdminCreateUserOnly": "BooleanType",
+        "UnusedAccountValidityDays": "AdminCreateUserUnusedAccountValidityDaysType",
+        "InviteMessageTemplate": "MessageTemplateType"
+      }
+    },
+    "AdminCreateUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "UserAttributes": "AttributeListType",
+        "ValidationData": "AttributeListType",
+        "TemporaryPassword": "PasswordType",
+        "ForceAliasCreation": "ForceAliasCreation",
+        "MessageAction": "MessageActionType",
+        "DesiredDeliveryMediums": "DeliveryMediumListType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "AdminCreateUserResponse": {
+      "type": "structure",
+      "members": {
+        "User": "UserType"
+      }
+    },
+    "AdminCreateUserUnusedAccountValidityDaysType": {
+      "type": "integer"
+    },
+    "AdminDeleteSoftwareTokenRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminDeleteSoftwareTokenResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminDeleteUserAttributesRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "UserAttributeNames": "AttributeNameListType"
+      }
+    },
+    "AdminDeleteUserAttributesResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminDeleteUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminDisableUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminDisableUserResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminEnableUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminEnableUserResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminGetUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminGetUserResponse": {
+      "type": "structure",
+      "members": {
+        "Username": "UsernameType",
+        "UserAttributes": "AttributeListType",
+        "UserCreateDate": "DateType",
+        "UserLastModifiedDate": "DateType",
+        "Enabled": "BooleanType",
+        "UserStatus": "UserStatusType",
+        "MFAOptions": "MFAOptionListType",
+        "PreferredMfaSetting": "StringType",
+        "UserMFASettingList": "UserMFASettingListType"
+      }
+    },
+    "AdminInitiateAuthRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "AuthFlow": "AuthFlowType",
+        "AuthParameters": "AuthParametersType",
+        "ClientMetadata": "ClientMetadataType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "ContextData": "ContextDataType",
+        "Session": "SessionType"
+      }
+    },
+    "AdminInitiateAuthResponse": {
+      "type": "structure",
+      "members": {
+        "ChallengeName": "ChallengeNameType",
+        "Session": "SessionType",
+        "ChallengeParameters": "ChallengeParametersType",
+        "AuthenticationResult": "AuthenticationResultType",
+        "AvailableChallenges": "AvailableChallengeListType"
+      }
+    },
+    "AdminLinkProviderForUserRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "StringType",
+        "DestinationUser": "ProviderUserIdentifierType",
+        "SourceUser": "ProviderUserIdentifierType"
+      }
+    },
+    "AdminLinkProviderForUserResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminListDevicesRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "Limit": "QueryLimitType",
+        "PaginationToken": "SearchPaginationTokenType"
+      }
+    },
+    "AdminListDevicesResponse": {
+      "type": "structure",
+      "members": {
+        "Devices": "DeviceListType",
+        "PaginationToken": "SearchPaginationTokenType"
+      }
+    },
+    "AdminListGroupsForUserRequest": {
+      "type": "structure",
+      "members": {
+        "Username": "UsernameType",
+        "UserPoolId": "UserPoolIdType",
+        "Limit": "QueryLimitType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "AdminListGroupsForUserResponse": {
+      "type": "structure",
+      "members": {
+        "Groups": "GroupListType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "AdminListUserAuthEventsRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "MaxResults": "QueryLimitType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "AdminListUserAuthEventsResponse": {
+      "type": "structure",
+      "members": {
+        "AuthEvents": "AuthEventsType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "AdminRemoveUserFromGroupRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "GroupName": "GroupNameType"
+      }
+    },
+    "AdminResetUserPasswordRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "AdminResetUserPasswordResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminRespondToAuthChallengeRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "ChallengeName": "ChallengeNameType",
+        "ChallengeResponses": "ChallengeResponsesType",
+        "Session": "SessionType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "ContextData": "ContextDataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "AdminRespondToAuthChallengeResponse": {
+      "type": "structure",
+      "members": {
+        "ChallengeName": "ChallengeNameType",
+        "Session": "SessionType",
+        "ChallengeParameters": "ChallengeParametersType",
+        "AuthenticationResult": "AuthenticationResultType",
+        "AvailableChallenges": "AvailableChallengeListType"
+      }
+    },
+    "AdminSetUserMFAPreferenceRequest": {
+      "type": "structure",
+      "members": {
+        "SMSMfaSettings": "SMSMfaSettingsType",
+        "SoftwareTokenMfaSettings": "SoftwareTokenMfaSettingsType",
+        "EmailMfaSettings": "EmailMfaSettingsType",
+        "WebAuthnMfaSettings": "WebAuthnMfaSettingsType",
+        "Username": "UsernameType",
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "AdminSetUserMFAPreferenceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminSetUserPasswordRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "Password": "PasswordType",
+        "Permanent": "BooleanType"
+      }
+    },
+    "AdminSetUserPasswordResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminUpdateAuthEventFeedbackRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "EventId": "EventIdType",
+        "FeedbackValue": "FeedbackValueType"
+      }
+    },
+    "AdminUpdateAuthEventFeedbackResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminUpdateUserAttributesRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "UserAttributes": "AttributeListType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "AdminUpdateUserAttributesResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdminUserGlobalSignOutRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType"
+      }
+    },
+    "AdminUserGlobalSignOutResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "AdvancedSecurityAdditionalFlowsType": {
+      "type": "structure",
+      "members": {
+        "CustomAuthMode": "AdvancedSecurityEnabledModeType"
+      }
+    },
+    "AdvancedSecurityEnabledModeType": {
+      "type": "string"
+    },
+    "AdvancedSecurityModeType": {
+      "type": "string"
+    },
+    "AliasAttributeType": {
+      "type": "string"
+    },
+    "AliasAttributesListType": {
+      "type": "list",
+      "member": "AliasAttributeType"
+    },
+    "AllowedFirstAuthFactorsListType": {
+      "type": "list",
+      "member": "AuthFactorType"
+    },
+    "AnalyticsConfigurationType": {
+      "type": "structure",
+      "members": {
+        "ApplicationId": "HexStringType",
+        "ApplicationArn": "ArnType",
+        "RoleArn": "ArnType",
+        "ExternalId": "StringType",
+        "UserDataShared": "BooleanType"
+      }
+    },
+    "AnalyticsMetadataType": {
+      "type": "structure",
+      "members": {
+        "AnalyticsEndpointId": "StringType"
+      }
+    },
+    "ArnType": {
+      "type": "string"
+    },
+    "AssetBytesType": {
+      "type": "blob"
+    },
+    "AssetCategoryType": {
+      "type": "string"
+    },
+    "AssetExtensionType": {
+      "type": "string"
+    },
+    "AssetListType": {
+      "type": "list",
+      "member": "AssetType"
+    },
+    "AssetType": {
+      "type": "structure",
+      "members": {
+        "Category": "AssetCategoryType",
+        "ColorMode": "ColorSchemeModeType",
+        "Extension": "AssetExtensionType",
+        "Bytes": "AssetBytesType",
+        "ResourceId": "ResourceIdType"
+      }
+    },
+    "AssociateSoftwareTokenRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType",
+        "Session": "SessionType"
+      }
+    },
+    "AssociateSoftwareTokenResponse": {
+      "type": "structure",
+      "members": {
+        "SecretCode": "SecretCodeType",
+        "Session": "SessionType"
+      }
+    },
+    "AttributeDataType": {
+      "type": "string"
+    },
+    "AttributeListType": {
+      "type": "list",
+      "member": "AttributeType"
+    },
+    "AttributeMappingType": {
+      "type": "map",
+      "value": "StringType"
+    },
+    "AttributeNameListType": {
+      "type": "list",
+      "member": "AttributeNameType"
+    },
+    "AttributeNameType": {
+      "type": "string"
+    },
+    "AttributeType": {
+      "type": "structure",
+      "members": {
+        "Name": "AttributeNameType",
+        "Value": "AttributeValueType"
+      }
+    },
+    "AttributeValueType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "AttributesRequireVerificationBeforeUpdateType": {
+      "type": "list",
+      "member": "VerifiedAttributeType"
+    },
+    "AuthEventType": {
+      "type": "structure",
+      "members": {
+        "EventId": "StringType",
+        "EventType": "EventType",
+        "CreationDate": "DateType",
+        "EventResponse": "EventResponseType",
+        "EventRisk": "EventRiskType",
+        "ChallengeResponses": "ChallengeResponseListType",
+        "EventContextData": "EventContextDataType",
+        "EventFeedback": "EventFeedbackType"
+      }
+    },
+    "AuthEventsType": {
+      "type": "list",
+      "member": "AuthEventType"
+    },
+    "AuthFactorType": {
+      "type": "string"
+    },
+    "AuthFlowType": {
+      "type": "string"
+    },
+    "AuthParametersType": {
+      "type": "map",
+      "sensitive": true,
+      "value": "StringType"
+    },
+    "AuthSessionValidityType": {
+      "type": "integer"
+    },
+    "AuthenticationResultType": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType",
+        "ExpiresIn": "IntegerType",
+        "TokenType": "StringType",
+        "RefreshToken": "TokenModelType",
+        "IdToken": "TokenModelType",
+        "NewDeviceMetadata": "NewDeviceMetadataType"
+      }
+    },
+    "AvailableChallengeListType": {
+      "type": "list",
+      "member": "ChallengeNameType"
+    },
+    "BooleanType": {
+      "type": "boolean"
+    },
+    "CallbackURLsListType": {
+      "type": "list",
+      "member": "RedirectUrlType"
+    },
+    "ChallengeName": {
+      "type": "string"
+    },
+    "ChallengeNameType": {
+      "type": "string"
+    },
+    "ChallengeParametersType": {
+      "type": "map",
+      "value": "StringType"
+    },
+    "ChallengeResponse": {
+      "type": "string"
+    },
+    "ChallengeResponseListType": {
+      "type": "list",
+      "member": "ChallengeResponseType"
+    },
+    "ChallengeResponseType": {
+      "type": "structure",
+      "members": {
+        "ChallengeName": "ChallengeName",
+        "ChallengeResponse": "ChallengeResponse"
+      }
+    },
+    "ChallengeResponsesType": {
+      "type": "map",
+      "sensitive": true,
+      "value": "StringType"
+    },
+    "ChangePasswordRequest": {
+      "type": "structure",
+      "members": {
+        "PreviousPassword": "PasswordType",
+        "ProposedPassword": "PasswordType",
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "ChangePasswordResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "ClientIdType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "ClientMetadataType": {
+      "type": "map",
+      "value": "StringType"
+    },
+    "ClientNameType": {
+      "type": "string"
+    },
+    "ClientPermissionListType": {
+      "type": "list",
+      "member": "ClientPermissionType"
+    },
+    "ClientPermissionType": {
+      "type": "string"
+    },
+    "ClientSecretArnType": {
+      "type": "string"
+    },
+    "ClientSecretDescriptorListType": {
+      "type": "list",
+      "member": "ClientSecretDescriptorType"
+    },
+    "ClientSecretDescriptorType": {
+      "type": "structure",
+      "members": {
+        "ClientSecretId": "ClientSecretIdType",
+        "ClientSecretValue": "ClientSecretType",
+        "ClientSecretCreateDate": "DateType"
+      }
+    },
+    "ClientSecretIdType": {
+      "type": "string"
+    },
+    "ClientSecretType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "ClientTypeType": {
+      "type": "string"
+    },
+    "CloudWatchLogsConfigurationType": {
+      "type": "structure",
+      "members": {
+        "LogGroupArn": "ArnType"
+      }
+    },
+    "CodeDeliveryDetailsListType": {
+      "type": "list",
+      "member": "CodeDeliveryDetailsType"
+    },
+    "CodeDeliveryDetailsType": {
+      "type": "structure",
+      "members": {
+        "Destination": "StringType",
+        "DeliveryMedium": "DeliveryMediumType",
+        "AttributeName": "AttributeNameType"
+      }
+    },
+    "ColorSchemeModeType": {
+      "type": "string"
+    },
+    "ConfirmForgotPasswordRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "SecretHash": "SecretHashType",
+        "Username": "UsernameType",
+        "ConfirmationCode": "ConfirmationCodeType",
+        "Password": "PasswordType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "UserContextData": "UserContextDataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "ConfirmForgotPasswordResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "ConfirmSignUpRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "SecretHash": "SecretHashType",
+        "Username": "UsernameType",
+        "ConfirmationCode": "ConfirmationCodeType",
+        "ForceAliasCreation": "ForceAliasCreation",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "UserContextData": "UserContextDataType",
+        "ClientMetadata": "ClientMetadataType",
+        "Session": "SessionType"
+      }
+    },
+    "ConfirmSignUpResponse": {
+      "type": "structure",
+      "members": {
+        "Session": "SessionType"
+      }
+    },
+    "ConfirmationCodeType": {
+      "type": "string"
+    },
+    "ContextDataType": {
+      "type": "structure",
+      "members": {
+        "IpAddress": "StringType",
+        "ServerName": "StringType",
+        "ServerPath": "StringType",
+        "HttpHeaders": "HttpHeaderList",
+        "EncodedData": "StringType"
+      }
+    },
+    "CreateGroupRequest": {
+      "type": "structure",
+      "members": {
+        "GroupName": "GroupNameType",
+        "UserPoolId": "UserPoolIdType",
+        "Description": "DescriptionType",
+        "RoleArn": "ArnType",
+        "Precedence": "PrecedenceType"
+      }
+    },
+    "CreateGroupResponse": {
+      "type": "structure",
+      "members": {
+        "Group": "GroupType"
+      }
+    },
+    "CreateIdentityProviderRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ProviderName": "ProviderNameTypeV2",
+        "ProviderType": "IdentityProviderTypeType",
+        "ProviderDetails": "ProviderDetailsType",
+        "AttributeMapping": "AttributeMappingType",
+        "IdpIdentifiers": "IdpIdentifiersListType",
+        "AcrMapping": "AcrMappingType"
+      }
+    },
+    "CreateIdentityProviderResponse": {
+      "type": "structure",
+      "members": {
+        "IdentityProvider": "IdentityProviderType"
+      }
+    },
+    "CreateManagedLoginBrandingRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "UseCognitoProvidedValues": "BooleanType",
+        "Settings": "Document",
+        "Assets": "AssetListType"
+      }
+    },
+    "CreateManagedLoginBrandingResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBranding": "ManagedLoginBrandingType"
+      }
+    },
+    "CreateResourceServerRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Identifier": "ResourceServerIdentifierType",
+        "Name": "ResourceServerNameType",
+        "Scopes": "ResourceServerScopeListType"
+      }
+    },
+    "CreateResourceServerResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceServer": "ResourceServerType"
+      }
+    },
+    "CreateUserPoolClientRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientName": "ClientNameType",
+        "GenerateSecret": "GenerateSecret",
+        "ClientSecret": "ClientSecretType",
+        "RefreshTokenValidity": "RefreshTokenValidityType",
+        "AccessTokenValidity": "AccessTokenValidityType",
+        "IdTokenValidity": "IdTokenValidityType",
+        "TokenValidityUnits": "TokenValidityUnitsType",
+        "ReadAttributes": "ClientPermissionListType",
+        "WriteAttributes": "ClientPermissionListType",
+        "ExplicitAuthFlows": "ExplicitAuthFlowsListType",
+        "SupportedIdentityProviders": "SupportedIdentityProvidersListType",
+        "CallbackURLs": "CallbackURLsListType",
+        "LogoutURLs": "LogoutURLsListType",
+        "DefaultRedirectURI": "RedirectUrlType",
+        "AllowedOAuthFlows": "OAuthFlowsType",
+        "AllowedOAuthScopes": "ScopeListType",
+        "AllowedOAuthFlowsUserPoolClient": "BooleanType",
+        "AnalyticsConfiguration": "AnalyticsConfigurationType",
+        "PreventUserExistenceErrors": "PreventUserExistenceErrorTypes",
+        "EnableTokenRevocation": "WrappedBooleanType",
+        "EnablePropagateAdditionalUserContextData": "WrappedBooleanType",
+        "AuthSessionValidity": "AuthSessionValidityType",
+        "RefreshTokenRotation": "RefreshTokenRotationType",
+        "PublishSecretsInAWSSecretsManager": "WrappedBooleanType"
+      }
+    },
+    "CreateUserPoolClientResponse": {
+      "type": "structure",
+      "members": {
+        "UserPoolClient": "UserPoolClientType"
+      }
+    },
+    "CreateUserPoolDomainRequest": {
+      "type": "structure",
+      "members": {
+        "Domain": "DomainType",
+        "UserPoolId": "UserPoolIdType",
+        "ManagedLoginVersion": "WrappedIntegerType",
+        "CustomDomainConfig": "CustomDomainConfigType",
+        "Routing": "RoutingType"
+      }
+    },
+    "CreateUserPoolDomainResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginVersion": "WrappedIntegerType",
+        "CloudFrontDomain": "DomainType",
+        "Routing": "RoutingType"
+      }
+    },
+    "CreateUserPoolRequest": {
+      "type": "structure",
+      "members": {
+        "PoolName": "UserPoolNameType",
+        "Policies": "UserPoolPolicyType",
+        "DeletionProtection": "DeletionProtectionType",
+        "LambdaConfig": "LambdaConfigType",
+        "AutoVerifiedAttributes": "VerifiedAttributesListType",
+        "AliasAttributes": "AliasAttributesListType",
+        "UsernameAttributes": "UsernameAttributesListType",
+        "SmsVerificationMessage": "SmsVerificationMessageType",
+        "EmailVerificationMessage": "EmailVerificationMessageType",
+        "EmailVerificationSubject": "EmailVerificationSubjectType",
+        "VerificationMessageTemplate": "VerificationMessageTemplateType",
+        "SmsAuthenticationMessage": "SmsVerificationMessageType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "UserAttributeUpdateSettings": "UserAttributeUpdateSettingsType",
+        "DeviceConfiguration": "DeviceConfigurationType",
+        "EmailConfiguration": "EmailConfigurationType",
+        "SmsConfiguration": "SmsConfigurationType",
+        "UserPoolTags": "UserPoolTagsType",
+        "AdminCreateUserConfig": "AdminCreateUserConfigType",
+        "Schema": "SchemaAttributesListType",
+        "UserPoolAddOns": "UserPoolAddOnsType",
+        "DcrConfiguration": "DcrConfigurationType",
+        "UsernameConfiguration": "UsernameConfigurationType",
+        "AccountRecoverySetting": "AccountRecoverySettingType",
+        "UserPoolTier": "UserPoolTierType",
+        "KeyConfiguration": "KeyConfigurationType",
+        "IssuerConfiguration": "IssuerConfigurationType",
+        "AcrConfiguration": "AcrConfigurationType"
+      }
+    },
+    "CreateUserPoolResponse": {
+      "type": "structure",
+      "members": {
+        "UserPool": "UserPoolType"
+      }
+    },
+    "CustomAttributeNameType": {
+      "type": "string"
+    },
+    "CustomAttributesListType": {
+      "type": "list",
+      "member": "SchemaAttributeType"
+    },
+    "CustomDomainConfigType": {
+      "type": "structure",
+      "members": {
+        "CertificateArn": "ArnType",
+        "SecurityPolicy": "SecurityPolicyType"
+      }
+    },
+    "CustomEmailLambdaVersionConfigType": {
+      "type": "structure",
+      "members": {
+        "LambdaVersion": "CustomEmailSenderLambdaVersionType",
+        "LambdaArn": "ArnType"
+      }
+    },
+    "CustomEmailSenderLambdaVersionType": {
+      "type": "string"
+    },
+    "CustomSMSLambdaVersionConfigType": {
+      "type": "structure",
+      "members": {
+        "LambdaVersion": "CustomSMSSenderLambdaVersionType",
+        "LambdaArn": "ArnType"
+      }
+    },
+    "CustomSMSSenderLambdaVersionType": {
+      "type": "string"
+    },
+    "DateType": {
+      "type": "timestamp"
+    },
+    "DcrConfigurationType": {
+      "type": "structure",
+      "members": {
+        "EnableStatus": "StatusType",
+        "OpenDcrEnabled": "BooleanType",
+        "AuthenticatedGrantTypes": "OAuthFlowsType",
+        "OpenDcrGrantTypes": "OAuthFlowsType",
+        "AllowedScopes": "ScopeListType"
+      }
+    },
+    "DefaultEmailOptionType": {
+      "type": "string"
+    },
+    "DeleteGroupRequest": {
+      "type": "structure",
+      "members": {
+        "GroupName": "GroupNameType",
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "DeleteIdentityProviderRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ProviderName": "ProviderNameType"
+      }
+    },
+    "DeleteManagedLoginBrandingRequest": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBrandingId": "ManagedLoginBrandingIdType",
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "DeleteResourceServerRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Identifier": "ResourceServerIdentifierType"
+      }
+    },
+    "DeleteUserAttributesRequest": {
+      "type": "structure",
+      "members": {
+        "UserAttributeNames": "AttributeNameListType",
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "DeleteUserAttributesResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteUserPoolClientRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType"
+      }
+    },
+    "DeleteUserPoolClientSecretRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "ClientSecretId": "ClientSecretIdType"
+      }
+    },
+    "DeleteUserPoolClientSecretResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteUserPoolDomainRequest": {
+      "type": "structure",
+      "members": {
+        "Domain": "DomainType",
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "DeleteUserPoolDomainResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteUserPoolRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "DeleteUserRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "DeletionProtectionType": {
+      "type": "string"
+    },
+    "DeliveryMediumListType": {
+      "type": "list",
+      "member": "DeliveryMediumType"
+    },
+    "DeliveryMediumType": {
+      "type": "string"
+    },
+    "DescribeIdentityProviderRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ProviderName": "ProviderNameType"
+      }
+    },
+    "DescribeIdentityProviderResponse": {
+      "type": "structure",
+      "members": {
+        "IdentityProvider": "IdentityProviderType"
+      }
+    },
+    "DescribeManagedLoginBrandingByClientRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "ReturnMergedResources": "BooleanType"
+      }
+    },
+    "DescribeManagedLoginBrandingByClientResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBranding": "ManagedLoginBrandingType"
+      }
+    },
+    "DescribeManagedLoginBrandingRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ManagedLoginBrandingId": "ManagedLoginBrandingIdType",
+        "ReturnMergedResources": "BooleanType"
+      }
+    },
+    "DescribeManagedLoginBrandingResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBranding": "ManagedLoginBrandingType"
+      }
+    },
+    "DescribeResourceServerRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Identifier": "ResourceServerIdentifierType"
+      }
+    },
+    "DescribeResourceServerResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceServer": "ResourceServerType"
+      }
+    },
+    "DescribeUserPoolClientRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType"
+      }
+    },
+    "DescribeUserPoolClientResponse": {
+      "type": "structure",
+      "members": {
+        "UserPoolClient": "UserPoolClientType"
+      }
+    },
+    "DescribeUserPoolDomainRequest": {
+      "type": "structure",
+      "members": {
+        "Domain": "DomainType"
+      }
+    },
+    "DescribeUserPoolDomainResponse": {
+      "type": "structure",
+      "members": {
+        "DomainDescription": "DomainDescriptionType"
+      }
+    },
+    "DescribeUserPoolRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "DescribeUserPoolResponse": {
+      "type": "structure",
+      "members": {
+        "UserPool": "UserPoolType"
+      }
+    },
+    "DescriptionType": {
+      "type": "string"
+    },
+    "DeviceConfigurationType": {
+      "type": "structure",
+      "members": {
+        "ChallengeRequiredOnNewDevice": "BooleanType",
+        "DeviceOnlyRememberedOnUserPrompt": "BooleanType"
+      }
+    },
+    "DeviceKeyType": {
+      "type": "string"
+    },
+    "DeviceListType": {
+      "type": "list",
+      "member": "DeviceType"
+    },
+    "DeviceType": {
+      "type": "structure",
+      "members": {
+        "DeviceKey": "DeviceKeyType",
+        "DeviceAttributes": "AttributeListType",
+        "DeviceCreateDate": "DateType",
+        "DeviceLastModifiedDate": "DateType",
+        "DeviceLastAuthenticatedDate": "DateType"
+      }
+    },
+    "Document": {
+      "type": "structure",
+      "members": {}
+    },
+    "DomainDescriptionType": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "AWSAccountId": "AWSAccountIdType",
+        "Domain": "DomainType",
+        "S3Bucket": "S3BucketType",
+        "CloudFrontDistribution": "StringType",
+        "Version": "DomainVersionType",
+        "Status": "DomainStatusType",
+        "CustomDomainConfig": "CustomDomainConfigType",
+        "ManagedLoginVersion": "WrappedIntegerType",
+        "Routing": "RoutingType"
+      }
+    },
+    "DomainStatusType": {
+      "type": "string"
+    },
+    "DomainType": {
+      "type": "string"
+    },
+    "DomainVersionType": {
+      "type": "string"
+    },
+    "EmailAddressType": {
+      "type": "string"
+    },
+    "EmailConfigurationType": {
+      "type": "structure",
+      "members": {
+        "SourceArn": "ArnType",
+        "ReplyToEmailAddress": "EmailAddressType",
+        "EmailSendingAccount": "EmailSendingAccountType",
+        "From": "StringType",
+        "ConfigurationSet": "SESConfigurationSet"
+      }
+    },
+    "EmailInviteMessageType": {
+      "type": "string"
+    },
+    "EmailMfaConfigType": {
+      "type": "structure",
+      "members": {
+        "Message": "EmailMfaMessageType",
+        "Subject": "EmailMfaSubjectType"
+      }
+    },
+    "EmailMfaMessageType": {
+      "type": "string"
+    },
+    "EmailMfaSettingsType": {
+      "type": "structure",
+      "members": {
+        "Enabled": "BooleanType",
+        "PreferredMfa": "BooleanType"
+      }
+    },
+    "EmailMfaSubjectType": {
+      "type": "string"
+    },
+    "EmailSendingAccountType": {
+      "type": "string"
+    },
+    "EmailVerificationMessageByLinkType": {
+      "type": "string"
+    },
+    "EmailVerificationMessageType": {
+      "type": "string"
+    },
+    "EmailVerificationSubjectByLinkType": {
+      "type": "string"
+    },
+    "EmailVerificationSubjectType": {
+      "type": "string"
+    },
+    "EncryptionKeyArnType": {
+      "type": "string"
+    },
+    "EncryptionKeyType": {
+      "type": "string"
+    },
+    "EumsSmsConfigurationType": {
+      "type": "structure",
+      "members": {
+        "CallerArn": "ArnType",
+        "ExternalId": "StringType",
+        "OriginationIdentity": "StringType",
+        "ConfigurationSetName": "StringType",
+        "InEntityId": "StringType",
+        "InTemplateId": "StringType",
+        "Region": "RegionCodeType"
+      }
+    },
+    "EventContextDataType": {
+      "type": "structure",
+      "members": {
+        "IpAddress": "StringType",
+        "DeviceName": "StringType",
+        "Timezone": "StringType",
+        "City": "StringType",
+        "Country": "StringType"
+      }
+    },
+    "EventFeedbackType": {
+      "type": "structure",
+      "members": {
+        "FeedbackValue": "FeedbackValueType",
+        "Provider": "StringType",
+        "FeedbackDate": "DateType"
+      }
+    },
+    "EventIdType": {
+      "type": "string"
+    },
+    "EventResponseType": {
+      "type": "string"
+    },
+    "EventRiskType": {
+      "type": "structure",
+      "members": {
+        "RiskDecision": "RiskDecisionType",
+        "RiskLevel": "RiskLevelType",
+        "CompromisedCredentialsDetected": "WrappedBooleanType"
+      }
+    },
+    "EventSourceName": {
+      "type": "string"
+    },
+    "EventType": {
+      "type": "string"
+    },
+    "ExplicitAuthFlowsListType": {
+      "type": "list",
+      "member": "ExplicitAuthFlowsType"
+    },
+    "ExplicitAuthFlowsType": {
+      "type": "string"
+    },
+    "FailoverType": {
+      "type": "structure",
+      "members": {
+        "SecondaryRegion": "RegionNameType",
+        "PrimaryRoute53HealthCheckId": "HealthCheckIdType"
+      }
+    },
+    "FeatureType": {
+      "type": "string"
+    },
+    "FeedbackValueType": {
+      "type": "string"
+    },
+    "FirehoseConfigurationType": {
+      "type": "structure",
+      "members": {
+        "StreamArn": "ArnType"
+      }
+    },
+    "ForceAliasCreation": {
+      "type": "boolean"
+    },
+    "ForgotPasswordRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "SecretHash": "SecretHashType",
+        "UserContextData": "UserContextDataType",
+        "Username": "UsernameType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "ForgotPasswordResponse": {
+      "type": "structure",
+      "members": {
+        "CodeDeliveryDetails": "CodeDeliveryDetailsType"
+      }
+    },
+    "GenerateSecret": {
+      "type": "boolean"
+    },
+    "GetGroupRequest": {
+      "type": "structure",
+      "members": {
+        "GroupName": "GroupNameType",
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "GetGroupResponse": {
+      "type": "structure",
+      "members": {
+        "Group": "GroupType"
+      }
+    },
+    "GetLogDeliveryConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "GetLogDeliveryConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "LogDeliveryConfiguration": "LogDeliveryConfigurationType"
+      }
+    },
+    "GetTokensFromRefreshTokenRequest": {
+      "type": "structure",
+      "members": {
+        "RefreshToken": "TokenModelType",
+        "ClientId": "ClientIdType",
+        "ClientSecret": "ClientSecretType",
+        "DeviceKey": "DeviceKeyType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "GetTokensFromRefreshTokenResponse": {
+      "type": "structure",
+      "members": {
+        "AuthenticationResult": "AuthenticationResultType"
+      }
+    },
+    "GetUserAttributeVerificationCodeRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType",
+        "AttributeName": "AttributeNameType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "GetUserAttributeVerificationCodeResponse": {
+      "type": "structure",
+      "members": {
+        "CodeDeliveryDetails": "CodeDeliveryDetailsType"
+      }
+    },
+    "GetUserPoolMfaConfigRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType"
+      }
+    },
+    "GetUserPoolMfaConfigResponse": {
+      "type": "structure",
+      "members": {
+        "SmsMfaConfiguration": "SmsMfaConfigType",
+        "SoftwareTokenMfaConfiguration": "SoftwareTokenMfaConfigType",
+        "EmailMfaConfiguration": "EmailMfaConfigType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "WebAuthnConfiguration": "WebAuthnConfigurationType"
+      }
+    },
+    "GetUserRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "GetUserResponse": {
+      "type": "structure",
+      "members": {
+        "Username": "UsernameType",
+        "UserAttributes": "AttributeListType",
+        "MFAOptions": "MFAOptionListType",
+        "PreferredMfaSetting": "StringType",
+        "UserMFASettingList": "UserMFASettingListType"
+      }
+    },
+    "GlobalSignOutRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "GlobalSignOutResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "GroupListType": {
+      "type": "list",
+      "member": "GroupType"
+    },
+    "GroupNameType": {
+      "type": "string"
+    },
+    "GroupType": {
+      "type": "structure",
+      "members": {
+        "GroupName": "GroupNameType",
+        "UserPoolId": "UserPoolIdType",
+        "Description": "DescriptionType",
+        "RoleArn": "ArnType",
+        "Precedence": "PrecedenceType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType"
+      }
+    },
+    "HealthCheckIdType": {
+      "type": "string"
+    },
+    "HexStringType": {
+      "type": "string"
+    },
+    "HttpHeader": {
+      "type": "structure",
+      "members": {
+        "headerName": "StringType",
+        "headerValue": "StringType"
+      }
+    },
+    "HttpHeaderList": {
+      "type": "list",
+      "member": "HttpHeader"
+    },
+    "IdTokenValidityType": {
+      "type": "integer"
+    },
+    "IdentityProviderType": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ProviderName": "ProviderNameType",
+        "ProviderType": "IdentityProviderTypeType",
+        "ProviderDetails": "ProviderDetailsType",
+        "AttributeMapping": "AttributeMappingType",
+        "IdpIdentifiers": "IdpIdentifiersListType",
+        "AcrMapping": "AcrMappingType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType"
+      }
+    },
+    "IdentityProviderTypeType": {
+      "type": "string"
+    },
+    "IdpIdentifierType": {
+      "type": "string"
+    },
+    "IdpIdentifiersListType": {
+      "type": "list",
+      "member": "IdpIdentifierType"
+    },
+    "InboundFederationLambdaType": {
+      "type": "structure",
+      "members": {
+        "LambdaVersion": "InboundFederationLambdaVersionType",
+        "LambdaArn": "ArnType"
+      }
+    },
+    "InboundFederationLambdaVersionType": {
+      "type": "string"
+    },
+    "InitiateAuthRequest": {
+      "type": "structure",
+      "members": {
+        "AuthFlow": "AuthFlowType",
+        "AuthParameters": "AuthParametersType",
+        "ClientMetadata": "ClientMetadataType",
+        "ClientId": "ClientIdType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "UserContextData": "UserContextDataType",
+        "Session": "SessionType"
+      }
+    },
+    "InitiateAuthResponse": {
+      "type": "structure",
+      "members": {
+        "ChallengeName": "ChallengeNameType",
+        "Session": "SessionType",
+        "ChallengeParameters": "ChallengeParametersType",
+        "AuthenticationResult": "AuthenticationResultType",
+        "AvailableChallenges": "AvailableChallengeListType"
+      }
+    },
+    "IntegerType": {
+      "type": "integer"
+    },
+    "IssuerConfigurationType": {
+      "type": "structure",
+      "members": {
+        "Type": "IssuerType"
+      }
+    },
+    "IssuerType": {
+      "type": "string"
+    },
+    "KeyConfigurationType": {
+      "type": "structure",
+      "members": {
+        "KeyType": "EncryptionKeyType",
+        "KmsKeyArn": "EncryptionKeyArnType"
+      }
+    },
+    "LambdaConfigType": {
+      "type": "structure",
+      "members": {
+        "PreSignUp": "ArnType",
+        "CustomMessage": "ArnType",
+        "PostConfirmation": "ArnType",
+        "PreAuthentication": "ArnType",
+        "PostAuthentication": "ArnType",
+        "DefineAuthChallenge": "ArnType",
+        "CreateAuthChallenge": "ArnType",
+        "VerifyAuthChallengeResponse": "ArnType",
+        "PreTokenGeneration": "ArnType",
+        "UserMigration": "ArnType",
+        "PreTokenGenerationConfig": "PreTokenGenerationVersionConfigType",
+        "CustomSMSSender": "CustomSMSLambdaVersionConfigType",
+        "CustomEmailSender": "CustomEmailLambdaVersionConfigType",
+        "KMSKeyID": "ArnType",
+        "InboundFederation": "InboundFederationLambdaType"
+      }
+    },
+    "ListGroupsRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Limit": "QueryLimitType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListGroupsResponse": {
+      "type": "structure",
+      "members": {
+        "Groups": "GroupListType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListIdentityProvidersRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "MaxResults": "ListProvidersLimitType",
+        "NextToken": "PaginationKeyType"
+      }
+    },
+    "ListIdentityProvidersResponse": {
+      "type": "structure",
+      "members": {
+        "Providers": "ProvidersListType",
+        "NextToken": "PaginationKeyType"
+      }
+    },
+    "ListProvidersLimitType": {
+      "type": "integer"
+    },
+    "ListResourceServersLimitType": {
+      "type": "integer"
+    },
+    "ListResourceServersRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "MaxResults": "ListResourceServersLimitType",
+        "NextToken": "PaginationKeyType"
+      }
+    },
+    "ListResourceServersResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceServers": "ResourceServersListType",
+        "NextToken": "PaginationKeyType"
+      }
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "ArnType"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Tags": "UserPoolTagsType"
+      }
+    },
+    "ListUserPoolClientSecretsRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListUserPoolClientSecretsResponse": {
+      "type": "structure",
+      "members": {
+        "ClientSecrets": "ClientSecretDescriptorListType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListUserPoolClientsRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "MaxResults": "QueryLimit",
+        "NextToken": "PaginationKey",
+        "ClientType": "ClientTypeType"
+      }
+    },
+    "ListUserPoolClientsResponse": {
+      "type": "structure",
+      "members": {
+        "UserPoolClients": "UserPoolClientListType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListUserPoolsRequest": {
+      "type": "structure",
+      "members": {
+        "NextToken": "PaginationKeyType",
+        "MaxResults": "PoolQueryLimitType"
+      }
+    },
+    "ListUserPoolsResponse": {
+      "type": "structure",
+      "members": {
+        "UserPools": "UserPoolListType",
+        "NextToken": "PaginationKeyType"
+      }
+    },
+    "ListUsersInGroupRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "GroupName": "GroupNameType",
+        "Limit": "QueryLimitType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListUsersInGroupResponse": {
+      "type": "structure",
+      "members": {
+        "Users": "UsersListType",
+        "NextToken": "PaginationKey"
+      }
+    },
+    "ListUsersRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "AttributesToGet": "SearchedAttributeNamesListType",
+        "Limit": "QueryLimitType",
+        "PaginationToken": "SearchPaginationTokenType",
+        "Filter": "UserFilterType"
+      }
+    },
+    "ListUsersResponse": {
+      "type": "structure",
+      "members": {
+        "Users": "UsersListType",
+        "PaginationToken": "SearchPaginationTokenType"
+      }
+    },
+    "LogConfigurationListType": {
+      "type": "list",
+      "member": "LogConfigurationType"
+    },
+    "LogConfigurationType": {
+      "type": "structure",
+      "members": {
+        "LogLevel": "LogLevel",
+        "EventSource": "EventSourceName",
+        "CloudWatchLogsConfiguration": "CloudWatchLogsConfigurationType",
+        "S3Configuration": "S3ConfigurationType",
+        "FirehoseConfiguration": "FirehoseConfigurationType"
+      }
+    },
+    "LogDeliveryConfigurationType": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "LogConfigurations": "LogConfigurationListType"
+      }
+    },
+    "LogLevel": {
+      "type": "string"
+    },
+    "LogoutURLsListType": {
+      "type": "list",
+      "member": "RedirectUrlType"
+    },
+    "MFAOptionListType": {
+      "type": "list",
+      "member": "MFAOptionType"
+    },
+    "MFAOptionType": {
+      "type": "structure",
+      "members": {
+        "DeliveryMedium": "DeliveryMediumType",
+        "AttributeName": "AttributeNameType"
+      }
+    },
+    "ManagedLoginBrandingIdType": {
+      "type": "string"
+    },
+    "ManagedLoginBrandingType": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBrandingId": "ManagedLoginBrandingIdType",
+        "UserPoolId": "UserPoolIdType",
+        "UseCognitoProvidedValues": "BooleanType",
+        "Settings": "Document",
+        "Assets": "AssetListType",
+        "CreationDate": "DateType",
+        "LastModifiedDate": "DateType"
+      }
+    },
+    "MessageActionType": {
+      "type": "string"
+    },
+    "MessageTemplateType": {
+      "type": "structure",
+      "members": {
+        "SMSMessage": "SmsInviteMessageType",
+        "EmailMessage": "EmailInviteMessageType",
+        "EmailSubject": "EmailVerificationSubjectType"
+      }
+    },
+    "NewDeviceMetadataType": {
+      "type": "structure",
+      "members": {
+        "DeviceKey": "DeviceKeyType",
+        "DeviceGroupKey": "StringType"
+      }
+    },
+    "NumberAttributeConstraintsType": {
+      "type": "structure",
+      "members": {
+        "MinValue": "StringType",
+        "MaxValue": "StringType"
+      }
+    },
+    "OAuthFlowType": {
+      "type": "string"
+    },
+    "OAuthFlowsType": {
+      "type": "list",
+      "member": "OAuthFlowType"
+    },
+    "OptionalArnType": {
+      "type": "string"
+    },
+    "PaginationKey": {
+      "type": "string"
+    },
+    "PaginationKeyType": {
+      "type": "string"
+    },
+    "PasswordHistorySizeType": {
+      "type": "integer"
+    },
+    "PasswordPolicyMinLengthType": {
+      "type": "integer"
+    },
+    "PasswordPolicyType": {
+      "type": "structure",
+      "members": {
+        "MinimumLength": "PasswordPolicyMinLengthType",
+        "RequireUppercase": "BooleanType",
+        "RequireLowercase": "BooleanType",
+        "RequireNumbers": "BooleanType",
+        "RequireSymbols": "BooleanType",
+        "PasswordHistorySize": "PasswordHistorySizeType",
+        "TemporaryPasswordValidityDays": "TemporaryPasswordValidityDaysType"
+      }
+    },
+    "PasswordType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "PoolQueryLimitType": {
+      "type": "integer"
+    },
+    "PreTokenGenerationLambdaVersionType": {
+      "type": "string"
+    },
+    "PreTokenGenerationVersionConfigType": {
+      "type": "structure",
+      "members": {
+        "LambdaVersion": "PreTokenGenerationLambdaVersionType",
+        "LambdaArn": "ArnType"
+      }
+    },
+    "PrecedenceType": {
+      "type": "integer"
+    },
+    "PreventUserExistenceErrorTypes": {
+      "type": "string"
+    },
+    "PriorityType": {
+      "type": "integer"
+    },
+    "ProviderDescription": {
+      "type": "structure",
+      "members": {
+        "ProviderName": "ProviderNameType",
+        "ProviderType": "IdentityProviderTypeType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType"
+      }
+    },
+    "ProviderDetailsType": {
+      "type": "map",
+      "value": "StringType"
+    },
+    "ProviderNameType": {
+      "type": "string"
+    },
+    "ProviderNameTypeV2": {
+      "type": "string"
+    },
+    "ProviderUserIdentifierType": {
+      "type": "structure",
+      "members": {
+        "ProviderName": "ProviderNameType",
+        "ProviderAttributeName": "StringType",
+        "ProviderAttributeValue": "StringType"
+      }
+    },
+    "ProvidersListType": {
+      "type": "list",
+      "member": "ProviderDescription"
+    },
+    "QueryLimit": {
+      "type": "integer"
+    },
+    "QueryLimitType": {
+      "type": "integer"
+    },
+    "RecoveryMechanismsType": {
+      "type": "list",
+      "member": "RecoveryOptionType"
+    },
+    "RecoveryOptionNameType": {
+      "type": "string"
+    },
+    "RecoveryOptionType": {
+      "type": "structure",
+      "members": {
+        "Priority": "PriorityType",
+        "Name": "RecoveryOptionNameType"
+      }
+    },
+    "RedirectUrlType": {
+      "type": "string"
+    },
+    "RefreshTokenRotationType": {
+      "type": "structure",
+      "members": {
+        "Feature": "FeatureType",
+        "RetryGracePeriodSeconds": "RetryGracePeriodSecondsType"
+      }
+    },
+    "RefreshTokenValidityType": {
+      "type": "integer"
+    },
+    "RegionCodeType": {
+      "type": "string"
+    },
+    "RegionNameType": {
+      "type": "string"
+    },
+    "RelyingPartyIdType": {
+      "type": "string"
+    },
+    "ReplicaRegionsType": {
+      "type": "list",
+      "member": "StringType"
+    },
+    "ResendConfirmationCodeRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "SecretHash": "SecretHashType",
+        "UserContextData": "UserContextDataType",
+        "Username": "UsernameType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "ResendConfirmationCodeResponse": {
+      "type": "structure",
+      "members": {
+        "CodeDeliveryDetails": "CodeDeliveryDetailsType"
+      }
+    },
+    "ResourceIdType": {
+      "type": "string"
+    },
+    "ResourceServerIdentifierType": {
+      "type": "string"
+    },
+    "ResourceServerManagedByType": {
+      "type": "string"
+    },
+    "ResourceServerNameType": {
+      "type": "string"
+    },
+    "ResourceServerScopeDescriptionType": {
+      "type": "string"
+    },
+    "ResourceServerScopeListType": {
+      "type": "list",
+      "member": "ResourceServerScopeType"
+    },
+    "ResourceServerScopeNameType": {
+      "type": "string"
+    },
+    "ResourceServerScopeType": {
+      "type": "structure",
+      "members": {
+        "ScopeName": "ResourceServerScopeNameType",
+        "ScopeDescription": "ResourceServerScopeDescriptionType"
+      }
+    },
+    "ResourceServerType": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Identifier": "ResourceServerIdentifierType",
+        "Name": "ResourceServerNameType",
+        "Scopes": "ResourceServerScopeListType",
+        "ManagedBy": "ResourceServerManagedByType"
+      }
+    },
+    "ResourceServersListType": {
+      "type": "list",
+      "member": "ResourceServerType"
+    },
+    "RespondToAuthChallengeRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "ChallengeName": "ChallengeNameType",
+        "Session": "SessionType",
+        "ChallengeResponses": "ChallengeResponsesType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "UserContextData": "UserContextDataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "RespondToAuthChallengeResponse": {
+      "type": "structure",
+      "members": {
+        "ChallengeName": "ChallengeNameType",
+        "Session": "SessionType",
+        "ChallengeParameters": "ChallengeParametersType",
+        "AuthenticationResult": "AuthenticationResultType",
+        "AvailableChallenges": "AvailableChallengeListType"
+      }
+    },
+    "RetryGracePeriodSecondsType": {
+      "type": "integer"
+    },
+    "RevokeAssociatedSessionsType": {
+      "type": "string"
+    },
+    "RevokeTokenRequest": {
+      "type": "structure",
+      "members": {
+        "Token": "TokenModelType",
+        "ClientId": "ClientIdType",
+        "ClientSecret": "ClientSecretType",
+        "RevokeAssociatedSessions": "RevokeAssociatedSessionsType"
+      }
+    },
+    "RevokeTokenResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "RiskDecisionType": {
+      "type": "string"
+    },
+    "RiskLevelType": {
+      "type": "string"
+    },
+    "RoutingType": {
+      "type": "structure",
+      "members": {
+        "Failover": "FailoverType"
+      }
+    },
+    "S3ArnType": {
+      "type": "string"
+    },
+    "S3BucketType": {
+      "type": "string"
+    },
+    "S3ConfigurationType": {
+      "type": "structure",
+      "members": {
+        "BucketArn": "S3ArnType"
+      }
+    },
+    "SESConfigurationSet": {
+      "type": "string"
+    },
+    "SMSMfaSettingsType": {
+      "type": "structure",
+      "members": {
+        "Enabled": "BooleanType",
+        "PreferredMfa": "BooleanType"
+      }
+    },
+    "SchemaAttributeType": {
+      "type": "structure",
+      "members": {
+        "Name": "CustomAttributeNameType",
+        "AttributeDataType": "AttributeDataType",
+        "DeveloperOnlyAttribute": "BooleanType",
+        "Mutable": "BooleanType",
+        "Required": "BooleanType",
+        "NumberAttributeConstraints": "NumberAttributeConstraintsType",
+        "StringAttributeConstraints": "StringAttributeConstraintsType"
+      }
+    },
+    "SchemaAttributesListType": {
+      "type": "list",
+      "member": "SchemaAttributeType"
+    },
+    "ScopeListType": {
+      "type": "list",
+      "member": "ScopeType"
+    },
+    "ScopeType": {
+      "type": "string"
+    },
+    "SearchPaginationTokenType": {
+      "type": "string"
+    },
+    "SearchedAttributeNamesListType": {
+      "type": "list",
+      "member": "AttributeNameType"
+    },
+    "SecretCodeType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SecretHashType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SecurityPolicyType": {
+      "type": "string"
+    },
+    "SessionType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SetLogDeliveryConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "LogConfigurations": "LogConfigurationListType"
+      }
+    },
+    "SetLogDeliveryConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "LogDeliveryConfiguration": "LogDeliveryConfigurationType"
+      }
+    },
+    "SetUserMFAPreferenceRequest": {
+      "type": "structure",
+      "members": {
+        "SMSMfaSettings": "SMSMfaSettingsType",
+        "SoftwareTokenMfaSettings": "SoftwareTokenMfaSettingsType",
+        "EmailMfaSettings": "EmailMfaSettingsType",
+        "WebAuthnMfaSettings": "WebAuthnMfaSettingsType",
+        "AccessToken": "TokenModelType"
+      }
+    },
+    "SetUserMFAPreferenceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "SetUserPoolMfaConfigRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "SmsMfaConfiguration": "SmsMfaConfigType",
+        "SoftwareTokenMfaConfiguration": "SoftwareTokenMfaConfigType",
+        "EmailMfaConfiguration": "EmailMfaConfigType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "WebAuthnConfiguration": "WebAuthnConfigurationType"
+      }
+    },
+    "SetUserPoolMfaConfigResponse": {
+      "type": "structure",
+      "members": {
+        "SmsMfaConfiguration": "SmsMfaConfigType",
+        "SoftwareTokenMfaConfiguration": "SoftwareTokenMfaConfigType",
+        "EmailMfaConfiguration": "EmailMfaConfigType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "WebAuthnConfiguration": "WebAuthnConfigurationType"
+      }
+    },
+    "SignInPolicyType": {
+      "type": "structure",
+      "members": {
+        "AllowedFirstAuthFactors": "AllowedFirstAuthFactorsListType"
+      }
+    },
+    "SignUpRequest": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "SecretHash": "SecretHashType",
+        "Username": "UsernameType",
+        "Password": "PasswordType",
+        "UserAttributes": "AttributeListType",
+        "ValidationData": "AttributeListType",
+        "AnalyticsMetadata": "AnalyticsMetadataType",
+        "UserContextData": "UserContextDataType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "SignUpResponse": {
+      "type": "structure",
+      "members": {
+        "UserConfirmed": "BooleanType",
+        "CodeDeliveryDetails": "CodeDeliveryDetailsType",
+        "UserSub": "StringType",
+        "Session": "SessionType"
+      }
+    },
+    "SmsConfigurationType": {
+      "type": "structure",
+      "members": {
+        "SnsCallerArn": "OptionalArnType",
+        "ExternalId": "StringType",
+        "SnsRegion": "RegionCodeType",
+        "EumsSms": "EumsSmsConfigurationType"
+      }
+    },
+    "SmsInviteMessageType": {
+      "type": "string"
+    },
+    "SmsMfaConfigType": {
+      "type": "structure",
+      "members": {
+        "SmsAuthenticationMessage": "SmsVerificationMessageType",
+        "SmsConfiguration": "SmsConfigurationType"
+      }
+    },
+    "SmsVerificationMessageType": {
+      "type": "string"
+    },
+    "SoftwareTokenMFAUserCodeType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "SoftwareTokenMfaConfigType": {
+      "type": "structure",
+      "members": {
+        "Enabled": "BooleanType"
+      }
+    },
+    "SoftwareTokenMfaSettingsType": {
+      "type": "structure",
+      "members": {
+        "Enabled": "BooleanType",
+        "PreferredMfa": "BooleanType"
+      }
+    },
+    "StatusType": {
+      "type": "string"
+    },
+    "StringAttributeConstraintsType": {
+      "type": "structure",
+      "members": {
+        "MinLength": "StringType",
+        "MaxLength": "StringType"
+      }
+    },
+    "StringType": {
+      "type": "string"
+    },
+    "SupportedIdentityProvidersListType": {
+      "type": "list",
+      "member": "ProviderNameType"
+    },
+    "TagKeysType": {
+      "type": "string"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "ArnType",
+        "Tags": "UserPoolTagsType"
+      }
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValueType": {
+      "type": "string"
+    },
+    "TemporaryPasswordValidityDaysType": {
+      "type": "integer"
+    },
+    "TimeUnitsType": {
+      "type": "string"
+    },
+    "TokenModelType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "TokenValidityUnitsType": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TimeUnitsType",
+        "IdToken": "TimeUnitsType",
+        "RefreshToken": "TimeUnitsType"
+      }
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "ArnType",
+        "TagKeys": "UserPoolTagsListType"
+      }
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateAuthEventFeedbackRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Username": "UsernameType",
+        "EventId": "EventIdType",
+        "FeedbackToken": "TokenModelType",
+        "FeedbackValue": "FeedbackValueType"
+      }
+    },
+    "UpdateAuthEventFeedbackResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateGroupRequest": {
+      "type": "structure",
+      "members": {
+        "GroupName": "GroupNameType",
+        "UserPoolId": "UserPoolIdType",
+        "Description": "DescriptionType",
+        "RoleArn": "ArnType",
+        "Precedence": "PrecedenceType"
+      }
+    },
+    "UpdateGroupResponse": {
+      "type": "structure",
+      "members": {
+        "Group": "GroupType"
+      }
+    },
+    "UpdateIdentityProviderRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ProviderName": "ProviderNameType",
+        "ProviderDetails": "ProviderDetailsType",
+        "AttributeMapping": "AttributeMappingType",
+        "IdpIdentifiers": "IdpIdentifiersListType",
+        "AcrMapping": "AcrMappingType"
+      }
+    },
+    "UpdateIdentityProviderResponse": {
+      "type": "structure",
+      "members": {
+        "IdentityProvider": "IdentityProviderType"
+      }
+    },
+    "UpdateManagedLoginBrandingRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ManagedLoginBrandingId": "ManagedLoginBrandingIdType",
+        "UseCognitoProvidedValues": "BooleanType",
+        "Settings": "Document",
+        "Assets": "AssetListType"
+      }
+    },
+    "UpdateManagedLoginBrandingResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginBranding": "ManagedLoginBrandingType"
+      }
+    },
+    "UpdateResourceServerRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Identifier": "ResourceServerIdentifierType",
+        "Name": "ResourceServerNameType",
+        "Scopes": "ResourceServerScopeListType"
+      }
+    },
+    "UpdateResourceServerResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceServer": "ResourceServerType"
+      }
+    },
+    "UpdateUserAttributesRequest": {
+      "type": "structure",
+      "members": {
+        "UserAttributes": "AttributeListType",
+        "AccessToken": "TokenModelType",
+        "ClientMetadata": "ClientMetadataType"
+      }
+    },
+    "UpdateUserAttributesResponse": {
+      "type": "structure",
+      "members": {
+        "CodeDeliveryDetailsList": "CodeDeliveryDetailsListType"
+      }
+    },
+    "UpdateUserPoolClientRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientId": "ClientIdType",
+        "ClientName": "ClientNameType",
+        "RefreshTokenValidity": "RefreshTokenValidityType",
+        "AccessTokenValidity": "AccessTokenValidityType",
+        "IdTokenValidity": "IdTokenValidityType",
+        "TokenValidityUnits": "TokenValidityUnitsType",
+        "ReadAttributes": "ClientPermissionListType",
+        "WriteAttributes": "ClientPermissionListType",
+        "ExplicitAuthFlows": "ExplicitAuthFlowsListType",
+        "SupportedIdentityProviders": "SupportedIdentityProvidersListType",
+        "CallbackURLs": "CallbackURLsListType",
+        "LogoutURLs": "LogoutURLsListType",
+        "DefaultRedirectURI": "RedirectUrlType",
+        "AllowedOAuthFlows": "OAuthFlowsType",
+        "AllowedOAuthScopes": "ScopeListType",
+        "AllowedOAuthFlowsUserPoolClient": "BooleanType",
+        "AnalyticsConfiguration": "AnalyticsConfigurationType",
+        "PreventUserExistenceErrors": "PreventUserExistenceErrorTypes",
+        "EnableTokenRevocation": "WrappedBooleanType",
+        "EnablePropagateAdditionalUserContextData": "WrappedBooleanType",
+        "AuthSessionValidity": "AuthSessionValidityType",
+        "RefreshTokenRotation": "RefreshTokenRotationType",
+        "PublishSecretsInAWSSecretsManager": "WrappedBooleanType"
+      }
+    },
+    "UpdateUserPoolClientResponse": {
+      "type": "structure",
+      "members": {
+        "UserPoolClient": "UserPoolClientType"
+      }
+    },
+    "UpdateUserPoolDomainRequest": {
+      "type": "structure",
+      "members": {
+        "Domain": "DomainType",
+        "UserPoolId": "UserPoolIdType",
+        "ManagedLoginVersion": "WrappedIntegerType",
+        "CustomDomainConfig": "CustomDomainConfigType",
+        "Routing": "RoutingType"
+      }
+    },
+    "UpdateUserPoolDomainResponse": {
+      "type": "structure",
+      "members": {
+        "ManagedLoginVersion": "WrappedIntegerType",
+        "CloudFrontDomain": "DomainType",
+        "Routing": "RoutingType"
+      }
+    },
+    "UpdateUserPoolRequest": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "Policies": "UserPoolPolicyType",
+        "DeletionProtection": "DeletionProtectionType",
+        "LambdaConfig": "LambdaConfigType",
+        "AutoVerifiedAttributes": "VerifiedAttributesListType",
+        "SmsVerificationMessage": "SmsVerificationMessageType",
+        "EmailVerificationMessage": "EmailVerificationMessageType",
+        "EmailVerificationSubject": "EmailVerificationSubjectType",
+        "VerificationMessageTemplate": "VerificationMessageTemplateType",
+        "SmsAuthenticationMessage": "SmsVerificationMessageType",
+        "UserAttributeUpdateSettings": "UserAttributeUpdateSettingsType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "DeviceConfiguration": "DeviceConfigurationType",
+        "EmailConfiguration": "EmailConfigurationType",
+        "SmsConfiguration": "SmsConfigurationType",
+        "UserPoolTags": "UserPoolTagsType",
+        "AdminCreateUserConfig": "AdminCreateUserConfigType",
+        "UserPoolAddOns": "UserPoolAddOnsType",
+        "DcrConfiguration": "DcrConfigurationType",
+        "AccountRecoverySetting": "AccountRecoverySettingType",
+        "PoolName": "UserPoolNameType",
+        "UserPoolTier": "UserPoolTierType",
+        "KeyConfiguration": "KeyConfigurationType",
+        "IssuerConfiguration": "IssuerConfigurationType",
+        "AcrConfiguration": "AcrConfigurationType"
+      }
+    },
+    "UpdateUserPoolResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UserAttributeUpdateSettingsType": {
+      "type": "structure",
+      "members": {
+        "AttributesRequireVerificationBeforeUpdate": "AttributesRequireVerificationBeforeUpdateType"
+      }
+    },
+    "UserContextDataType": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "IpAddress": "StringType",
+        "EncodedData": "StringType"
+      }
+    },
+    "UserFilterType": {
+      "type": "string"
+    },
+    "UserMFASettingListType": {
+      "type": "list",
+      "member": "StringType"
+    },
+    "UserPoolAddOnsType": {
+      "type": "structure",
+      "members": {
+        "AdvancedSecurityMode": "AdvancedSecurityModeType",
+        "AdvancedSecurityAdditionalFlows": "AdvancedSecurityAdditionalFlowsType"
+      }
+    },
+    "UserPoolClientDescription": {
+      "type": "structure",
+      "members": {
+        "ClientId": "ClientIdType",
+        "UserPoolId": "UserPoolIdType",
+        "ClientName": "ClientNameType"
+      }
+    },
+    "UserPoolClientListType": {
+      "type": "list",
+      "member": "UserPoolClientDescription"
+    },
+    "UserPoolClientType": {
+      "type": "structure",
+      "members": {
+        "UserPoolId": "UserPoolIdType",
+        "ClientName": "ClientNameType",
+        "ClientId": "ClientIdType",
+        "ClientSecret": "ClientSecretType",
+        "ClientSecretArn": "ClientSecretArnType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType",
+        "RefreshTokenValidity": "RefreshTokenValidityType",
+        "AccessTokenValidity": "AccessTokenValidityType",
+        "IdTokenValidity": "IdTokenValidityType",
+        "TokenValidityUnits": "TokenValidityUnitsType",
+        "ReadAttributes": "ClientPermissionListType",
+        "WriteAttributes": "ClientPermissionListType",
+        "ExplicitAuthFlows": "ExplicitAuthFlowsListType",
+        "SupportedIdentityProviders": "SupportedIdentityProvidersListType",
+        "CallbackURLs": "CallbackURLsListType",
+        "LogoutURLs": "LogoutURLsListType",
+        "DefaultRedirectURI": "RedirectUrlType",
+        "AllowedOAuthFlows": "OAuthFlowsType",
+        "AllowedOAuthScopes": "ScopeListType",
+        "AllowedOAuthFlowsUserPoolClient": "BooleanType",
+        "AnalyticsConfiguration": "AnalyticsConfigurationType",
+        "PreventUserExistenceErrors": "PreventUserExistenceErrorTypes",
+        "EnableTokenRevocation": "WrappedBooleanType",
+        "EnablePropagateAdditionalUserContextData": "WrappedBooleanType",
+        "AuthSessionValidity": "AuthSessionValidityType",
+        "RefreshTokenRotation": "RefreshTokenRotationType",
+        "ClientType": "ClientTypeType"
+      }
+    },
+    "UserPoolDescriptionType": {
+      "type": "structure",
+      "members": {
+        "Id": "UserPoolIdType",
+        "Name": "UserPoolNameType",
+        "LambdaConfig": "LambdaConfigType",
+        "Status": "StatusType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType",
+        "ReplicaRegions": "ReplicaRegionsType"
+      }
+    },
+    "UserPoolIdType": {
+      "type": "string"
+    },
+    "UserPoolListType": {
+      "type": "list",
+      "member": "UserPoolDescriptionType"
+    },
+    "UserPoolMfaType": {
+      "type": "string"
+    },
+    "UserPoolNameType": {
+      "type": "string"
+    },
+    "UserPoolPolicyType": {
+      "type": "structure",
+      "members": {
+        "PasswordPolicy": "PasswordPolicyType",
+        "SignInPolicy": "SignInPolicyType"
+      }
+    },
+    "UserPoolTagsListType": {
+      "type": "list",
+      "member": "TagKeysType"
+    },
+    "UserPoolTagsType": {
+      "type": "map",
+      "value": "TagValueType"
+    },
+    "UserPoolTierType": {
+      "type": "string"
+    },
+    "UserPoolType": {
+      "type": "structure",
+      "members": {
+        "Id": "UserPoolIdType",
+        "Name": "UserPoolNameType",
+        "Policies": "UserPoolPolicyType",
+        "DeletionProtection": "DeletionProtectionType",
+        "LambdaConfig": "LambdaConfigType",
+        "Status": "StatusType",
+        "LastModifiedDate": "DateType",
+        "CreationDate": "DateType",
+        "SchemaAttributes": "SchemaAttributesListType",
+        "AutoVerifiedAttributes": "VerifiedAttributesListType",
+        "AliasAttributes": "AliasAttributesListType",
+        "UsernameAttributes": "UsernameAttributesListType",
+        "SmsVerificationMessage": "SmsVerificationMessageType",
+        "EmailVerificationMessage": "EmailVerificationMessageType",
+        "EmailVerificationSubject": "EmailVerificationSubjectType",
+        "VerificationMessageTemplate": "VerificationMessageTemplateType",
+        "SmsAuthenticationMessage": "SmsVerificationMessageType",
+        "UserAttributeUpdateSettings": "UserAttributeUpdateSettingsType",
+        "MfaConfiguration": "UserPoolMfaType",
+        "DeviceConfiguration": "DeviceConfigurationType",
+        "EstimatedNumberOfUsers": "IntegerType",
+        "EmailConfiguration": "EmailConfigurationType",
+        "SmsConfiguration": "SmsConfigurationType",
+        "UserPoolTags": "UserPoolTagsType",
+        "SmsConfigurationFailure": "StringType",
+        "EmailConfigurationFailure": "StringType",
+        "Domain": "DomainType",
+        "CustomDomain": "DomainType",
+        "AdminCreateUserConfig": "AdminCreateUserConfigType",
+        "UserPoolAddOns": "UserPoolAddOnsType",
+        "DcrConfiguration": "DcrConfigurationType",
+        "UsernameConfiguration": "UsernameConfigurationType",
+        "Arn": "ArnType",
+        "AccountRecoverySetting": "AccountRecoverySettingType",
+        "UserPoolTier": "UserPoolTierType",
+        "KeyConfiguration": "KeyConfigurationType",
+        "IssuerConfiguration": "IssuerConfigurationType",
+        "AcrConfiguration": "AcrConfigurationType"
+      }
+    },
+    "UserStatusType": {
+      "type": "string"
+    },
+    "UserType": {
+      "type": "structure",
+      "members": {
+        "Username": "UsernameType",
+        "Attributes": "AttributeListType",
+        "UserCreateDate": "DateType",
+        "UserLastModifiedDate": "DateType",
+        "Enabled": "BooleanType",
+        "UserStatus": "UserStatusType",
+        "MFAOptions": "MFAOptionListType"
+      }
+    },
+    "UserVerificationType": {
+      "type": "string"
+    },
+    "UsernameAttributeType": {
+      "type": "string"
+    },
+    "UsernameAttributesListType": {
+      "type": "list",
+      "member": "UsernameAttributeType"
+    },
+    "UsernameConfigurationType": {
+      "type": "structure",
+      "members": {
+        "CaseSensitive": "WrappedBooleanType"
+      }
+    },
+    "UsernameType": {
+      "type": "string",
+      "sensitive": true
+    },
+    "UsersListType": {
+      "type": "list",
+      "member": "UserType"
+    },
+    "VerificationMessageTemplateType": {
+      "type": "structure",
+      "members": {
+        "SmsMessage": "SmsVerificationMessageType",
+        "EmailMessage": "EmailVerificationMessageType",
+        "EmailSubject": "EmailVerificationSubjectType",
+        "EmailMessageByLink": "EmailVerificationMessageByLinkType",
+        "EmailSubjectByLink": "EmailVerificationSubjectByLinkType",
+        "DefaultEmailOption": "DefaultEmailOptionType"
+      }
+    },
+    "VerifiedAttributeType": {
+      "type": "string"
+    },
+    "VerifiedAttributesListType": {
+      "type": "list",
+      "member": "VerifiedAttributeType"
+    },
+    "VerifySoftwareTokenRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType",
+        "Session": "SessionType",
+        "UserCode": "SoftwareTokenMFAUserCodeType",
+        "FriendlyDeviceName": "StringType"
+      }
+    },
+    "VerifySoftwareTokenResponse": {
+      "type": "structure",
+      "members": {
+        "Status": "VerifySoftwareTokenResponseType",
+        "Session": "SessionType"
+      }
+    },
+    "VerifySoftwareTokenResponseType": {
+      "type": "string"
+    },
+    "VerifyUserAttributeRequest": {
+      "type": "structure",
+      "members": {
+        "AccessToken": "TokenModelType",
+        "AttributeName": "AttributeNameType",
+        "Code": "ConfirmationCodeType"
+      }
+    },
+    "VerifyUserAttributeResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "WebAuthnConfigurationType": {
+      "type": "structure",
+      "members": {
+        "RelyingPartyId": "RelyingPartyIdType",
+        "UserVerification": "UserVerificationType",
+        "FactorConfiguration": "WebAuthnFactorConfigurationType"
+      }
+    },
+    "WebAuthnFactorConfigurationType": {
+      "type": "string"
+    },
+    "WebAuthnMfaSettingsType": {
+      "type": "structure",
+      "members": {
+        "Enabled": "BooleanType"
+      }
+    },
+    "WrappedBooleanType": {
+      "type": "boolean"
+    },
+    "WrappedIntegerType": {
+      "type": "integer"
+    }
+  },
+  "errors": {
+    "AccessDeniedException": "AccessDeniedException",
+    "AliasExistsException": "AliasExistsException",
+    "CachedCIMDURLDoesNotExistException": "CachedCIMDURLDoesNotExistException",
+    "CodeDeliveryFailureException": "CodeDeliveryFailureException",
+    "CodeMismatchException": "CodeMismatchException",
+    "ConcurrentModificationException": "ConcurrentModificationException",
+    "DeviceKeyExistsException": "DeviceKeyExistsException",
+    "DuplicateProviderException": "DuplicateProviderException",
+    "EnableSoftwareTokenMFAException": "EnableSoftwareTokenMFAException",
+    "ExpiredCodeException": "ExpiredCodeException",
+    "FeatureUnavailableInTierException": "FeatureUnavailableInTierException",
+    "ForbiddenException": "ForbiddenException",
+    "GroupExistsException": "GroupExistsException",
+    "InternalErrorException": "InternalErrorException",
+    "InternalServerException": "InternalServerException",
+    "InvalidEmailRoleAccessPolicyException": "InvalidEmailRoleAccessPolicyException",
+    "InvalidLambdaResponseException": "InvalidLambdaResponseException",
+    "InvalidOAuthFlowException": "InvalidOAuthFlowException",
+    "InvalidParameterException": "InvalidParameterException",
+    "InvalidPasswordException": "InvalidPasswordException",
+    "InvalidSmsRoleAccessPolicyException": "InvalidSmsRoleAccessPolicyException",
+    "InvalidSmsRoleTrustRelationshipException": "InvalidSmsRoleTrustRelationshipException",
+    "InvalidUserPoolConfigurationException": "InvalidUserPoolConfigurationException",
+    "LimitExceededException": "LimitExceededException",
+    "MFAMethodNotFoundException": "MFAMethodNotFoundException",
+    "ManagedLoginBrandingExistsException": "ManagedLoginBrandingExistsException",
+    "NotAuthorizedException": "NotAuthorizedException",
+    "OperationNotEnabledException": "OperationNotEnabledException",
+    "PasswordHistoryPolicyViolationException": "PasswordHistoryPolicyViolationException",
+    "PasswordResetRequiredException": "PasswordResetRequiredException",
+    "PreconditionNotMetException": "PreconditionNotMetException",
+    "RefreshTokenReuseException": "RefreshTokenReuseException",
+    "ResourceNotFoundException": "ResourceNotFoundException",
+    "ScopeDoesNotExistException": "ScopeDoesNotExistException",
+    "ServiceQuotaExceededException": "ServiceQuotaExceededException",
+    "SoftwareTokenMFANotFoundException": "SoftwareTokenMFANotFoundException",
+    "TermsExistsException": "TermsExistsException",
+    "TierChangeNotAllowedException": "TierChangeNotAllowedException",
+    "TooManyFailedAttemptsException": "TooManyFailedAttemptsException",
+    "TooManyRequestsException": "TooManyRequestsException",
+    "UnauthorizedException": "UnauthorizedException",
+    "UnexpectedLambdaException": "UnexpectedLambdaException",
+    "UnsupportedIdentityProviderException": "UnsupportedIdentityProviderException",
+    "UnsupportedOperationException": "UnsupportedOperationException",
+    "UnsupportedTokenTypeException": "UnsupportedTokenTypeException",
+    "UnsupportedUserStateException": "UnsupportedUserStateException",
+    "UserImportInProgressException": "UserImportInProgressException",
+    "UserLambdaValidationException": "UserLambdaValidationException",
+    "UserNotConfirmedException": "UserNotConfirmedException",
+    "UserNotFoundException": "UserNotFoundException",
+    "UserPoolAddOnNotEnabledException": "UserPoolAddOnNotEnabledException",
+    "UserPoolTaggingException": "UserPoolTaggingException",
+    "UsernameExistsException": "UsernameExistsException",
+    "WebAuthnChallengeNotFoundException": "WebAuthnChallengeNotFoundException",
+    "WebAuthnClientMismatchException": "WebAuthnClientMismatchException",
+    "WebAuthnConfigurationMissingException": "WebAuthnConfigurationMissingException",
+    "WebAuthnCredentialNotSupportedException": "WebAuthnCredentialNotSupportedException",
+    "WebAuthnNotEnabledException": "WebAuthnNotEnabledException",
+    "WebAuthnOriginNotAllowedException": "WebAuthnOriginNotAllowedException",
+    "WebAuthnRelyingPartyMismatchException": "WebAuthnRelyingPartyMismatchException"
+  }
+}
