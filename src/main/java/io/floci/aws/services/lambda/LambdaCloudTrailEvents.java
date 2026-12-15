@@ -59,7 +59,10 @@ import java.util.Set;
  *   <li>{@code responseElements} is the call's answer in the same form, null for a read-only call, a call
  *   that answers nothing (DeleteFunction, RemovePermission) and a failed one. A function's configuration
  *   always writes {@code "environment": {}}, as the CreateFunction, UpdateFunctionCode and
- *   UpdateFunctionConfiguration records do for functions without one.</li>
+ *   UpdateFunctionConfiguration records do for functions without one. A member the model types as a timestamp,
+ *   which Lambda answers in epoch seconds, is written with a comma after the year, as eventVersion 1.11 records of
+ *   2026 write an event source mapping's {@code "lastModified": "Sep 15, 2026, 2:09:01 PM"}; the dates Lambda answers
+ *   as text, such as a function's {@code lastModified}, are written as answered, as the same records write them.</li>
  *   <li>PublishLayerVersion's record (2026) carries {@code "additionalEventData": {"signatureStatus": "VALID"}}.</li>
  *   <li>A failed call keeps its members and is recorded under its error's type
  *   ({@code ResourceNotFoundException}, 2026); one IAM enforcement refuses is recorded as
@@ -80,6 +83,9 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
             "UpdateFunctionCode", "UpdateFunctionConfiguration");
     /** The calls whose {@code requestParameters} always carry {@code "environment": {}}. */
     private static final Set<String> ENVIRONMENT_REQUESTS = Set.of("CreateFunction", "UpdateFunctionConfiguration");
+    /** How a record writes a call's answer: a timestamp with a comma after the year. */
+    private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
+            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -147,7 +153,7 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
             parameters = requestParameters(operation, parameters, errorCode == null ? answer : null);
             ObjectNode result = null;
             if (errorCode == null && !catalog.isReadOnly(operation)) {
-                result = shapes.result(operation, answer, CloudTrailShapes.JsonStyle.AS_SENT);
+                result = shapes.result(operation, answer, RESULT_STYLE);
                 if (result != null && CONFIGURATION_ANSWERS.contains(operation) && !result.has("environment")) {
                     result.putObject("environment");
                 }
