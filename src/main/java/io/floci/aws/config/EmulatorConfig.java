@@ -4111,6 +4111,15 @@ public interface EmulatorConfig {
          */
         @WithDefault("60")
         long lifecycleSweepIntervalSeconds();
+
+        /**
+         * Require registry requests to authenticate with a token {@code GetAuthorizationToken} issued, as ECR does:
+         * each token names the IAM caller it was issued to and expires after 12 hours, and a request without one is
+         * challenged. When off, any client may push and pull, and the token is the fixed {@code AWS:floci}.
+         * Env: FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED
+         */
+        @WithDefault("false")
+        boolean registryAuthEnabled();
     }
 
     interface LambdaServiceConfig {

@@ -1066,6 +1066,7 @@ floci:
       prefer-local-images: true
       lifecycle-sweep-enabled: true          # FLOCI_SERVICES_ECR_LIFECYCLE_SWEEP_ENABLED - apply repository lifecycle policies in the background
       lifecycle-sweep-interval-seconds: 60   # FLOCI_SERVICES_ECR_LIFECYCLE_SWEEP_INTERVAL_SECONDS
+      registry-auth-enabled: false           # FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED - registry requests need a GetAuthorizationToken token, per IAM caller
     ui:
       enabled: true
       image: "floci/floci-ui:0.11.0"

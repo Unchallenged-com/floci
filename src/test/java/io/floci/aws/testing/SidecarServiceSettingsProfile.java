@@ -29,6 +29,9 @@ import java.util.Map;
  *   on that one server instead of in a container of its own.
  *   {@code DsqlExternalBackendDockerNightlyIntegrationTest} relies on it. A server that does not start fails
  *   only that class: the resource records why, and the application boots anyway.</li>
+ *   <li>{@code floci.services.ecr.registry-auth-enabled=true} makes registry requests authenticate with a token
+ *   {@code GetAuthorizationToken} issued. {@code EcrRegistryAuthDockerIntegrationTest} and
+ *   {@code EcrRegistryTokensIntegrationTest} rely on it.</li>
  * </ul>
  *
  * <p>Each is inert where no class relies on it. Lake Formation leaves a table to IAM while the
@@ -38,7 +41,8 @@ import java.util.Map;
  * queries, so the signed session it gets under S3 authentication reads the table as before. The
  * UNLOAD class reads no external table. The Redshift classes create no DSQL cluster, and the DSQL
  * class sends no S3 request and runs no Spectrum query. The S3 Select class creates no cluster or
- * table. The DSQL classes on
+ * table. None of those classes pushes or pulls an image through Floci's registry, and the ECR classes send no S3
+ * request and create no cluster. The DSQL classes on
  * {@link SidecarContainersProfile} run each cluster in a container of its own, the default
  * backend, which is why the external one is here rather than there.
  *
@@ -52,6 +56,7 @@ public class SidecarServiceSettingsProfile extends SidecarContainersProfile {
         Map<String, String> overrides = new HashMap<>(containerOverrides());
         overrides.put("floci.services.s3.enforce-auth", "true");
         overrides.put("floci.services.redshift.spectrum-lake-formation-enforcement", "true");
+        overrides.put("floci.services.ecr.registry-auth-enabled", "true");
         return overrides;
     }
 
