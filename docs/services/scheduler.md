@@ -139,11 +139,14 @@ a universal target is encoded as a JSON string field.
 
 ## Targets in CloudTrail
 
-An ECS or SQS target whose `RoleArn` IAM holds is called as a session of that role, opened for the delivery by an
-`AssumeRole` and named by 32 hexadecimal digits, the same for every schedule with the role; CloudTrail records the
-`AssumeRole`, and the `RunTask`, or the `SendMessage` data event, as that session's call
+Each delivery to a target whose `RoleArn` IAM holds opens a session of that role, by an `AssumeRole` CloudTrail
+records, named by 32 hexadecimal digits, the same for every schedule with the role
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
-A target whose role IAM does not hold is called as before, unrecorded.
+The calls Floci records are recorded as that session's: an ECS target's `RunTask`, and the `SendMessage` data event
+of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target. The other targets' calls are made as before
+and not recorded: Lambda's `Invoke`, SNS's `Publish` and EventBridge's `PutEvents` are data events Floci does not
+record, and neither are Step Functions' `StartExecution` and the Redshift Data API's calls. A target whose role IAM
+does not hold opens no session and is called as before, unrecorded.
 
 ## CloudFormation
 
