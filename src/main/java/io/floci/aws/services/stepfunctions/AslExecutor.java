@@ -2607,22 +2607,15 @@ public class AslExecutor {
                 startedBy, overrides, networkConfiguration);
         List<EcsTask> launched;
         JsonNode runTaskRequest = recaseKeys(objectMapper, input, false);
-        // Made with the execution role's session (callAsExecutionRole), the call is recorded as that session's.
-        boolean recorded = ecsCloudTrailEvents != null && RequestScopes.invokedBy() != null;
         try {
             // The tags are authorized as a direct RunTask's are (TaskPermissions), so they tag the tasks as its do.
             ecsJsonHandler.readRunTaskTagging(runTaskRequest, request);
             launched = ecsService.runTask(request, region);
         } catch (AwsException e) {
-            if (recorded) {
-                ecsCloudTrailEvents.recordInProcess("RunTask", runTaskRequest, region, null, e);
-            }
+            recordEcsCall("RunTask", runTaskRequest, region, () -> null, e);
             throw new FailStateException("ECS." + e.getErrorCode(), e.getMessage());
         }
-        if (recorded) {
-            ecsCloudTrailEvents.recordInProcess("RunTask", runTaskRequest, region,
-                    ecsJsonHandler.launchAnswer(launched), null);
-        }
+        recordEcsCall("RunTask", runTaskRequest, region, () -> ecsJsonHandler.launchAnswer(launched), null);
         // A task placement failure (no task launched) fails the state only for the .sync and
         // .waitForTaskToken patterns, and AWS surfaces it with the AmazonECS.Unknown error name.
         // Request-response never fails on a placement failure — it returns the { Tasks, Failures }
@@ -2778,6 +2771,17 @@ public class AslExecutor {
     }
 
     /**
+     * Records a call a task made to ECS with {@code request}, answered with {@code answer} or failed with
+     * {@code error}: made with the execution role's session ({@link #callAsExecutionRole}), it is that session's.
+     */
+    private void recordEcsCall(String action, JsonNode request, String region, Supplier<JsonNode> answer,
+                               AwsException error) {
+        if (ecsCloudTrailEvents != null) {
+            ecsCloudTrailEvents.recordInProcess(action, request, region, error == null ? answer.get() : null, error);
+        }
+    }
+
+    /**
      * Best effort, like AWS: a task that is already gone, which ECS answers with InvalidParameterException, does not
      * change how the state ends, nor does one already stopped, which StopTask answers as it is. Any other refusal is a
      * fault, raised as the integration's ECS error once every task has been asked to stop, as the emr-serverless undo
@@ -2786,9 +2790,17 @@ public class AslExecutor {
     private void stopEcsTasks(String cluster, List<String> taskArns, String executionArn, String region) {
         FailStateException fault = null;
         for (String taskArn : taskArns) {
+            ObjectNode stopTaskRequest = objectMapper.createObjectNode();
+            if (cluster != null) {
+                stopTaskRequest.put("cluster", cluster);
+            }
+            stopTaskRequest.put("task", taskArn).put("reason", syncAbortCause(executionArn));
             try {
-                ecsService.stopTask(cluster, taskArn, syncAbortCause(executionArn), region);
+                EcsTask stopped = ecsService.stopTask(cluster, taskArn, syncAbortCause(executionArn), region);
+                recordEcsCall("StopTask", stopTaskRequest, region,
+                        () -> objectMapper.createObjectNode().set("task", ecsJsonHandler.taskNode(stopped)), null);
             } catch (AwsException e) {
+                recordEcsCall("StopTask", stopTaskRequest, region, () -> null, e);
                 if (!"InvalidParameterException".equals(e.getErrorCode())) {
                     fault = fault != null ? fault : new FailStateException("ECS." + e.getErrorCode(), e.getMessage());
                     continue;

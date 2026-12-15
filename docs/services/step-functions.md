@@ -1408,8 +1408,10 @@ An execution makes its tasks' calls as a session of the state machine's executio
 execution, which ends with it; a task with `Credentials`, and an execution whose role IAM does not hold, make them as
 before. CloudTrail records them as that session's calls, invoked by `states.amazonaws.com`
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)):
-an `ecs:runTask` task's `RunTask`, and the calls of the services that record calls made in process, such as an
-`aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret`.
+an `ecs:runTask` task's `RunTask`, the `StopTask` with which an aborted `ecs:runTask.sync` task stops its task, and
+the calls of the services that record calls made in process, such as an `aws-sdk:ecs:listServices` task's
+`ListServices` or an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret`. The `DescribeTasks` calls an
+`ecs:runTask.sync` task polls with are not recorded.
 
 ## Execution status change events
 
