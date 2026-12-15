@@ -108,9 +108,9 @@
 # Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, Organizations, Account, ECS, CloudWatch, Systems Manager, EC2
 # Instance Connect, SNS, RDS, CloudFormation, AWS Config, IAM Identity Center (sso-admin), Identity Store, Route 53,
 # Route 53 Resolver, Amazon Bedrock, EventBridge, GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service,
-# ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, DynamoDB or DynamoDB Streams call's members and
-# errors, is generated from botocore's model of the service by tools/aws/regen_<service>_cloudtrail_shapes.py (es for
-# the Elasticsearch API, opensearch for the OpenSearch API).
+# ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, Application Auto Scaling, DynamoDB or DynamoDB
+# Streams call's members and errors, is generated from botocore's model of the service by
+# tools/aws/regen_<service>_cloudtrail_shapes.py (es for the Elasticsearch API, opensearch for the OpenSearch API).
 # src/main/resources/aws/ec2-cloudtrail-requests.json, the names and types a CloudTrail record writes the members of an
 # EC2 call the EC2 WSDL defines under, is generated from botocore's EC2 model and the WSDL's request types, which
 # tools/aws/fetch_ec2_wsdl_requests.py vendors, by tools/aws/regen_ec2_cloudtrail_requests.py.
@@ -118,9 +118,9 @@
 # Lambda, Organizations, Account, ECS, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, CloudFormation, AWS
 # Config, IAM Identity Center (sso), Identity Store, Route 53, Route 53 Resolver, Amazon Bedrock, EventBridge,
 # GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service, EKS, ECR, Step Functions, EventBridge Scheduler,
-# API Gateway, Auto Scaling and DynamoDB calls CloudTrail records as management events, which of them are read-only and
-# the event names their records give them, is generated from each service guide's list and AWS's service reference by
-# tools/aws/regen_cloudtrail_events.py.
+# API Gateway, Auto Scaling, Application Auto Scaling and DynamoDB calls CloudTrail records as management events, which
+# of them are read-only and the event names their records give them, is generated from each service guide's list and
+# AWS's service reference by tools/aws/regen_cloudtrail_events.py.
 
 PYTHON ?= python3
 
@@ -470,6 +470,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_autoscaling_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_dynamodb_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_dynamodbstreams_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_application_autoscaling_cloudtrail_shapes.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -950,6 +951,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
+	@$(PYTHON) tools/aws/regen_application_autoscaling_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/application-autoscaling-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(MAKE) --no-print-directory iam-passed-roles-check
 	@$(MAKE) --no-print-directory iam-passed-network-connectors-check
 	@$(MAKE) --no-print-directory iam-tag-on-create-check
@@ -1073,6 +1080,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/apigateway-cloudtrail-events.json \
 	src/main/resources/aws/autoscaling-cloudtrail-events.json \
 	src/main/resources/aws/dynamodb-cloudtrail-events.json \
+	src/main/resources/aws/application-autoscaling-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py src/main/resources/aws/rest-routes.json
 # The generator reads botocore's models, those of the pinned botocore, through the modules it imports, so they and the

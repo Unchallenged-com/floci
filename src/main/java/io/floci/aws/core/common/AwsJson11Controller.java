@@ -2,6 +2,7 @@ package io.floci.aws.core.common;
 
 import io.floci.aws.services.acm.AcmJsonHandler;
 import io.floci.aws.services.apigatewayv2.ApiGatewayV2JsonHandler;
+import io.floci.aws.services.applicationautoscaling.ApplicationAutoScalingCloudTrailEvents;
 import io.floci.aws.services.applicationautoscaling.ApplicationAutoScalingJsonHandler;
 import io.floci.aws.services.athena.AthenaJsonHandler;
 import io.floci.aws.services.bcmdataexports.BcmDataExportsJsonHandler;
@@ -154,6 +155,7 @@ public class AwsJson11Controller {
     private final ServiceCatalogJsonHandler serviceCatalogJsonHandler;
     private final CloudControlJsonHandler cloudControlJsonHandler;
     private final ApplicationAutoScalingJsonHandler applicationAutoScalingJsonHandler;
+    private final ApplicationAutoScalingCloudTrailEvents applicationAutoScalingCloudTrailEvents;
     private final CloudHsmV2JsonHandler cloudHsmV2JsonHandler;
     private final OrganizationsJsonHandler organizationsJsonHandler;
     private final SsoAdminJsonHandler ssoAdminJsonHandler;
@@ -217,6 +219,7 @@ public class AwsJson11Controller {
                                ServiceCatalogJsonHandler serviceCatalogJsonHandler,
                                CloudControlJsonHandler cloudControlJsonHandler,
                                ApplicationAutoScalingJsonHandler applicationAutoScalingJsonHandler,
+                               ApplicationAutoScalingCloudTrailEvents applicationAutoScalingCloudTrailEvents,
                                CloudHsmV2JsonHandler cloudHsmV2JsonHandler,
                                OrganizationsJsonHandler organizationsJsonHandler,
                                SsoAdminJsonHandler ssoAdminJsonHandler,
@@ -284,6 +287,7 @@ public class AwsJson11Controller {
         this.serviceCatalogJsonHandler = serviceCatalogJsonHandler;
         this.cloudControlJsonHandler = cloudControlJsonHandler;
         this.applicationAutoScalingJsonHandler = applicationAutoScalingJsonHandler;
+        this.applicationAutoScalingCloudTrailEvents = applicationAutoScalingCloudTrailEvents;
         this.cloudHsmV2JsonHandler = cloudHsmV2JsonHandler;
         this.organizationsJsonHandler = organizationsJsonHandler;
         this.ssoAdminJsonHandler = ssoAdminJsonHandler;
@@ -415,7 +419,8 @@ public class AwsJson11Controller {
             case "config" -> configCloudTrailEvents.recorded(action, request, region, authorization,
                     () -> configServiceJsonHandler.handle(action, request, region));
             case "cloudtrail" -> cloudTrailJsonHandler.handle(action, request, region, authorization);
-            case "application-autoscaling" -> applicationAutoScalingJsonHandler.handle(action, request, region);
+            case "application-autoscaling" -> applicationAutoScalingCloudTrailEvents.recorded(action, request, region,
+                    authorization, () -> applicationAutoScalingJsonHandler.handle(action, request, region));
             case "lightsail" -> lightsailJsonHandler.handle(action, request, region);
             case "route53resolver" -> route53ResolverJsonHandler.handle(action, request, region, regionResolver.getAccountId());
             case "cognito-identity" -> cognitoIdentityJsonHandler.handle(action, request, region);

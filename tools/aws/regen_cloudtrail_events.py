@@ -126,6 +126,10 @@ carries, so it stays in SERVICES below, as the guide lists them:
   those lists' and the ones they leave out (`UpdateContinuousBackups`, `ExportTableToPointInTime`,
   `PutResourcePolicy`, ...). The list's reserved capacity, Application Auto Scaling and DAX calls are
   not DynamoDB API operations, so they are not in it here.
+- Application Auto Scaling (https://docs.aws.amazon.com/autoscaling/application/userguide/logging-using-cloudtrail.html):
+  "Application Auto Scaling logs all Application Auto Scaling control plane operations as management events";
+  the file lists the ones Floci serves, which regen_application_autoscaling_cloudtrail_shapes.py vendors the
+  shapes of.
 
 Which of them are read-only is the access level AWS's Service Reference gives each action, read as
 `regen_iam_action_resources.py` reads IAM's: an action with none of the Write, Permissions
@@ -618,6 +622,18 @@ SERVICES: dict[str, Service] = {
             "UpdatePublishingDestination",
         ),
         read_only_anchors={"GetDetector": True, "ListDetectors": True, "DeleteDetector": False},
+    ),
+    "application-autoscaling": Service(
+        guide="https://docs.aws.amazon.com/autoscaling/application/userguide/logging-using-cloudtrail.html",
+        # Every control plane operation, of which those Floci serves.
+        management_events=(
+            "DeleteScalingPolicy", "DeleteScheduledAction", "DeregisterScalableTarget", "DescribeScalableTargets",
+            "DescribeScalingActivities", "DescribeScalingPolicies", "DescribeScheduledActions",
+            "ListTagsForResource", "PutScalingPolicy", "PutScheduledAction", "RegisterScalableTarget",
+            "TagResource", "UntagResource",
+        ),
+        read_only_anchors={"DescribeScalableTargets": True, "DescribeScalingPolicies": True,
+                           "RegisterScalableTarget": False, "PutScalingPolicy": False},
     ),
     "autoscaling": Service(
         guide="https://docs.aws.amazon.com/autoscaling/ec2/userguide/logging-using-cloudtrail.html",

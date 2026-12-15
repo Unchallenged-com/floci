@@ -1,0 +1,766 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_application_autoscaling_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "DeleteScalingPolicy": "DeleteScalingPolicyRequest",
+    "DeleteScheduledAction": "DeleteScheduledActionRequest",
+    "DeregisterScalableTarget": "DeregisterScalableTargetRequest",
+    "DescribeScalableTargets": "DescribeScalableTargetsRequest",
+    "DescribeScalingActivities": "DescribeScalingActivitiesRequest",
+    "DescribeScalingPolicies": "DescribeScalingPoliciesRequest",
+    "DescribeScheduledActions": "DescribeScheduledActionsRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "PutScalingPolicy": "PutScalingPolicyRequest",
+    "PutScheduledAction": "PutScheduledActionRequest",
+    "RegisterScalableTarget": "RegisterScalableTargetRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest"
+  },
+  "results": {
+    "DeleteScalingPolicy": {
+      "shape": "DeleteScalingPolicyResponse",
+      "resultWrapper": null
+    },
+    "DeleteScheduledAction": {
+      "shape": "DeleteScheduledActionResponse",
+      "resultWrapper": null
+    },
+    "DeregisterScalableTarget": {
+      "shape": "DeregisterScalableTargetResponse",
+      "resultWrapper": null
+    },
+    "DescribeScalableTargets": {
+      "shape": "DescribeScalableTargetsResponse",
+      "resultWrapper": null
+    },
+    "DescribeScalingActivities": {
+      "shape": "DescribeScalingActivitiesResponse",
+      "resultWrapper": null
+    },
+    "DescribeScalingPolicies": {
+      "shape": "DescribeScalingPoliciesResponse",
+      "resultWrapper": null
+    },
+    "DescribeScheduledActions": {
+      "shape": "DescribeScheduledActionsResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "PutScalingPolicy": {
+      "shape": "PutScalingPolicyResponse",
+      "resultWrapper": null
+    },
+    "PutScheduledAction": {
+      "shape": "PutScheduledActionResponse",
+      "resultWrapper": null
+    },
+    "RegisterScalableTarget": {
+      "shape": "RegisterScalableTargetResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AdjustmentType": {
+      "type": "string"
+    },
+    "Alarm": {
+      "type": "structure",
+      "members": {
+        "AlarmName": "ResourceId",
+        "AlarmARN": "ResourceId"
+      }
+    },
+    "Alarms": {
+      "type": "list",
+      "member": "Alarm"
+    },
+    "AmazonResourceName": {
+      "type": "string"
+    },
+    "Cooldown": {
+      "type": "integer"
+    },
+    "CustomizedMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "MetricName": "MetricName",
+        "Namespace": "MetricNamespace",
+        "Dimensions": "MetricDimensions",
+        "Statistic": "MetricStatistic",
+        "Unit": "MetricUnit",
+        "Metrics": "TargetTrackingMetricDataQueries"
+      }
+    },
+    "DeleteScalingPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "PolicyName": "ResourceIdMaxLen1600",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension"
+      }
+    },
+    "DeleteScalingPolicyResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteScheduledActionRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ScheduledActionName": "ResourceIdMaxLen1600",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension"
+      }
+    },
+    "DeleteScheduledActionResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeregisterScalableTargetRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension"
+      }
+    },
+    "DeregisterScalableTargetResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeScalableTargetsRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceIds": "ResourceIdsMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MaxResults": "MaxResults",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScalableTargetsResponse": {
+      "type": "structure",
+      "members": {
+        "ScalableTargets": "ScalableTargets",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScalingActivitiesRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MaxResults": "MaxResults",
+        "NextToken": "XmlString",
+        "IncludeNotScaledActivities": "IncludeNotScaledActivities"
+      }
+    },
+    "DescribeScalingActivitiesResponse": {
+      "type": "structure",
+      "members": {
+        "ScalingActivities": "ScalingActivities",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScalingPoliciesRequest": {
+      "type": "structure",
+      "members": {
+        "PolicyNames": "ResourceIdsMaxLen1600",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MaxResults": "MaxResults",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScalingPoliciesResponse": {
+      "type": "structure",
+      "members": {
+        "ScalingPolicies": "ScalingPolicies",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScheduledActionsRequest": {
+      "type": "structure",
+      "members": {
+        "ScheduledActionNames": "ResourceIdsMaxLen1600",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MaxResults": "MaxResults",
+        "NextToken": "XmlString"
+      }
+    },
+    "DescribeScheduledActionsResponse": {
+      "type": "structure",
+      "members": {
+        "ScheduledActions": "ScheduledActions",
+        "NextToken": "XmlString"
+      }
+    },
+    "DisableScaleIn": {
+      "type": "boolean"
+    },
+    "Expression": {
+      "type": "string"
+    },
+    "Id": {
+      "type": "string"
+    },
+    "IncludeNotScaledActivities": {
+      "type": "boolean"
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceARN": "AmazonResourceName"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagMap"
+      }
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "MetricAggregationType": {
+      "type": "string"
+    },
+    "MetricDimension": {
+      "type": "structure",
+      "members": {
+        "Name": "MetricDimensionName",
+        "Value": "MetricDimensionValue"
+      }
+    },
+    "MetricDimensionName": {
+      "type": "string"
+    },
+    "MetricDimensionValue": {
+      "type": "string"
+    },
+    "MetricDimensions": {
+      "type": "list",
+      "member": "MetricDimension"
+    },
+    "MetricName": {
+      "type": "string"
+    },
+    "MetricNamespace": {
+      "type": "string"
+    },
+    "MetricScale": {
+      "type": "double"
+    },
+    "MetricStatistic": {
+      "type": "string"
+    },
+    "MetricType": {
+      "type": "string"
+    },
+    "MetricUnit": {
+      "type": "string"
+    },
+    "MinAdjustmentMagnitude": {
+      "type": "integer"
+    },
+    "NotScaledReason": {
+      "type": "structure",
+      "members": {
+        "Code": "XmlString",
+        "MaxCapacity": "ResourceCapacity",
+        "MinCapacity": "ResourceCapacity",
+        "CurrentCapacity": "ResourceCapacity"
+      }
+    },
+    "NotScaledReasons": {
+      "type": "list",
+      "member": "NotScaledReason"
+    },
+    "PolicyName": {
+      "type": "string"
+    },
+    "PolicyType": {
+      "type": "string"
+    },
+    "PredefinedMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "MetricType",
+        "ResourceLabel": "ResourceLabel"
+      }
+    },
+    "PredictiveScalingCustomizedMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "MetricDataQueries": "PredictiveScalingMetricDataQueries"
+      }
+    },
+    "PredictiveScalingMaxCapacityBreachBehavior": {
+      "type": "string"
+    },
+    "PredictiveScalingMaxCapacityBuffer": {
+      "type": "integer"
+    },
+    "PredictiveScalingMetric": {
+      "type": "structure",
+      "members": {
+        "Dimensions": "PredictiveScalingMetricDimensions",
+        "MetricName": "PredictiveScalingMetricName",
+        "Namespace": "PredictiveScalingMetricNamespace"
+      }
+    },
+    "PredictiveScalingMetricDataQueries": {
+      "type": "list",
+      "member": "PredictiveScalingMetricDataQuery"
+    },
+    "PredictiveScalingMetricDataQuery": {
+      "type": "structure",
+      "members": {
+        "Id": "Id",
+        "Expression": "Expression",
+        "MetricStat": "PredictiveScalingMetricStat",
+        "Label": "XmlString",
+        "ReturnData": "ReturnData"
+      }
+    },
+    "PredictiveScalingMetricDimension": {
+      "type": "structure",
+      "members": {
+        "Name": "PredictiveScalingMetricDimensionName",
+        "Value": "PredictiveScalingMetricDimensionValue"
+      }
+    },
+    "PredictiveScalingMetricDimensionName": {
+      "type": "string"
+    },
+    "PredictiveScalingMetricDimensionValue": {
+      "type": "string"
+    },
+    "PredictiveScalingMetricDimensions": {
+      "type": "list",
+      "member": "PredictiveScalingMetricDimension"
+    },
+    "PredictiveScalingMetricName": {
+      "type": "string"
+    },
+    "PredictiveScalingMetricNamespace": {
+      "type": "string"
+    },
+    "PredictiveScalingMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "TargetValue": "MetricScale",
+        "PredefinedMetricPairSpecification": "PredictiveScalingPredefinedMetricPairSpecification",
+        "PredefinedScalingMetricSpecification": "PredictiveScalingPredefinedScalingMetricSpecification",
+        "PredefinedLoadMetricSpecification": "PredictiveScalingPredefinedLoadMetricSpecification",
+        "CustomizedScalingMetricSpecification": "PredictiveScalingCustomizedMetricSpecification",
+        "CustomizedLoadMetricSpecification": "PredictiveScalingCustomizedMetricSpecification",
+        "CustomizedCapacityMetricSpecification": "PredictiveScalingCustomizedMetricSpecification"
+      }
+    },
+    "PredictiveScalingMetricSpecifications": {
+      "type": "list",
+      "member": "PredictiveScalingMetricSpecification"
+    },
+    "PredictiveScalingMetricStat": {
+      "type": "structure",
+      "members": {
+        "Metric": "PredictiveScalingMetric",
+        "Stat": "XmlString",
+        "Unit": "PredictiveScalingMetricUnit"
+      }
+    },
+    "PredictiveScalingMetricType": {
+      "type": "string"
+    },
+    "PredictiveScalingMetricUnit": {
+      "type": "string"
+    },
+    "PredictiveScalingMode": {
+      "type": "string"
+    },
+    "PredictiveScalingPolicyConfiguration": {
+      "type": "structure",
+      "members": {
+        "MetricSpecifications": "PredictiveScalingMetricSpecifications",
+        "Mode": "PredictiveScalingMode",
+        "SchedulingBufferTime": "PredictiveScalingSchedulingBufferTime",
+        "MaxCapacityBreachBehavior": "PredictiveScalingMaxCapacityBreachBehavior",
+        "MaxCapacityBuffer": "PredictiveScalingMaxCapacityBuffer"
+      }
+    },
+    "PredictiveScalingPredefinedLoadMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredictiveScalingMetricType",
+        "ResourceLabel": "ResourceLabel"
+      }
+    },
+    "PredictiveScalingPredefinedMetricPairSpecification": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredictiveScalingMetricType",
+        "ResourceLabel": "ResourceLabel"
+      }
+    },
+    "PredictiveScalingPredefinedScalingMetricSpecification": {
+      "type": "structure",
+      "members": {
+        "PredefinedMetricType": "PredictiveScalingMetricType",
+        "ResourceLabel": "ResourceLabel"
+      }
+    },
+    "PredictiveScalingSchedulingBufferTime": {
+      "type": "integer"
+    },
+    "PutScalingPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "PolicyName": "PolicyName",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "PolicyType": "PolicyType",
+        "StepScalingPolicyConfiguration": "StepScalingPolicyConfiguration",
+        "TargetTrackingScalingPolicyConfiguration": "TargetTrackingScalingPolicyConfiguration",
+        "PredictiveScalingPolicyConfiguration": "PredictiveScalingPolicyConfiguration"
+      }
+    },
+    "PutScalingPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "PolicyARN": "ResourceIdMaxLen1600",
+        "Alarms": "Alarms"
+      }
+    },
+    "PutScheduledActionRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "Schedule": "ResourceIdMaxLen1600",
+        "Timezone": "ResourceIdMaxLen1600",
+        "ScheduledActionName": "ScheduledActionName",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "ScalableTargetAction": "ScalableTargetAction"
+      }
+    },
+    "PutScheduledActionResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "RegisterScalableTargetRequest": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MinCapacity": "ResourceCapacity",
+        "MaxCapacity": "ResourceCapacity",
+        "RoleARN": "ResourceIdMaxLen1600",
+        "SuspendedState": "SuspendedState",
+        "Tags": "TagMap"
+      }
+    },
+    "RegisterScalableTargetResponse": {
+      "type": "structure",
+      "members": {
+        "ScalableTargetARN": "XmlString"
+      }
+    },
+    "ResourceCapacity": {
+      "type": "integer"
+    },
+    "ResourceId": {
+      "type": "string"
+    },
+    "ResourceIdMaxLen1600": {
+      "type": "string"
+    },
+    "ResourceIdsMaxLen1600": {
+      "type": "list",
+      "member": "ResourceIdMaxLen1600"
+    },
+    "ResourceLabel": {
+      "type": "string"
+    },
+    "ReturnData": {
+      "type": "boolean"
+    },
+    "ScalableDimension": {
+      "type": "string"
+    },
+    "ScalableTarget": {
+      "type": "structure",
+      "members": {
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "MinCapacity": "ResourceCapacity",
+        "MaxCapacity": "ResourceCapacity",
+        "PredictedCapacity": "ResourceCapacity",
+        "RoleARN": "ResourceIdMaxLen1600",
+        "CreationTime": "TimestampType",
+        "SuspendedState": "SuspendedState",
+        "ScalableTargetARN": "XmlString"
+      }
+    },
+    "ScalableTargetAction": {
+      "type": "structure",
+      "members": {
+        "MinCapacity": "ResourceCapacity",
+        "MaxCapacity": "ResourceCapacity"
+      }
+    },
+    "ScalableTargets": {
+      "type": "list",
+      "member": "ScalableTarget"
+    },
+    "ScalingActivities": {
+      "type": "list",
+      "member": "ScalingActivity"
+    },
+    "ScalingActivity": {
+      "type": "structure",
+      "members": {
+        "ActivityId": "ResourceId",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "Description": "XmlString",
+        "Cause": "XmlString",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "StatusCode": "ScalingActivityStatusCode",
+        "StatusMessage": "XmlString",
+        "Details": "XmlString",
+        "NotScaledReasons": "NotScaledReasons"
+      }
+    },
+    "ScalingActivityStatusCode": {
+      "type": "string"
+    },
+    "ScalingAdjustment": {
+      "type": "integer"
+    },
+    "ScalingPolicies": {
+      "type": "list",
+      "member": "ScalingPolicy"
+    },
+    "ScalingPolicy": {
+      "type": "structure",
+      "members": {
+        "PolicyARN": "ResourceIdMaxLen1600",
+        "PolicyName": "PolicyName",
+        "ServiceNamespace": "ServiceNamespace",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "PolicyType": "PolicyType",
+        "StepScalingPolicyConfiguration": "StepScalingPolicyConfiguration",
+        "TargetTrackingScalingPolicyConfiguration": "TargetTrackingScalingPolicyConfiguration",
+        "PredictiveScalingPolicyConfiguration": "PredictiveScalingPolicyConfiguration",
+        "Alarms": "Alarms",
+        "CreationTime": "TimestampType"
+      }
+    },
+    "ScalingSuspended": {
+      "type": "boolean"
+    },
+    "ScheduledAction": {
+      "type": "structure",
+      "members": {
+        "ScheduledActionName": "ScheduledActionName",
+        "ScheduledActionARN": "ResourceIdMaxLen1600",
+        "ServiceNamespace": "ServiceNamespace",
+        "Schedule": "ResourceIdMaxLen1600",
+        "Timezone": "ResourceIdMaxLen1600",
+        "ResourceId": "ResourceIdMaxLen1600",
+        "ScalableDimension": "ScalableDimension",
+        "StartTime": "TimestampType",
+        "EndTime": "TimestampType",
+        "ScalableTargetAction": "ScalableTargetAction",
+        "CreationTime": "TimestampType"
+      }
+    },
+    "ScheduledActionName": {
+      "type": "string"
+    },
+    "ScheduledActions": {
+      "type": "list",
+      "member": "ScheduledAction"
+    },
+    "ServiceNamespace": {
+      "type": "string"
+    },
+    "StepAdjustment": {
+      "type": "structure",
+      "members": {
+        "MetricIntervalLowerBound": "MetricScale",
+        "MetricIntervalUpperBound": "MetricScale",
+        "ScalingAdjustment": "ScalingAdjustment"
+      }
+    },
+    "StepAdjustments": {
+      "type": "list",
+      "member": "StepAdjustment"
+    },
+    "StepScalingPolicyConfiguration": {
+      "type": "structure",
+      "members": {
+        "AdjustmentType": "AdjustmentType",
+        "StepAdjustments": "StepAdjustments",
+        "MinAdjustmentMagnitude": "MinAdjustmentMagnitude",
+        "Cooldown": "Cooldown",
+        "MetricAggregationType": "MetricAggregationType"
+      }
+    },
+    "SuspendedState": {
+      "type": "structure",
+      "members": {
+        "DynamicScalingInSuspended": "ScalingSuspended",
+        "DynamicScalingOutSuspended": "ScalingSuspended",
+        "ScheduledScalingSuspended": "ScalingSuspended"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagMap": {
+      "type": "map",
+      "value": "TagValue"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceARN": "AmazonResourceName",
+        "Tags": "TagMap"
+      }
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TargetTrackingMetric": {
+      "type": "structure",
+      "members": {
+        "Dimensions": "TargetTrackingMetricDimensions",
+        "MetricName": "TargetTrackingMetricName",
+        "Namespace": "TargetTrackingMetricNamespace"
+      }
+    },
+    "TargetTrackingMetricDataQueries": {
+      "type": "list",
+      "member": "TargetTrackingMetricDataQuery"
+    },
+    "TargetTrackingMetricDataQuery": {
+      "type": "structure",
+      "members": {
+        "Expression": "Expression",
+        "Id": "Id",
+        "Label": "XmlString",
+        "MetricStat": "TargetTrackingMetricStat",
+        "ReturnData": "ReturnData"
+      }
+    },
+    "TargetTrackingMetricDimension": {
+      "type": "structure",
+      "members": {
+        "Name": "TargetTrackingMetricDimensionName",
+        "Value": "TargetTrackingMetricDimensionValue"
+      }
+    },
+    "TargetTrackingMetricDimensionName": {
+      "type": "string"
+    },
+    "TargetTrackingMetricDimensionValue": {
+      "type": "string"
+    },
+    "TargetTrackingMetricDimensions": {
+      "type": "list",
+      "member": "TargetTrackingMetricDimension"
+    },
+    "TargetTrackingMetricName": {
+      "type": "string"
+    },
+    "TargetTrackingMetricNamespace": {
+      "type": "string"
+    },
+    "TargetTrackingMetricStat": {
+      "type": "structure",
+      "members": {
+        "Metric": "TargetTrackingMetric",
+        "Stat": "XmlString",
+        "Unit": "TargetTrackingMetricUnit"
+      }
+    },
+    "TargetTrackingMetricUnit": {
+      "type": "string"
+    },
+    "TargetTrackingScalingPolicyConfiguration": {
+      "type": "structure",
+      "members": {
+        "TargetValue": "MetricScale",
+        "PredefinedMetricSpecification": "PredefinedMetricSpecification",
+        "CustomizedMetricSpecification": "CustomizedMetricSpecification",
+        "ScaleOutCooldown": "Cooldown",
+        "ScaleInCooldown": "Cooldown",
+        "DisableScaleIn": "DisableScaleIn"
+      }
+    },
+    "TimestampType": {
+      "type": "timestamp"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceARN": "AmazonResourceName",
+        "TagKeys": "TagKeyList"
+      }
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "XmlString": {
+      "type": "string"
+    }
+  },
+  "errors": {
+    "ConcurrentUpdateException": "ConcurrentUpdateException",
+    "FailedResourceAccessException": "FailedResourceAccessException",
+    "InternalServiceException": "InternalServiceException",
+    "InvalidNextTokenException": "InvalidNextTokenException",
+    "LimitExceededException": "LimitExceededException",
+    "ObjectNotFoundException": "ObjectNotFoundException",
+    "ResourceNotFoundException": "ResourceNotFoundException",
+    "TooManyTagsException": "TooManyTagsException",
+    "ValidationException": "ValidationException"
+  }
+}
