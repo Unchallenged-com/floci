@@ -15,6 +15,7 @@ import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.RequestBodyReader;
 import io.floci.aws.services.s3.S3ControlController;
 import io.floci.aws.services.s3.S3Controller;
+import io.floci.aws.services.s3.S3ErrorDocument;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -92,7 +93,8 @@ import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_SECRET_
  * SigV4a ({@code AWS4-ECDSA-P256-SHA256}) is not verified here.
  *
  * <p>Errors follow the protocol the request used: a Query or REST-XML request (Route 53,
- * CloudFront, S3 Control) receives an {@code <ErrorResponse>}, a CBOR request a CBOR body, and
+ * CloudFront) receives an {@code <ErrorResponse>}, S3 Control its own ({@link S3ErrorDocument#control}),
+ * a CBOR request a CBOR body, and
  * everything else JSON, which REST-JSON clients read through {@code X-Amzn-Errortype}. The codes
  * use EC2's {@code Response/Errors/Error} envelope when the Query request identifies EC2.
  * The codes are AWS's: {@code IncompleteSignature} for a header that cannot be checked,
@@ -128,9 +130,6 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
     private static final Set<Class<?>> VERIFIED_BY_RESOURCE = Set.of(
             ApiGatewayExecuteController.class, ApiGatewayAwsExecuteController.class,
             ApiGatewayUserRequestController.class, AppSyncExecutionController.class);
-
-    /** REST-XML resources the catalog does not list: S3 Control answers in S3's XML. */
-    private static final Set<Class<?>> UNCATALOGUED_REST_XML = Set.of(S3ControlController.class);
 
     private static final String MISMATCH_MESSAGE = "The request signature we calculated does not match "
             + "the signature you provided. Check your AWS Secret Access Key and signing method. "
@@ -493,6 +492,10 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
             ctx.abortWith(AwsQueryResponse.error(queryCode, message, null, status));
             return;
         }
+        if (resource == S3ControlController.class) {
+            ctx.abortWith(S3ErrorDocument.control(queryCode, message).response(status).build());
+            return;
+        }
         if (isRestXml(resource)) {
             ctx.abortWith(AwsQueryResponse.error(queryCode, message, xmlNamespace(resource), status));
             return;
@@ -505,7 +508,7 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
         if (resource == null) {
             return false;
         }
-        return UNCATALOGUED_REST_XML.contains(resource) || catalog.byResourceClass(resource)
+        return catalog.byResourceClass(resource)
                 .map(service -> service.defaultProtocol() == ServiceProtocol.REST_XML)
                 .orElse(false);
     }

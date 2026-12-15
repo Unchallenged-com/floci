@@ -42,8 +42,7 @@ class S3ControlIamEnforcementIntegrationTest {
 
     private static final String ACCOUNT = "000000000000";
     private static final String OTHER_ACCOUNT = "222222222222";
-    private static final String S3_CONTROL_ERROR_ENVELOPE =
-            "<ErrorResponse xmlns=\"http://awss3control.amazonaws.com/doc/2018-08-20/\">";
+    private static final String S3_CONTROL_ERROR_ENVELOPE = "<ErrorResponse><Error>";
 
     @Test
     void listTagsForResourceIsAllowedByItsOwnActionOnTheBucket() {

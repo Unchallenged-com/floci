@@ -9,15 +9,15 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
-import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for S3 Control API handling of URL-encoded ARN path
@@ -44,21 +44,12 @@ class S3ControlUrlEncodedArnIntegrationTest {
 
     private void assertS3ControlErrorResponse(Response response) {
         String body = response.getBody().asString();
-        List<String> requestIds = XmlParser.extractAll(body, "RequestId");
 
         assertEquals(400, response.statusCode());
         assertThat(response.getContentType(), containsString("xml"));
-        assertThat(body, containsString("<ErrorResponse xmlns=\"http://awss3control.amazonaws.com/doc/2018-08-20/\">"));
-        assertThat(body, containsString("<Error>"));
-        assertThat(body, containsString("<Code>InvalidRequest</Code>"));
-        assertTrue(body.contains("</Error><RequestId>"),
-                "expected top-level RequestId sibling after the Error block");
-        assertEquals(2, requestIds.size(), "expected inner and top-level RequestId elements");
-        assertEquals(requestIds.get(0), requestIds.get(1),
-                "expected inner and top-level RequestId values to match");
-        assertEquals(requestIds.get(0), response.getHeader("x-amz-request-id"));
-        assertEquals(requestIds.get(0), response.getHeader("x-amzn-RequestId"));
-        assertEquals(requestIds.get(0), response.getHeader("x-amz-id-2"));
+        assertThat(body, startsWith("<ErrorResponse><Error><Code>InvalidRequest</Code>"));
+        assertThat(body, endsWith("</Error>" + S3ControlErrorResponseIntegrationTest.ids(response) + "</ErrorResponse>"));
+        assertEquals(1, XmlParser.extractAll(body, "RequestId").size(), "expected one RequestId, after the Error");
     }
 
     @Test

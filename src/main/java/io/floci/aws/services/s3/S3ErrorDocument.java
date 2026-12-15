@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * S3's XML error document, as S3 sends it: the XML declaration on a line of its own, then {@code <Error>} with its
@@ -19,6 +20,14 @@ import java.util.Map;
  * {@code <?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>NoSuchBucket</Code><Message>The specified bucket does
  * not exist</Message><BucketName>...</BucketName><RequestId>NC4PQ56CEBEJE0W2</RequestId><HostId>Z//ilVp...=</HostId>
  * </Error>}.
+ *
+ * <p>S3 Control's documents hold the {@code Error} in an {@code ErrorResponse}, its {@code RequestId} and {@code HostId}
+ * after it, and only some of them start with the declaration. S3 Control's documents captured in 2026:
+ * {@code <ErrorResponse><Error><Code>NoSuchAccessPoint</Code><Message>The specified accesspoint does not
+ * exist</Message><AccessPointName>...</AccessPointName></Error><RequestId>MSEVJ5XBM0DPW3XF</RequestId>
+ * <HostId>wBmKSCp...</HostId></ErrorResponse>}, and {@code AccessDenied}, {@code InvalidRequest} and
+ * {@code InvalidTag} the same, while {@code NoSuchPublicAccessBlockConfiguration} and {@code InvalidURI} start
+ * {@code <?xml version="1.0" encoding="UTF-8"?>\n<ErrorResponse>}.
  */
 public final class S3ErrorDocument {
 
@@ -28,19 +37,29 @@ public final class S3ErrorDocument {
     // S3's AccessDenied documents captured in 2026 name no Resource, nor do the sizes its records count.
     private static final String ACCESS_DENIED = "AccessDenied";
     private static final String RESOURCE = "Resource";
+    // The S3 Control errors captured with the declaration before their ErrorResponse.
+    private static final Set<String> DECLARED_CONTROL_CODES = Set.of(
+            "InvalidURI", "NoSuchPublicAccessBlockConfiguration");
 
     private final String code;
     private final String message;
+    private final boolean control;
     private final Map<String, String> details = new LinkedHashMap<>();
 
-    private S3ErrorDocument(String code, String message) {
+    private S3ErrorDocument(String code, String message, boolean control) {
         this.code = code;
         this.message = message;
+        this.control = control;
     }
 
-    /** The error document of {@code code}, with {@code message}. */
+    /** S3's error document of {@code code}, with {@code message}. */
     public static S3ErrorDocument of(String code, String message) {
-        return new S3ErrorDocument(code, message);
+        return new S3ErrorDocument(code, message, false);
+    }
+
+    /** S3 Control's error document of {@code code}, with {@code message}. */
+    public static S3ErrorDocument control(String code, String message) {
+        return new S3ErrorDocument(code, message, true);
     }
 
     /**
@@ -61,15 +80,23 @@ public final class S3ErrorDocument {
     public Response.ResponseBuilder response(int status) {
         String requestId = AwsRequestIds.s3();
         String extendedRequestId = S3RequestTrace.of(AwsRequestIds.currentRequest()).extendedRequestId();
-        XmlBuilder xml = new XmlBuilder()
-                .raw(DECLARATION)
-                .start("Error")
+        XmlBuilder xml = new XmlBuilder();
+        if (!control || DECLARED_CONTROL_CODES.contains(code)) {
+            xml.raw(DECLARATION);
+        }
+        if (control) {
+            xml.start("ErrorResponse");
+        }
+        xml.start("Error")
                 .contentElem("Code", code)
                 .contentElem("Message", message);
         details.forEach(xml::contentElem);
+        if (control) {
+            xml.end("Error");
+        }
         String body = xml.contentElem("RequestId", requestId)
                 .contentElem("HostId", extendedRequestId)
-                .end("Error")
+                .end(control ? "ErrorResponse" : "Error")
                 .build();
         return Response.status(status).type(MediaType.APPLICATION_XML).entity(body)
                 .header(REQUEST_ID, requestId)
