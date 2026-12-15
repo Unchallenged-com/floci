@@ -6,6 +6,8 @@ import io.floci.aws.core.common.auth.BedrockApiKeys;
 import io.floci.aws.core.common.auth.SigV4aSignature;
 import io.floci.aws.services.iam.IamAuthorizedActions;
 import io.floci.aws.services.s3.PreSignedUrlFilter;
+import io.floci.aws.services.s3.S3ControlController;
+import io.floci.aws.services.s3.S3ErrorDocument;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -309,7 +311,8 @@ public class AccountContextFilter implements ContainerRequestFilter {
      * here it would mint ARNs and a storage namespace for a region that does not exist. The
      * region and partition stay on the request context so the error mappers see them. S3
      * clients get S3's own XML {@code AuthorizationHeaderMalformed} (the wording S3 and minio use
-     * for a wrong scope region). Everyone else gets {@code InvalidSignatureException}, as a Query
+     * for a wrong scope region), S3 Control's clients in S3 Control's {@code ErrorResponse}, the only
+     * envelope their SDKs read an error from. Everyone else gets {@code InvalidSignatureException}, as a Query
      * {@code <ErrorResponse>} for a claimed Query or form-encoded request, CBOR for a claimed
      * CBOR request, and JSON otherwise. The pre-matching protocol claim is already available.
      */
@@ -318,11 +321,13 @@ public class AccountContextFilter implements ContainerRequestFilter {
         LOG.debugv("Refusing request signed for unknown region {0} (service {1}): {2} {3}",
                 region, signingName.orElse("?"), ctx.getMethod(), ctx.getUriInfo().getPath());
         if (signingName.isPresent() && S3_SIGNING_NAMES.contains(signingName.get())) {
-            ctx.abortWith(PreSignedUrlFilter.errorResponse(400, "AuthorizationHeaderMalformed",
-                    ambiguous ? "The authorization header is malformed; the region '" + region
-                            + "' must not contain ':'."
-                            : "The authorization header is malformed; the region '" + region
-                            + "' is wrong; expecting a region AWS publishes."));
+            String malformed = ambiguous ? "The authorization header is malformed; the region '" + region
+                    + "' must not contain ':'."
+                    : "The authorization header is malformed; the region '" + region
+                    + "' is wrong; expecting a region AWS publishes.";
+            ctx.abortWith(RoutedResource.resourceClass(resourceInfo) == S3ControlController.class
+                    ? S3ErrorDocument.control("AuthorizationHeaderMalformed", malformed).response(400).build()
+                    : PreSignedUrlFilter.errorResponse(400, "AuthorizationHeaderMalformed", malformed));
             return;
         }
         String message = ambiguous ? "Region '" + region + "' must not contain ':' because it separates ARN fields."
