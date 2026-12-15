@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.s3.S3ControlController;
 import io.floci.aws.services.s3.S3Controller;
 import io.quarkus.arc.Arc;
 import io.quarkus.arc.ArcContainer;
@@ -45,9 +46,9 @@ public final class AwsRequestIds {
     }
 
     /**
-     * The request's ID in the shape of the service its route goes to, {@link #s3()} on S3's and {@link #current()}
-     * on the others', for a caller outside the service, such as a filter. The first to ask chooses the shape, so a
-     * filter that answers before the service runs asks here.
+     * The request's ID in the shape of the service its route goes to, {@link #s3()} on S3's and S3 Control's and
+     * {@link #current()} on the others', for a caller outside the service, such as a filter. The first to ask chooses
+     * the shape, so a filter that answers before the service runs asks here.
      */
     public static String forRoute(Class<?> resourceClass) {
         return of(currentRequest(), resourceClass);
@@ -55,7 +56,15 @@ public final class AwsRequestIds {
 
     /** {@link #forRoute} for {@code request}, for a caller that holds it already. */
     public static String of(RoutingContext request, Class<?> resourceClass) {
-        return held(request, S3Controller.class.equals(resourceClass));
+        return held(request, s3Shaped(resourceClass));
+    }
+
+    /**
+     * Whether a route goes to S3 or S3 Control, which answer the request ID S3 takes, with an extended request ID,
+     * in {@code x-amz-request-id} and {@code x-amz-id-2}.
+     */
+    public static boolean s3Shaped(Class<?> resourceClass) {
+        return S3Controller.class.equals(resourceClass) || S3ControlController.class.equals(resourceClass);
     }
 
     private static String held(RoutingContext request, boolean s3) {

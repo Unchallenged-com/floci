@@ -8,12 +8,14 @@ import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Verifies that {@link AwsRequestIdFilter} injects {@code x-amz-request-id} and
  * {@code x-amzn-RequestId} headers on every response, across all three AWS wire
  * protocols supported by Floci: REST XML (S3), JSON 1.0 (DynamoDB), and Query (SQS).
+ * S3 answers {@code x-amz-request-id} and {@code x-amz-id-2} alone, as its responses do.
  *
  * <p>These headers are the source from which the AWS SDK v3 populates
  * {@code $metadata.requestId} and {@code $metadata.httpStatusCode} on every
@@ -43,7 +45,8 @@ class AwsRequestIdFilterIntegrationTest {
         .then()
             .statusCode(200)
             .header("x-amz-request-id", notNullValue())
-            .header("x-amzn-RequestId", notNullValue());
+            .header("x-amz-id-2", notNullValue())
+            .header("x-amzn-RequestId", nullValue());
 
         given().delete("/" + bucket);
     }
@@ -58,7 +61,8 @@ class AwsRequestIdFilterIntegrationTest {
         .then()
             .statusCode(404)
             .header("x-amz-request-id", notNullValue())
-            .header("x-amzn-RequestId", notNullValue());
+            .header("x-amz-id-2", notNullValue())
+            .header("x-amzn-RequestId", nullValue());
     }
 
     @Test
@@ -82,7 +86,8 @@ class AwsRequestIdFilterIntegrationTest {
         .then()
             .statusCode(200)
             .header("x-amz-request-id", notNullValue())
-            .header("x-amzn-RequestId", notNullValue());
+            .header("x-amz-id-2", notNullValue())
+            .header("x-amzn-RequestId", nullValue());
 
         given().delete("/" + bucket + "/src.txt");
         given().delete("/" + bucket + "/dst.txt");
