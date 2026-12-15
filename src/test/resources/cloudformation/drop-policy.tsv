@@ -119,6 +119,7 @@ AWS::CloudTrail::Trail	IncludeGlobalServiceEvents	keep:the update skips an absen
 AWS::CloudTrail::Trail	IsLogging	keep:logging is only started or stopped when the template declares it
 AWS::CloudTrail::Trail	IsMultiRegionTrail	keep:the update skips an absent flag, so the stored value stays
 AWS::CloudTrail::Trail	IsOrganizationTrail	keep:the update skips an absent flag, so the stored value stays
+AWS::CloudTrail::Trail	RecursiveLogging	keep:the update skips an absent flag, so the stored value stays
 AWS::CloudTrail::Trail	S3BucketName	keep:the update skips a null, so the stored bucket stays
 AWS::CloudTrail::Trail	S3KeyPrefix	clear
 AWS::CloudTrail::Trail	SnsTopicName	keep:the update skips a null, so the stored topic stays

@@ -9,10 +9,12 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What a stack update does with the {@code S3KeyPrefix} of an {@code AWS::CloudTrail::Trail}. */
+/** What a stack does with the {@code S3KeyPrefix} and the {@code RecursiveLogging} of an {@code AWS::CloudTrail::Trail}. */
 @QuarkusTest
 class CloudFormationCloudTrailTrailIntegrationTest {
 
@@ -98,6 +100,35 @@ class CloudFormationCloudTrailTrailIntegrationTest {
         Trail stored = trails.getTrail(REGION, name);
         assertEquals("bucket-a", stored.s3BucketName());
         assertEquals(topicBefore, stored.snsTopicArn());
+        CfnStackWaits.deleteStack(name, CFN_AUTH);
+    }
+
+    /**
+     * {@code RecursiveLogging}, "Specifies whether recursive logging is enabled for the trail. [...] The default value
+     * is {@code true}", its update requiring no interruption (the {@code AWS::CloudTrail::Trail} reference).
+     */
+    @Test
+    void recursiveLoggingIsAppliedOnCreateAndOnUpdate() {
+        String name = "cfn-trail-recursive-" + Long.toString(System.nanoTime(), 36);
+        deploy("CreateStack", name, trailTemplate(name, "bucket-a", ", \"RecursiveLogging\": false"),
+                "CREATE_COMPLETE");
+        assertFalse(trails.getTrail(REGION, name).recursiveLogging());
+
+        deploy("UpdateStack", name, trailTemplate(name, "bucket-a", ", \"RecursiveLogging\": true"),
+                "UPDATE_COMPLETE");
+        assertTrue(trails.getTrail(REGION, name).recursiveLogging());
+
+        deploy("UpdateStack", name, trailTemplate(name, "bucket-a", ", \"RecursiveLogging\": \"false\""),
+                "UPDATE_COMPLETE");
+        assertFalse(trails.getTrail(REGION, name).recursiveLogging());
+        CfnStackWaits.deleteStack(name, CFN_AUTH);
+    }
+
+    @Test
+    void aTrailWhoseTemplateSaysNothingOfRecursiveLoggingHasIt() {
+        String name = "cfn-trail-recursive-default-" + Long.toString(System.nanoTime(), 36);
+        deploy("CreateStack", name, trailTemplate(name, "bucket-a", ""), "CREATE_COMPLETE");
+        assertTrue(trails.getTrail(REGION, name).recursiveLogging());
         CfnStackWaits.deleteStack(name, CFN_AUTH);
     }
 
