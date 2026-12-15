@@ -4,9 +4,8 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, IAM API calls, SQS
-control plane calls, Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some
-EC2 calls to the trail's
-destination bucket as gzipped JSON log files at the
+control plane calls, Secrets Manager, KMS, CloudWatch Logs, Lambda, CloudWatch and SNS API calls, DynamoDB control
+plane calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -106,7 +105,7 @@ A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
 ## Encryption and CloudWatch Logs settings
 
-`CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).
+`CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. Log files are not encrypted, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused); the log group and the topic receive what the trail delivers ([CloudWatch Logs and SNS delivery](#cloudwatch-logs-and-sns-delivery)).
 
 ## S3 Hook Coverage
 
@@ -450,6 +449,47 @@ Not recorded:
 
 - `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
 - A data event IAM enforcement refuses.
+## CloudWatch Coverage
+
+"CloudWatch supports logging the following actions as events in CloudTrail log files"
+([CloudWatch User Guide](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/logging_cw_api_calls.html)).
+Floci records those calls (`cloudwatch-cloudtrail-events.json`) under their own names, with `DeleteAlarms` for the
+guide's `DeleteAlarmActions`, which is no CloudWatch action, whether they are made over the Query protocol, JSON or
+CBOR. The metric calls (`PutMetricData`, `GetMetricData`, `GetMetricStatistics`, `ListMetrics`) are data events and are
+not recorded here.
+
+- `eventSource` is `monitoring.amazonaws.com`. `requestParameters` are the request's members with a lower first letter,
+  typed as botocore's CloudWatch model types them, a list as a JSON array (`"alarmNames": ["cpu-mon"]`,
+  `"threshold": 80.0`), read from a Query form or a JSON body alike.
+- `responseElements` is the answer in the same form; `null` for a read-only call (`DescribeAlarms`), a call that answers
+  nothing (`PutMetricAlarm`, `DeleteAlarms`, `SetAlarmState`) and a failed one.
+- A failed call keeps its members, under the code it answered (`ResourceNotFound`); a call IAM enforcement refuses is
+  recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as `DescribeAlarms` (2025, 2026) and `DeleteAlarms` (2024) records show none. A
+  `ListDashboards` AWS Resource Explorer makes names `AWS::CloudWatch::Metric`; such calls are not emulated.
+
+## SNS Coverage
+
+"AWS SNS logs the following SNS control plane operations to CloudTrail as management events"
+([SNS Developer Guide](https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html)). Floci records those
+calls (`sns-cloudtrail-events.json`) under their own names, whether they are made over the Query protocol or JSON.
+`Publish` and `PublishBatch` are data events and are not recorded here.
+
+- `eventSource` is `sns.amazonaws.com`. `requestParameters` are the request's members with a lower first letter, typed
+  as botocore's SNS model types them (`"name": "alerts"`, `"returnSubscriptionArn": true`), read from a Query form or a
+  JSON body alike. The address an email subscription names is written `"endpoint": "REDACTED"`.
+- `responseElements` is the answer in the same form (`"topicArn"`, `"subscriptionArn"`); `null` for a read-only call
+  (`ListTopics`, `GetTopicAttributes`), a call that answers nothing (`DeleteTopic`, `SetTopicAttributes`) and a failed
+  one.
+- A failed call keeps its members, under the name of the error shape that answers its code (`NotFoundException`); a
+  call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
+- `resources` names the topic a `GetTopicAttributes` that failed with `NotFoundException` asked for, as
+  `[{"accountId": ..., "type": "AWS::SNS::Topic", "ARN": ...}]`, as a 2026 record of that call does. The other
+  records carry none, a successful `GetTopicAttributes` included, as 2024 and 2025 records of `GetTopicAttributes`,
+  `CreateTopic`, `Subscribe` and `ListTopics` do.
+- "When you aren't logged in to Amazon Web Services (unauthenticated mode), CloudTrail does not log the
+  `ConfirmSubscription` or `Unsubscribe` actions": following a confirmation or unsubscribe link without credentials
+  leaves no record.
 
 ## EventBridge delivery
 
@@ -473,6 +513,27 @@ trails select it:
 - Delivery runs in the background on two workers with a bounded queue of 256 events, so a slow target never holds the
   call. It is best effort: a full queue drops the event, and an emulator reset discards queued events and waits up to
   30 seconds for active deliveries before storage is cleared.
+
+## CloudWatch Logs and SNS delivery
+
+Each log file a trail writes to its bucket is also sent to the trail's log group and its topic, when it names them:
+
+- **CloudWatch Logs**
+  ([CloudTrail User Guide](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html)):
+  each record is one event of the stream `<account_ID>_CloudTrail_<trail_region>`, created when missing, which a
+  multi-Region trail's records from every Region share. The event's message is the record and its timestamp the time
+  of delivery. CloudTrail writes them as the trail's `CloudWatchLogsRoleArn`: with IAM enforcement on, the role must
+  trust `cloudtrail.amazonaws.com` and allow `logs:CreateLogStream` and `logs:PutLogEvents` on the stream. A record over
+  256 KB is not sent. The log group's metric filters and subscription filters see the events as any others.
+- **SNS**
+  ([CloudTrail User Guide](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/configure-sns-notifications-for-cloudtrail.html)):
+  one notification for each log file, whose `Message` is `{"s3Bucket": "<bucket>", "s3ObjectKey": ["AWSLogs/..."]}`, to
+  the topic `SnsTopicName` names, by its name in the trail's Region or by its ARN. With IAM enforcement on, the topic's
+  policy must allow `cloudtrail.amazonaws.com` to publish.
+- `GetTrailStatus` reports each one's latest delivery as `LatestCloudWatchLogsDeliveryTime` and
+  `LatestNotificationTime`, and a delivery that failed or was refused as `LatestCloudWatchLogsDeliveryError` and
+  `LatestNotificationError` (`AccessDeniedException: ...`, `AuthorizationError: ...`, or the error the service answered),
+  until a delivery succeeds.
 
 ## Management events and selectors
 

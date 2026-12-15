@@ -82,6 +82,17 @@ public class CloudWatchMetricsJsonHandler {
     private final ObjectMapper objectMapper;
     private final OTelEnrichmentService otelEnrichment;
     private final ResourceMetricsConfigurationService resourceMetrics;
+    private final CloudWatchCloudTrailEvents cloudTrailEvents;
+
+    public CloudWatchMetricsJsonHandler(CloudWatchMetricsService metricsService,
+                                        CloudWatchDashboardsService dashboardsService,
+                                        CloudWatchMetricStreamsService metricStreamsService,
+                                        ObjectMapper objectMapper,
+                                        OTelEnrichmentService otelEnrichment,
+                                        ResourceMetricsConfigurationService resourceMetrics) {
+        this(metricsService, dashboardsService, metricStreamsService, objectMapper, otelEnrichment, resourceMetrics,
+                null);
+    }
 
     @Inject
     public CloudWatchMetricsJsonHandler(CloudWatchMetricsService metricsService,
@@ -89,16 +100,24 @@ public class CloudWatchMetricsJsonHandler {
                                         CloudWatchMetricStreamsService metricStreamsService,
                                         ObjectMapper objectMapper,
                                         OTelEnrichmentService otelEnrichment,
-                                        ResourceMetricsConfigurationService resourceMetrics) {
+                                        ResourceMetricsConfigurationService resourceMetrics,
+                                        CloudWatchCloudTrailEvents cloudTrailEvents) {
         this.metricsService = metricsService;
         this.dashboardsService = dashboardsService;
         this.metricStreamsService = metricStreamsService;
         this.objectMapper = objectMapper;
         this.otelEnrichment = otelEnrichment;
         this.resourceMetrics = resourceMetrics;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
+    /** Serves a JSON or CBOR call, which CloudTrail records ({@link CloudWatchCloudTrailEvents}). */
     public Response handle(String action, JsonNode request, String region) {
+        return cloudTrailEvents == null ? dispatch(action, request, region)
+                : cloudTrailEvents.recordedJson(action, request, region, () -> dispatch(action, request, region));
+    }
+
+    private Response dispatch(String action, JsonNode request, String region) {
         String normalizedAction = action.substring(0, 1).toUpperCase() + action.substring(1);
         return switch (normalizedAction) {
             case "PutMetricData" -> handlePutMetricData(request, region);
