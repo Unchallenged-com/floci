@@ -43,11 +43,11 @@ import io.floci.aws.services.sns.SnsService;
 import io.floci.aws.services.sqs.SqsCloudTrailEvents;
 import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
-import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.StepFunctionsService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -67,6 +67,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Delivers an EventBridge Scheduler target invocation to the underlying service.
@@ -529,7 +530,7 @@ public class ScheduleInvoker {
             request.setOverrides(ecsJson.parseTaskOverride(overrides));
         }
         Optional<ServiceRoleSessions.Session> session = ecsCloudTrailEvents == null
-                ? Optional.empty() : targetRoleSession(target, region);
+                ? Optional.empty() : roleSession(target.getRoleArn(), region);
         if (session.isEmpty()) {
             ecsService.runTask(request, region);
             return;
@@ -571,46 +572,55 @@ public class ScheduleInvoker {
         }
     }
 
-    /**
-     * Sends {@code payload} to the target's queue. With a role IAM holds, it is sent with a session of the role
-     * ({@link ScheduleRoleSessions}) and its {@code SendMessage} is recorded as that session's data event; without
-     * one, it is sent as before, unrecorded.
-     */
+    /** Sends {@code payload} to the target's queue, in a session of its role as {@link #sendInRoleSession} does. */
     private void deliverToSqs(Target target, String queueUrl, String payload, String messageGroupId, String region) {
-        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
-                ? Optional.empty() : targetRoleSession(target, region);
-        if (session.isEmpty()) {
-            sqsService.sendMessage(queueUrl, payload, null, messageGroupId, null, region);
-            return;
-        }
         ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", payload);
         if (messageGroupId != null) {
             request.put("MessageGroupId", messageGroupId);
         }
-        try {
-            RequestScopes.runOnBehalf(AwsArnUtils.parse(target.getArn()).accountId(), region,
-                    session.get().caller(), () -> {
-                        Message message;
-                        try {
-                            message = sqsService.sendMessage(queueUrl, payload, null, messageGroupId, null, region);
-                        } catch (AwsException e) {
-                            sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
-                            throw e;
-                        }
-                        sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
-                                SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
-                    });
-        } finally {
-            roleSessions.close(session.get());
+        if (!sendInRoleSession(target.getRoleArn(), AwsArnUtils.parse(target.getArn()).accountId(), region, request,
+                () -> SqsJsonHandler.sendMessageAnswer(objectMapper,
+                        sqsService.sendMessage(queueUrl, payload, null, messageGroupId, null, region)))) {
+            sqsService.sendMessage(queueUrl, payload, null, messageGroupId, null, region);
         }
     }
 
-    /** The session of the target's role for one delivery; empty without a role IAM holds. */
-    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target, String region) {
-        if (roleSessions == null || target.getRoleArn() == null) {
+    /**
+     * With a role IAM holds, sends a message to a queue of {@code queueAccount} with {@code send}, which answers
+     * SendMessage's answer, in a session of the role ({@link ScheduleRoleSessions}), and records its
+     * {@code SendMessage}, {@code request} being the request Scheduler makes, as that session's data event. Without
+     * one, sends nothing and answers false, for the caller to send it as before, unrecorded.
+     */
+    private boolean sendInRoleSession(String roleArn, String queueAccount, String region, JsonNode request,
+                                      Supplier<JsonNode> send) {
+        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
+                ? Optional.empty() : roleSession(roleArn, region);
+        if (session.isEmpty()) {
+            return false;
+        }
+        try {
+            RequestScopes.runOnBehalf(queueAccount, region, session.get().caller(), () -> {
+                JsonNode answer;
+                try {
+                    answer = send.get();
+                } catch (AwsException e) {
+                    sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
+                    throw e;
+                }
+                sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, answer, null);
+            });
+        } finally {
+            roleSessions.close(session.get());
+        }
+        return true;
+    }
+
+    /** The session of the target's role {@code roleArn} for one delivery; empty without a role IAM holds. */
+    private Optional<ServiceRoleSessions.Session> roleSession(String roleArn, String region) {
+        if (roleSessions == null || roleArn == null) {
             return Optional.empty();
         }
-        return roleSessions.open(target.getRoleArn(), region);
+        return roleSessions.open(roleArn, region);
     }
 
     private static LaunchType parseLaunchType(String launchType) {
@@ -688,7 +698,12 @@ public class ScheduleInvoker {
                 binaryValuesAsText(request.get("MessageAttributes"));
                 binaryValuesAsText(request.get("MessageSystemAttributes"));
                 requireAllowed(schedule, serviceAction, request, region);
-                sendThroughSqsJson(request, region, scheduleAccountId);
+                String queueAccount = queueUrl == null ? null : SqsService.queueAccount(queueUrl);
+                if (!sendInRoleSession(principal, queueAccount != null ? queueAccount : scheduleAccountId, region,
+                        request, () -> objectMapper.valueToTree(
+                                sendThroughSqsJson(request, region, scheduleAccountId).getEntity()))) {
+                    sendThroughSqsJson(request, region, scheduleAccountId);
+                }
                 LOG.debugv("Scheduler delivered to SQS (universal target): {0}", queueUrl);
             }
             case "lambda:invoke" -> {
@@ -852,9 +867,10 @@ public class ScheduleInvoker {
         }
     }
 
-    private void sendThroughSqsJson(JsonNode request, String region, String accountId) {
+    /** Sends {@code request} as a client's SendMessage, and gives SQS's answer. */
+    private Response sendThroughSqsJson(JsonNode request, String region, String accountId) {
         try {
-            RequestScopes.callAsChecked(accountId, region, () -> sqsJson.handle("SendMessage", request, region));
+            return RequestScopes.callAsChecked(accountId, region, () -> sqsJson.handle("SendMessage", request, region));
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {

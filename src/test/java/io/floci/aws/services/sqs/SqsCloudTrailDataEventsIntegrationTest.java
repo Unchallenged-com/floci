@@ -1,5 +1,6 @@
 package io.floci.aws.services.sqs;
 
+import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -49,6 +52,7 @@ class SqsCloudTrailDataEventsIntegrationTest {
 
     private static final String REGION = "us-east-1";
     private static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     @TestHTTPResource("/")
     static URI baseUri;
@@ -292,21 +296,67 @@ class SqsCloudTrailDataEventsIntegrationTest {
                 {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
                   "Principal":{"Service":"scheduler.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
                 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
-        String schedule = "ct-sched-" + suffix;
-        String at = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC)
-                .format(Instant.now());
-        given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
-                .contentType("application/json").body("""
-                        {"ScheduleExpression":"at(%s)","FlexibleTimeWindow":{"Mode":"OFF"},
-                         "Target":{"Arn":"%s","RoleArn":"%s","Input":"{\\"marker\\":\\"%s\\"}"}}"""
-                        .formatted(at, queueArn, roleArn, suffix))
-                .when().post("/schedules/" + schedule).then().statusCode(200);
-        cleanup.register(() -> given().port(baseUri.getPort())
-                .header("Authorization", auth(account, REGION, "scheduler"))
-                .when().delete("/schedules/" + schedule));
+        scheduleNow(account, "ct-sched-" + suffix, queueArn, roleArn,
+                MAPPER.createObjectNode().put("marker", suffix).toString());
 
         await().atMost(Duration.ofSeconds(40)).until(() -> !named(sqsRecords(account, logs), "SendMessage").isEmpty());
         JsonNode sent = only(sqsRecords(account, logs), "SendMessage");
+        assertScheduleSession(sent, account, role, roleArn);
+        assertThat(sent.path("requestParameters").toString(), equalTo("""
+                {"queueUrl":"%s","messageBody":"%s"}""".formatted(queueUrl, HIDDEN)));
+        assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("responseElements").path("mD5OfMessageBody").asString(), matchesPattern("[0-9a-f]{32}"));
+        assertThat(sent.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+    }
+
+    /**
+     * A universal target's {@code sqs:sendMessage} is the same call of the schedule role's session, with the members
+     * its {@code Input} gives SendMessage. No record of a universal target's call has been published: its identity is
+     * that of the 2026 records of a templated SQS target's {@code SendMessage}.
+     */
+    @Test
+    void aScheduleUniversalTargetSendMessageIsRecordedAsTheScheduleRoleSession() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-schedu-" + suffix;
+        String logs = "ct-sqsu-logs-" + suffix;
+        String queueUrl = createQueue(account, name);
+        String queueArn = "arn:aws:sqs:" + REGION + ":" + account + ":" + name;
+        startTrail(account, "ct-sqsu-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String role = "ct-schedu-role-" + suffix;
+        String roleArn = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/", role, """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                  "Principal":{"Service":"scheduler.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
+        ObjectNode input = MAPPER.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", "secret-" + suffix)
+                .put("DelaySeconds", 0);
+        input.putObject("MessageAttributes").putObject("kind").put("DataType", "String").put("StringValue", "invoice");
+        scheduleNow(account, "ct-schedu-" + suffix, "arn:aws:scheduler:::aws-sdk:sqs:sendMessage", roleArn,
+                input.toString());
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> !named(sqsRecords(account, logs), "SendMessage").isEmpty());
+        JsonNode sent = only(sqsRecords(account, logs), "SendMessage");
+        assertScheduleSession(sent, account, role, roleArn);
+        JsonNode parameters = sent.path("requestParameters");
+        assertThat(parameters.path("queueUrl").asString(), equalTo(queueUrl));
+        assertThat(parameters.path("messageBody").asString(), equalTo(HIDDEN));
+        assertThat(parameters.path("delaySeconds").asInt(-1), equalTo(0));
+        assertThat(parameters.path("messageAttributes").toString(), equalTo("{}"));
+        assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+    }
+
+    /**
+     * Checks that {@code sent} is the call of a session of the schedule's role, as 2026 records of a schedule's
+     * {@code SendMessage} write it: no {@code invokedBy}, and the source address, user agent and {@code tlsDetails}
+     * of a client of SQS's Regional endpoint.
+     */
+    private static void assertScheduleSession(JsonNode sent, String account, String role, String roleArn) {
         JsonNode identity = sent.path("userIdentity");
         assertThat(sent.toString(), identity.path("type").asString(), equalTo("AssumedRole"));
         assertThat(identity.path("arn").asString(),
@@ -320,12 +370,22 @@ class SqsCloudTrailDataEventsIntegrationTest {
                 {"tlsVersion":"TLSv1.3","cipherSuite":"TLS_AES_128_GCM_SHA256",\
                 "clientProvidedHostHeader":"sqs.%s.amazonaws.com"}""".formatted(REGION)));
         assertThat(sent.path("eventCategory").asString(), equalTo("Data"));
-        assertThat(sent.path("requestParameters").toString(), equalTo("""
-                {"queueUrl":"%s","messageBody":"%s"}""".formatted(queueUrl, HIDDEN)));
-        assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
-        assertThat(sent.path("responseElements").path("mD5OfMessageBody").asString(), matchesPattern("[0-9a-f]{32}"));
-        assertThat(sent.path("resources").toString(), equalTo("""
-                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+        assertThat(sent.path("recipientAccountId").asString(), equalTo(account));
+    }
+
+    /** Creates a schedule of {@code account} that fires now and calls {@code targetArn} with {@code input}. */
+    private void scheduleNow(String account, String name, String targetArn, String roleArn, String input) {
+        String at = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC)
+                .format(Instant.now());
+        ObjectNode body = MAPPER.createObjectNode().put("ScheduleExpression", "at(" + at + ")");
+        body.putObject("FlexibleTimeWindow").put("Mode", "OFF");
+        body.putObject("Target").put("Arn", targetArn).put("RoleArn", roleArn).put("Input", input);
+        given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
+                .contentType("application/json").body(body.toString())
+                .when().post("/schedules/" + name).then().statusCode(200);
+        cleanup.register(() -> given().port(baseUri.getPort())
+                .header("Authorization", auth(account, REGION, "scheduler"))
+                .when().delete("/schedules/" + name));
     }
 
     private static String sessionName(JsonNode record) {
