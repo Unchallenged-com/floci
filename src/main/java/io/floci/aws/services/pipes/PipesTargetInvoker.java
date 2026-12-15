@@ -4,9 +4,11 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.services.eventbridge.EventBridgeService;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.lambda.LambdaArnUtils;
 import io.floci.aws.services.lambda.LambdaService;
@@ -16,15 +18,18 @@ import io.floci.aws.services.pipes.model.Pipe;
 import io.floci.aws.services.redshiftdata.RedshiftDataTargetSubmitter;
 import io.floci.aws.services.redshiftdata.RedshiftTargetAuthorizer;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.stepfunctions.StepFunctionsService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.MissingNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -32,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,6 +64,8 @@ public class PipesTargetInvoker {
     private final RedshiftDataTargetSubmitter redshiftSubmitter;
     private final RedshiftTargetAuthorizer redshiftTargetAuthorizer;
     private final ServiceRegistry serviceRegistry;
+    private final PipesRoleSessions roleSessions;
+    private final SqsJsonHandler sqsJsonHandler;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
 
@@ -71,6 +79,8 @@ public class PipesTargetInvoker {
                               RedshiftDataTargetSubmitter redshiftSubmitter,
                               RedshiftTargetAuthorizer redshiftTargetAuthorizer,
                               ServiceRegistry serviceRegistry,
+                              PipesRoleSessions roleSessions,
+                              SqsJsonHandler sqsJsonHandler,
                               ObjectMapper objectMapper,
                               EmulatorConfig config) {
         this.lambdaService = lambdaService;
@@ -82,6 +92,8 @@ public class PipesTargetInvoker {
         this.redshiftSubmitter = redshiftSubmitter;
         this.redshiftTargetAuthorizer = redshiftTargetAuthorizer;
         this.serviceRegistry = serviceRegistry;
+        this.roleSessions = roleSessions;
+        this.sqsJsonHandler = sqsJsonHandler;
         this.objectMapper = objectMapper;
         this.baseUrl = config.effectiveBaseUrl();
     }
@@ -111,7 +123,7 @@ public class PipesTargetInvoker {
         if (AwsArnUtils.isArnFor(targetArn, "lambda")) {
             invokeLambda(targetArn, payload, region);
         } else if (AwsArnUtils.isArnFor(targetArn, "sqs")) {
-            invokeSqs(targetArn, payload, region, tp, event);
+            invokeSqs(pipe, payload, region, tp, event);
         } else if (AwsArnUtils.isArnFor(targetArn, "sns")) {
             invokeSns(targetArn, payload, region);
         } else if (AwsArnUtils.isArnFor(targetArn, "kinesis")) {
@@ -194,15 +206,77 @@ public class PipesTargetInvoker {
         LOG.debugv("Pipe delivered to Lambda: {0}", arn);
     }
 
-    private void invokeSqs(String arn, String payload, String region, JsonNode tp, String event) {
+    private void invokeSqs(Pipe pipe, String payload, String region, JsonNode tp, String event) {
+        String arn = pipe.getTarget();
         String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
         JsonNode sqsParams = tp == null ? MissingNode.getInstance() : tp.path("SqsQueueParameters");
         String groupId = resolveDynamicParameter(text(sqsParams, "MessageGroupId"), event,
                 "target parameter MessageGroupId");
         String dedupId = resolveDynamicParameter(text(sqsParams, "MessageDeduplicationId"), event,
                 "target parameter MessageDeduplicationId");
-        sqsService.sendMessage(queueUrl, payload, 0, groupId, dedupId, region);
+        String sourceMessageId = sourceMessageId(pipe, event);
+        Optional<ServiceRoleSessions.Session> session = sourceMessageId == null || roleSessions == null
+                ? Optional.empty() : roleSessions.openTarget(pipe);
+        if (session.isEmpty()) {
+            sqsService.sendMessage(queueUrl, payload, 0, groupId, dedupId, region);
+        } else {
+            try {
+                sendBatchOfOne(session.get(), arn, queueUrl, sourceMessageId + "-0", payload, groupId, dedupId,
+                        region);
+            } finally {
+                roleSessions.close(session.get());
+            }
+        }
         LOG.debugv("Pipe delivered to SQS: {0}", arn);
+    }
+
+    /**
+     * The id of the SQS message {@code event} is the record of, when the pipe's source is an SQS queue and the event
+     * is that record as it arrived; null otherwise, such as for an event an enrichment produced.
+     */
+    private String sourceMessageId(Pipe pipe, String event) {
+        if (pipe.getSource() == null || !AwsArnUtils.isArnFor(pipe.getSource(), "sqs")) {
+            return null;
+        }
+        try {
+            JsonNode record = objectMapper.readTree(event);
+            return "aws:sqs".equals(JsonNodes.asText(record.path("eventSource"), null))
+                    ? JsonNodes.asText(record.path("messageId"), null) : null;
+        } catch (JacksonException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Sends {@code payload} to the target queue as Pipes does with a session of the pipe's role, as 2026 records of a
+     * pipe's delivery to an SQS queue show it: a {@code SendMessageBatch} of one entry named {@code entryId}, recorded
+     * as the session's data event, invoked by Pipes. An entry SQS fails fails the delivery.
+     */
+    private void sendBatchOfOne(ServiceRoleSessions.Session session, String arn, String queueUrl, String entryId,
+                                String payload, String groupId, String dedupId, String region) {
+        ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl);
+        ObjectNode entry = request.putArray("Entries").addObject().put("Id", entryId).put("MessageBody", payload);
+        if (groupId != null) {
+            entry.put("MessageGroupId", groupId);
+        }
+        if (dedupId != null) {
+            entry.put("MessageDeduplicationId", dedupId);
+        }
+        Response response;
+        try {
+            response = RequestScopes.callOnBehalf(AwsArnUtils.parse(arn).accountId(), region, session.caller(),
+                    () -> sqsJsonHandler.handleApiCall("SendMessageBatch", request, region));
+        } catch (AwsException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AwsException("InternalException", e.getMessage(), 500);
+        }
+        JsonNode failed = objectMapper.valueToTree(response.getEntity()).path("Failed");
+        if (!failed.isEmpty()) {
+            JsonNode failure = failed.get(0);
+            throw new AwsException(JsonNodes.asText(failure.path("Code"), "InternalException"),
+                    JsonNodes.asText(failure.path("Message"), ""), 400);
+        }
     }
 
     private void invokeSns(String arn, String payload, String region) {

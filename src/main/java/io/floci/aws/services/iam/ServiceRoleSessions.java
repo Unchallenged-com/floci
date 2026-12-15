@@ -71,7 +71,16 @@ public class ServiceRoleSessions {
      */
     public Optional<Session> assume(String service, String roleArn, String accountId, String sessionName,
                                     String region) {
-        return open(service, roleArn, accountId, sessionName, region, RECORDED_DURATION_SECONDS, null);
+        return assume(service, roleArn, accountId, sessionName, region, RECORDED_DURATION_SECONDS);
+    }
+
+    /**
+     * As {@link #assume}, for a service whose {@code AssumeRole} asks for {@code durationSeconds}, recorded with it,
+     * such as the 900-second sessions EventBridge Pipes' poller probes a source with.
+     */
+    public Optional<Session> assume(String service, String roleArn, String accountId, String sessionName,
+                                    String region, int durationSeconds) {
+        return open(service, roleArn, accountId, sessionName, region, durationSeconds, null);
     }
 
     /**
