@@ -367,6 +367,33 @@ guide gives without a version where records of its neighbors carry one.
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
 - `Invoke` is a data event, not recorded here.
 
+## Kinesis Coverage
+
+"CloudTrail captures all API calls for Kinesis Data Streams as events"
+([Kinesis Data Streams Developer Guide](https://docs.aws.amazon.com/streams/latest/dev/logging-using-cloudtrail.html)).
+Floci records the management calls it serves (`kinesis-cloudtrail-events.json`): the guide's list and the calls 2026
+records show as management events beside it (`DescribeStreamSummary`, `ListShards`, `TagResource`, `UntagResource`,
+`ListTagsForResource`, `UpdateMaxRecordSize`): one Kinesis ran, one it answered with an error, and, with
+`floci.services.iam.enforcement-enabled`, one IAM enforcement refused. `GetRecords`, `GetShardIterator`, `PutRecord`,
+`PutRecords` and `SubscribeToShard`, which those records write as data events, are not recorded.
+
+- `eventSource` is `kinesis.amazonaws.com`, without `apiVersion`; `readOnly` is `true` for the calls AWS's service
+  reference ([`kinesis.json`](https://servicereference.us-east-1.amazonaws.com/v1/kinesis/kinesis.json)) gives no
+  mutating access level.
+- `requestParameters` and `responseElements` hold the members as botocore's model names and types them
+  (`"streamName"`, `"shardCount": 1`, `kinesis-cloudtrail-shapes.json`). A timestamp is written with a comma after the
+  year in both, as records write `ListShards`'s `"shardFilter": {"timestamp": "Sep 19, 2026, 10:25:04 AM"}` and
+  `RegisterStreamConsumer`'s `"consumerCreationTimestamp"`. `responseElements` is `null` for a read-only call, for a
+  call that answers nothing (`CreateStream`, `AddTagsToStream`) and for a failed one.
+- `resources` names the stream or the consumer the request names: by its ARN, with its `accountId`, as
+  `AWS::Kinesis::Stream` or `AWS::Kinesis::StreamConsumer`; a consumer named by its stream's ARN and its name as
+  `<stream ARN>/consumer/<name>`. A stream named by `StreamName` is written as 2026 records write it, the name in the
+  account's place and no `accountId`: `{"type": "AWS::Kinesis::Stream", "ARN":
+  "arn:aws:kinesis:us-east-1:my-stream:stream/null"}`. `ListStreams` carries none.
+- An error is recorded under its `__type` (`ResourceNotFoundException`) with the request's members; a call IAM
+  enforcement refuses as `AccessDenied` with `"requestParameters": null`, the stream or consumer named in `resources`
+  when the request is JSON.
+
 ## EventBridge delivery
 
 "CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
