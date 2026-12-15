@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -268,6 +269,48 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         }
     }
 
+    /**
+     * Scheduler assumes a schedule's role for every delivery, whatever its target: "An execution role is an IAM role
+     * that EventBridge Scheduler assumes in order to interact with other AWS services on your behalf" (Scheduler
+     * User Guide). A target whose call no recorder writes, such as a Step Functions or an event bus target, still
+     * records the {@code AssumeRole} of its session, as for an SQS or ECS target.
+     */
+    @Test
+    void aScheduleToAnotherTargetRecordsTheAssumeRoleOfTheScheduleRoleSession() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sch-other-" + suffix;
+        String roleArn = role(account, role, SCHEDULER);
+        String machine = stateMachine(account, "sch-other-" + suffix, "STANDARD",
+                role(account, "sch-other-sfn-" + suffix, STATES), """
+                        {"StartAt":"Done","States":{"Done":{"Type":"Pass","End":true}}}""");
+        String bus = "arn:aws:events:" + REGION + ":" + account + ":event-bus/default";
+        String now = atExpression(Instant.now());
+        scheduleTarget(account, "sch-sfn-" + suffix, now, MAPPER.createObjectNode().put("Arn", machine)
+                .put("RoleArn", roleArn).put("Input", "{}"));
+        ObjectNode busTarget = MAPPER.createObjectNode().put("Arn", bus).put("RoleArn", roleArn).put("Input", "{}");
+        busTarget.putObject("EventBridgeParameters").put("Source", "local.schedule").put("DetailType", "Tick");
+        scheduleTarget(account, "sch-bus-" + suffix, now, busTarget);
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> count(account, "AssumeRole") == 2
+                && sfn(account, "ListExecutions", "{\"stateMachineArn\":\"" + machine + "\"}")
+                        .jsonPath().getList("executions").size() == 1);
+        List<JsonNode> assumptions = records(account, "AssumeRole", 2);
+        for (JsonNode record : assumptions) {
+            assertThat(record.path("userIdentity"), equalTo(MAPPER.readTree(
+                    "{\"type\":\"AWSService\",\"invokedBy\":\"" + SCHEDULER + "\"}")));
+            assertThat(record.path("requestParameters").path("roleArn").asString(), equalTo(roleArn));
+            assertThat(record.path("requestParameters").path("roleSessionName").asString(),
+                    matchesPattern("[0-9a-f]{32}"));
+            assertThat(record.path("requestParameters").has("durationSeconds"), equalTo(false));
+        }
+        // One session name for the role, whatever the target, with new credentials for each delivery.
+        assertThat(assumptions.get(1).path("requestParameters").path("roleSessionName"),
+                equalTo(assumptions.get(0).path("requestParameters").path("roleSessionName")));
+        assertThat(assumptions.get(1).path("responseElements").path("credentials").path("accessKeyId"),
+                not(equalTo(assumptions.get(0).path("responseElements").path("credentials").path("accessKeyId"))));
+    }
+
     @Test
     void aStandardExecutionRunTaskIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
         String account = account();
@@ -487,6 +530,19 @@ class CloudTrailServiceRoleSessionIntegrationTest {
                 .formatted(expression, clusterArn, roleArn, taskDefinitionArn);
         given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
                 .contentType("application/json").body(body)
+                .when().post("/schedules/" + name).then().statusCode(200);
+        cleanup.register(() -> given().port(baseUri.getPort())
+                .header("Authorization", auth(account, REGION, "scheduler"))
+                .when().delete("/schedules/" + name));
+    }
+
+    /** Creates a schedule of {@code account} that fires at {@code expression} and calls {@code target}. */
+    private void scheduleTarget(String account, String name, String expression, ObjectNode target) {
+        ObjectNode body = MAPPER.createObjectNode().put("ScheduleExpression", expression);
+        body.putObject("FlexibleTimeWindow").put("Mode", "OFF");
+        body.set("Target", target);
+        given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
+                .contentType("application/json").body(body.toString())
                 .when().post("/schedules/" + name).then().statusCode(200);
         cleanup.register(() -> given().port(baseUri.getPort())
                 .header("Authorization", auth(account, REGION, "scheduler"))
