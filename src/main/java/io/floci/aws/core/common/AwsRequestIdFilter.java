@@ -1,6 +1,8 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.s3.S3RequestTrace;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
@@ -26,6 +28,11 @@ import jakarta.ws.rs.ext.Provider;
  * (e.g. Lambda invoke) or {@code x-amzn-RequestId}, that value is preserved and
  * repeated in the other headers, so every SDK reads the same ID. Otherwise the ID is the request's own
  * ({@link AwsRequestIds}), the one its body and its CloudTrail record carry.
+ *
+ * <p>S3 and S3 Control answer the pair S3 documents instead, "returned in every response that Amazon S3 processes"
+ * (https://docs.aws.amazon.com/AmazonS3/latest/userguide/get-request-ids.html): {@code x-amz-request-id}, and
+ * {@code x-amz-id-2}, an extended request ID of its own ({@link S3RequestTrace}), without {@code x-amzn-RequestId},
+ * as their responses captured in 2026 carry them.
  */
 @Provider
 public class AwsRequestIdFilter implements ContainerResponseFilter {
@@ -47,14 +54,22 @@ public class AwsRequestIdFilter implements ContainerResponseFilter {
     public void filter(ContainerRequestContext requestContext, ContainerResponseContext responseContext) {
         MultivaluedMap<String, Object> headers = responseContext.getHeaders();
 
+        RoutingContext request = currentRequest.getCurrent();
+        Class<?> resourceClass = RoutedResource.resourceClass(resourceInfo);
         // Reuse the same ID across all header variants for this response
         String requestId = existingRequestId(headers);
         if (requestId == null) {
-            requestId = AwsRequestIds.of(currentRequest.getCurrent(), RoutedResource.resourceClass(resourceInfo));
+            requestId = AwsRequestIds.of(request, resourceClass);
         }
 
         if (!headers.containsKey(AMZ_REQUEST_ID)) {
             headers.putSingle(AMZ_REQUEST_ID, requestId);
+        }
+        if (AwsRequestIds.s3Shaped(resourceClass)) {
+            if (!headers.containsKey(AMZ_ID_2)) {
+                headers.putSingle(AMZ_ID_2, S3RequestTrace.of(request).extendedRequestId());
+            }
+            return;
         }
         if (!headers.containsKey(AMZN_REQUEST_ID)) {
             headers.putSingle(AMZN_REQUEST_ID, requestId);

@@ -35,6 +35,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 
 /**
  * The request ID a call is answered with is the {@code requestID} of its CloudTrail record, so that a caller can find
@@ -75,7 +76,7 @@ class CloudTrailRequestIdIntegrationTest {
 
         String createdId = created.header("x-amz-request-id");
         assertThat(createdId, matchesPattern(S3_REQUEST_ID));
-        assertThat(created.header("x-amzn-RequestId"), equalTo(createdId));
+        assertThat(created.header("x-amzn-RequestId"), nullValue());
         assertThat(requestId(lookup(account, "CreateBucket")), equalTo(createdId));
 
         String refusedId = refused.header("x-amz-request-id");
