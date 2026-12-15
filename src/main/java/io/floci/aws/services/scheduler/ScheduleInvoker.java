@@ -159,11 +159,13 @@ public class ScheduleInvoker {
                 LOG.debugv("Scheduler delivered to SQS: {0}", arn);
             }
             case LAMBDA -> {
-                lambdaService.invokeArn(arn, payload.getBytes(), InvocationType.Event);
+                withRoleSession(target.getRoleArn(), targetRegion,
+                        () -> lambdaService.invokeArn(arn, payload.getBytes(), InvocationType.Event));
                 LOG.debugv("Scheduler delivered to Lambda: {0}", arn);
             }
             case SNS -> {
-                snsService.publish(arn, null, payload, "Scheduler", targetRegion);
+                withRoleSession(target.getRoleArn(), targetRegion,
+                        () -> snsService.publish(arn, null, payload, "Scheduler", targetRegion));
                 LOG.debugv("Scheduler delivered to SNS: {0}", arn);
             }
             case ECS_RUN_TASK -> {
@@ -172,12 +174,13 @@ public class ScheduleInvoker {
             }
             case STEP_FUNCTIONS -> {
                 String targetAccount = AwsArnUtils.parse(arn).accountId();
-                RequestScopes.runAs(targetAccount,
-                        () -> stepFunctionsService.startExecution(arn, null, payload, targetRegion));
+                withRoleSession(target.getRoleArn(), targetRegion, () -> RequestScopes.runAs(targetAccount,
+                        () -> stepFunctionsService.startExecution(arn, null, payload, targetRegion)));
                 LOG.debugv("Scheduler started Step Functions execution: {0}", arn);
             }
             case EVENT_BRIDGE -> {
-                deliverToEventBridge(target, payload, targetRegion);
+                withRoleSession(target.getRoleArn(), targetRegion,
+                        () -> deliverToEventBridge(target, payload, targetRegion));
                 LOG.debugv("Scheduler delivered to EventBridge: {0}", arn);
             }
             case UNSUPPORTED ->
@@ -466,6 +469,22 @@ public class ScheduleInvoker {
         }
     }
 
+    /**
+     * Makes a target call no recorder writes, such as Lambda's {@code Invoke}, SNS's {@code Publish} or EventBridge's
+     * {@code PutEvents}, while a session of the target's role {@code roleArn} is open: Scheduler assumes the role for
+     * every delivery, so the session's {@code AssumeRole} is recorded as for a recorded call. The call itself runs as
+     * before, outside the session, so that what it sets off, such as an SNS topic's deliveries, is not taken for the
+     * session's own calls.
+     */
+    private void withRoleSession(String roleArn, String region, Runnable call) {
+        Optional<ServiceRoleSessions.Session> session = roleSession(roleArn, region);
+        try {
+            call.run();
+        } finally {
+            session.ifPresent(open -> roleSessions.close(open));
+        }
+    }
+
     /** The session of the target's role {@code roleArn} for one delivery; empty without a role IAM holds. */
     private Optional<ServiceRoleSessions.Session> roleSession(String roleArn, String region) {
         if (roleSessions == null || roleArn == null) {
@@ -531,8 +550,8 @@ public class ScheduleInvoker {
                 String messageDeduplicationId = text(params, "MessageDeduplicationId");
                 Map<String, MessageAttributeValue> messageAttributes = SnsMessageAttributes.parse(params.path("MessageAttributes"));
                 String snsRegion = AwsArnUtils.regionOrDefault(topicArn != null ? topicArn : targetArn, region);
-                snsService.publish(topicArn, targetArn, null, message, subject, messageAttributes,
-                        messageGroupId, messageDeduplicationId, snsRegion);
+                withRoleSession(principal, region, () -> snsService.publish(topicArn, targetArn, null, message,
+                        subject, messageAttributes, messageGroupId, messageDeduplicationId, snsRegion));
                 LOG.debugv("Scheduler delivered to SNS (universal target): {0}", topicArn);
             }
             case "sqs:sendMessage" -> {
@@ -551,15 +570,15 @@ public class ScheduleInvoker {
             case "redshiftdata:executeStatement" -> {
                 requireRedshiftData();
                 JsonNode executeParams = withoutWait(params);
-                RequestScopes.callAs(scheduleAccountId, region,
-                        () -> redshiftDataService.executeStatement(executeParams, region, principal));
+                withRoleSession(principal, region, () -> RequestScopes.callAs(scheduleAccountId, region,
+                        () -> redshiftDataService.executeStatement(executeParams, region, principal)));
                 LOG.debugv("Scheduler submitted to the Redshift Data API (universal target): {0}", serviceAction);
             }
             case "redshiftdata:batchExecuteStatement" -> {
                 requireRedshiftData();
                 JsonNode batchParams = withoutWait(params);
-                RequestScopes.callAs(scheduleAccountId, region,
-                        () -> redshiftDataService.batchExecuteStatement(batchParams, region, principal));
+                withRoleSession(principal, region, () -> RequestScopes.callAs(scheduleAccountId, region,
+                        () -> redshiftDataService.batchExecuteStatement(batchParams, region, principal)));
                 LOG.debugv("Scheduler submitted to the Redshift Data API (universal target): {0}", serviceAction);
             }
             default -> throw new UnsupportedOperationException(
