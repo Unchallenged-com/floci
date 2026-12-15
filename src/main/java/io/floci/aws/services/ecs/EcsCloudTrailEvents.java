@@ -93,12 +93,26 @@ public class EcsCloudTrailEvents implements CloudTrailEventSource {
      * Records {@code action}, which a service made in process with {@code request} for the current scope's caller,
      * such as the role session an EventBridge rule or a Step Functions execution runs a task with
      * ({@link RequestScopes#runOnBehalf}), which CloudTrail renders it as: answered with {@code answer}, or failed
-     * with {@code error} when it is set.
+     * with {@code error} when it is set. Outside such a scope the call is the service's own and is not recorded.
      */
     public void recordInProcess(String action, JsonNode request, String region, JsonNode answer,
                                 AwsException error) {
+        if (RequestScopes.invokedBy() == null) {
+            return;
+        }
         record(action, request, region, null,
                 error == null ? Response.ok(answer).build() : null, error);
+    }
+
+    /**
+     * Runs {@code call}, the call {@code action} a service makes in process with {@code request}, and records it as
+     * {@link #recordInProcess} does.
+     */
+    public Response recordedInProcess(String action, JsonNode request, String region, Supplier<Response> call) {
+        if (RequestScopes.invokedBy() == null) {
+            return call.get();
+        }
+        return recorded(action, request, region, null, call);
     }
 
     private void record(String action, JsonNode request, String region, String accessKeyId, Response response,

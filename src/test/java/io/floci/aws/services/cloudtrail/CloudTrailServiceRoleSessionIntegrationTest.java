@@ -271,6 +271,64 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         assertInvokedIdentity(record, account, role, roleArn, STATES, "[A-Za-z]{32}");
     }
 
+    @Test
+    void anExecutionEcsSdkCallIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-sdk-ecs-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String clusterArn = cluster(account, "sfn-sdk-ecs-" + suffix);
+        String machine = stateMachine(account, "sfn-sdk-ecs-" + suffix, "STANDARD", roleArn, """
+                {"StartAt":"List","States":{"List":{"Type":"Task",
+                  "Resource":"arn:aws:states:::aws-sdk:ecs:listServices",
+                  "Parameters":{"Cluster":"%s"},"End":true}}}""".formatted(clusterArn));
+
+        String execution = sfn(account, "StartExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("executionArn");
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SUCCEEDED".equals(
+                sfn(account, "DescribeExecution", "{\"executionArn\":\"" + execution + "\"}")
+                        .jsonPath().getString("status")));
+
+        JsonNode record = records(account, "ListServices", 1).getFirst();
+        assertThat(record.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(record.path("eventSource").asString(), equalTo("ecs.amazonaws.com"));
+        assertThat(record.path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
+        assertInvokedIdentity(record, account, role, roleArn, STATES, "[A-Za-z]{32}");
+    }
+
+    @Test
+    void aSyncRunTaskTheExecutionAbortsIsStoppedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-sync-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String clusterArn = cluster(account, "sfn-sync-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sfn-sync-" + suffix);
+        String machine = stateMachine(account, "sfn-sync-" + suffix, "STANDARD", roleArn, """
+                {"StartAt":"Run","States":{"Run":{"Type":"Task","Resource":"arn:aws:states:::ecs:runTask.sync",
+                  "Parameters":{"Cluster":"%s","TaskDefinition":"%s"},"End":true}}}"""
+                .formatted(clusterArn, taskDefinitionArn));
+
+        String execution = sfn(account, "StartExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("executionArn");
+        // ECS runs in mock mode, so the task stays RUNNING and the .sync Task waits on it until the execution stops.
+        await().atMost(Duration.ofSeconds(20)).until(() -> count(account, "RunTask") == 1);
+        sfn(account, "StopExecution", "{\"executionArn\":\"" + execution + "\"}");
+        await().atMost(Duration.ofSeconds(20)).until(() -> count(account, "StopTask") == 1);
+
+        JsonNode run = records(account, "RunTask", 1).getFirst();
+        String session = assertInvoked(run, account, role, roleArn, STATES, "[A-Za-z]{32}");
+        String taskArn = run.path("responseElements").path("tasks").get(0).path("taskArn").asString();
+        JsonNode stop = records(account, "StopTask", 1).getFirst();
+        assertThat(assertInvoked(stop, account, role, roleArn, STATES, "[A-Za-z]{32}"), equalTo(session));
+        assertThat(stop.path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
+        assertThat(stop.path("requestParameters").path("task").asString(), equalTo(taskArn));
+        assertThat(stop.path("requestParameters").path("reason").asString(),
+                equalTo("The Task state in AWS Step Functions execution [" + execution
+                        + "] which was managing this resource was aborted"));
+        assertThat(stop.path("responseElements").path("task").path("taskArn").asString(), equalTo(taskArn));
+    }
+
     /**
      * Checks that {@code record} is a call of a session of {@code role}, invoked by {@code service}, and returns the
      * session's name.
@@ -329,6 +387,14 @@ class CloudTrailServiceRoleSessionIntegrationTest {
             records.addFirst(MAPPER.readTree(event));
         }
         return records;
+    }
+
+    /** How many records of {@code eventName} {@code account}'s event history holds. */
+    private static int count(String account, String eventName) {
+        return CloudTrailRequests.invokeCloudTrail(auth(account, REGION, "cloudtrail"),
+                "LookupEvents", "{\"LookupAttributes\":[{\"AttributeKey\":\"EventName\","
+                        + "\"AttributeValue\":\"" + eventName + "\"}]}")
+                .then().statusCode(200).extract().jsonPath().getList("Events").size();
     }
 
     private static String twoRunTasks(String clusterArn, String taskDefinitionArn) {
