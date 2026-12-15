@@ -7,9 +7,9 @@ import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -43,7 +43,7 @@ import java.util.Optional;
  * every management event.
  */
 @ApplicationScoped
-public class IamCloudTrailEvents implements ManagementEventSource {
+public class IamCloudTrailEvents implements CloudTrailEventSource {
 
     private static final String EVENT_SOURCE = ServicePrincipals.of("iam");
 

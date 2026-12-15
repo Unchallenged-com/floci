@@ -8,9 +8,9 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -50,7 +50,7 @@ import java.util.function.Supplier;
  * carry none, and no record shows it on the others.
  */
 @ApplicationScoped
-public class LogsCloudTrailEvents implements ManagementEventSource {
+public class LogsCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(LogsCloudTrailEvents.class);
     private static final String SERVICE = "logs";

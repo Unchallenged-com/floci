@@ -105,12 +105,13 @@
 # src/main/resources/aws/iam-paginators.json, what each paged IAM list pages by, is generated
 # from botocore's IAM model and paginators by tools/aws/regen_iam_paginators.py.
 # src/main/resources/aws/<service>-cloudtrail-shapes.json, how a CloudTrail record names and types an
-# IAM, STS, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, Organizations, Account or ECS call's members and
-# errors, is generated from botocore's model of the service by tools/aws/regen_<service>_cloudtrail_shapes.py.
+# IAM, STS, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, DynamoDB, DynamoDB Streams, Organizations,
+# Account or ECS call's members and errors, is generated from botocore's model of the service by
+# tools/aws/regen_<service>_cloudtrail_shapes.py.
 # src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch
-# Logs, EC2, Lambda, Organizations, Account and ECS calls CloudTrail records as management events, which of them are
-# read-only and the event names their records give them, is generated from each service guide's list and AWS's
-# service reference by tools/aws/regen_cloudtrail_events.py.
+# Logs, EC2, Lambda, DynamoDB, Organizations, Account and ECS calls CloudTrail records as management events, which of
+# them are read-only and the event names their records give them, is generated from each service guide's list and
+# AWS's service reference by tools/aws/regen_cloudtrail_events.py.
 
 PYTHON ?= python3
 
@@ -430,6 +431,8 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_logs_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_ec2_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_lambda_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_dynamodb_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_dynamodbstreams_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_organizations_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_account_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_ecs_cloudtrail_shapes.py
@@ -733,6 +736,18 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
+	@$(PYTHON) tools/aws/regen_dynamodb_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/dynamodb-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
+	@$(PYTHON) tools/aws/regen_dynamodbstreams_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/dynamodbstreams-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(PYTHON) tools/aws/regen_organizations_cloudtrail_shapes.py --check || { \
 		echo ""; \
 		echo "error: src/main/resources/aws/organizations-cloudtrail-shapes.json is out of date."; \
@@ -852,7 +867,7 @@ IAM_ACTION_RESOURCES_PATHS := src/main/resources/aws/iam-action-resources.json \
 CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/secretsmanager-cloudtrail-events.json src/main/resources/aws/kms-cloudtrail-events.json \
 	src/main/resources/aws/logs-cloudtrail-events.json src/main/resources/aws/ec2-cloudtrail-events.json \
-	src/main/resources/aws/lambda-cloudtrail-events.json \
+	src/main/resources/aws/lambda-cloudtrail-events.json src/main/resources/aws/dynamodb-cloudtrail-events.json \
 	src/main/resources/aws/organizations-cloudtrail-events.json src/main/resources/aws/account-cloudtrail-events.json \
 	src/main/resources/aws/ecs-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \

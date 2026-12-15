@@ -53,6 +53,7 @@ on:
       - 'src/main/resources/aws/logs-cloudtrail-events.json'
       - 'src/main/resources/aws/ec2-cloudtrail-events.json'
       - 'src/main/resources/aws/lambda-cloudtrail-events.json'
+      - 'src/main/resources/aws/dynamodb-cloudtrail-events.json'
       - 'src/main/resources/aws/organizations-cloudtrail-events.json'
       - 'src/main/resources/aws/account-cloudtrail-events.json'
       - 'src/main/resources/aws/ecs-cloudtrail-events.json'
