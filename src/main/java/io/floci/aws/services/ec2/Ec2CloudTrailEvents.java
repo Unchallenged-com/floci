@@ -552,7 +552,8 @@ public class Ec2CloudTrailEvents implements CloudTrailEventSource {
      * DescribeNatGateways ({@code "Filter": {"Name": "state", "Value": [{"content": "pending", "tag": 1},
      * ...], "tag": 1}}, 2026-07-10) write it. A request without members is {@code ""}, as the records
      * of DescribeLaunchTemplates (2025-10-12), EnableSerialConsoleAccess (2024-11-26) and
-     * CreateDefaultVpc (2024-08-18, refused) write it.
+     * CreateDefaultVpc (2024-08-18, refused) write it. A launch template's user data is
+     * {@code "<sensitiveDataRemoved>"} ({@link #hidesUserData}).
      */
     private ObjectNode xmlStyleRequest(String action, Map<String, String> p) {
         ObjectNode request = mapper.createObjectNode();
@@ -580,7 +581,8 @@ public class Ec2CloudTrailEvents implements CloudTrailEventSource {
                 xmlStyleMember(entry, path, at + 2, value);
             }
         } else if (at + 1 == path.length) {
-            node.set(name, typed(value));
+            node.set(name, at > 0 && hidesUserData(path[at - 1], name)
+                    ? mapper.getNodeFactory().textNode(SENSITIVE) : typed(value));
         } else {
             JsonNode child = node.get(name);
             xmlStyleMember(child instanceof ObjectNode object ? object : node.putObject(name), path, at + 1, value);
@@ -615,7 +617,7 @@ public class Ec2CloudTrailEvents implements CloudTrailEventSource {
      * one as {@code ""}, a repeated one as a list, and a value that reads as a number or a boolean as
      * one, as DeleteFlowLogs ({@code "unsuccessful": ""}), CreateFlowLogs
      * ({@code "flowLogIdSet": {"item": ...}}) and ModifySecurityGroupRules ({@code "return": true})
-     * write it.
+     * write it. A launch template's user data is {@code "<sensitiveDataRemoved>"} ({@link #hidesUserData}).
      */
     private ObjectNode xmlStyleResult(String action, String xml) {
         XmlParser.XmlElement root = xml == null ? null : XmlParser.extractElementTree(xml, action + "Response");
@@ -632,7 +634,9 @@ public class Ec2CloudTrailEvents implements CloudTrailEventSource {
     private ObjectNode xmlStyleElement(XmlParser.XmlElement element) {
         ObjectNode read = mapper.createObjectNode();
         for (XmlParser.XmlElement child : element.children()) {
-            JsonNode value = child.children().isEmpty() ? typed(child.text()) : xmlStyleElement(child);
+            JsonNode value = hidesUserData(element.name(), child.name())
+                    ? mapper.getNodeFactory().textNode(SENSITIVE)
+                    : child.children().isEmpty() ? typed(child.text()) : xmlStyleElement(child);
             JsonNode previous = read.get(child.name());
             if (previous instanceof ArrayNode list) {
                 list.add(value);
@@ -643,6 +647,19 @@ public class Ec2CloudTrailEvents implements CloudTrailEventSource {
             }
         }
         return read;
+    }
+
+    /**
+     * Whether {@code member} of {@code parent} is a launch template's user data, which botocore's EC2 model
+     * marks sensitive ({@code RequestLaunchTemplateData} and {@code ResponseLaunchTemplateData}'s
+     * {@code UserData}, a {@code SensitiveUserData}) and which 2026 records of CreateLaunchTemplate and
+     * CreateLaunchTemplateVersion write {@code "<sensitiveDataRemoved>"}, in the request
+     * ({@code "LaunchTemplateData": {"UserData": ...}}) as in the answer
+     * ({@code "launchTemplateData": {"userData": ...}}).
+     */
+    private static boolean hidesUserData(String parent, String member) {
+        return "LaunchTemplateData".equals(parent) && "UserData".equals(member)
+                || "launchTemplateData".equals(parent) && "userData".equals(member);
     }
 
     private JsonNode typed(String value) {

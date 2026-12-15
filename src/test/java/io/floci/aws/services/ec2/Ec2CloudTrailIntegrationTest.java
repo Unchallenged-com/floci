@@ -33,8 +33,10 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 
@@ -495,6 +497,59 @@ class Ec2CloudTrailIntegrationTest {
                 .path("MaxResults").asInt(), equalTo(1000));
         assertThat(records.stream().filter(r -> "DescribeBundleTasks".equals(r.path("eventName").asString())).toList(),
                 hasSize(0));
+    }
+
+    @Test
+    void aLaunchTemplatesUserDataIsHidden() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ec2-logs-" + suffix;
+        String name = "ct-lt-" + suffix;
+        startTrail(account, "ct-ec2-" + suffix, logs);
+
+        String templateId = ec2(account, form("Action", "CreateLaunchTemplate", "LaunchTemplateName", name,
+                "LaunchTemplateData.ImageId", IMAGE, "LaunchTemplateData.InstanceType", "t3.nano",
+                "LaunchTemplateData.UserData", "c2VjcmV0"))
+                .statusCode(200).extract().xmlPath()
+                .getString("CreateLaunchTemplateResponse.launchTemplate.launchTemplateId");
+        cleanup.register(() -> ec2(account, form("Action", "DeleteLaunchTemplate", "LaunchTemplateId", templateId)));
+        // A version without user data of its own carries its source version's.
+        ec2(account, form("Action", "CreateLaunchTemplateVersion", "LaunchTemplateId", templateId,
+                "SourceVersion", "1", "VersionDescription", "second",
+                "LaunchTemplateData.InstanceType", "t3.micro")).statusCode(200);
+        ec2(account, form("Action", "CreateLaunchTemplateVersion", "LaunchTemplateId", templateId,
+                "SourceVersion", "1", "VersionDescription", "third", "LaunchTemplateData.UserData", "b3RoZXI="))
+                .statusCode(200);
+
+        List<JsonNode> records = ec2Records(account, logs);
+
+        // As 2026 records of both calls write it: the user data hidden in the request and in the answer.
+        JsonNode created = only(records, "CreateLaunchTemplate");
+        JsonNode createdData = created.path("requestParameters").path("CreateLaunchTemplateRequest")
+                .path("LaunchTemplateData");
+        assertThat(createdData.path("UserData").asString(), equalTo("<sensitiveDataRemoved>"));
+        assertThat(createdData.path("InstanceType").asString(), equalTo("t3.nano"));
+        assertThat(created.toString(), not(containsString("c2VjcmV0")));
+
+        List<JsonNode> versions = records.stream()
+                .filter(record -> "CreateLaunchTemplateVersion".equals(record.path("eventName").asString()))
+                .toList();
+        assertThat(versions, hasSize(2));
+        for (JsonNode version : versions) {
+            JsonNode request = version.path("requestParameters").path("CreateLaunchTemplateVersionRequest");
+            JsonNode answered = version.path("responseElements").path("CreateLaunchTemplateVersionResponse")
+                    .path("launchTemplateVersion").path("launchTemplateData");
+            assertThat(answered.path("userData").asString(), equalTo("<sensitiveDataRemoved>"));
+            assertThat(version.toString(), not(containsString("c2VjcmV0")));
+            assertThat(version.toString(), not(containsString("b3RoZXI=")));
+            if ("third".equals(request.path("VersionDescription").asString())) {
+                assertThat(request.path("LaunchTemplateData").path("UserData").asString(),
+                        equalTo("<sensitiveDataRemoved>"));
+            } else {
+                assertThat(request.path("LaunchTemplateData").has("UserData"), equalTo(false));
+                assertThat(answered.path("instanceType").asString(), equalTo("t3.micro"));
+            }
+        }
     }
 
     @Test

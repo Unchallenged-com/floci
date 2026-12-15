@@ -626,7 +626,9 @@ A record writes a call's members in one of two forms, as every EC2 record from 2
   are left out unless a record shows them.
 - Any other call as its request and answer XML (`{"DescribeVpcEndpointsRequest": {"MaxResults": 1000}}`,
   `{"DeleteFlowLogsRequest": {"FlowLogId": {"content": ..., "tag": 1}}}`, `{"DescribeLaunchTemplatesRequest": ""}`
-  without members).
+  without members). A launch template's user data is written `"<sensitiveDataRemoved>"`, in the request
+  (`"LaunchTemplateData": {"UserData": ...}`) and in the answer (`"launchTemplateData": {"userData": ...}`), as
+  records of `CreateLaunchTemplate` and `CreateLaunchTemplateVersion` from 2026 write it.
 
 These calls are written as their records from 2024 on show them, where they show more than the WSDL says, then as
 an AWS guide's example, then as an older record:
