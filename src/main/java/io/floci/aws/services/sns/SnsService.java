@@ -1349,7 +1349,7 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     public PaginatedResult<Subscription> listSubscriptionsByTopic(String topicArn, String nextToken, String region) {
-        return pageOfList(subscriptionsByTopic(topicArn, region), Subscription::getSubscriptionArn, nextToken,
+        return pageOfList(listSubscriptionsByTopic(topicArn, region), Subscription::getSubscriptionArn, nextToken,
                 "subscriptions:" + topicArn);
     }
 
