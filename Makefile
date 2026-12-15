@@ -164,13 +164,13 @@
 # src/main/resources/aws/iam-paginators.json, what each paged IAM list pages by, is generated
 # from botocore's IAM model and paginators by tools/aws/regen_iam_paginators.py.
 # src/main/resources/aws/<service>-cloudtrail-shapes.json, how a CloudTrail record names and types an
-# IAM, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, DynamoDB, DynamoDB Streams, CloudWatch or SNS call's
-# members and errors, is generated from botocore's model of the service by
+# IAM, SQS, Secrets Manager, KMS, CloudWatch Logs, EC2, Lambda, DynamoDB, DynamoDB Streams, CloudWatch, SNS or
+# EventBridge call's members and errors, is generated from botocore's model of the service by
 # tools/aws/regen_<service>_cloudtrail_shapes.py.
 # src/main/resources/aws/<service>-cloudtrail-events.json, which SQS, Secrets Manager, KMS, CloudWatch
-# Logs, EC2, Lambda, DynamoDB, CloudWatch and SNS calls CloudTrail records as management events, which of them are
-# read-only and the event names their records give them, is generated from each service guide's list and AWS's
-# service reference by
+# Logs, EC2, Lambda, DynamoDB, CloudWatch, SNS and EventBridge calls CloudTrail records as management events, which
+# of them are read-only and the event names their records give them, is generated from each service guide's list and
+# AWS's service reference by
 # tools/aws/regen_cloudtrail_events.py.
 
 PYTHON ?= python3
@@ -531,6 +531,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_dynamodbstreams_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_cloudwatch_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_sns_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_events_cloudtrail_shapes.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -934,6 +935,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}
+	@$(PYTHON) tools/aws/regen_events_cloudtrail_shapes.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/events-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
 	@$(MAKE) --no-print-directory iam-passed-roles-check
 	@$(MAKE) --no-print-directory iam-passed-network-connectors-check
 	@$(MAKE) --no-print-directory iam-tag-on-create-check
@@ -1047,7 +1054,7 @@ CLOUDTRAIL_EVENTS_PATHS := src/main/resources/aws/sqs-cloudtrail-events.json \
 	src/main/resources/aws/logs-cloudtrail-events.json src/main/resources/aws/ec2-cloudtrail-events.json \
 	src/main/resources/aws/lambda-cloudtrail-events.json src/main/resources/aws/dynamodb-cloudtrail-events.json \
 	src/main/resources/aws/cloudwatch-cloudtrail-events.json \
-	src/main/resources/aws/sns-cloudtrail-events.json \
+	src/main/resources/aws/sns-cloudtrail-events.json src/main/resources/aws/events-cloudtrail-events.json \
 	tools/aws/regen_cloudtrail_events.py tools/aws/test_regen_cloudtrail_events.py \
 	tools/aws/regen_iam_action_resources.py
 # The generator reads botocore's models, those of the pinned botocore, through the modules it imports, so they and the

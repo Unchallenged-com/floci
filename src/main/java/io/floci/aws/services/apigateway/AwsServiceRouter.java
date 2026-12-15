@@ -8,6 +8,7 @@ import io.floci.aws.services.cloudwatch.logs.LogsCloudTrailEvents;
 import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsJsonHandler;
 import io.floci.aws.services.cognito.CognitoJsonHandler;
 import io.floci.aws.services.dynamodb.DynamoDbJsonHandler;
+import io.floci.aws.services.eventbridge.EventBridgeCloudTrailEvents;
 import io.floci.aws.services.eventbridge.EventBridgeHandler;
 import io.floci.aws.services.kinesis.KinesisJsonHandler;
 import io.floci.aws.services.kms.KmsJsonHandler;
@@ -50,6 +51,7 @@ public class AwsServiceRouter {
     private final SnsJsonHandler snsHandler;
     private final SnsQueryHandler snsQueryHandler;
     private final EventBridgeHandler eventBridgeHandler;
+    private final EventBridgeCloudTrailEvents eventBridgeCloudTrailEvents;
     private final SsmJsonHandler ssmHandler;
     private final KinesisJsonHandler kinesisHandler;
     private final CloudWatchLogsHandler logsHandler;
@@ -68,6 +70,7 @@ public class AwsServiceRouter {
                             SnsJsonHandler snsHandler,
                             SnsQueryHandler snsQueryHandler,
                             EventBridgeHandler eventBridgeHandler,
+                            EventBridgeCloudTrailEvents eventBridgeCloudTrailEvents,
                             SsmJsonHandler ssmHandler,
                             KinesisJsonHandler kinesisHandler,
                             CloudWatchLogsHandler logsHandler,
@@ -84,6 +87,7 @@ public class AwsServiceRouter {
         this.snsHandler = snsHandler;
         this.snsQueryHandler = snsQueryHandler;
         this.eventBridgeHandler = eventBridgeHandler;
+        this.eventBridgeCloudTrailEvents = eventBridgeCloudTrailEvents;
         this.ssmHandler = ssmHandler;
         this.kinesisHandler = kinesisHandler;
         this.logsHandler = logsHandler;
@@ -169,7 +173,8 @@ public class AwsServiceRouter {
                 case "dynamodb" -> dynamoDbHandler.handle(action, requestBody, region);
                 case "sqs" -> sqsHandler.handle(action, requestBody, region);
                 case "sns" -> snsHandler.handle(action, requestBody, region);
-                case "events" -> eventBridgeHandler.handle(action, requestBody, region);
+                case "events" -> eventBridgeCloudTrailEvents.recorded(action, requestBody, region, null,
+                        () -> eventBridgeHandler.handle(action, requestBody, region));
                 case "ssm" -> caller.roleArn() == null
                         ? ssmHandler.handle(action, requestBody, region, caller.authorization(), null)
                         : ssmHandler.handleAsRole(action, requestBody, region, caller.roleArn());
