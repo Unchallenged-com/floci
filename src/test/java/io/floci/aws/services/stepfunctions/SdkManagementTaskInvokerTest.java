@@ -3,6 +3,7 @@ package io.floci.aws.services.stepfunctions;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.ServiceRegistry;
+import io.floci.aws.services.ecs.EcsCloudTrailEvents;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.lambda.LambdaController;
 import io.floci.aws.services.secretsmanager.SecretsManagerJsonHandler;
@@ -25,7 +26,7 @@ class SdkManagementTaskInvokerTest {
     private final LambdaController lambda = mock(LambdaController.class);
     private final ServiceRegistry registry = mock(ServiceRegistry.class);
     private final SdkManagementTaskInvoker invoker = new SdkManagementTaskInvoker(ecs,
-            lambda, mock(SecretsManagerJsonHandler.class), registry, mapper);
+            new EcsCloudTrailEvents(null, null, null, mapper), lambda, mock(SecretsManagerJsonHandler.class), registry, mapper);
 
     /**
      * The Lambda request a task sends, as the API models it: the mapping's UUID, its path label, from the task's
