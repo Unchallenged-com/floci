@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Delivers an EventBridge Scheduler target invocation to the underlying service.
@@ -397,7 +398,7 @@ public class ScheduleInvoker {
         String startedBy = ecs.getGroup() != null ? ecs.getGroup() : "scheduler";
         NetworkConfiguration network = ecsNetworkConfiguration(ecs.getNetworkConfiguration());
         Optional<ServiceRoleSessions.Session> session = ecsCloudTrailEvents == null
-                ? Optional.empty() : targetRoleSession(target, region);
+                ? Optional.empty() : roleSession(target.getRoleArn(), region);
         if (session.isEmpty()) {
             ecsService.runTask(target.getArn(), ecs.getTaskDefinitionArn(), count, launchType, null, startedBy,
                     List.of(), network, region);
@@ -424,46 +425,53 @@ public class ScheduleInvoker {
         }
     }
 
-    /**
-     * Sends {@code payload} to the target's queue. With a role IAM holds, it is sent with a session of the role
-     * ({@link ScheduleRoleSessions}) and its {@code SendMessage} is recorded as that session's data event; without
-     * one, it is sent as before, unrecorded.
-     */
+    /** Sends {@code payload} to the target's queue, as {@link #sendMessage} does. */
     private void deliverToSqs(Target target, String queueUrl, String payload, String messageGroupId, String region) {
-        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
-                ? Optional.empty() : targetRoleSession(target, region);
-        if (session.isEmpty()) {
-            sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
-            return;
-        }
         ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", payload);
         if (messageGroupId != null) {
             request.put("MessageGroupId", messageGroupId);
         }
+        sendMessage(target.getRoleArn(), AwsArnUtils.parse(target.getArn()).accountId(), region, request,
+                () -> sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region));
+    }
+
+    /**
+     * Sends a message to a queue of {@code queueAccount} with {@code send}, {@code request} being the SendMessage
+     * request Scheduler makes. With a role IAM holds, it is sent with a session of the role
+     * ({@link ScheduleRoleSessions}) and its {@code SendMessage} is recorded as that session's data event; without
+     * one, it is sent as before, unrecorded.
+     */
+    private void sendMessage(String roleArn, String queueAccount, String region, JsonNode request,
+                             Supplier<Message> send) {
+        Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
+                ? Optional.empty() : roleSession(roleArn, region);
+        if (session.isEmpty()) {
+            send.get();
+            return;
+        }
         try {
-            RequestScopes.runOnBehalf(AwsArnUtils.parse(target.getArn()).accountId(), region,
-                    session.get().caller(), () -> {
-                        Message message;
-                        try {
-                            message = sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
-                        } catch (AwsException e) {
-                            sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
-                            throw e;
-                        }
-                        sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
-                                SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
-                    });
+            RequestScopes.runOnBehalf(queueAccount, region, session.get().caller(), () -> {
+                Message message;
+                try {
+                    message = send.get();
+                } catch (AwsException e) {
+                    sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
+                    throw e;
+                }
+                sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
+                        SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
+            });
         } finally {
             roleSessions.close(session.get());
         }
     }
 
-    /** The session of the target's role for one delivery; empty without a role IAM holds. */
-    private Optional<ServiceRoleSessions.Session> targetRoleSession(Target target, String region) {
-        if (roleSessions == null || target.getRoleArn() == null) {
+    /** The session of the target's role {@code roleArn} for one delivery; empty without a role IAM holds. */
+    private Optional<ServiceRoleSessions.Session> roleSession(String roleArn, String region) {
+        if (roleSessions == null || roleArn == null) {
             return Optional.empty();
         }
-        return roleSessions.open(target.getRoleArn(), region);
+        return roleSessions.open(roleArn, region);
     }
 
     private static LaunchType parseLaunchType(String launchType) {
@@ -534,8 +542,10 @@ public class ScheduleInvoker {
                 String messageDeduplicationId = text(params, "MessageDeduplicationId");
                 Map<String, MessageAttributeValue> messageAttributes =
                         parseUniversalSqsMessageAttributes(params.path("MessageAttributes"));
-                sqsService.sendMessage(queueUrl, body, 0, messageGroupId, messageDeduplicationId,
-                        messageAttributes, region);
+                String queueAccount = queueUrl == null ? null : SqsService.queueAccount(queueUrl);
+                sendMessage(principal, queueAccount != null ? queueAccount : scheduleAccountId, region, params,
+                        () -> sqsService.sendMessage(queueUrl, body, 0, messageGroupId, messageDeduplicationId,
+                                messageAttributes, region));
                 LOG.debugv("Scheduler delivered to SQS (universal target): {0}", queueUrl);
             }
             case "redshiftdata:executeStatement" -> {

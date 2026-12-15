@@ -126,9 +126,10 @@ target is encoded as a JSON string field.
 
 ## Targets in CloudTrail
 
-An ECS or SQS target whose `RoleArn` IAM holds is called as a session of that role, opened for the delivery by an
-`AssumeRole` and named by 32 hexadecimal digits, the same for every schedule with the role; CloudTrail records the
-`AssumeRole`, and the `RunTask`, or the `SendMessage` data event, as that session's call
+An ECS or SQS target, or an `aws-sdk:sqs:sendMessage` universal target, whose `RoleArn` IAM holds is called as a
+session of that role, opened for the delivery by an `AssumeRole` and named by 32 hexadecimal digits, the same for
+every schedule with the role; CloudTrail records the `AssumeRole`, and the `RunTask`, or the `SendMessage` data event,
+as that session's call
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
 A target whose role IAM does not hold is called as before, unrecorded.
 

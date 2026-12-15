@@ -149,7 +149,7 @@ call is recorded as that session's, made through the service:
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
-| EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
+| EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery | an ECS target's `RunTask`; the `SendMessage` (a data event) of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
@@ -160,7 +160,9 @@ recorded as the session's own, as 2026 records of a schedule's `SendMessage` wri
 `invokedBy`; `sourceIPAddress` is `floci.services.scheduler.target-call-source-ip` (by default `192.0.2.10`, an
 address reserved for documentation, where those records hold an address of AWS's); `userAgent` is
 `AmazonEventBridgeScheduler aws-sdk-java/2.50.3`, the start of those records' agent; and `tlsDetails` are
-`TLSv1.3`, `TLS_AES_128_GCM_SHA256` and the endpoint's host (`sqs.us-east-1.amazonaws.com`).
+`TLSv1.3`, `TLS_AES_128_GCM_SHA256` and the endpoint's host (`sqs.us-east-1.amazonaws.com`). No record of a
+universal target's call has been published; an `aws-sdk:sqs:sendMessage` target's `SendMessage` is recorded the same
+way, with the members its `Input` gives the call.
 
 EventBridge's `AssumeRole` of each session is recorded in the role's account, before the calls the session makes, as
 2026 records of a rule's deliveries write it:
@@ -397,7 +399,7 @@ Not recorded:
   carries that protocol's member names, so its request cannot be read as the model's members. A control plane call
   IAM enforcement refuses is recorded whichever protocol it uses; a data plane call only over the JSON protocol.
 - A call another service makes for the caller, such as a Step Functions task or an API Gateway integration, but for
-  an EventBridge rule's `SendMessage` to a target with a role
+  the `SendMessage` of an EventBridge rule or an EventBridge Scheduler schedule to a target with a role
   ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)).
 
 ## Secrets Manager Coverage
