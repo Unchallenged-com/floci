@@ -3010,6 +3010,14 @@ public interface EmulatorConfig {
          */
         @WithDefault("10")
         long tickIntervalSeconds();
+
+        /**
+         * The {@code sourceIPAddress} CloudTrail records for the calls Scheduler makes to a schedule's target with
+         * the schedule's role, which come from an address of AWS's own. Defaults to an address of 192.0.2.0/24,
+         * reserved for documentation (RFC 5737).
+         */
+        @WithDefault("192.0.2.10")
+        String targetCallSourceIp();
     }
 
     interface CloudWatchLogsServiceConfig {

@@ -18,6 +18,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -53,6 +55,7 @@ class CloudTrailServiceRoleSessionIntegrationTest {
     private static final String REGION = "us-east-1";
     private static final String EVENTS = "events.amazonaws.com";
     private static final String STATES = "states.amazonaws.com";
+    private static final String SCHEDULER = "scheduler.amazonaws.com";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     @TestHTTPResource("/")
@@ -195,6 +198,74 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         assertThat(assumptions.get(1).path("responseElements").path("credentials").path("accessKeyId"),
                 not(equalTo(assumptions.get(0).path("responseElements").path("credentials").path("accessKeyId"))));
         assertThat(assumptions.get(1).path("sharedEventID"), not(equalTo(assumptions.get(0).path("sharedEventID"))));
+    }
+
+    /**
+     * A schedule's target call is the call of a session of the schedule's role, as 2026 records of a schedule's
+     * {@code SendMessage} write it: the role's session with its key, named by 32 hexadecimal digits, one name for each
+     * role whatever the schedule, with no {@code invokedBy}, and the source address, user agent and
+     * {@code tlsDetails} of a client of the target's Regional endpoint. Each session is opened by an
+     * {@code AssumeRole} Scheduler makes in its own name, recorded as those records write it, without
+     * {@code durationSeconds}; creating a schedule records none.
+     */
+    @Test
+    void aScheduleRunTaskIsRecordedAsTheScheduleRoleSessionOpenedByAnAssumeRole() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sch-ecs-" + suffix;
+        String roleArn = role(account, role, SCHEDULER);
+        String clusterArn = cluster(account, "sch-ecs-" + suffix);
+        String otherClusterArn = cluster(account, "sch-ecs-other-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sch-ecs-" + suffix);
+        String now = atExpression(Instant.now());
+        schedule(account, "sch-ecs-" + suffix, now, clusterArn, roleArn, taskDefinitionArn);
+        schedule(account, "sch-ecs-other-" + suffix, now, otherClusterArn, roleArn, taskDefinitionArn);
+        String tomorrow = atExpression(Instant.now().plus(Duration.ofDays(1)));
+        schedule(account, "sch-ecs-later-" + suffix, tomorrow, clusterArn, roleArn, taskDefinitionArn);
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> count(account, "RunTask") == 2);
+        List<JsonNode> runs = runTasks(account, 2);
+        List<JsonNode> assumptions = records(account, "AssumeRole", 2);
+        List<String> clusters = new ArrayList<>();
+        for (JsonNode run : runs) {
+            clusters.add(run.path("requestParameters").path("cluster").asString());
+            assertThat(run.path("readOnly").asBoolean(true), equalTo(false));
+            assertSessionCall(run, account, role, roleArn, "ecs." + REGION + ".amazonaws.com");
+            assertThat(run.path("requestParameters").path("taskDefinition").asString(), equalTo(taskDefinitionArn));
+            assertThat(run.path("responseElements").path("tasks").get(0).path("clusterArn").asString(),
+                    equalTo(run.path("requestParameters").path("cluster").asString()));
+        }
+        assertThat(clusters, containsInAnyOrder(clusterArn, otherClusterArn));
+        // One session name for the role, whatever the schedule, with new credentials for each delivery.
+        assertThat(sessionName(runs.get(1)), equalTo(sessionName(runs.get(0))));
+        assertThat(sessionName(runs.get(0)), matchesPattern("[0-9a-f]{32}"));
+        assertThat(runs.get(1).path("userIdentity").path("accessKeyId"),
+                not(equalTo(runs.get(0).path("userIdentity").path("accessKeyId"))));
+
+        for (int i = 0; i < 2; i++) {
+            JsonNode record = assumptions.get(i);
+            JsonNode caller = runs.stream().filter(run -> run.path("userIdentity").path("accessKeyId").equals(
+                    record.path("responseElements").path("credentials").path("accessKeyId")))
+                    .findFirst().orElseThrow().path("userIdentity");
+            assertThat(record.path("userIdentity"), equalTo(MAPPER.readTree(
+                    "{\"type\":\"AWSService\",\"invokedBy\":\"" + SCHEDULER + "\"}")));
+            assertThat(record.path("eventSource").asString(), equalTo("sts.amazonaws.com"));
+            assertThat(record.path("sourceIPAddress").asString(), equalTo(SCHEDULER));
+            assertThat(record.path("userAgent").asString(), equalTo(SCHEDULER));
+            assertThat(record.path("requestParameters"), equalTo(MAPPER.readTree(
+                    "{\"roleArn\":\"" + roleArn + "\",\"roleSessionName\":\"" + sessionName(runs.get(0)) + "\"}")));
+            JsonNode credentials = record.path("responseElements").path("credentials");
+            long lifetime = Duration.between(Instant.parse(record.path("eventTime").asString()),
+                    Instant.parse(credentials.path("expiration").asString())).toSeconds();
+            assertThat(lifetime >= 3599 && lifetime <= 3601, equalTo(true));
+            assertThat(record.path("responseElements").path("assumedRoleUser").path("arn").asString(),
+                    equalTo(caller.path("arn").asString()));
+            assertThat(record.path("resources"), equalTo(MAPPER.readTree("[{\"accountId\":\"" + account
+                    + "\",\"type\":\"AWS::IAM::Role\",\"ARN\":\"" + roleArn + "\"}]")));
+            assertThat(record.path("readOnly").asBoolean(false), equalTo(true));
+            assertThat(record.path("sharedEventID").asString(), matchesPattern("[0-9a-f-]{36}"));
+            assertThat(record.has("tlsDetails"), equalTo(false));
+        }
     }
 
     @Test
@@ -368,6 +439,58 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         assertThat(record.path("recipientAccountId").asString(), equalTo(account));
         assertThat(record.has("errorCode"), equalTo(false));
         return session;
+    }
+
+    /**
+     * Checks that {@code record} is a call of a session of {@code role} made as a client of {@code host}: no
+     * {@code invokedBy}, Scheduler's default source address and its user agent, and {@code tlsDetails}.
+     */
+    private static void assertSessionCall(JsonNode record, String account, String role, String roleArn,
+                                          String host) throws Exception {
+        JsonNode identity = record.path("userIdentity");
+        assertThat(record.toString(), identity.path("type").asString(), equalTo("AssumedRole"));
+        assertThat(identity.path("arn").asString(),
+                matchesPattern("arn:aws:sts::" + account + ":assumed-role/" + role + "/[0-9a-f]{32}"));
+        assertThat(identity.path("accountId").asString(), equalTo(account));
+        assertThat(identity.path("accessKeyId").asString(), matchesPattern("ASIA[A-Z0-9]{16}"));
+        assertThat(identity.path("sessionContext").path("sessionIssuer").path("arn").asString(), equalTo(roleArn));
+        assertThat(identity.path("principalId").asString(), equalTo(identity.path("sessionContext")
+                .path("sessionIssuer").path("principalId").asString() + ":" + sessionName(record)));
+        assertThat(identity.has("invokedBy"), equalTo(false));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo("192.0.2.10"));
+        assertThat(record.path("userAgent").asString(),
+                equalTo("AmazonEventBridgeScheduler aws-sdk-java/2.50.3"));
+        assertThat(record.path("tlsDetails"), equalTo(MAPPER.readTree("""
+                {"tlsVersion":"TLSv1.3","cipherSuite":"TLS_AES_128_GCM_SHA256","clientProvidedHostHeader":"%s"}"""
+                .formatted(host))));
+        assertThat(record.path("recipientAccountId").asString(), equalTo(account));
+        assertThat(record.has("errorCode"), equalTo(false));
+    }
+
+    private static String sessionName(JsonNode record) {
+        String arn = record.path("userIdentity").path("arn").asString();
+        return arn.substring(arn.lastIndexOf('/') + 1);
+    }
+
+    /** The one-time expression that fires at {@code time}, to the second. */
+    private static String atExpression(Instant time) {
+        return "at(" + DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC).format(time)
+                + ")";
+    }
+
+    /** Creates a schedule of {@code account} whose target runs {@code taskDefinitionArn} on {@code clusterArn}. */
+    private void schedule(String account, String name, String expression, String clusterArn, String roleArn,
+                          String taskDefinitionArn) {
+        String body = """
+                {"ScheduleExpression":"%s","FlexibleTimeWindow":{"Mode":"OFF"},
+                 "Target":{"Arn":"%s","RoleArn":"%s","EcsParameters":{"TaskDefinitionArn":"%s","TaskCount":1}}}"""
+                .formatted(expression, clusterArn, roleArn, taskDefinitionArn);
+        given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
+                .contentType("application/json").body(body)
+                .when().post("/schedules/" + name).then().statusCode(200);
+        cleanup.register(() -> given().port(baseUri.getPort())
+                .header("Authorization", auth(account, REGION, "scheduler"))
+                .when().delete("/schedules/" + name));
     }
 
     /** The {@code count} RunTask records of {@code account}'s event history, oldest first. */

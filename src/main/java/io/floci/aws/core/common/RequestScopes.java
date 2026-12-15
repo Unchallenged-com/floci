@@ -101,11 +101,28 @@ public final class RequestScopes {
      * roles used by an AWS service" (CloudTrail userIdentity reference), such as an EventBridge rule target's role or
      * a Step Functions execution role.
      */
-    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy, boolean forwardAccessSession) {
+    public record OnBehalf(String accessKeyId, String sessionToken, String invokedBy, boolean forwardAccessSession,
+                           Client client) {
+
+        /**
+         * The client a service makes its calls as when it calls a service's endpoint as any client would, rather
+         * than as itself: the source address and user agent its calls come with.
+         */
+        public record Client(String sourceIp, String userAgent) {
+        }
 
         /** The session of a role {@code invokedBy} assumed to make its calls. */
         public static OnBehalf serviceRoleSession(String accessKeyId, String sessionToken, String invokedBy) {
-            return new OnBehalf(accessKeyId, sessionToken, invokedBy, false);
+            return new OnBehalf(accessKeyId, sessionToken, invokedBy, false, null);
+        }
+
+        /**
+         * The session of a role {@code invokedBy} assumed to make its calls as {@code client}, a client of the
+         * endpoint it calls, such as EventBridge Scheduler calling a schedule's target.
+         */
+        public static OnBehalf serviceRoleSessionAsClient(String accessKeyId, String sessionToken, String invokedBy,
+                                                          Client client) {
+            return new OnBehalf(accessKeyId, sessionToken, invokedBy, false, client);
         }
     }
 
@@ -119,7 +136,7 @@ public final class RequestScopes {
             return null;
         }
         RequestContext ctx = container.instance(RequestContext.class).get();
-        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy, true);
+        return new OnBehalf(ctx.getAccessKeyId(), ctx.getSessionToken(), invokedBy, true, null);
     }
 
     /**
@@ -188,6 +205,18 @@ public final class RequestScopes {
         return container.instance(RequestContext.class).get().isForwardAccessSession();
     }
 
+    /**
+     * The client the current scope's calls are made as for its caller ({@link OnBehalf#client()}), or null when the
+     * service makes them as itself, for a caller's own request and outside any request.
+     */
+    public static OnBehalf.Client onBehalfClient() {
+        ArcContainer container = Arc.container();
+        if (container == null || !container.isRunning() || !container.requestContext().isActive()) {
+            return null;
+        }
+        return container.instance(RequestContext.class).get().getClient();
+    }
+
     private static <T> T call(String accountId, String region, OnBehalf onBehalf, Callable<T> body)
             throws Exception {
         ArcContainer container = Arc.container();
@@ -210,6 +239,7 @@ public final class RequestScopes {
         String previousSessionToken = alreadyActive ? ctx.getSessionToken() : null;
         String previousInvokedBy = alreadyActive ? ctx.getInvokedBy() : null;
         boolean previousForwardAccessSession = alreadyActive && ctx.isForwardAccessSession();
+        OnBehalf.Client previousClient = alreadyActive ? ctx.getClient() : null;
         boolean previousApiRequest = ctx.isApiRequest();
         ctx.setApiRequest(false);
         try {
@@ -225,6 +255,7 @@ public final class RequestScopes {
                 ctx.setSessionToken(onBehalf.sessionToken());
                 ctx.setInvokedBy(onBehalf.invokedBy());
                 ctx.setForwardAccessSession(onBehalf.forwardAccessSession());
+                ctx.setClient(onBehalf.client());
             }
             return body.call();
         } finally {
@@ -239,6 +270,7 @@ public final class RequestScopes {
                     ctx.setSessionToken(previousSessionToken);
                     ctx.setInvokedBy(previousInvokedBy);
                     ctx.setForwardAccessSession(previousForwardAccessSession);
+                    ctx.setClient(previousClient);
                 }
                 ctx.setApiRequest(previousApiRequest);
             }
