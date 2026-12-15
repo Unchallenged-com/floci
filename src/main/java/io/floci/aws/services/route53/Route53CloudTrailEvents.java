@@ -32,6 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -72,6 +75,9 @@ public class Route53CloudTrailEvents implements ContainerRequestFilter, Containe
     private static final Logger LOG = Logger.getLogger(Route53CloudTrailEvents.class);
     private static final String SERVICE = "route53";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
+    /** How Route 53's records write a timestamp of an answer ({@code "May 1, 2025 11:46:14 AM"}). */
+    private static final DateTimeFormatter RECORD_TIMESTAMP =
+            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
     /** The API version botocore's Route 53 model is, which every answered call's record names. */
     private static final String API_VERSION = "2013-04-01";
     /** The note the page's and the 2025 record's {@code ChangeResourceRecordSets} carry. */
@@ -148,7 +154,7 @@ public class Route53CloudTrailEvents implements ContainerRequestFilter, Containe
                 errorMessage = XmlParser.extractFirst(xml, "Message", null);
             } else if (!readOnly) {
                 result = CloudTrailShapes.of(SERVICE).restXmlResult(call.operation(), xml,
-                        response::getHeaderString);
+                        response::getHeaderString, RECORD_TIMESTAMP);
             }
             ObjectNode note = errorCode == null && "ChangeResourceRecordSets".equals(call.operation())
                     ? mapper.createObjectNode().put("Note", CHANGE_NOTE) : null;

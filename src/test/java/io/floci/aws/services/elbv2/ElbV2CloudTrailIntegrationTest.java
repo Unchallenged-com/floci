@@ -151,8 +151,14 @@ class ElbV2CloudTrailIntegrationTest {
         assertThat(rule.path("responseElements").path("rules").get(0).path("priority").asString(), equalTo("20"));
 
         JsonNode attributes = only(records, "ModifyLoadBalancerAttributes");
-        JsonNode answered = attributes.path("responseElements").path("attributes").get(0);
-        assertThat(answered.path("key").asString(), equalTo("access_logs.s3.prefix"));
+        // The answer carries every attribute of the load balancer, not only the one the request changed.
+        JsonNode answered = null;
+        for (JsonNode attribute : attributes.path("responseElements").path("attributes")) {
+            if ("access_logs.s3.prefix".equals(attribute.path("key").asString())) {
+                answered = attribute;
+            }
+        }
+        assertThat(attributes.toString(), answered != null, equalTo(true));
         // An empty value is written as one, as records of ModifyTargetGroupAttributes since 2024 write it.
         assertThat(answered.toString(), answered.path("value").isString(), equalTo(true));
         assertThat(answered.path("value").asString(), equalTo(""));

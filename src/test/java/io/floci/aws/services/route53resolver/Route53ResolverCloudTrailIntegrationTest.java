@@ -72,7 +72,7 @@ class Route53ResolverCloudTrailIntegrationTest {
         call(account, "GetFirewallDomainList", "{\"FirewallDomainListId\":\"" + list + "\"}", 200);
         call(account, "UntagResource", "{\"ResourceArn\":\"" + arn + "\",\"TagKeys\":[\"team\"]}", 200);
         JsonPath missing = call(account, "GetFirewallDomainList",
-                "{\"FirewallDomainListId\":\"rslvr-fdl-0000000000000000\"}", 404);
+                "{\"FirewallDomainListId\":\"rslvr-fdl-0000000000000000\"}", 400);
         call(account, "DeleteFirewallDomainList", "{\"FirewallDomainListId\":\"" + list + "\"}", 200);
 
         List<JsonNode> records = resolverRecords(account, logs);

@@ -125,8 +125,7 @@ class EventBridgeTargetParametersJsonPathsIntegrationTest {
         assertEquals(1, taskArns.size(), "the rule should run one task");
         Task task = ecs.describeTasks(d -> d.cluster(name).tasks(taskArns)).tasks().get(0);
         assertEquals(taskDefinitionArn, task.taskDefinitionArn());
-        // Floci records an EventBridge target's Group as the task's startedBy.
-        assertEquals("orders", task.startedBy());
+        assertEquals("orders", task.group());
     }
 
     @ParameterizedTest

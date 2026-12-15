@@ -126,7 +126,7 @@ class LogsCloudTrailIntegrationTest {
         String logs = "ct-logs-logs-" + suffix;
         startTrail(account, "ct-logs-" + suffix, logs);
 
-        logs(account, "DescribeDestinations", "{}").statusCode(400);
+        logs(account, "ListLogAnomalyDetectors", "{}").statusCode(400);
         logs(account, "DescribeLogGroups", "{}").statusCode(200);
 
         List<String> recorded = logsRecords(account, logs).stream()

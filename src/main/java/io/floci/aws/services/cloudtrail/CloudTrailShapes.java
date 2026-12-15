@@ -329,17 +329,19 @@ public final class CloudTrailShapes {
     /**
      * The REST-XML answer {@code xml} gave {@code operation}, without the sensitive members: the elements of
      * its document, each read as the member it is named after, then the members the model locates in a
-     * header, read from {@code headers} by the header's name; null for an operation without a result and
-     * for an answer that carries nothing.
+     * header, read from {@code headers} by the header's name, each timestamp written in {@code timestamps};
+     * null for an operation without a result and for an answer that carries nothing.
      */
-    public ObjectNode restXmlResult(String operation, String xml, Function<String, String> headers) {
+    public ObjectNode restXmlResult(String operation, String xml, Function<String, String> headers,
+                                    DateTimeFormatter timestamps) {
         String output = JsonNodes.asText(results.path(operation).path("shape"), "");
         JsonNode shape = shapes.path(output);
         if (!shape.has("members")) {
             return null;
         }
         XmlParser.XmlElement root = xml == null ? null : XmlParser.parseDocumentElementTree(xml);
-        ObjectNode read = root != null && readElement(output, root, QueryStyle.AS_SENT) instanceof ObjectNode body
+        ObjectNode read = root != null && readElement(output, root,
+                new QueryStyle(null, false, timestamps, false)) instanceof ObjectNode body
                 ? body : MAPPER.createObjectNode();
         for (Map.Entry<String, JsonNode> located : shape.path("locations").properties()) {
             JsonNode memberShape = shapes.path(JsonNodes.asText(shape.path("members").path(located.getKey())));
@@ -347,7 +349,7 @@ public final class CloudTrailShapes {
                     ? headers.apply(JsonNodes.asText(located.getValue().path("name"))) : null;
             if (value != null && !JsonNodes.asBoolean(memberShape.path("sensitive"), false)) {
                 read.set(lowerFirst(located.getKey()), scalar(JsonNodes.asText(memberShape.path("type")), value,
-                        RECORD_TIMESTAMP));
+                        timestamps));
             }
         }
         return read.isEmpty() ? null : read;
