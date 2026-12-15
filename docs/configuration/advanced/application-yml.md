@@ -369,6 +369,7 @@ floci:
       prefer-local-images: true
       lifecycle-sweep-enabled: true           # apply repository lifecycle policies in the background
       lifecycle-sweep-interval-seconds: 60
+      registry-auth-enabled: false            # registry requests need a GetAuthorizationToken token, per IAM caller
 ```
 
 ### Initialization hooks

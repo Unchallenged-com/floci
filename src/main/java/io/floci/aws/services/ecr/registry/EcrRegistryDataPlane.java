@@ -14,6 +14,7 @@ import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
+import io.vertx.core.http.HttpServerResponse;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -64,20 +65,34 @@ public class EcrRegistryDataPlane {
             "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
             "te", "trailers", "transfer-encoding", "upgrade");
 
+    /**
+     * The routing context key of the {@link EcrRegistryTokens.RegistryCaller} an authenticated registry request is
+     * made as, which a record of the request names as its caller.
+     */
+    public static final String REGISTRY_CALLER = "floci.ecr.registryCaller";
+    /** The challenge's service, as ECR's registry names it: {@code Basic realm="...",service="ecr.amazonaws.com"}. */
+    private static final String CHALLENGE_SERVICE = "ecr.amazonaws.com";
+    /** The body ECR's registry answers its challenge with, 15 bytes of {@code text/plain}. */
+    private static final String NOT_AUTHORIZED = "Not Authorized\n";
+    private static final String TOKEN_EXPIRED = "Your authorization token has expired. Reauthenticate and try again.";
+
     private final EcrRegistryManager registryManager;
     private final EcrService ecrService;
     private final EmulatorConfig config;
     private final Vertx vertx;
+    private final EcrRegistryTokens registryTokens;
 
     @Inject
     public EcrRegistryDataPlane(EcrRegistryManager registryManager,
                                 EcrService ecrService,
                                 EmulatorConfig config,
-                                Vertx vertx) {
+                                Vertx vertx,
+                                EcrRegistryTokens registryTokens) {
         this.registryManager = registryManager;
         this.ecrService = ecrService;
         this.config = config;
         this.vertx = vertx;
+        this.registryTokens = registryTokens;
     }
 
     void register(@Observes Router router) {
@@ -91,6 +106,10 @@ public class EcrRegistryDataPlane {
                 config.services().ecr().uriStyle());
         if (request.isEmpty() || !config.services().ecr().enabled()) {
             context.next();
+            return;
+        }
+
+        if (registryTokens.enabled() && !authenticated(context, request.get())) {
             return;
         }
 
@@ -120,6 +139,45 @@ public class EcrRegistryDataPlane {
         } else {
             resolveAfterTheCatalogThenAdmit(context, registryRequest, isWrite);
         }
+    }
+
+    /**
+     * Admits a request whose {@code Authorization} header carries a live token for the registry's Region, recording the
+     * caller it names, and answers any other as ECR's registry does: without credentials, its challenge,
+     * {@code 401} with {@code Www-Authenticate: Basic realm="https://<registry host>/",service="ecr.amazonaws.com"} and
+     * {@code Not Authorized}; with credentials that are no token, {@code 400 Bad Request}, as {@code docker login}
+     * reports a password with stray bytes ("login attempt to https://...dkr.ecr...amazonaws.com/v2/ failed with
+     * status: 400 Bad Request"); with an expired token, {@code 403} {@code DENIED} "Your authorization token has
+     * expired. Reauthenticate and try again.", which carries no challenge; with a token of another Region,
+     * {@code 403}, as the troubleshooting page names it for "You have authenticated to a different region".
+     */
+    private boolean authenticated(RoutingContext context, RegistryRequest request) {
+        EcrRegistryTokens.Check check = registryTokens.check(context.request().getHeader("Authorization"),
+                request.region());
+        if (check instanceof EcrRegistryTokens.Valid valid) {
+            context.put(REGISTRY_CALLER, valid.caller());
+            return true;
+        }
+        HttpServerResponse response = context.response();
+        if (check instanceof EcrRegistryTokens.Missing) {
+            response.setStatusCode(401)
+                    .putHeader("Content-Type", "text/plain; charset=utf-8")
+                    .putHeader("Docker-Distribution-API-Version", "registry/2.0")
+                    .putHeader("WWW-Authenticate", "Basic realm=\"" + context.request().scheme() + "://"
+                            + RequestHost.of(context.request()) + "/\",service=\"" + CHALLENGE_SERVICE + "\"")
+                    .end(NOT_AUTHORIZED);
+        } else if (check instanceof EcrRegistryTokens.Expired) {
+            response.setStatusCode(403)
+                    .putHeader("Content-Type", "application/json; charset=utf-8")
+                    .putHeader("Docker-Distribution-API-Version", "registry/2.0")
+                    .end(new JsonObject().put("errors", new JsonArray().add(new JsonObject()
+                            .put("code", "DENIED").put("message", TOKEN_EXPIRED))).encode());
+        } else if (check instanceof EcrRegistryTokens.OtherRegion) {
+            response.setStatusCode(403).end();
+        } else {
+            response.setStatusCode(400).end();
+        }
+        return false;
     }
 
     /**
