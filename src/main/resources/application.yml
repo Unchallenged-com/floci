@@ -189,6 +189,7 @@ quarkus:
       - --initialize-at-run-time=io.floci.aws.services.redshift.spectrum.SpectrumMaterializer
       - --initialize-at-run-time=io.floci.aws.services.ecs.exec.EcsExecSessionRegistry
       - --initialize-at-run-time=io.floci.aws.core.common.auth.LocalAwsSigningSession
+      - --initialize-at-run-time=io.floci.aws.services.iam.ServiceRoleSessions
       # Read on first use, so the 1 MB universal target index is not also kept parsed in the image heap.
       - --initialize-at-run-time=io.floci.aws.services.eventbridgev2.UniversalTargets
       # snappy-java (Firehose Snappy/HADOOP_SNAPPY delivery) extracts and loads a
