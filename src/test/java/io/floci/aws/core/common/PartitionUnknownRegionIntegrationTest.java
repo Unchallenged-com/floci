@@ -106,7 +106,7 @@ class PartitionUnknownRegionIntegrationTest {
             .header("Authorization", PartitionMatrix.sigV4Auth(UNKNOWN, "s3"))
         .when().get("/").then().statusCode(400)
             .body(containsString("<Code>AuthorizationHeaderMalformed</Code>"))
-            .body(containsString("the region &apos;" + UNKNOWN + "&apos; is wrong"));
+            .body(containsString("the region '" + UNKNOWN + "' is wrong"));
     }
 
     @Test
