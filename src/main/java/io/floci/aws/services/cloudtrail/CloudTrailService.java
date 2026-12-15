@@ -744,30 +744,17 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (sharedEventId != null) {
                 record.put("sharedEventID", sharedEventId);
             }
-            // A service's call made in process names no credential of its own: it is the scope's caller's.
-            String accessKeyId = in.accessKeyId() == null && invokedBy != null
-                    ? RequestScopes.onBehalfAccessKeyId() : in.accessKeyId();
-            ObjectNode identity = in.userIdentity() != null
-                    ? in.userIdentity().deepCopy() : buildUserIdentity(accessKeyId);
-            String sourceIp = in.sourceIp();
-            String userAgent = in.userAgent();
-            if (invokedBy != null) {
-                if (forwardAccessSession) {
-                    identity.remove("accessKeyId");
-                }
-                identity.put("invokedBy", invokedBy);
-                sourceIp = invokedBy;
-                userAgent = invokedBy;
-            }
-            record.set("userIdentity", identity);
-            if (sharedEventId == null && anonymousCaller(identity)) {
+            Caller caller = caller(in.accessKeyId(), in.userIdentity(), in.sourceIp(), in.userAgent(), invokedBy,
+                    forwardAccessSession);
+            record.set("userIdentity", caller.identity());
+            if (sharedEventId == null && anonymousCaller(caller.identity())) {
                 record.put("sharedEventID", UUID.randomUUID().toString());
             }
-            if (sourceIp != null) {
-                record.put("sourceIPAddress", sourceIp);
+            if (caller.sourceIp() != null) {
+                record.put("sourceIPAddress", caller.sourceIp());
             }
-            if (userAgent != null) {
-                record.put("userAgent", userAgent);
+            if (caller.userAgent() != null) {
+                record.put("userAgent", caller.userAgent());
             }
             if (in.errorCode() != null) {
                 record.put("errorCode", in.errorCode());
@@ -806,6 +793,31 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             LOG.warnv(e, "Failed to record CloudTrail management event {0}", in.eventName());
             return Optional.empty();
         }
+    }
+
+    /** Who a record names as making its call, and from where. */
+    private record Caller(ObjectNode identity, String sourceIp, String userAgent) {
+    }
+
+    /**
+     * The caller a record names, as {@link #emit} renders a call {@code invokedBy}, a service, made rather than its
+     * caller: {@code userIdentity.invokedBy} names the service, which is also the {@code sourceIPAddress} and the
+     * {@code userAgent}, and a forward access session's identity carries no {@code accessKeyId}. A call a service
+     * made in process names no credential of its own: it is the scope's caller's
+     * ({@link RequestScopes#onBehalfAccessKeyId}). {@code userIdentity} is used as given when set.
+     */
+    private Caller caller(String accessKeyId, ObjectNode userIdentity, String sourceIp, String userAgent,
+                          String invokedBy, boolean forwardAccessSession) {
+        String key = accessKeyId == null && invokedBy != null ? RequestScopes.onBehalfAccessKeyId() : accessKeyId;
+        ObjectNode identity = userIdentity != null ? userIdentity.deepCopy() : buildUserIdentity(key);
+        if (invokedBy == null) {
+            return new Caller(identity, sourceIp, userAgent);
+        }
+        if (forwardAccessSession) {
+            identity.remove("accessKeyId");
+        }
+        identity.put("invokedBy", invokedBy);
+        return new Caller(identity, invokedBy, invokedBy);
     }
 
     /**
@@ -900,7 +912,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     /**
      * Records one data event in the log files of every logging trail whose selectors select it, and puts it on
      * EventBridge's default bus when one does ({@link CloudTrailEventBridgeDelivery}). Event history keeps no
-     * data event.
+     * data event. A call a service makes for its caller ({@link RequestScopes#runOnBehalf}) is recorded as
+     * {@link #emit} renders it, as 2026 records of the {@code SendMessage} calls an EventBridge rule makes with its
+     * target's role show it.
      */
     public void emitDataEvent(DataEventInput in) {
         if (store.isEmpty()) {
@@ -908,7 +922,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
-            Supplier<String> callerArn = memoized(() -> buildUserIdentity(in.accessKeyId()).path("arn").asText());
+            String invokedBy = RequestScopes.invokedBy();
+            boolean forwardAccessSession = RequestScopes.forwardAccessSession();
+            Supplier<Caller> caller = memoized(() -> caller(in.accessKeyId(), null, in.sourceIp(), in.userAgent(),
+                    invokedBy, forwardAccessSession));
+            Supplier<String> callerArn = () -> caller.get().identity().path("arn").asText();
             List<DataEventFields> fields = in.resources().stream()
                     .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
                             resource.type(), resource.arn(), callerArn))
@@ -918,7 +936,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (matched.isEmpty()) {
                 return;
             }
-            ObjectNode record = buildDataRecord(in, region);
+            ObjectNode record = buildDataRecord(in, region, caller.get());
             for (MatchedTrail trail : matched) {
                 append(new TrailKey(trail.region(), trail.trail().name(), region), record.deepCopy());
             }
@@ -933,19 +951,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * A data event's record, its members in the order of the SQS guide's {@code SendMessage} example and of
      * the DynamoDB guide's {@code PutItem} one, which carry no {@code tlsDetails} Floci could know.
      */
-    private ObjectNode buildDataRecord(DataEventInput in, String region) {
+    private ObjectNode buildDataRecord(DataEventInput in, String region, Caller caller) {
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
-        record.set("userIdentity", buildUserIdentity(in.accessKeyId()));
+        record.set("userIdentity", caller.identity().deepCopy());
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
         record.put("eventSource", in.eventSource());
         record.put("eventName", in.eventName());
         record.put("awsRegion", region);
-        if (in.sourceIp() != null) {
-            record.put("sourceIPAddress", in.sourceIp());
+        if (caller.sourceIp() != null) {
+            record.put("sourceIPAddress", caller.sourceIp());
         }
-        if (in.userAgent() != null) {
-            record.put("userAgent", in.userAgent());
+        if (caller.userAgent() != null) {
+            record.put("userAgent", caller.userAgent());
         }
         if (in.errorCode() != null) {
             record.put("errorCode", in.errorCode());

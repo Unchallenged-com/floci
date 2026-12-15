@@ -170,14 +170,14 @@ call is recorded as that session's, made through the service:
 
 - `userIdentity` is the session's, as a call signed with an `AssumeRole` session records it (`"type": "AssumedRole"`,
   the role as `sessionContext.sessionIssuer`, the session's `creationDate`, `"mfaAuthenticated": "false"`, its
-  `ASIA` key as `accessKeyId`), with `invokedBy` the service, as 2026 records of an EventBridge rule's `RunTask` and of a
-  Step Functions execution's calls show it.
+  `ASIA` key as `accessKeyId`), with `invokedBy` the service, as 2026 records of an EventBridge rule's `RunTask` and
+  `SendMessage` and of a Step Functions execution's calls show it.
 - `sourceIPAddress` and `userAgent` are the service, and there is no `tlsDetails`, as for
   [the calls CloudFormation makes for a stack](#calls-cloudformation-makes-for-a-stack).
 
 | Service | Role | `invokedBy` | Session | Recorded so far |
 |---|---|---|---|---|
-| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask` |
+| EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
@@ -504,7 +504,9 @@ Not recorded:
 - A call made over SQS's Query protocol (`Action=CreateQueue` in a form body): botocore's SQS model no longer
   carries that protocol's member names, so its request cannot be read as the model's members. A control plane call
   IAM enforcement refuses is recorded whichever protocol it uses; a data plane call only over the JSON protocol.
-- A call another service makes for the caller, such as a Step Functions task or an API Gateway integration.
+- A call another service makes for the caller, such as a Step Functions task or an API Gateway integration, but for
+  an EventBridge rule's `SendMessage` to a target with a role
+  ([Calls a service makes with a role it assumes](#calls-a-service-makes-with-a-role-it-assumes)).
 
 ## Secrets Manager Coverage
 
