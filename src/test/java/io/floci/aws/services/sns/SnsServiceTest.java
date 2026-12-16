@@ -182,7 +182,8 @@ class SnsServiceTest {
     }
 
     @Test
-    void publish_sendsExhaustedSqsSubscriptionDeliveryToConfiguredDlq() throws Exception {
+    void publish_sendsSqsSubscriptionDeliveryRefusedWithClientErrorToConfiguredDlqWithoutRetrying()
+            throws Exception {
         SqsService sqs = mock(SqsService.class);
         SnsService service = new SnsService(new InMemoryStorage<>(), new InMemoryStorage<>(),
                 new RegionResolver(REGION, ACCOUNT), sqs, null);
@@ -201,7 +202,8 @@ class SnsServiceTest {
                 "payload", "subject", REGION);
 
         assertNotNull(messageId, "SNS Publish acceptance is independent of downstream SQS delivery");
-        verify(sqs, times(3)).sendMessage(eq(queueUrl), anyString(), isNull(), isNull(), isNull(), anyMap(),
+        // SNS does not retry a delivery that failed with a client-side error, such as a deleted queue.
+        verify(sqs, times(1)).sendMessage(eq(queueUrl), anyString(), isNull(), isNull(), isNull(), anyMap(),
                 isNull(), eq(ServicePrincipals.of("sns")), eq(REGION));
         ArgumentCaptor<String> deadLetterBody = ArgumentCaptor.forClass(String.class);
         verify(sqs).sendMessage(eq(dlqUrl), deadLetterBody.capture(), isNull(), isNull(), isNull(), anyMap(),
