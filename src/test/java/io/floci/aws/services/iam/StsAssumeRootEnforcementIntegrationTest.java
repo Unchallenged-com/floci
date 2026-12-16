@@ -1,10 +1,12 @@
 package io.floci.aws.services.iam;
 
+import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.OrganizationsRequests;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testing.S3IamEnforcementProfile;
+import io.floci.aws.testing.SqsTestQueue;
 import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -12,6 +14,7 @@ import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -20,6 +23,7 @@ import java.net.URI;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 /**
@@ -41,12 +45,17 @@ class StsAssumeRootEnforcementIntegrationTest {
     private static final String UNLOCKING_MANAGEMENT = "777777777772";
     private static final String TASK_POLICY = "arn:aws:iam::aws:policy/root-task/IAMAuditRootUserCredentials";
     private static final String UNLOCK_BUCKET_POLICY = "arn:aws:iam::aws:policy/root-task/S3UnlockBucketPolicy";
+    private static final String QUEUE_UNLOCKING_MANAGEMENT = "777777777773";
+    private static final String UNLOCK_QUEUE_POLICY = "arn:aws:iam::aws:policy/root-task/SQSUnlockQueuePolicy";
 
     @TestHTTPResource("/")
     static URI baseUri;
 
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
+
+    @Inject
+    SqsService sqsService;
 
     @BeforeAll
     static void configureRestAssured() {
@@ -121,6 +130,54 @@ class StsAssumeRootEnforcementIntegrationTest {
         given().filter(owner).get("/" + bucket + "/object.txt").then().statusCode(200);
     }
 
+    /**
+     * The task the IAM User Guide gives {@code SQSUnlockQueuePolicy}: "view and delete an Amazon Simple Queue Service
+     * resource-based policy that denies all principals from accessing an Amazon SQS queue", with ListQueues,
+     * GetQueueUrl, GetQueueAttributes and SetQueueAttributes. The queue policy has no say on those calls of the
+     * queue owner's root; the task policy still refuses the session anything else.
+     */
+    @Test
+    void aPrivilegedSessionDeletesAQueuePolicyThatDeniesEveryone() {
+        String member = memberAccountWithRootSessions(QUEUE_UNLOCKING_MANAGEMENT);
+        SqsTestQueue queue = SqsTestQueue.create(sqsService, member, "us-east-1", "locked-out-");
+        cleanup.register(queue::delete);
+        queue.setPolicy("""
+                {"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*",
+                 "Action":"sqs:*","Resource":"%s"}]}
+                """.formatted(queue.arn()));
+        String userName = "locked-out-" + UUID.randomUUID();
+        String memberAuthorization = EnforcementFixtures.auth(member, "iam");
+        String owner = EnforcementFixtures
+                .createUser(cleanup, baseUri.getPort(), memberAuthorization, userName).accessKeyId();
+        EnforcementFixtures.putUserPolicy(baseUri.getPort(), memberAuthorization, userName, "sqs-admin",
+                "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
+                        + "\"Action\":\"sqs:*\",\"Resource\":\"*\"}]}");
+        queueCall(owner, null, "SetQueueAttributes", queue)
+                .formParam("Attribute.1.Name", "Policy").formParam("Attribute.1.Value", "")
+                .post("/").then().statusCode(403);
+
+        ExtractableResponse<Response> session = privilegedSession(member,
+                callerWithAssumeRoot(QUEUE_UNLOCKING_MANAGEMENT), UNLOCK_QUEUE_POLICY);
+        String accessKeyId = session.path("AssumeRootResponse.AssumeRootResult.Credentials.AccessKeyId");
+        String sessionToken = session.path("AssumeRootResponse.AssumeRootResult.Credentials.SessionToken");
+
+        queueCall(accessKeyId, sessionToken, "SendMessage", queue).formParam("MessageBody", "hello")
+                .post("/").then().statusCode(403);
+        given().header("Authorization", EnforcementFixtures.auth(accessKeyId, "sqs"))
+                .header("X-Amz-Security-Token", sessionToken)
+                .formParam("Action", "GetQueueUrl").formParam("Version", "2012-11-05")
+                .formParam("QueueName", queue.name())
+                .post("/").then().statusCode(200).body(containsString(queue.url()));
+        queueCall(accessKeyId, sessionToken, "GetQueueAttributes", queue).formParam("AttributeName.1", "Policy")
+                .post("/").then().statusCode(200).body(containsString("Deny"));
+        queueCall(accessKeyId, sessionToken, "SetQueueAttributes", queue)
+                .formParam("Attribute.1.Name", "Policy").formParam("Attribute.1.Value", "")
+                .post("/").then().statusCode(200);
+
+        queueCall(owner, null, "SendMessage", queue).formParam("MessageBody", "hello")
+                .post("/").then().statusCode(200);
+    }
+
     /** An organization of {@code management} with one member account and {@code RootSessions} enabled. */
     private String memberAccountWithRootSessions(String management) {
         OrganizationsRequests.request(management, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}")
@@ -164,6 +221,17 @@ class StsAssumeRootEnforcementIntegrationTest {
                 .formParam("TargetPrincipal", member)
                 .formParam("TaskPolicyArn.arn", taskPolicy)
                 .when().post("/").then().statusCode(200).extract();
+    }
+
+    /** An SQS Query call on {@code queue}, with the session token when there is one. */
+    private static RequestSpecification queueCall(String accessKeyId, String sessionToken, String action,
+                                                  SqsTestQueue queue) {
+        RequestSpecification request = given()
+                .header("Authorization", EnforcementFixtures.auth(accessKeyId, "sqs"))
+                .formParam("Action", action)
+                .formParam("Version", "2012-11-05")
+                .formParam("QueueUrl", queue.url());
+        return sessionToken == null ? request : request.header("X-Amz-Security-Token", sessionToken);
     }
 
     private static RequestSpecification privileged(String accessKeyId, String sessionToken, String action) {

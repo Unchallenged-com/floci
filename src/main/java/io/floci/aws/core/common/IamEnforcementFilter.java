@@ -44,6 +44,7 @@ import io.floci.aws.services.s3.S3RequestAuthentication;
 import io.floci.aws.services.s3.S3RequestTrace;
 import io.floci.aws.services.s3.S3ScratchSpace;
 import io.floci.aws.services.s3.S3Service;
+import io.floci.aws.services.sqs.SqsQueuePolicyLockout;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -1422,9 +1423,12 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     .map(ResourcePolicyProvider.ResourcePolicy::policyDocument)
                     .filter(doc -> doc != null && !doc.isBlank())
                     .toList();
+            String policyOwnerAccountId = resourceOwnerAccountId == null ? accountId : resourceOwnerAccountId;
             List<String> effectiveResourcePolicies = policyDocs.isEmpty()
-                    || "s3".equals(credentialScope) && S3BucketPolicyLockout.exempts(action, principal,
-                            resourceOwnerAccountId == null ? accountId : resourceOwnerAccountId)
+                    || "s3".equals(credentialScope)
+                            && S3BucketPolicyLockout.exempts(action, principal, policyOwnerAccountId)
+                    || "sqs".equals(credentialScope)
+                            && SqsQueuePolicyLockout.exempts(action, principal, policyOwnerAccountId)
                     ? null : policyDocs;
 
             ResourceAccountRelationship accountRelationship = resourceOwnerAccountId == null
