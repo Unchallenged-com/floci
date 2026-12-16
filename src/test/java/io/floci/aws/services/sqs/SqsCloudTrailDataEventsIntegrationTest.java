@@ -1,0 +1,282 @@
+package io.floci.aws.services.sqs;
+
+import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.testing.CloudTrailLogFiles;
+import io.floci.aws.testing.CloudTrailRequests;
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.IamEnforcementProfile;
+import io.floci.aws.testing.PartitionCleanup;
+import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.restassured.response.ValidatableResponse;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import tools.jackson.databind.JsonNode;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+import static io.floci.aws.testing.EnforcementFixtures.auth;
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+
+/**
+ * SQS's data plane calls reach a trail's log files as CloudTrail data events when an advanced event selector
+ * selects the {@code AWS::SQS::Queue} resource type, and never the event history. The expected records follow
+ * the SQS guide's {@code SendMessage} example and records captured in 2026.
+ */
+@QuarkusTest
+@TestProfile(IamEnforcementProfile.class)
+class SqsCloudTrailDataEventsIntegrationTest {
+
+    private static final String REGION = "us-east-1";
+    private static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+
+    @TestHTTPResource("/")
+    static URI baseUri;
+
+    @Inject
+    CloudTrailLogWriter writer;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
+    @BeforeAll
+    static void configureRestAssured() {
+        RestAssuredJsonUtils.configureAwsContentTypes();
+    }
+
+    @Test
+    void messageCallsAreRecordedAsDataEventsWithTheirBodiesHidden() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-data-" + suffix;
+        String logs = "ct-sqsd-logs-" + suffix;
+        String queueUrl = createQueue(account, name);
+        String queueArn = "arn:aws:sqs:" + REGION + ":" + account + ":" + name;
+        startTrail(account, "ct-sqsd-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]},
+                  {"Field":"resources.ARN","Equals":["%s"]}]}]""".formatted(queueArn));
+
+        sqs(account, "SendMessage", """
+                {"QueueUrl": "%s", "MessageBody": "secret-%s",
+                 "MessageAttributes": {"kind": {"DataType": "String", "StringValue": "invoice"}}}"""
+                .formatted(queueUrl, suffix)).statusCode(200);
+        String receipt = sqs(account, "ReceiveMessage", """
+                {"QueueUrl": "%s", "MaxNumberOfMessages": 10, "VisibilityTimeout": 120,
+                 "MessageAttributeNames": ["All"], "MessageSystemAttributeNames": ["All"]}"""
+                .formatted(queueUrl)).statusCode(200).extract().path("Messages[0].ReceiptHandle");
+        sqs(account, "ChangeMessageVisibility", """
+                {"QueueUrl": "%s", "ReceiptHandle": "%s", "VisibilityTimeout": 60}"""
+                .formatted(queueUrl, receipt)).statusCode(200);
+        sqs(account, "DeleteMessage", "{\"QueueUrl\": \"" + queueUrl + "\", \"ReceiptHandle\": \"" + receipt + "\"}")
+                .statusCode(200);
+        sqs(account, "SendMessageBatch", """
+                {"QueueUrl": "%s", "Entries": [{"Id": "valid", "MessageBody": "one-%s"},
+                 {"Id": "invalid", "MessageBody": "two-%s", "DelaySeconds": 901}]}"""
+                .formatted(queueUrl, suffix, suffix)).statusCode(200);
+        sqs(account, "GetQueueUrl", "{\"QueueName\": \"" + name + "\"}").statusCode(200);
+        sqs(account, "GetQueueAttributes", """
+                {"QueueUrl": "%s", "AttributeNames": ["QueueArn", "VisibilityTimeout"]}"""
+                .formatted(queueUrl)).statusCode(200);
+        sqs(account, "DeleteMessage", "{\"QueueUrl\": \"" + queueUrl + "\", \"ReceiptHandle\": \"bogus\"}")
+                .statusCode(400);
+
+        List<JsonNode> records = sqsRecords(account, logs);
+
+        JsonNode sent = only(records, "SendMessage");
+        assertThat(sent.path("eventCategory").asString(), equalTo("Data"));
+        assertThat(sent.path("managementEvent").asBoolean(), equalTo(false));
+        assertThat(sent.path("eventType").asString(), equalTo("AwsApiCall"));
+        assertThat(sent.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(sent.path("awsRegion").asString(), equalTo(REGION));
+        assertThat(sent.path("recipientAccountId").asString(), equalTo(account));
+        assertThat(sent.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(sent.path("userAgent").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("userIdentity").path("accountId").asString(), equalTo(account));
+        assertThat(sent.path("requestParameters").path("queueUrl").asString(), equalTo(queueUrl));
+        // The guide's example and 2026 records hide the body; a record of 2026 keeps the attributes as {}.
+        assertThat(sent.path("requestParameters").path("messageBody").asString(), equalTo(HIDDEN));
+        assertThat(sent.path("requestParameters").path("messageAttributes").toString(), equalTo("{}"));
+        assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("responseElements").path("mD5OfMessageBody").asString(), not(emptyOrNullString()));
+        assertThat(sent.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+        assertThat(sent.toString().contains("secret-" + suffix), equalTo(false));
+        assertThat(sent.toString().contains("invoice"), equalTo(false));
+
+        JsonNode received = only(records, "ReceiveMessage");
+        assertThat(received.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(received.path("responseElements").isNull(), equalTo(true));
+        assertThat(received.path("requestParameters").path("maxNumberOfMessages").asInt(), equalTo(10));
+        assertThat(received.path("requestParameters").path("messageAttributeNames").toString(),
+                equalTo("[\"" + HIDDEN + "\"]"));
+        assertThat(received.path("requestParameters").path("messageSystemAttributeNames").toString(),
+                equalTo("[\"All\"]"));
+
+        JsonNode changed = only(records, "ChangeMessageVisibility");
+        assertThat(changed.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(changed.path("requestParameters").path("receiptHandle").asString(), equalTo(receipt));
+        assertThat(changed.path("requestParameters").path("visibilityTimeout").asInt(), equalTo(60));
+        assertThat(changed.path("responseElements").isNull(), equalTo(true));
+
+        // A batch's failed entry stays in its responseElements, with no errorCode on the record.
+        JsonNode batch = only(records, "SendMessageBatch");
+        assertThat(batch.has("errorCode"), equalTo(false));
+        assertThat(batch.path("requestParameters").path("entries").get(0).path("messageBody").asString(),
+                equalTo(HIDDEN));
+        assertThat(batch.path("requestParameters").path("entries").get(1).path("delaySeconds").asInt(),
+                equalTo(901));
+        assertThat(batch.path("responseElements").path("successful").get(0).path("id").asString(),
+                equalTo("valid"));
+        assertThat(batch.path("responseElements").path("failed").get(0).path("id").asString(), equalTo("invalid"));
+
+        JsonNode url = only(records, "GetQueueUrl");
+        assertThat(url.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(url.path("requestParameters").path("queueName").asString(), equalTo(name));
+        assertThat(url.path("responseElements").isNull(), equalTo(true));
+        assertThat(url.path("resources").get(0).path("ARN").asString(), equalTo(queueArn));
+
+        assertThat(only(records, "GetQueueAttributes").path("requestParameters").path("attributeNames").toString(),
+                equalTo("[\"QueueArn\",\"VisibilityTimeout\"]"));
+
+        List<JsonNode> deletes = named(records, "DeleteMessage");
+        assertThat(deletes, hasSize(2));
+        JsonNode invalid = deletes.stream().filter(r -> r.has("errorCode")).findFirst().orElseThrow();
+        assertThat(invalid.path("errorCode").asString(), equalTo("ReceiptHandleIsInvalid"));
+        assertThat(invalid.path("errorMessage").asString(), not(emptyOrNullString()));
+        assertThat(invalid.path("responseElements").isNull(), equalTo(true));
+    }
+
+    @Test
+    void selectorsFilterByReadOnlyAndEventName() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sqsf-logs-" + suffix;
+        String queueUrl = createQueue(account, "ct-filter-" + suffix);
+        startTrail(account, "ct-sqsf-" + suffix, logs, """
+                [{"Name":"writes","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]},
+                  {"Field":"readOnly","Equals":["false"]},
+                  {"Field":"eventName","NotEquals":["DeleteMessage"]}]}]""");
+
+        sqs(account, "SendMessage", "{\"QueueUrl\": \"" + queueUrl + "\", \"MessageBody\": \"m\"}").statusCode(200);
+        String receipt = sqs(account, "ReceiveMessage", "{\"QueueUrl\": \"" + queueUrl + "\"}").statusCode(200)
+                .extract().path("Messages[0].ReceiptHandle");
+        sqs(account, "DeleteMessage", "{\"QueueUrl\": \"" + queueUrl + "\", \"ReceiptHandle\": \"" + receipt + "\"}")
+                .statusCode(200);
+
+        assertThat(sqsRecords(account, logs).stream().map(r -> r.path("eventName").asString()).toList(),
+                containsInAnyOrder("SendMessage"));
+    }
+
+    @Test
+    void listQueuesNamesEveryQueueOfTheAccount() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sqsl-logs-" + suffix;
+        createQueue(account, "ct-list-" + suffix);
+        startTrail(account, "ct-sqsl-" + suffix, logs, """
+                [{"Name":"queues","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+
+        sqs(account, "ListQueues", "{\"QueueNamePrefix\": \"ct-list-" + suffix + "\"}").statusCode(200);
+
+        // "The ListQueues operation is a unique case ... the ARN field doesn't include a queue name and uses a
+        // wildcard (*) instead."
+        JsonNode listed = only(sqsRecords(account, logs), "ListQueues");
+        assertThat(listed.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(listed.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"arn:aws:sqs:%s:%s:*"}]"""
+                .formatted(account, REGION, account)));
+    }
+
+    @Test
+    void dataEventsNeedASelectorAndStayOutOfTheEventHistory() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sqsn-logs-" + suffix;
+        String queueUrl = createQueue(account, "ct-none-" + suffix);
+        startTrail(account, "ct-sqsn-" + suffix, logs, null);
+
+        sqs(account, "SendMessage", "{\"QueueUrl\": \"" + queueUrl + "\", \"MessageBody\": \"m\"}").statusCode(200);
+
+        assertThat(named(sqsRecords(account, logs), "SendMessage"), hasSize(0));
+        // "The CloudTrail Event history doesn't record data events."
+        assertThat(CloudTrailRequests.invokeCloudTrail(auth(account, "cloudtrail"), "LookupEvents", """
+                {"LookupAttributes":[{"AttributeKey":"EventName","AttributeValue":"SendMessage"}]}""")
+                .then().statusCode(200).extract().jsonPath().getList("Events"), hasSize(0));
+    }
+
+    /** An account of its own, so that this test reads only its own records. */
+    private static String account() {
+        return "6614" + String.format("%08d", (int) (Math.random() * 100_000_000));
+    }
+
+    private String createQueue(String account, String name) {
+        String queueUrl = sqs(account, "CreateQueue", "{\"QueueName\": \"" + name + "\"}").statusCode(200)
+                .extract().path("QueueUrl");
+        cleanup.register(() -> sqs(account, "DeleteQueue", "{\"QueueUrl\": \"" + queueUrl + "\"}"));
+        return queueUrl;
+    }
+
+    private void startTrail(String account, String trail, String bucket, String advancedSelectors) {
+        given().port(baseUri.getPort()).header("Authorization", auth(account, "s3"))
+                .when().put("/" + bucket).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(account, "s3"), bucket));
+        cloudTrail(account, "CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket + "\"}");
+        cleanup.register(() -> cloudTrail(account, "DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
+        if (advancedSelectors != null) {
+            cloudTrail(account, "PutEventSelectors", "{\"TrailName\":\"" + trail + "\",\"AdvancedEventSelectors\":"
+                    + advancedSelectors + "}");
+        }
+        cloudTrail(account, "StartLogging", "{\"Name\":\"" + trail + "\"}");
+    }
+
+    private static void cloudTrail(String account, String action, String body) {
+        CloudTrailRequests.invokeCloudTrail(auth(account, "cloudtrail"), action, body).then().statusCode(200);
+    }
+
+    private ValidatableResponse sqs(String accessKeyId, String action, String body) {
+        return given().port(baseUri.getPort())
+                .header("Authorization", auth(accessKeyId, REGION, "sqs"))
+                .header("X-Amz-Target", "AmazonSQS." + action)
+                .contentType("application/x-amz-json-1.0")
+                .body(body)
+                .when().post("/")
+                .then();
+    }
+
+    /** The SQS records of {@code account}, read from the log files delivered to {@code bucket}. */
+    private List<JsonNode> sqsRecords(String account, String bucket) throws IOException {
+        writer.flushNow();
+        return CloudTrailLogFiles.records(bucket, auth(account, "s3")).stream()
+                .filter(record -> "sqs.amazonaws.com".equals(record.path("eventSource").asString()))
+                .toList();
+    }
+
+    private static List<JsonNode> named(List<JsonNode> records, String eventName) {
+        return records.stream().filter(record -> eventName.equals(record.path("eventName").asString())).toList();
+    }
+
+    private static JsonNode only(List<JsonNode> records, String eventName) {
+        List<JsonNode> found = named(records, eventName);
+        assertThat(eventName + " in " + records, found, hasSize(1));
+        return found.getFirst();
+    }
+}
