@@ -574,7 +574,25 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * ({@link CloudTrailEventBridgeDelivery}).
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
-        return emitManagementEvent(in, Instant.now(), null);
+        return emitManagementEvent(in, Instant.now(), null, null);
+    }
+
+    /**
+     * Records an event {@code eventSource} emits on its own in the current account, outside any request: an
+     * {@code AwsServiceEvent} with {@code serviceEventDetails}, null request parameters and response elements and no
+     * {@code requestID}, whose {@code userIdentity} is the account and {@code invokedBy}, which is also its
+     * {@code sourceIPAddress} and {@code userAgent}, naming {@code resources} (none when null), as the ECR guide's
+     * lifecycle example and records of 2026 of its {@code PolicyExecutionEvent} show them
+     * (https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html).
+     */
+    public Optional<ObjectNode> emitServiceEvent(String eventSource, String eventName, String region,
+                                                 boolean readOnly, String invokedBy, ObjectNode serviceEventDetails,
+                                                 ArrayNode resources) {
+        ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId())
+                .put("invokedBy", invokedBy);
+        return emitManagementEvent(new ManagementEventInput(eventSource, eventName, region, null, null, null,
+                readOnly, invokedBy, invokedBy, null, null, null, false, identity, null, resources), Instant.now(),
+                null, serviceEventDetails);
     }
 
     /**
@@ -590,9 +608,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         Instant eventTime = Instant.now();
         String sharedEventId = UUID.randomUUID().toString();
         String requestId = in.requestId() != null ? in.requestId() : UUID.randomUUID().toString();
-        emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId);
+        emitManagementEvent(withIdentity(in, in.userIdentity(), requestId), eventTime, sharedEventId, null);
         RequestScopes.runAs(otherAccount, () ->
-                emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId));
+                emitManagementEvent(withIdentity(in, otherIdentity, requestId), eventTime, sharedEventId, null));
     }
 
     private static ManagementEventInput withIdentity(ManagementEventInput in, ObjectNode userIdentity,
@@ -603,8 +621,12 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 in.resources(), in.apiVersion());
     }
 
+    /**
+     * Records {@code in} at {@code eventTime}: an {@code AwsApiCall}, or, with {@code serviceEventDetails}, an
+     * {@code AwsServiceEvent} carrying them and no {@code requestID}.
+     */
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
-                                                     String sharedEventId) {
+                                                     String sharedEventId, ObjectNode serviceEventDetails) {
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
             ObjectNode record = mapper.createObjectNode();
@@ -615,7 +637,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("eventName", in.eventName());
             record.put("awsRegion", region);
             record.put("recipientAccountId", regionResolver.getAccountId());
-            record.put("eventType", "AwsApiCall");
+            record.put("eventType", serviceEventDetails == null ? "AwsApiCall" : "AwsServiceEvent");
             if (in.apiVersion() != null) {
                 record.put("apiVersion", in.apiVersion());
             }
@@ -623,7 +645,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("managementEvent", true);
             record.put("readOnly", in.readOnly());
             record.put("eventID", UUID.randomUUID().toString());
-            record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
+            if (serviceEventDetails == null) {
+                record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
+            }
             if (sharedEventId != null) {
                 record.put("sharedEventID", sharedEventId);
             }
@@ -650,6 +674,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             }
             if (in.resources() != null) {
                 record.set("resources", in.resources().deepCopy());
+            }
+            if (serviceEventDetails != null) {
+                record.set("serviceEventDetails", serviceEventDetails.deepCopy());
             }
             eventHistory.record(regionResolver.getAccountId(), region, eventTime, record);
             List<MatchedTrail> matched = trailsMatching(region, entry ->

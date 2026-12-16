@@ -86,6 +86,7 @@ public class EcrRegistryDataPlane {
     private final Vertx vertx;
     private final EcrRegistryTokens registryTokens;
     private final EcrRegistryAuthorizer registryAuthorizer;
+    private final EcrRegistryCloudTrail registryCloudTrail;
 
     @Inject
     public EcrRegistryDataPlane(EcrRegistryManager registryManager,
@@ -93,13 +94,15 @@ public class EcrRegistryDataPlane {
                                 EmulatorConfig config,
                                 Vertx vertx,
                                 EcrRegistryTokens registryTokens,
-                                EcrRegistryAuthorizer registryAuthorizer) {
+                                EcrRegistryAuthorizer registryAuthorizer,
+                                EcrRegistryCloudTrail registryCloudTrail) {
         this.registryManager = registryManager;
         this.ecrService = ecrService;
         this.config = config;
         this.vertx = vertx;
         this.registryTokens = registryTokens;
         this.registryAuthorizer = registryAuthorizer;
+        this.registryCloudTrail = registryCloudTrail;
     }
 
     void register(@Observes Router router) {
@@ -528,6 +531,9 @@ public class EcrRegistryDataPlane {
                                         HttpClientResponse upstream) {
         if (exchange.ended()) {
             return;
+        }
+        if (registryCloudTrail != null) {
+            registryCloudTrail.record(context.get(REGISTRY_CALLER), context.request(), request, upstream);
         }
         if (redirectsToLayerUrl(context, upstream)) {
             context.response().setStatusCode(307)

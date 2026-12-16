@@ -493,8 +493,56 @@ policy, pull through cache rules, creation templates, account settings, tags and
   `DescribeRepositories`, the repository policy, tag and scanning configuration calls, `PutImageTagMutability`,
   `PutImage`, the layer upload calls, `BatchGetImage`, `BatchDeleteImage`, `DescribeImages` and `ListImages`. The
   lifecycle policy calls, `GetDownloadUrlForLayer`, `GetAuthorizationToken` and the registry level calls carry none.
-- The layer and image calls a Docker client makes through Floci's registry endpoint, and the service events of
-  lifecycle policies (`PolicyExecutionEvent`), are not recorded.
+
+### Pushes and pulls through the registry
+
+"When you push an image to a repository, InitiateLayerUpload, UploadLayerPart, CompleteLayerUpload, PutImage ...
+sections are generated. When you pull an image, GetDownloadUrlForLayer and BatchGetImage sections are generated"
+(the guide). With registry authentication on (`FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED`), the calls a Docker client
+makes through Floci's registry endpoint are recorded under those names, in the account and Region of the caller whose
+token the client sent:
+
+- A blob `HEAD` is `BatchCheckLayerAvailability`, a blob `GET` `GetDownloadUrlForLayer`, an upload's `POST`, `PATCH`
+  and `PUT` `InitiateLayerUpload`, `UploadLayerPart` and `CompleteLayerUpload`, a manifest `GET` `BatchGetImage`
+  and a manifest `PUT` `PutImage`.
+- `userIdentity` is the token's caller, with `"invokedBy": "ecr.amazonaws.com"`, and `sourceIPAddress` and
+  `userAgent` are `ecr.amazonaws.com`, as a 2024 record of a `docker push`'s `PutImage` and the guide's pull example
+  show them.
+- `requestParameters` name `registryId` and `repositoryName`, with the members each call's records carry: the
+  layer's digest, the upload's ID and the part's first and last bytes, the tag or digest and the media types a pull
+  accepts, and a push's manifest, its media type and its tag. `responseElements` are those of the API's call, with
+  the part size `InitiateLayerUpload` answers (10485760), and `null` for a read.
+- A write is recorded once the registry takes it, and a read once the registry answers it, a missing image or layer
+  included, as the API answers one among its `failures`.
+
+These are not recorded: a request the registry refuses or fails, a manifest `HEAD`, a layer fetched by the URL
+`GetDownloadUrlForLayer` answered, a request with registry authentication off (no caller to name), and the registry
+owner's copy of a call from another account, a layer mounted from another repository (`MountLayer`) or sent whole
+in its upload's `POST`. A layer sent whole in its upload's closing `PUT` is recorded as `InitiateLayerUpload` and
+`CompleteLayerUpload`, with no `UploadLayerPart`.
+
+### Lifecycle policies
+
+The guide's "Image lifecycle policy action" example shows the event the lifecycle sweep records when it expires
+images: a `PolicyExecutionEvent`, an `AwsServiceEvent` made by AWS (`userIdentity` is the account with
+`"invokedBy": "AWS Internal"`, which is also `sourceIPAddress` and `userAgent`), read-only, with no `requestID`, the
+repository in `resources` with its `type` (`AWS::ECR::Repository`), and the policy and the images in
+`serviceEventDetails`:
+
+- `lifecycleEventPolicy` holds the rules, `lastEvaluatedAt` (when the sweep last applied the policy, in epoch
+  milliseconds, 0 the first time), `policyVersion` (1) and a `policyId` that is the same for the same policy on the
+  same repository.
+- `lifecycleEventImageActions` names each image the sweep expired, with its digest, tags (at most 100), `tagStatus`,
+  `pushedAt` in epoch milliseconds, `storageClass` (`Standard`) and the priority of the rule that expired it.
+- `lifecycleEventFailureDetails` names each image a rule selected that a manifest list keeps, as
+  `ImageReferencedByManifestList`, "Requested image referenced by manifest list: [<digests>]".
+- "For lifecycle policy actions where 10 or more images are expired Amazon ECR sends multiple events": each event
+  names at most 9 images.
+
+The event is recorded only for a sweep that expires an image, and only for a policy whose rules all expire images of
+any tag status by count (`imageCountMoreThan`), the one form the guide and records show. Reference artifacts expired
+with their subject are not named. `DryRunEvent`, the event of a lifecycle policy preview, is not recorded: Floci
+does not serve `StartLifecyclePolicyPreview`.
 
 ## EventBridge delivery
 
