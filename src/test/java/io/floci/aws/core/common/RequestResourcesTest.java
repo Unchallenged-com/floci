@@ -856,6 +856,20 @@ class RequestResourcesTest {
     }
 
     /**
+     * A create checked as an action of another name tags what its own name says it makes, though that action acts
+     * on the type too: Bedrock's {@code StartAsyncInvoke}, checked as {@code bedrock:InvokeModel} on the model its
+     * {@code modelId} names, tags {@code async-invoke/*}, the id Bedrock mints open.
+     */
+    @Test
+    void aCreateCheckedAsAnActionOfAnotherNameTagsWhatItMakes() {
+        ContainerRequestContext invoke = json("{\"modelId\":\"amazon.nova-reel-v1:0\",\"modelInput\":{},"
+                + "\"tags\":[{\"key\":\"team\",\"value\":\"red\"}]}");
+        assertEquals(List.of("arn:aws:bedrock:us-east-1:000000000000:async-invoke/*"),
+                RequestResources.created("bedrock:StartAsyncInvoke", "bedrock:TagResource", invoke, "aws",
+                        "us-east-1", "000000000000", Map.of()));
+    }
+
+    /**
      * A create whose action acts on other types tags the resource it makes when its request names it: MemoryDB's
      * {@code CreateCluster} tags its new cluster, not the multi-Region cluster it may join.
      */
