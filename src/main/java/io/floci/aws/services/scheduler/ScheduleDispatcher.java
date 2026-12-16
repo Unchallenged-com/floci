@@ -74,7 +74,7 @@ public class ScheduleDispatcher implements Resettable {
     private final SchedulerService schedulerService;
     private final ScheduleInvoker invoker;
     private final SqsService sqsService;
-    private final SchedulerDeadLetterMetrics deadLetterMetrics;
+    private final SchedulerMetrics metrics;
     private final String baseUrl;
     private final RegionResolver regionResolver;
     private final long tickIntervalSeconds;
@@ -85,17 +85,17 @@ public class ScheduleDispatcher implements Resettable {
     public ScheduleDispatcher(SchedulerService schedulerService,
                               ScheduleInvoker invoker,
                               SqsService sqsService,
-                              SchedulerDeadLetterMetrics deadLetterMetrics,
+                              SchedulerMetrics metrics,
                               EmulatorConfig config,
                               RegionResolver regionResolver) {
-        this(schedulerService, invoker, sqsService, deadLetterMetrics, config, regionResolver, null,
+        this(schedulerService, invoker, sqsService, metrics, config, regionResolver, null,
                 Clock.systemUTC());
     }
 
     ScheduleDispatcher(SchedulerService schedulerService,
                        ScheduleInvoker invoker,
                        SqsService sqsService,
-                       SchedulerDeadLetterMetrics deadLetterMetrics,
+                       SchedulerMetrics metrics,
                        EmulatorConfig config,
                        RegionResolver regionResolver,
                        ScheduledExecutorService executor,
@@ -103,7 +103,7 @@ public class ScheduleDispatcher implements Resettable {
         this.schedulerService = schedulerService;
         this.invoker = invoker;
         this.sqsService = sqsService;
-        this.deadLetterMetrics = deadLetterMetrics;
+        this.metrics = metrics;
         this.baseUrl = config.baseUrl();
         this.regionResolver = regionResolver;
         EmulatorConfig.SchedulerServiceConfig scheduler = config.services().scheduler();
@@ -268,6 +268,7 @@ public class ScheduleDispatcher implements Resettable {
         try {
             invoker.invoke(schedule, occurrence.scheduledAt(), delivery.executionId(), delivery.attemptNumber());
         } catch (Exception e) {
+            metrics.targetError(schedule.getArn(), schedule.getGroupName());
             LOG.warnv("Schedule {0} invocation failed: {1}", schedule.getArn(), e.getMessage());
             Delivery failed = delivery.failedWith(e, now);
             if (failed.retryAttempts() >= maximumRetryAttempts(schedule)) {
@@ -294,6 +295,7 @@ public class ScheduleDispatcher implements Resettable {
             LOG.warnv("Schedule {0} occurrence {1} failed with permanent error {2} after {3} retries",
                     schedule.getArn(), occurrence.scheduledAt(), delivery.errorCode(), delivery.retryAttempts());
         } else {
+            metrics.dropped(schedule.getArn(), schedule.getGroupName());
             LOG.warnv("Schedule {0} occurrence {1} exhausted by {2} after {3} retries",
                     schedule.getArn(), occurrence.scheduledAt(), condition, delivery.retryAttempts());
         }
@@ -323,7 +325,7 @@ public class ScheduleDispatcher implements Resettable {
         }
         String queueArn = deadLetterConfig.getArn();
         if (!isStandardSqsQueueArn(queueArn)) {
-            deadLetterMetrics.failed(schedule.getArn(), schedule.getGroupName(), null);
+            metrics.failed(schedule.getArn(), schedule.getGroupName(), null);
             LOG.warnv("Skipping dead-letter delivery for schedule {0}: {1} is not a standard SQS queue ARN",
                     schedule.getArn(), queueArn);
             return;
@@ -348,9 +350,9 @@ public class ScheduleDispatcher implements Resettable {
         try {
             sqsService.sendMessage(AwsArnUtils.arnToQueueUrl(queueArn, baseUrl), body, 0, null, null,
                     attributes, AwsArnUtils.regionOrDefault(queueArn, regionOf(schedule)));
-            deadLetterMetrics.sent(schedule.getArn(), schedule.getGroupName());
+            metrics.sent(schedule.getArn(), schedule.getGroupName());
         } catch (Exception e) {
-            deadLetterMetrics.failed(schedule.getArn(), schedule.getGroupName(),
+            metrics.failed(schedule.getArn(), schedule.getGroupName(),
                     e instanceof AwsException refusal ? refusal.getErrorCode() : null);
             LOG.warnv("Dead-letter delivery failed for schedule {0}: {1}", schedule.getArn(), e.getMessage());
         }
