@@ -116,6 +116,56 @@ class StepFunctionsEcsRunTaskIntegrationTest {
         assertTrue(error.startsWith("ECS."), "expected an ECS.* error, got: " + error);
     }
 
+    /**
+     * The AWS SDK integration {@code arn:aws:states:::aws-sdk:ecs:runTask} calls RunTask with the task's parameters,
+     * which "are expressed in PascalCase, even if the native service API is in camelCase", and returns its response
+     * in PascalCase, a timestamp as the SDK renders it. Unlike the optimized integration, it sends only what the
+     * parameters give: here the {@code StartedBy} they name.
+     */
+    @Test
+    @Order(4)
+    void sdkRunTask_returnsTheRunTaskResponseAsTheSdkRendersIt() throws Exception {
+        String output = executeSfn("ecs-sdk-run", "arn:aws:states:::aws-sdk:ecs:runTask", """
+                {
+                    "Cluster": "%s",
+                    "TaskDefinition": "%s",
+                    "StartedBy": "nightly-report",
+                    "Tags": [{ "Key": "team", "Value": "reports" }]
+                }
+                """.formatted(CLUSTER, TASK_FAMILY));
+
+        JsonNode result = mapper.readTree(output);
+        assertTrue(result.path("Failures").isArray(), "expected PascalCase Failures: " + output);
+        assertEquals(1, result.path("Tasks").size(), output);
+        JsonNode task = result.path("Tasks").get(0);
+        assertTrue(task.path("TaskArn").asString().contains(":task/" + CLUSTER + "/"), output);
+        assertEquals("nightly-report", task.path("StartedBy").asString(), output);
+        assertEquals("family:" + TASK_FAMILY, task.path("Group").asString(), output);
+        assertTrue(task.path("CreatedAt").asString().matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z"),
+                output);
+        assertTrue(task.path("taskArn").isMissingNode(), "lowerCamelCase keys must not leak");
+
+        JsonNode described = mapper.readTree(ecs("DescribeTasks", """
+                {"cluster": "%s", "tasks": ["%s"], "include": ["TAGS"]}
+                """.formatted(CLUSTER, task.path("TaskArn").asString())).then().statusCode(200)
+                .extract().asString()).path("tasks").get(0);
+        assertEquals("nightly-report", described.path("startedBy").asString());
+        assertEquals("reports", described.path("tags").get(0).path("value").asString(), described.toString());
+    }
+
+    /** An SDK integration's error is the service's exception behind its prefix, {@code Ecs.} for ECS. */
+    @Test
+    @Order(5)
+    void sdkRunTask_unknownCluster_failsWithTheEcsException() throws Exception {
+        String definition = buildDefinition("arn:aws:states:::aws-sdk:ecs:runTask", """
+                { "Cluster": "sfn-ecs-no-such-cluster", "TaskDefinition": "%s" }
+                """.formatted(TASK_FAMILY));
+        String execArn = startExecution(createStateMachine("ecs-sdk-no-cluster", definition), "{}");
+
+        Response failed = waitForFailedExecution(execArn);
+        assertEquals("Ecs.ClusterNotFoundException", failed.jsonPath().getString("error"));
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────
 
     private static Response ecs(String action, String body) {
