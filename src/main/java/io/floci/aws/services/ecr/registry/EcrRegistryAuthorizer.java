@@ -124,6 +124,24 @@ public class EcrRegistryAuthorizer {
         if (action.isEmpty()) {
             return Optional.empty();
         }
+        return refusal(context, caller, action.get(), request, request.repositoryName());
+    }
+
+    /**
+     * Why {@code caller} may not mount a layer from {@code from}, a repository of {@code request}'s registry, into
+     * {@code request}'s: "Users need {@code ecr:GetDownloadUrlForLayer} IAM permission on a repository to mount layers
+     * from it" (Blob mounting in Amazon ECR); or nothing when it may.
+     */
+    Optional<String> mountRefusal(RoutingContext context, EcrRegistryTokens.RegistryCaller caller,
+                                  EcrRegistryDataPlane.RegistryRequest request, String from) {
+        if (!iamEnforcement.enforces() || caller.isFloci()) {
+            return Optional.empty();
+        }
+        return refusal(context, caller, "ecr:GetDownloadUrlForLayer", request, from);
+    }
+
+    private Optional<String> refusal(RoutingContext context, EcrRegistryTokens.RegistryCaller caller, String action,
+                                     EcrRegistryDataPlane.RegistryRequest request, String repositoryName) {
         Optional<RegistryTokenCreator> recorded = caller.tokenId() == null ? Optional.empty()
                 : AccountAwareStorageBackend.getInAccount(creators, regionResolver.getDefaultAccountId(),
                 caller.tokenId());
@@ -131,12 +149,11 @@ public class EcrRegistryAuthorizer {
             return Optional.of("The authorization token names no caller IAM knows.");
         }
         String resource = regionResolver.buildArn("ecr", request.region(), request.accountId(),
-                "repository/" + request.repositoryName());
+                "repository/" + repositoryName);
         Map<String, List<String>> conditions = new LinkedHashMap<>(
-                conditionContext.withResourceContext(Map.of(), action.get(), resource));
+                conditionContext.withResourceContext(Map.of(), action, resource));
         IamConditionContextResolver.putConnectionKeys(conditions, RequestConnection.of(context.request()));
-        return access.creatorRefusal(recorded.get().creator(), action.get(), resource, request.region(),
-                conditions);
+        return access.creatorRefusal(recorded.get().creator(), action, resource, request.region(), conditions);
     }
 
     /** The action a registry request needs, by its method and path, or none for a request no source names one for. */

@@ -307,7 +307,8 @@ public class EcrRegistryDataPlane {
     }
 
     /** Takes a resolved request on to its immutable-tag claim, its repository write lock and the registry. */
-    private void admit(RoutingContext context, RegistryRequest registryRequest, boolean writeAdmitted) {
+    private void admit(RoutingContext context, RegistryRequest resolved, boolean writeAdmitted) {
+        RegistryRequest registryRequest = withMountResolved(context, resolved);
         boolean writeAdmissionHeld = writeAdmitted;
         Exchange activeExchange = null;
         String immutableTag = null;
@@ -348,6 +349,65 @@ public class EcrRegistryDataPlane {
             }
             throw t;
         }
+    }
+
+    /**
+     * A blob mount ({@code POST .../blobs/uploads/?mount=<digest>&from=<repository>}) as ECR makes one: from the
+     * repository {@code from} names, as the client's URI style names it, when {@link EcrService#blobMountSource} and
+     * {@link EcrRegistryAuthorizer#mountRefusal} allow it. Any other mount reaches the registry without its
+     * {@code mount} and {@code from}, so the registry starts an upload instead: the {@code 202} the distribution
+     * specification names for a registry "unable to mount the requested blob".
+     */
+    private RegistryRequest withMountResolved(RoutingContext context, RegistryRequest request) {
+        String query = context.request().query();
+        if (context.request().method() != HttpMethod.POST || !request.backendUri().contains("/blobs/uploads/")
+                || (queryParameter(query, "mount").isEmpty() && queryParameter(query, "from").isEmpty())) {
+            return request;
+        }
+        String source = null;
+        try {
+            String from = mountedFrom(request, queryParameter(query, "from"));
+            EcrRegistryTokens.RegistryCaller caller = context.get(REGISTRY_CALLER);
+            if (from != null && !queryParameter(query, "mount").isEmpty()
+                    && (registryAuthorizer == null || caller == null
+                    || registryAuthorizer.mountRefusal(context, caller, request, from).isEmpty())) {
+                source = ecrService.blobMountSource(request.repositoryName(), from, request.accountId(),
+                        request.region()).orElse(null);
+            }
+        } catch (RuntimeException e) {
+            LOG.debugv(e, "Not mounting a layer into {0}", request.repositoryName());
+        }
+        return request.withBackendUri(withMountSource(request.backendUri(), source));
+    }
+
+    /**
+     * The repository a mount's {@code from} names in the request's registry: as written for a repository host, below
+     * {@code <account>/<region>/} for the path style; null for another registry's.
+     */
+    private static String mountedFrom(RegistryRequest request, String from) {
+        if (from.isEmpty() || request.clientRepositoryName().equals(request.repositoryName())) {
+            return from.isEmpty() ? null : from;
+        }
+        String registry = request.accountId() + "/" + request.region() + "/";
+        return from.startsWith(registry) && from.length() > registry.length()
+                ? from.substring(registry.length()) : null;
+    }
+
+    /** {@code backendUri} with its {@code from} naming the registry namespace {@code source}, or without a mount. */
+    private static String withMountSource(String backendUri, String source) {
+        int question = backendUri.indexOf('?');
+        StringBuilder query = new StringBuilder();
+        for (String parameter : backendUri.substring(question + 1).split("&")) {
+            boolean mountParameter = parameter.startsWith("mount=") || parameter.startsWith("from=");
+            if (mountParameter && source == null) {
+                continue;
+            }
+            if (!query.isEmpty()) {
+                query.append('&');
+            }
+            query.append(parameter.startsWith("from=") ? "from=" + source : parameter);
+        }
+        return backendUri.substring(0, question) + (query.isEmpty() ? "" : "?" + query);
     }
 
     /**
@@ -959,6 +1019,11 @@ public class EcrRegistryDataPlane {
                            String clientRepositoryName,
                            String backendUri,
                            String tag) {
+        RegistryRequest withBackendUri(String backendUri) {
+            return new RegistryRequest(accountId, region, repositoryName, storageRepositoryName, clientRepositoryName,
+                    backendUri, tag);
+        }
+
         RegistryRequest withStorageRepositoryName(String storageRepositoryName) {
             return new RegistryRequest(accountId, region, repositoryName, storageRepositoryName,
                     clientRepositoryName,
