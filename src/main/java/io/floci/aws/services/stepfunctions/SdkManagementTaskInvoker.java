@@ -25,13 +25,15 @@ import static io.floci.aws.services.stepfunctions.AslExecutor.FailStateException
 @ApplicationScoped
 public class SdkManagementTaskInvoker {
 
-    private static final Set<String> ECS_ACTIONS = Set.of("updateService", "listServices", "describeServices");
+    private static final Set<String> ECS_ACTIONS =
+            Set.of("updateService", "listServices", "describeServices", "runTask");
     private static final Set<String> LAMBDA_ACTIONS = Set.of("listEventSourceMappings", "updateEventSourceMapping");
     private static final Set<String> DICTIONARIES = Set.of("options", "Options", "dockerLabels", "DockerLabels",
             "VersionIdsToStages", "Endpoints");
     private static final Set<String> TIMESTAMPS = Set.of("CreatedAt", "UpdatedAt", "StartedAt", "FinishedAt",
             "CreatedDate", "LastChangedDate", "LastAccessedDate", "LastRotatedDate", "NextRotationDate", "DeletedDate",
-            "LastModified", "StartingPositionTimestamp", "StabilityStatusAt");
+            "LastModified", "StartingPositionTimestamp", "StabilityStatusAt", "ConnectivityAt", "ExecutionStoppedAt",
+            "LastStartedAt", "PullStartedAt", "PullStoppedAt", "StoppedAt", "StoppingAt");
 
     private final EcsJsonHandler ecs;
     private final EcsCloudTrailEvents ecsCloudTrailEvents;

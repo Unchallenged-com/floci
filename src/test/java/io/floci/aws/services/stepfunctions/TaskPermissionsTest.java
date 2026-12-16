@@ -546,6 +546,16 @@ class TaskPermissionsTest {
         }
     }
 
+    /** The SDK form is checked as the optimized one is, its refusal named with the SDK's exception prefix. */
+    @Test
+    void anSdkRunTaskIsCheckedOnTheRevisionEcsResolves() throws Exception {
+        for (String reference : List.of("orders", "orders:7", TASK_DEFINITION)) {
+            assertEquals(TaskPermissions.accessDenied("Ecs.", List.of(new Permission("ecs:RunTask", TASK_DEFINITION))),
+                    ecsPermissions("aws-sdk:ecs:runTask", "{\"TaskDefinition\":\"" + reference + "\"}", ecs()),
+                    reference);
+        }
+    }
+
     /** A form the integration does not serve is left to its unsupported-mode answer, whatever the role. */
     @Test
     void aRunTaskFormEcsDoesNotServeStaysUnchecked() throws Exception {
@@ -608,7 +618,7 @@ class TaskPermissionsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"aws-sdk:ecs:runTask", "aws-sdk:ecs:createService", "aws-sdk:ecs:updateService.sync",
+    @ValueSource(strings = {"aws-sdk:ecs:createService", "aws-sdk:ecs:updateService.sync",
             "ecs:updateService", "elasticmapreduce:listClusters", "elasticmapreduce:createCluster.waitForTaskToken",
             "elasticmapreduce:cancelStep.sync", "elasticmapreduce:addStep.sync:2", "aws-sdk:elasticmapreduce:addStep",
             "emr-serverless:listApplications", "emr-serverless:startJobRun.sync:2",
@@ -753,7 +763,7 @@ class TaskPermissionsTest {
      * does, a role given by name being the account's of that name.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync"})
+    @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync", "aws-sdk:ecs:runTask"})
     void runTaskNeedsPassRoleOnTheTaskDefinitionsRolesAndAnOverride(String tail) throws Exception {
         // An override takes the role's ARN: "The Amazon Resource Name (ARN) of the role that containers in this task can
         // assume".
@@ -848,7 +858,7 @@ class TaskPermissionsTest {
      * what the request-resources table gives the call, and RunTask itself is checked with them, as a direct RunTask is.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync"})
+    @ValueSource(strings = {"ecs:runTask", "ecs:runTask.sync", "aws-sdk:ecs:runTask"})
     void tagsARunTaskSendsNeedTagResource(String tail) throws Exception {
         assertEquals(List.of(new Permission("ecs:RunTask", TASK_DEFINITION, TAGGED),
                         new Permission("iam:PassRole", TASK_ROLE, TO_ECS_TASKS),

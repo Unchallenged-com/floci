@@ -179,7 +179,7 @@ call is recorded as that session's, made through the service:
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
 | EventBridge Pipes | the pipe's `RoleArn` | `pipes.amazonaws.com` | `poller-platform-customer-role-session` for the poller of an SQS source, assumed for 900 seconds for each probe of the source and for an hour by each of its five pollers; 32 hexadecimal digits for the target, one name for each pipe, opened anew for each delivery | the source queue's `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch` and `GetQueueAttributes`, an SQS target's `SendMessageBatch` (data events) ([Pipes, Calls in CloudTrail](pipes.md#calls-in-cloudtrail)) |
-| EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery, whatever the target | an ECS target's `RunTask`; the `SendMessage` (a data event) of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target |
+| EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery, whatever the target | the `RunTask` of an ECS target and of an `aws-sdk:ecs:runTask` universal target; the `SendMessage` (a data event) of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
@@ -191,10 +191,10 @@ recorded as the session's own, as 2026 records of a schedule's `SendMessage` wri
 address reserved for documentation, where those records hold an address of AWS's); `userAgent` is
 `AmazonEventBridgeScheduler aws-sdk-java/2.50.3`, the start of those records' agent; and `tlsDetails` are
 `TLSv1.3`, `TLS_AES_128_GCM_SHA256` and the endpoint's host (`sqs.us-east-1.amazonaws.com`). No record of a
-universal target's call has been published; an `aws-sdk:sqs:sendMessage` target's `SendMessage` is recorded the same
-way, with the members its `Input` gives the call. A target whose call Floci does not record (a Lambda, SNS, Step
-Functions or event bus target, an `aws-sdk:sns:publish` or Redshift Data API universal target) still opens its
-session, and its `AssumeRole` is recorded: "An execution role is an IAM role that EventBridge Scheduler assumes in
+universal target's call has been published; an `aws-sdk:sqs:sendMessage` target's `SendMessage` and an
+`aws-sdk:ecs:runTask` target's `RunTask` are recorded the same way, with the members its `Input` gives the call. A
+target whose call Floci does not record (a Lambda, SNS, Step Functions or event bus target, an `aws-sdk:sns:publish`
+or Redshift Data API universal target) still opens its session, and its `AssumeRole` is recorded: "An execution role is an IAM role that EventBridge Scheduler assumes in
 order to interact with other AWS services on your behalf"
 ([Scheduler User Guide](https://docs.aws.amazon.com/scheduler/latest/UserGuide/setting-up.html#setting-up-execution-role)).
 

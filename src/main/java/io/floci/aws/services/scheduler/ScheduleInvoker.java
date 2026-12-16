@@ -35,6 +35,7 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
@@ -54,7 +55,7 @@ import java.util.concurrent.Callable;
  * Delivers an EventBridge Scheduler target invocation to the underlying service.
  * Supports templated SQS, Lambda, SNS, Step Functions, and EventBridge PutEvents targets, plus
  * universal targets ({@code arn:aws:scheduler:::aws-sdk:<service>:<action>}) for
- * {@code sns:publish}, {@code sqs:sendMessage}, {@code redshiftdata:executeStatement} and
+ * {@code sns:publish}, {@code sqs:sendMessage}, {@code ecs:runTask}, {@code redshiftdata:executeStatement} and
  * {@code redshiftdata:batchExecuteStatement}. Mirrors the subset handled by
  * {@code EventBridgeInvoker} but using Scheduler's {@link Target} model (raw
  * {@code input} string, no JSONPath/template).
@@ -614,6 +615,10 @@ public class ScheduleInvoker {
                 }
                 LOG.debugv("Scheduler delivered to SQS (universal target): {0}", queueUrl);
             }
+            case "ecs:runTask" -> {
+                runTask(params, principal, scheduleAccountId, region);
+                LOG.debugv("Scheduler ran an ECS task (universal target): {0}", text(params, "Cluster"));
+            }
             case "redshiftdata:executeStatement" -> {
                 requireRedshiftData();
                 JsonNode executeParams = withoutWait(params);
@@ -631,6 +636,58 @@ public class ScheduleInvoker {
             default -> throw new UnsupportedOperationException(
                     "Scheduler: unsupported universal target action: " + serviceAction);
         }
+    }
+
+    /**
+     * Calls RunTask with {@code params}, the universal target's {@code Input}: "the request parameters that
+     * EventBridge Scheduler sends to the target API" (Scheduler User Guide, universal targets), named as the SDK
+     * names them ({@code Cluster}), which ECS's JSON handler reads in the API's own names ({@code cluster}). With a
+     * role IAM holds, the task is run with a session of the role and its {@code RunTask} is recorded as that
+     * session's call, as a templated ECS target's is; without one, it is run unrecorded. A call ECS refuses fails
+     * the delivery.
+     */
+    private void runTask(JsonNode params, String roleArn, String scheduleAccountId, String region) {
+        ObjectNode request = apiMemberNames(params);
+        String account = AwsArnUtils.accountOrDefault(text(request, "cluster"), scheduleAccountId);
+        Optional<ServiceRoleSessions.Session> session = ecsCloudTrailEvents == null
+                ? Optional.empty() : roleSession(roleArn, region);
+        if (session.isEmpty()) {
+            RequestScopes.runAs(account, region, () -> ecsJsonHandler.handle("RunTask", request, region).close());
+            return;
+        }
+        try {
+            RequestScopes.runOnBehalf(account, region, session.get().caller(),
+                    () -> ecsCloudTrailEvents.recordedInProcess("RunTask", request, region,
+                            () -> ecsJsonHandler.handle("RunTask", request, region)).close());
+        } finally {
+            roleSessions.close(session.get());
+        }
+    }
+
+    /** {@code node} with each member, at every depth, named with a lower first letter ({@code TaskDefinition}). */
+    private ObjectNode apiMemberNames(JsonNode node) {
+        ObjectNode named = objectMapper.createObjectNode();
+        if (node == null || !node.isObject()) {
+            return named;
+        }
+        for (Map.Entry<String, JsonNode> member : node.properties()) {
+            String name = member.getKey();
+            named.set(name.isEmpty() ? name : Character.toLowerCase(name.charAt(0)) + name.substring(1),
+                    apiMemberValue(member.getValue()));
+        }
+        return named;
+    }
+
+    private JsonNode apiMemberValue(JsonNode value) {
+        if (value.isObject()) {
+            return apiMemberNames(value);
+        }
+        if (value.isArray()) {
+            ArrayNode items = objectMapper.createArrayNode();
+            value.forEach(item -> items.add(apiMemberValue(item)));
+            return items;
+        }
+        return value;
     }
 
     // The shared dispatcher thread must never wait for a statement to finish.

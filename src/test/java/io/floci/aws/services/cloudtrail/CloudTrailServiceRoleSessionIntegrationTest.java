@@ -311,6 +311,94 @@ class CloudTrailServiceRoleSessionIntegrationTest {
                 not(equalTo(assumptions.get(0).path("responseElements").path("credentials").path("accessKeyId"))));
     }
 
+    /**
+     * The universal target {@code arn:aws:scheduler:::aws-sdk:ecs:runTask} calls RunTask with "the request
+     * parameters that EventBridge Scheduler sends to the target API" its {@code Input} gives, named as the
+     * universal target's examples name them ({@code "StateMachineArn"} for Step Functions' {@code stateMachineArn}).
+     * The call is the schedule role session's, as a templated ECS target's is, opened by its {@code AssumeRole}, and
+     * the task is the one RunTask starts with that request: its {@code startedBy} the one the request names.
+     */
+    @Test
+    void aScheduleUniversalRunTaskIsRecordedAsTheScheduleRoleSession() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sch-sdk-ecs-" + suffix;
+        String roleArn = role(account, role, SCHEDULER);
+        String clusterArn = cluster(account, "sch-sdk-ecs-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sch-sdk-ecs-" + suffix);
+        ObjectNode input = MAPPER.createObjectNode().put("Cluster", clusterArn).put("TaskDefinition", taskDefinitionArn)
+                .put("Count", 1).put("StartedBy", "nightly-" + suffix);
+        scheduleTarget(account, "sch-sdk-ecs-" + suffix, atExpression(Instant.now()), MAPPER.createObjectNode()
+                .put("Arn", "arn:aws:scheduler:::aws-sdk:ecs:runTask").put("RoleArn", roleArn)
+                .put("Input", input.toString()));
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> count(account, "RunTask") == 1);
+        JsonNode run = runTasks(account, 1).getFirst();
+        assertThat(run.path("readOnly").asBoolean(true), equalTo(false));
+        assertSessionCall(run, account, role, roleArn, "ecs." + REGION + ".amazonaws.com");
+        JsonNode request = run.path("requestParameters");
+        assertThat(request.path("cluster").asString(), equalTo(clusterArn));
+        assertThat(request.path("taskDefinition").asString(), equalTo(taskDefinitionArn));
+        assertThat(request.path("count").asInt(), equalTo(1));
+        assertThat(request.path("startedBy").asString(), equalTo("nightly-" + suffix));
+        JsonNode assumption = records(account, "AssumeRole", 1).getFirst();
+        assertThat(assumption.path("userIdentity"), equalTo(MAPPER.readTree(
+                "{\"type\":\"AWSService\",\"invokedBy\":\"" + SCHEDULER + "\"}")));
+        assertThat(assumption.path("requestParameters"), equalTo(MAPPER.readTree(
+                "{\"roleArn\":\"" + roleArn + "\",\"roleSessionName\":\"" + sessionName(run) + "\"}")));
+
+        String taskArn = run.path("responseElements").path("tasks").get(0).path("taskArn").asString();
+        JsonNode task = MAPPER.readTree(ecs(account, "DescribeTasks",
+                "{\"cluster\":\"" + clusterArn + "\",\"tasks\":[\"" + taskArn + "\"]}").asString())
+                .path("tasks").get(0);
+        assertThat(task.path("startedBy").asString(), equalTo("nightly-" + suffix));
+        assertThat(task.path("taskDefinitionArn").asString(), equalTo(taskDefinitionArn));
+    }
+
+    /**
+     * A RunTask ECS refuses fails the delivery: the session's call is recorded with ECS's error, and the schedule's
+     * dead-letter queue gets the request, as for any target call that fails.
+     */
+    @Test
+    void aScheduleUniversalRunTaskEcsRefusesIsRecordedAndDeadLettered() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sch-sdk-ecs-fail-" + suffix;
+        String roleArn = role(account, role, SCHEDULER);
+        String taskDefinitionArn = taskDefinition(account, "sch-sdk-ecs-fail-" + suffix);
+        String missingCluster = "arn:aws:ecs:" + REGION + ":" + account + ":cluster/missing-" + suffix;
+        String queueUrl = call(account, "sqs", "application/x-amz-json-1.0", "AmazonSQS.CreateQueue",
+                "{\"QueueName\":\"sch-sdk-ecs-dlq-" + suffix + "\"}").jsonPath().getString("QueueUrl");
+        String queueArn = "arn:aws:sqs:" + REGION + ":" + account + ":sch-sdk-ecs-dlq-" + suffix;
+        String input = MAPPER.createObjectNode().put("Cluster", missingCluster)
+                .put("TaskDefinition", taskDefinitionArn).toString();
+        ObjectNode target = MAPPER.createObjectNode().put("Arn", "arn:aws:scheduler:::aws-sdk:ecs:runTask")
+                .put("RoleArn", roleArn).put("Input", input);
+        target.putObject("RetryPolicy").put("MaximumRetryAttempts", 0);
+        target.putObject("DeadLetterConfig").put("Arn", queueArn);
+        scheduleTarget(account, "sch-sdk-ecs-fail-" + suffix, atExpression(Instant.now()), target);
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> count(account, "RunTask") == 1);
+        JsonNode run = runTasks(account, 1).getFirst();
+        assertThat(run.path("userIdentity").path("sessionContext").path("sessionIssuer").path("arn").asString(),
+                equalTo(roleArn));
+        assertThat(run.path("errorCode").asString(), equalTo("ClusterNotFoundException"));
+        assertThat(run.path("requestParameters").path("cluster").asString(), equalTo(missingCluster));
+
+        List<String> bodies = new ArrayList<>();
+        await().atMost(Duration.ofSeconds(20)).until(() -> {
+            List<String> received = call(account, "sqs", "application/x-amz-json-1.0", "AmazonSQS.ReceiveMessage",
+                    "{\"QueueUrl\":\"" + queueUrl + "\",\"MaxNumberOfMessages\":10}")
+                    .jsonPath().getList("Messages.Body", String.class);
+            if (received != null) {
+                bodies.addAll(received);
+            }
+            return !bodies.isEmpty();
+        });
+        assertThat(bodies, hasSize(1));
+        assertThat(MAPPER.readTree(bodies.getFirst()), equalTo(MAPPER.readTree(input)));
+    }
+
     @Test
     void aStandardExecutionRunTaskIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
         String account = account();
@@ -408,6 +496,36 @@ class CloudTrailServiceRoleSessionIntegrationTest {
         assertThat(record.path("eventSource").asString(), equalTo("ecs.amazonaws.com"));
         assertThat(record.path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
         assertInvokedIdentity(record, account, role, roleArn, STATES, "[A-Za-z]{32}");
+    }
+
+    /** An {@code aws-sdk:ecs:runTask} task's RunTask is the execution role session's, as the optimized one's is. */
+    @Test
+    void anExecutionEcsSdkRunTaskIsRecordedAsTheExecutionRoleSessionInvokedByStepFunctions() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = "sfn-sdk-run-" + suffix;
+        String roleArn = role(account, role, STATES);
+        String clusterArn = cluster(account, "sfn-sdk-run-" + suffix);
+        String taskDefinitionArn = taskDefinition(account, "sfn-sdk-run-" + suffix);
+        String machine = stateMachine(account, "sfn-sdk-run-" + suffix, "STANDARD", roleArn, """
+                {"StartAt":"Run","States":{"Run":{"Type":"Task","Resource":"arn:aws:states:::aws-sdk:ecs:runTask",
+                  "Parameters":{"Cluster":"%s","TaskDefinition":"%s","StartedBy":"nightly"},"End":true}}}"""
+                .formatted(clusterArn, taskDefinitionArn));
+
+        String execution = sfn(account, "StartExecution", "{\"stateMachineArn\":\"" + machine + "\",\"input\":\"{}\"}")
+                .jsonPath().getString("executionArn");
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SUCCEEDED".equals(
+                sfn(account, "DescribeExecution", "{\"executionArn\":\"" + execution + "\"}")
+                        .jsonPath().getString("status")));
+
+        JsonNode run = records(account, "RunTask", 1).getFirst();
+        assertInvoked(run, account, role, roleArn, STATES, "[A-Za-z]{32}");
+        assertThat(run.path("eventSource").asString(), equalTo("ecs.amazonaws.com"));
+        assertThat(run.path("requestParameters").path("cluster").asString(), equalTo(clusterArn));
+        assertThat(run.path("requestParameters").path("taskDefinition").asString(), equalTo(taskDefinitionArn));
+        assertThat(run.path("requestParameters").path("startedBy").asString(), equalTo("nightly"));
+        assertThat(run.path("responseElements").path("tasks").get(0).path("clusterArn").asString(),
+                equalTo(clusterArn));
     }
 
     @Test
