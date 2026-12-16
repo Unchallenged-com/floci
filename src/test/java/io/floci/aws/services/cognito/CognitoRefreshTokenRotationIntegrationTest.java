@@ -19,6 +19,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.ExplicitAut
 import software.amazon.awssdk.services.cognitoidentityprovider.model.FeatureType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.RefreshTokenReuseException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.RefreshTokenRotationType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolClientType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolTierType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -50,6 +52,8 @@ class CognitoRefreshTokenRotationIntegrationTest {
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
     private static final String USERNAME = "rotation-user";
     private static final String PASSWORD = "Rotation-Passw0rd!";
+    private static final String LITE_REFUSAL =
+            "The following features need to be disabled for the LITE pricing tier configured: Refresh Token Rotation";
     private static final List<ExplicitAuthFlowsType> ROTATION_FLOWS =
             List.of(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH, ExplicitAuthFlowsType.ALLOW_USER_SRP_AUTH);
 
@@ -194,6 +198,145 @@ class CognitoRefreshTokenRotationIntegrationTest {
     }
 
     @Test
+    void retryGracePeriodIsDescribedAsZeroWhenUnsetOrRotationIsDisabled() {
+        UserPoolClientType unset = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("unset")
+                .explicitAuthFlows(ROTATION_FLOWS)
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build()))
+                .userPoolClient();
+        UserPoolClientType disabled = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("disabled")
+                .explicitAuthFlows(ROTATION_FLOWS)
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.DISABLED)
+                        .retryGracePeriodSeconds(4).build()))
+                .userPoolClient();
+
+        for (UserPoolClientType created : List.of(unset, disabled)) {
+            assertEquals(0, created.refreshTokenRotation().retryGracePeriodSeconds());
+            assertEquals(0, cognito.describeUserPoolClient(r -> r.userPoolId(poolId).clientId(created.clientId()))
+                    .userPoolClient().refreshTokenRotation().retryGracePeriodSeconds());
+        }
+        assertEquals(FeatureType.DISABLED, disabled.refreshTokenRotation().feature());
+        assertEquals(4, cognito.describeUserPoolClient(r -> r.userPoolId(poolId).clientId(rotatingClient(4)))
+                .userPoolClient().refreshTokenRotation().retryGracePeriodSeconds());
+    }
+
+    @Test
+    void theLiteTierRefusesRotationUntilThePoolIsUpgraded() {
+        String litePoolId = cognito.createUserPool(r -> r.poolName("lite-" + UUID.randomUUID())
+                .userPoolTier(UserPoolTierType.LITE)).userPool().id();
+        try {
+            assertRefused("FeatureUnavailableInTierException", LITE_REFUSAL,
+                    () -> cognito.createUserPoolClient(r -> r.userPoolId(litePoolId).clientName("lite")
+                            .explicitAuthFlows(ROTATION_FLOWS)
+                            .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED)
+                                    .build())));
+            String plain = cognito.createUserPoolClient(r -> r.userPoolId(litePoolId).clientName("plain")
+                    .explicitAuthFlows(ROTATION_FLOWS)).userPoolClient().clientId();
+            assertRefused("FeatureUnavailableInTierException", null,
+                    () -> cognito.updateUserPoolClient(r -> r.userPoolId(litePoolId).clientId(plain)
+                            .explicitAuthFlows(ROTATION_FLOWS)
+                            .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED)
+                                    .build())));
+
+            cognito.updateUserPool(r -> r.userPoolId(litePoolId).userPoolTier(UserPoolTierType.ESSENTIALS));
+
+            assertEquals(FeatureType.ENABLED, cognito.createUserPoolClient(r -> r.userPoolId(litePoolId)
+                    .clientName("upgraded").explicitAuthFlows(ROTATION_FLOWS)
+                    .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build()))
+                    .userPoolClient().refreshTokenRotation().feature());
+        } finally {
+            cognito.deleteUserPool(r -> r.userPoolId(litePoolId));
+        }
+    }
+
+    @Test
+    void aPoolWithARotatingClientCannotMoveToTheLiteTier() {
+        String clientId = rotatingClient(0);
+        String refreshToken = signIn(clientId).refreshToken();
+
+        assertRefused("TierChangeNotAllowedException", LITE_REFUSAL,
+                () -> cognito.updateUserPool(r -> r.userPoolId(poolId).userPoolTier(UserPoolTierType.LITE)));
+
+        assertEquals(UserPoolTierType.ESSENTIALS,
+                cognito.describeUserPool(r -> r.userPoolId(poolId)).userPool().userPoolTier());
+        assertNotNull(refresh(clientId, refreshToken).refreshToken(), "the client still rotates");
+    }
+
+    @Test
+    void aClientWithASecretRequiresItToRefresh() {
+        UserPoolClientType created = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("private")
+                .generateSecret(true).explicitAuthFlows(ROTATION_FLOWS)
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build()))
+                .userPoolClient();
+        String clientId = created.clientId();
+        String refreshToken = cognito.initiateAuth(r -> r.clientId(clientId).authFlow(AuthFlowType.USER_PASSWORD_AUTH)
+                .authParameters(Map.of("USERNAME", USERNAME, "PASSWORD", PASSWORD,
+                        "SECRET_HASH", CognitoSecretHashTestHelper.secretHash(clientId, created.clientSecret(),
+                                USERNAME))))
+                .authenticationResult().refreshToken();
+
+        assertRefused("NotAuthorizedException",
+                "Client " + clientId + " is configured for secret but secret was not received",
+                () -> refresh(clientId, refreshToken));
+        assertRefused("NotAuthorizedException", "Unable to verify secret hash for client " + clientId,
+                () -> cognito.getTokensFromRefreshToken(r -> r.clientId(clientId).refreshToken(refreshToken)
+                        .clientSecret("wrongwrongwrongwrongwrongwrong")));
+
+        assertNotNull(cognito.getTokensFromRefreshToken(r -> r.clientId(clientId).refreshToken(refreshToken)
+                .clientSecret(created.clientSecret())).authenticationResult().refreshToken(),
+                "the refused requests did not rotate the token");
+    }
+
+    @Test
+    void aClientWithoutASecretIgnoresOneSent() {
+        String clientId = rotatingClient(0);
+        String refreshToken = signIn(clientId).refreshToken();
+
+        assertNotNull(cognito.getTokensFromRefreshToken(r -> r.clientId(clientId).refreshToken(refreshToken)
+                .clientSecret("unusedunusedunusedunusedunused")).authenticationResult().refreshToken());
+    }
+
+    @Test
+    void tokensRefreshedOnceRotationIsOffOutliveTheRevocationOfTheirSession() throws Exception {
+        String clientId = rotatingClient(0);
+        AuthenticationResultType signedIn = signIn(clientId);
+        AuthenticationResultType rotated = refresh(clientId, signedIn.refreshToken());
+        stopRotating(clientId);
+
+        AuthenticationResultType unrotated = refresh(clientId, rotated.refreshToken());
+        String unrotatedOrigin = claims(unrotated.accessToken()).path("origin_jti").asString();
+        assertNotEquals(claims(signedIn.accessToken()).path("origin_jti").asString(), unrotatedOrigin,
+                "a refresh without rotation of a token rotation issued starts an origin of its own");
+        assertEquals(unrotatedOrigin, claims(refresh(clientId, rotated.refreshToken()).accessToken())
+                .path("origin_jti").asString(), "the same for every refresh with that token");
+        assertEquals(unrotatedOrigin, claims(unrotated.idToken()).path("origin_jti").asString());
+
+        cognito.revokeToken(r -> r.clientId(clientId).token(rotated.refreshToken()));
+
+        assertRefused("NotAuthorizedException", "Access Token has been revoked",
+                () -> cognito.getUser(r -> r.accessToken(signedIn.accessToken())));
+        assertRefused("NotAuthorizedException", "Access Token has been revoked",
+                () -> cognito.getUser(r -> r.accessToken(rotated.accessToken())));
+        assertEquals(USERNAME, cognito.getUser(r -> r.accessToken(unrotated.accessToken())).username(),
+                "the tokens refreshed without rotation stay valid");
+        assertRefused("NotAuthorizedException", "Refresh Token has been revoked",
+                () -> refresh(clientId, rotated.refreshToken()));
+    }
+
+    @Test
+    void revokingARotatedOutAncestorOnceRotationIsOffEndsTheSessionOnly() {
+        String clientId = rotatingClient(0);
+        String original = signIn(clientId).refreshToken();
+        String current = refresh(clientId, original).refreshToken();
+        stopRotating(clientId);
+        AuthenticationResultType unrotated = refresh(clientId, current);
+
+        cognito.revokeToken(r -> r.clientId(clientId).token(original));
+
+        assertEquals(USERNAME, cognito.getUser(r -> r.accessToken(unrotated.accessToken())).username());
+        assertRefused("NotAuthorizedException", "Refresh Token has been revoked", () -> refresh(clientId, current));
+    }
+
+    @Test
     void aClientWithoutRotationIssuesNoRefreshTokenAndKeepsTheOriginal() {
         String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("plain")
                 .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
@@ -225,6 +368,13 @@ class CognitoRefreshTokenRotationIntegrationTest {
                 .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED)
                         .retryGracePeriodSeconds(graceSeconds).build()))
                 .userPoolClient().clientId();
+    }
+
+    private void stopRotating(String clientId) {
+        cognito.updateUserPoolClient(r -> r.userPoolId(poolId).clientId(clientId)
+                .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
+                        ExplicitAuthFlowsType.ALLOW_USER_SRP_AUTH, ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.DISABLED).build()));
     }
 
     private AuthenticationResultType signIn(String clientId) {
