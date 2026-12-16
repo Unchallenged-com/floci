@@ -245,7 +245,7 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
                     List.of(new CloudTrailService.DataEventResource(
                             AwsArnUtils.accountOrDefault(functionArn, regions.getAccountId()), FUNCTION_TYPE,
                             functionArn)),
-                    null, additional.isEmpty() ? null : additional));
+                    null, additional.isEmpty() ? null : additional, null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());

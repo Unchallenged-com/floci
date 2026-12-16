@@ -931,19 +931,22 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * {@code apiVersion} are left out of the record when null, and so is {@code additionalEventData}.
      * {@code resources} are the resources the call acts on, which a trail's selectors are matched against; one
      * without an {@code accountId} is written without it, as EventBridge's {@code PutEvents} records name their bus.
+     * {@code userIdentity}, when not null, is the caller as the service records it, for a call made without AWS
+     * credentials; when null it is read from {@code accessKeyId}.
      */
     public record DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                  ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
                                  String sourceIp, String userAgent, String errorCode, String errorMessage,
                                  List<DataEventResource> resources, String apiVersion,
-                                 ObjectNode additionalEventData) {
+                                 ObjectNode additionalEventData, ObjectNode userIdentity) {
 
+        /** A call whose caller is read from {@code accessKeyId}. */
         public DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
                               ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
                               String sourceIp, String userAgent, String errorCode, String errorMessage,
                               List<DataEventResource> resources, String apiVersion) {
             this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly, sourceIp,
-                    userAgent, errorCode, errorMessage, resources, apiVersion, null);
+                    userAgent, errorCode, errorMessage, resources, apiVersion, null, null);
         }
     }
 
@@ -965,7 +968,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             RequestScopes.OnBehalf.Client client = RequestScopes.onBehalfClient();
             Supplier<Caller> caller = memoized(() -> caller(in.accessKeyId(), null, in.sourceIp(), in.userAgent(),
                     invokedBy, forwardAccessSession, client));
-            Supplier<String> callerArn = () -> caller.get().identity().path("arn").asText();
+            // A caller without AWS credentials has no ARN for a userIdentity.arn selector to match.
+            Supplier<String> callerArn = () -> in.userIdentity() != null
+                    ? JsonNodes.asText(in.userIdentity().path("arn"), null)
+                    : caller.get().identity().path("arn").asText();
             List<DataEventFields> fields = in.resources().stream()
                     .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
                             resource.type(), resource.arn(), callerArn))
@@ -993,7 +999,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private ObjectNode buildDataRecord(DataEventInput in, String region, Caller caller) {
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
-        record.set("userIdentity", caller.identity().deepCopy());
+        record.set("userIdentity", in.userIdentity() != null
+                ? in.userIdentity().deepCopy() : caller.identity().deepCopy());
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
         record.put("eventSource", in.eventSource());
         record.put("eventName", in.eventName());

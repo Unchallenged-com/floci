@@ -3,7 +3,7 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS, EventBridge and Kinesis data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS, EventBridge, Kinesis and Cognito identity pools data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
 Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management, ECS, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, CloudFormation, AWS Config, IAM Identity Center, Identity Store, IAM Identity Center SCIM, Route 53, Route 53 Resolver, Amazon Bedrock, EventBridge, GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service configuration, EKS, ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, Application Auto Scaling and EC2 API calls, Organizations service events, and sign-in and IAM Identity Center token calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
@@ -1586,6 +1586,60 @@ them:
 - A data call IAM enforcement refuses is recorded as `AccessDenied` with the refusal's message,
   `"requestParameters": null` and what the request names alone in `resources`, unresolved, as 2026 records of refused
   `PutRecord`, `PutRecords`, `GetRecords`, `GetShardIterator` and `SubscribeToShard` calls write them.
+
+## Cognito User Pools Coverage
+
+"Amazon Cognito supports logging for all of the actions listed on the User pool actions page as events in CloudTrail
+log files" and "logs user pool events to CloudTrail as management events"
+([Amazon Cognito Developer Guide](https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records the user pool calls it serves (`cognito-idp-cloudtrail-events.json`), the ones made without AWS
+credentials (`InitiateAuth`, `SignUp`, `GetUser`) included, except the WebAuthn calls and `GetUserAuthFactors`, which
+AWS's Service Reference does not publish.
+
+- A call made without AWS credentials is recorded as `"userIdentity": {"type": "Unknown", "principalId":
+  "Anonymous"}`.
+- `requestParameters` and `responseElements` are the call's members with a lower first letter, as botocore's Cognito
+  user pools model names and types them. "Amazon Cognito obscures some private fields in your CloudTrail events with
+  the value `HIDDEN_DUE_TO_SECURITY_REASONS`": the members the model marks sensitive (`username`, `password`,
+  `authParameters`, `session`, `accessToken`), a list or a map holding one (`userAttributes`), and
+  `challengeParameters`, as 2026 records write them. `clientId`, which the model marks sensitive, is written as sent,
+  as those records write it.
+- A timestamp is written as those records write the structure holding it: with a comma after the year in a user and
+  an app client (`"userCreateDate": "Sep 24, 2026, 1:49:57 PM"`), in ISO 8601 to the second in a group and a user pool
+  (`"creationDate": "2026-09-24T17:28:26Z"`). No record shows the others (a device, an identity provider, a client
+  secret, an authentication event, a managed login branding), which are written with a comma.
+- "Amazon Cognito records `UserSub` but not `UserName` in CloudTrail logs for requests that are specific to a user":
+  `"additionalEventData": {"sub": ...}` names the user a call names by its username and pool or app client, its access
+  token, or a refresh token issued to its app client, when that user exists, failed calls included; an
+  `AdminCreateUser`'s or a `SignUp`'s is the user it creates. A `RevokeToken`'s names it only when the call succeeds
+  on a live token, the current token of a session not revoked yet: none for a token that rotation replaced, for one
+  already revoked, or for a refused call, as 2026 records write them.
+- On an app client that rotates refresh tokens, a `GetTokensFromRefreshToken` retried within the grace period adds
+  `"refreshTokenRotationRetry": "true"` to `additionalEventData`, and one refused with `RefreshTokenReuseException`
+  adds `"refreshTokenReuseDetected": "true"`, as 2026 records write them.
+- `responseElements` is `null` for a read-only call, a call that answers nothing and a failed one. A failed call keeps
+  its members, under its error's type (`UserNotFoundException`); a call IAM enforcement refuses is recorded as
+  `AccessDenied` with `"requestParameters": null`. No record carries `resources`.
+- The managed login, hosted UI and OAuth endpoints, which Cognito logs as `AwsServiceEvent`s, are not recorded.
+
+## Cognito Identity Pools Coverage
+
+"Amazon Cognito logs the following Amazon Cognito Identity events to CloudTrail as data events":
+`GetCredentialsForIdentity`, `GetId`, `GetOpenIdToken`, `GetOpenIdTokenForDeveloperIdentity` and `UnlinkIdentity`,
+which a trail logs when an advanced event selector selects the `AWS::Cognito::IdentityPool` resource type
+([Amazon Cognito Developer Guide](https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records the two of them it serves, `GetId` and `GetOpenIdTokenForDeveloperIdentity`, as the guide's
+[examples](https://docs.aws.amazon.com/cognito/latest/developerguide/understanding-amazon-cognito-entries.html) write
+them, whether they succeed or fail:
+
+- A call made without AWS credentials (`GetId`) is recorded as `"userIdentity": {"type": "Unknown"}`.
+- `requestParameters` are the request's members with a lower first letter, each login's token written as
+  `HIDDEN_DUE_TO_SECURITY_REASONS`.
+- `responseElements` carry the `identityId` the call answered, not the token
+  `GetOpenIdTokenForDeveloperIdentity` answers, and are `null` for a failed call.
+- `resources` names the identity pool, and the record is `"readOnly": false`.
+
+The identity pools management calls, which the guide says Cognito logs as management events, are not recorded.
 
 ## EventBridge delivery
 

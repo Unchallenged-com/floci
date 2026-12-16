@@ -5600,8 +5600,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 return null;
             }
             long now = clock.millis();
-            boolean retry = !current && presented.equals(state.getPreviousTokenHash())
-                    && now < state.getPreviousValidUntil();
+            boolean retry = !current && isRetry(state, presented, now);
             if (!current && !retry) {
                 throw new AwsException("RefreshTokenReuseException", "Refresh token reuse detected", 400);
             }
@@ -5616,6 +5615,45 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             refreshTokenRotationStore.put(key, next);
             return rotated;
         }
+    }
+
+    /**
+     * True when {@code refreshToken}, presented to the app client {@code clientId}, is the token that client
+     * rotated out last and is still in its grace period: a request with it now is a retry.
+     */
+    boolean isRefreshTokenRotationRetry(String clientId, String refreshToken) {
+        String[] parts = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        UserPoolClient client = clientId == null ? null : clientStore.get(clientId).orElse(null);
+        if (parts == null || client == null || !parts[2].equals(clientId) || !isRefreshTokenRotationEnabled(client)) {
+            return false;
+        }
+        String presented = sha256Hex(refreshToken);
+        return refreshTokenRotationStore.get(refreshTokenRotationKey(parts[0], parts[4]))
+                .filter(state -> !presented.equals(state.getCurrentTokenHash()))
+                .map(state -> isRetry(state, presented, clock.millis()))
+                .orElse(false);
+    }
+
+    /**
+     * True when {@code refreshToken}, issued to the app client {@code clientId}, is still live: its session is not
+     * revoked, and no rotation replaced it. Read for a CloudTrail record.
+     */
+    boolean isLiveRefreshToken(String refreshToken, String clientId) {
+        String[] parts = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        if (parts == null || !parts[2].equals(clientId)) {
+            return false;
+        }
+        boolean revoked = revokedTokenStore.get(revokedTokenKey(parts[0], parts[4]))
+                .map(info -> !info.isExpired())
+                .orElse(false);
+        String presented = sha256Hex(refreshToken);
+        return !revoked && refreshTokenRotationStore.get(refreshTokenRotationKey(parts[0], parts[4]))
+                .map(state -> presented.equals(state.getCurrentTokenHash()))
+                .orElse(true);
+    }
+
+    private static boolean isRetry(RefreshTokenRotation state, String presentedHash, long now) {
+        return presentedHash.equals(state.getPreviousTokenHash()) && now < state.getPreviousValidUntil();
     }
 
     /** True when the app client's {@code RefreshTokenRotation} has {@code Feature} {@code ENABLED}. */
@@ -6984,6 +7022,49 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         CognitoUser user = username == null ? null : userStore.get(userKey(poolId, username)).orElse(null);
         if (user == null || !subject.equals(user.getAttributes().getOrDefault("sub", user.getUsername()))) {
             throw new AwsException("NotAuthorizedException", CognitoErrors.INVALID_ACCESS_TOKEN, 400);
+        }
+    }
+
+    /**
+     * The user {@code accessToken} names, when its signature and issuer verify, whether it is still valid or
+     * not; empty for any other token and for a user no longer in its pool. Read for a CloudTrail record.
+     */
+    Optional<CognitoUser> accessTokenUser(String accessToken) {
+        try {
+            VerifiedJwt verified = verifyJwtSignatureAndIssuer(accessToken);
+            return poolUser(verified.poolId(), textClaim(verified.claims(), "username"));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The user a refresh token issued to {@code clientId} names, when its signature verifies; empty for any
+     * other token and for a user no longer in its pool. Read for a CloudTrail record.
+     */
+    Optional<CognitoUser> refreshTokenUser(String refreshToken, String clientId) {
+        String[] fields = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        if (fields == null || !fields[2].equals(clientId)) {
+            return Optional.empty();
+        }
+        return poolUser(fields[0], fields[1]);
+    }
+
+    /** The user {@code username} names in the pool of the app client {@code clientId}; empty when none. */
+    Optional<CognitoUser> clientUser(String clientId, String username) {
+        return clientId == null ? Optional.empty()
+                : clientStore.get(clientId).flatMap(client -> poolUser(client.getUserPoolId(), username));
+    }
+
+    /** The user {@code username} names in the pool {@code userPoolId}; empty when none. */
+    Optional<CognitoUser> poolUser(String userPoolId, String username) {
+        if (userPoolId == null || username == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(adminGetUser(userPoolId, username));
+        } catch (AwsException e) {
+            return Optional.empty();
         }
     }
 
