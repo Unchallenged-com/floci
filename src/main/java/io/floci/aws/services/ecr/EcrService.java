@@ -53,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -1908,6 +1909,34 @@ public class EcrService implements ResourceProvider, Resettable {
                     }
                     return notFound(repositoryName, account);
                 });
+    }
+
+    /**
+     * The physical registry namespace of repository {@code from}, for the data plane to mount a layer from into
+     * {@code repositoryName}, both in the registry of {@code registryId} in {@code region}; or nothing when ECR would not
+     * mount from it, as the user guide's "Blob mounting in Amazon ECR" says: only with the registry's
+     * {@code BLOB_MOUNTING} setting {@code ENABLED} ("Amazon ECR attempts mounting only when these parameters are present
+     * in the client's POST request" once it is), from a repository of the same registry ("Blob mounting only works
+     * within the same registry (same account and region)"), with the same encryption ("Repositories must use identical
+     * encryption type and keys").
+     */
+    public Optional<String> blobMountSource(String repositoryName, String from, String registryId, String region) {
+        String account = effectiveAccount(registryId);
+        Map<String, String> settings = registrySettingsStore.get(registrySettingsKey(region, account))
+                .map(RegistrySettings::getAccountSettings).orElse(null);
+        String blobMounting = settings == null ? accountSettingDefault("BLOB_MOUNTING")
+                : settings.getOrDefault("BLOB_MOUNTING", accountSettingDefault("BLOB_MOUNTING"));
+        if (!"ENABLED".equals(blobMounting) || from == null || from.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Repository> target = dataPlaneRepository(repositoryName, account, region);
+        Optional<Repository> origin = dataPlaneRepository(from, account, region);
+        if (target.isEmpty() || origin.isEmpty()
+                || !Objects.equals(target.get().getEncryptionType(), origin.get().getEncryptionType())
+                || !Objects.equals(target.get().getKmsKey(), origin.get().getKmsKey())) {
+            return Optional.empty();
+        }
+        return Optional.of(registryRepositoryName(origin.get(), region));
     }
 
     private Optional<Repository> dataPlaneRepository(String repositoryName, String account, String region) {
