@@ -213,7 +213,7 @@ public class SnsService implements Resettable, ResourceProvider {
     private final ServiceCallAuthorizer serviceCallAuthorizer;
     private final Map<String, Instant> fifoDeduplicationCache = new ConcurrentHashMap<>();
     private final RetryScheduler retryScheduler;
-    private final SnsDeadLetterMetrics deadLetterMetrics;
+    private final SnsMetrics metrics;
     // HTTP and HTTPS retries waiting on the scheduler, bounded so a failing endpoint cannot pile them up.
     private final Set<PendingRetry> pendingRetries = ConcurrentHashMap.newKeySet();
     // Bumped by reset: a delivery started before it is dropped instead of posted, retried or dead-lettered.
@@ -225,7 +225,7 @@ public class SnsService implements Resettable, ResourceProvider {
                       RegionResolver regionResolver, SqsService sqsService,
                       LambdaService lambdaService, FirehoseService firehoseService,
                       ObjectMapper objectMapper, SnsMessageSigner messageSigner,
-                      ServiceCallAuthorizer serviceCallAuthorizer, SnsDeadLetterMetrics deadLetterMetrics) {
+                      ServiceCallAuthorizer serviceCallAuthorizer, SnsMetrics metrics) {
         this(
                 storageFactory.create("sns", "sns-topics.json",
                         new TypeReference<Map<String, Topic>>() {
@@ -258,7 +258,7 @@ public class SnsService implements Resettable, ResourceProvider {
                 ContainerCaBundle.sslContext(config).orElse(null),
                 RetryScheduler.daemon(),
                 serviceCallAuthorizer,
-                deadLetterMetrics
+                metrics
         );
     }
 
@@ -317,7 +317,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.messageSigner = SnsMessageSigner.inMemory(baseUrl);
         this.retryScheduler = RetryScheduler.daemon();
         this.serviceCallAuthorizer = null;
-        this.deadLetterMetrics = SnsDeadLetterMetrics.disabled();
+        this.metrics = SnsMetrics.disabled();
     }
 
     SnsService(StorageBackend<String, Topic> topicStore,
@@ -385,7 +385,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, smsSandboxStore, regionResolver, sqsService, lambdaService,
                 firehoseService, baseUrl, objectMapper, messageSigner, null, RetryScheduler.daemon(), null,
-                SnsDeadLetterMetrics.disabled());
+                SnsMetrics.disabled());
     }
 
     /** Package-private constructor for testing with a scheduler that need not wait out real retry delays. */
@@ -402,7 +402,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, new InMemoryStorage<>(), regionResolver, sqsService, lambdaService,
                 firehoseService, baseUrl, objectMapper, messageSigner, null, retryScheduler, null,
-                SnsDeadLetterMetrics.disabled());
+                SnsMetrics.disabled());
     }
 
     private SnsService(StorageBackend<String, Topic> topicStore,
@@ -416,7 +416,7 @@ public class SnsService implements Resettable, ResourceProvider {
                        LambdaService lambdaService, FirehoseService firehoseService,
                        String baseUrl, ObjectMapper objectMapper, SnsMessageSigner messageSigner,
                        SSLContext sslContext, RetryScheduler retryScheduler,
-                       ServiceCallAuthorizer serviceCallAuthorizer, SnsDeadLetterMetrics deadLetterMetrics) {
+                       ServiceCallAuthorizer serviceCallAuthorizer, SnsMetrics metrics) {
         this.topicStore = topicStore;
         this.subscriptionStore = subscriptionStore;
         this.platformAppStore = platformAppStore;
@@ -434,7 +434,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.messageSigner = messageSigner;
         this.retryScheduler = retryScheduler;
         this.serviceCallAuthorizer = serviceCallAuthorizer;
-        this.deadLetterMetrics = deadLetterMetrics;
+        this.metrics = metrics;
     }
 
     // The client HTTP and HTTPS subscriptions are posted to. Pin to HTTP/1.1 like AWS SNS: the default
@@ -3086,6 +3086,7 @@ public class SnsService implements Resettable, ResourceProvider {
                     String eventJson = buildSnsLambdaEvent(topicArn, notification, protocolMessage,
                             subject, messageAttributes, sub.getSubscriptionArn());
                     lambdaService.invoke(region, sub.getEndpoint(), eventJson.getBytes(), InvocationType.Event);
+                    metrics.delivered(sub.getTopicArn());
                     LOG.debugv("Delivered SNS message to Lambda: {0}", sub.getEndpoint());
                 }
                 case "http", "https" -> {
@@ -3147,6 +3148,7 @@ public class SnsService implements Resettable, ResourceProvider {
                         break;
                     }
                     capturePushForEndpoint(endpoint, app, message, subject, messageStructure, messageAttributes);
+                    metrics.delivered(sub.getTopicArn());
                     LOG.debugv("Delivered SNS message to platform endpoint: {0}", endpointArn);
                 }
                 case "firehose" -> {
@@ -3183,6 +3185,7 @@ public class SnsService implements Resettable, ResourceProvider {
                                     null);
                     byte[] data = body.getBytes(StandardCharsets.UTF_8);
                     firehoseService.putRecord(accountId, region, streamName, new Record(data));
+                    metrics.delivered(sub.getTopicArn());
                     LOG.debugv("Delivered SNS message to Firehose: {0} ({1}) raw={2}", sub.getEndpoint(), streamName, rawDelivery);
                 }
                 case "email", "email-json" -> LOG.infov("SNS email delivery (stub): to={0}, subject={1}, message={2}",
@@ -3200,6 +3203,7 @@ public class SnsService implements Resettable, ResourceProvider {
             // times larger. A topic left at the 262144-byte default clears an ordinary queue
             // with room to spare; a queue configured with a smaller MaximumMessageSize crosses
             // the limit more easily. Either way the message is dropped here.
+            metrics.failed(sub.getTopicArn());
             LOG.warnv("Failed to deliver SNS message to {0}: {1}", sub.getEndpoint(), e.getMessage());
         }
     }
@@ -3222,6 +3226,7 @@ public class SnsService implements Resettable, ResourceProvider {
             try {
                 sqsService.sendMessage(queueUrl, body, null, messageGroupId,
                         messageDeduplicationId, sqsAttributes, null, ServicePrincipals.of("sns"), region);
+                metrics.delivered(sub.getTopicArn());
                 LOG.debugv("Delivered SNS message to SQS: {0} ({1}) raw={2}",
                         sub.getEndpoint(), queueUrl, rawDelivery);
                 return;
@@ -3230,6 +3235,7 @@ public class SnsService implements Resettable, ResourceProvider {
             }
         }
 
+        metrics.failed(sub.getTopicArn());
         String failure = deliveryFailure == null ? "unknown failure" : deliveryFailure.getMessage();
         String what = SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS + " attempts";
         if (!sendToSubscriptionDeadLetterQueue(sub, body, messageId, messageGroupId, messageDeduplicationId,
@@ -3278,12 +3284,12 @@ public class SnsService implements Resettable, ResourceProvider {
             sqsService.sendMessage(sqsArnToUrl(deadLetterTargetArn), body, null,
                     deadLetterGroupId, deadLetterDeduplicationId, sqsAttributes, null,
                     ServicePrincipals.of("sns"), deadLetterRegion);
-            deadLetterMetrics.redriven(sub.getTopicArn());
+            metrics.redriven(sub.getTopicArn());
             LOG.warnv("SNS delivery to {0} failed after {1}; sent notification to subscription DLQ {2}",
                     sub.getEndpoint(), what, deadLetterTargetArn);
             return true;
         } catch (RuntimeException deadLetterFailure) {
-            deadLetterMetrics.failedToRedrive(sub.getTopicArn());
+            metrics.failedToRedrive(sub.getTopicArn());
             LOG.warnv("SNS delivery to {0} and subscription DLQ {1} failed: {2}",
                     sub.getEndpoint(), deadLetterTargetArn, deadLetterFailure.getMessage());
             return false;
@@ -3686,7 +3692,9 @@ public class SnsService implements Resettable, ResourceProvider {
     /**
      * Posts a notification and, as AWS does, retries a 5xx or 429 answer or a failure to reach the endpoint
      * by the subscription's delivery policy. Any other answer is a permanent failure. A notification SNS
-     * gives up on goes to the subscription's dead-letter queue when it has one.
+     * gives up on goes to the subscription's dead-letter queue when it has one. A 2xx answer counts in the
+     * topic's {@code NumberOfNotificationsDelivered}, and every other outcome of an attempt in
+     * {@code NumberOfNotificationsFailed}.
      */
     private void postNotification(HttpDelivery delivery, int retriesDone) {
         String endpoint = delivery.subscription().getEndpoint();
@@ -3698,9 +3706,12 @@ public class SnsService implements Resettable, ResourceProvider {
                     try {
                         int status = failure == null ? response.statusCode() : 0;
                         if (failure == null && status >= 200 && status < 300) {
+                            metrics.delivered(delivery.subscription().getTopicArn());
                             LOG.debugv("Delivered SNS notification to {0}, status={1}", endpoint, status);
                             return;
                         }
+                        // For HTTP and HTTPS, AWS counts every failed attempt, retries included.
+                        metrics.failed(delivery.subscription().getTopicArn());
                         String reason = failure == null ? "status " + status : failure.getMessage();
                         boolean retryable = failure != null || status >= 500 || status == 429;
                         if (retryable && retriesDone < delivery.policy().numRetries()) {
