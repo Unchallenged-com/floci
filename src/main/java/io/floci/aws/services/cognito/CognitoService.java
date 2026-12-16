@@ -174,6 +174,12 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * starts with it, so a token issued at sign-in, which has none, is read as it always was.
      */
     private static final String REFRESH_TOKEN_ROTATION_FIELD = "rotation=";
+    /**
+     * Starts the refresh token field that holds the {@code event_id} of the sign-in the token comes from, which every
+     * token refreshed from it keeps. A token minted before the field existed has none, and each of its refreshes a
+     * new one.
+     */
+    private static final String REFRESH_TOKEN_EVENT_ID_FIELD = "event_id=";
     /** A real user pool's refusal of refresh token rotation in, or on the way to, the Lite feature plan. */
     private static final String LITE_ROTATION_REFUSAL =
             "The following features need to be disabled for the LITE pricing tier configured: Refresh Token Rotation";
@@ -5562,7 +5568,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 clientMetadata);
 
         Map<String, Object> authentication = accessAndIdTokens(user, pool, client, override,
-                refreshedOriginJti(client, refreshToken, parts), scopes, refreshTokenAuthTime(parts, issuedAt));
+                refreshedOriginJti(client, refreshToken, parts), scopes, refreshTokenAuthTime(parts, issuedAt),
+                refreshTokenEventId(refreshToken), true);
         if (rotatedRefreshToken != null) {
             authentication.put("RefreshToken", rotatedRefreshToken);
         }
@@ -5590,7 +5597,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         boolean rotating = isRefreshTokenRotationEnabled(client);
         String key = refreshTokenRotationKey(pool.getId(), parts[4]);
         String presented = sha256Hex(refreshToken);
-        synchronized (refreshTokenRotationLocks[Math.floorMod(key.hashCode(), USER_LOCK_STRIPES)]) {
+        String rotated;
+        synchronized (refreshTokenRotationLock(key)) {
             RefreshTokenRotation state = refreshTokenRotationStore.get(key).orElse(null);
             boolean current = state == null || presented.equals(state.getCurrentTokenHash());
             if (!rotating) {
@@ -5604,17 +5612,50 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             if (!current && !retry) {
                 throw new AwsException("RefreshTokenReuseException", "Refresh token reuse detected", 400);
             }
-            String rotated = buildRefreshToken(pool, parts[1], parts[2], Long.parseLong(parts[3]), parts[4],
+            rotated = buildRefreshToken(pool, parts[1], parts[2], Long.parseLong(parts[3]), parts[4],
                     refreshTokenScopes(parts), refreshTokenAuthTime(parts, Long.parseLong(parts[3])),
-                    UUID.randomUUID().toString());
+                    refreshTokenEventId(refreshToken), UUID.randomUUID().toString());
+            long sessionIssuedAt = Long.parseLong(parts[3]);
             RefreshTokenRotation next = retry
                     ? new RefreshTokenRotation(sha256Hex(rotated), state.getPreviousTokenHash(),
-                            state.getPreviousValidUntil())
+                            state.getPreviousValidUntil(), client.getClientId(), sessionIssuedAt)
                     : new RefreshTokenRotation(sha256Hex(rotated), presented,
-                            now + refreshTokenRetryGracePeriodSeconds(client) * 1000L);
+                            now + refreshTokenRetryGracePeriodSeconds(client) * 1000L, client.getClientId(),
+                            sessionIssuedAt);
             refreshTokenRotationStore.put(key, next);
-            return rotated;
         }
+        deleteRefreshTokenRotationsOfEndedSessions(pool.getId(), key);
+        return rotated;
+    }
+
+    /**
+     * Removes the rotation state of the pool's sessions whose tokens can no longer refresh: their refresh token
+     * expired, as {@link #isRefreshTokenExpired} tells it from the client's current validity, or their client
+     * is gone. Run on each rotation, so that the state of the sessions nobody refreshes again does not pile up.
+     * An entry that does not name its client is kept.
+     */
+    private void deleteRefreshTokenRotationsOfEndedSessions(String poolId, String keptKey) {
+        String prefix = poolId + ":";
+        for (String key : refreshTokenRotationStore.keys().stream()
+                .filter(k -> k.startsWith(prefix) && k.indexOf(':', prefix.length()) < 0 && !k.equals(keptKey))
+                .toList()) {
+            synchronized (refreshTokenRotationLock(key)) {
+                RefreshTokenRotation state = refreshTokenRotationStore.get(key).orElse(null);
+                if (state == null || state.getClientId() == null) {
+                    continue;
+                }
+                UserPoolClient client = clientStore.get(state.getClientId())
+                        .filter(c -> poolId.equals(c.getUserPoolId()))
+                        .orElse(null);
+                if (client == null || isRefreshTokenExpired(client, state.getSessionIssuedAt())) {
+                    refreshTokenRotationStore.delete(key);
+                }
+            }
+        }
+    }
+
+    private Object refreshTokenRotationLock(String key) {
+        return refreshTokenRotationLocks[Math.floorMod(key.hashCode(), USER_LOCK_STRIPES)];
     }
 
     /**
@@ -5737,12 +5778,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         // present a valid secret first, matching AWS which validates identity ahead of feature checks.
         String secret = client.getClientSecret();
         if (secret != null && !secret.isBlank() && !secret.equals(clientSecret)) {
-            throw new AwsException("UnauthorizedException", "Invalid client secret", 403);
+            throw new AwsException("UnauthorizedException", "Invalid client or secret", 400);
         }
 
         if (!isTokenRevocationEnabled(client)) {
-            throw new AwsException("UnsupportedOperationException",
-                    "Please enable token revocation before revoking tokens for this client", 400);
+            throw new AwsException("UnsupportedOperationException", "This feature is not enabled for this client", 400);
         }
 
         String[] parts = parseRefreshToken(token);
@@ -5896,10 +5936,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                                                    List<String> grantedScopes, Long authTime) {
         long issuedAt = System.currentTimeMillis();
         long signedInAt = authTime != null ? authTime : issuedAt / 1000L;
+        String eventId = UUID.randomUUID().toString();
         Map<String, Object> auth = accessAndIdTokens(user, pool, client, override, originJti, grantedScopes,
-                signedInAt);
+                signedInAt, eventId, false);
         auth.put("RefreshToken", buildRefreshToken(pool, user.getUsername(), client.getClientId(), issuedAt,
-                originJti, grantedScopes, signedInAt));
+                originJti, grantedScopes, signedInAt, eventId, null));
         return auth;
     }
 
@@ -5908,17 +5949,32 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * include {@code openid}, as on AWS. A sign-in through the API, {@code grantedScopes} null, has the
      * {@code aws.cognito.signin.user.admin} scope and always an ID token. {@code authTime} is when the
      * user signed in, which a refresh keeps.
+     *
+     * <p>The tokens carry {@code originJti} as their {@code origin_jti} when the client revokes tokens:
+     * "After you enable token revocation, new claims are added ... The {@code origin_jti} and {@code jti}
+     * claims are added to access and ID tokens" (token-revocation.html). A client that rotates refresh
+     * tokens without revoking them puts it, as a real user pool does, in the ID token of a sign-in, and in
+     * both tokens of a refresh ({@code refreshed}).
+     *
+     * <p>Both tokens carry {@code eventId} as their {@code event_id}, as a real user pool gives the two tokens of a
+     * sign-in one, which every token refreshed from it keeps; null for a new one. Without revocation or rotation the
+     * ID token then has no claim of its own, and a real user pool answers two refreshes within one second with the
+     * same ID token.
      */
     Map<String, Object> accessAndIdTokens(CognitoUser user, UserPool pool, UserPoolClient client,
                                           ClaimsOverride override, String originJti,
-                                          List<String> grantedScopes, long authTime) {
+                                          List<String> grantedScopes, long authTime, String eventId,
+                                          boolean refreshed) {
+        String event = eventId != null ? eventId : UUID.randomUUID().toString();
         List<String> accessScopes = grantedScopes == null ? API_SIGN_IN_SCOPES : grantedScopes;
+        boolean revoking = isTokenRevocationEnabled(client);
+        boolean rotating = client != null && isRefreshTokenRotationEnabled(client);
         Map<String, Object> auth = new HashMap<>();
-        auth.put("AccessToken", generateSignedJwt(user, pool, "access", client, override, originJti, accessScopes,
-                authTime));
+        auth.put("AccessToken", generateSignedJwt(user, pool, "access", client, override,
+                revoking || (rotating && refreshed) ? originJti : null, accessScopes, authTime, event));
         if (grantedScopes == null || grantedScopes.contains("openid")) {
-            auth.put("IdToken", generateSignedJwt(user, pool, "id", client, override, originJti, accessScopes,
-                    authTime));
+            auth.put("IdToken", generateSignedJwt(user, pool, "id", client, override,
+                    revoking || rotating ? originJti : null, accessScopes, authTime, event));
         }
         auth.put("ExpiresIn", resolveAccessTokenLifetimeSeconds(client));
         auth.put("TokenType", "Bearer");
@@ -5930,17 +5986,21 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     }
 
     String generateSignedJwt(CognitoUser user, UserPool pool, String type, UserPoolClient client, ClaimsOverride override, String originJti) {
-        return generateSignedJwt(user, pool, type, client, override, originJti, API_SIGN_IN_SCOPES, null);
+        return generateSignedJwt(user, pool, type, client, override,
+                isTokenRevocationEnabled(client) ? originJti : null, API_SIGN_IN_SCOPES, null,
+                UUID.randomUUID().toString());
     }
 
     /**
+     * @param originJti    the {@code origin_jti} claim, or null for none
      * @param accessScopes the access token's {@code scope} claim before any V2 trigger changes, left
      *                     out when empty; ignored for an ID token
      * @param authTime     the {@code auth_time} claim, epoch seconds, or null for now
+     * @param eventId      the {@code event_id} claim
      */
     private String generateSignedJwt(CognitoUser user, UserPool pool, String type, UserPoolClient client,
                                      ClaimsOverride override, String originJti, List<String> accessScopes,
-                                     Long authTime) {
+                                     Long authTime, String eventId) {
         String header = encodeJwtHeader(pool);
         long now = System.currentTimeMillis() / 1000L;
         long lifetimeSeconds = resolveTokenLifetimeSeconds(client, type);
@@ -5948,7 +6008,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         Map<String, Object> claims = new LinkedHashMap<>();
         String sub = user.getAttributes().getOrDefault("sub", user.getUsername());
         claims.put("sub", sub);
-        claims.put("event_id", UUID.randomUUID().toString());
+        claims.put("event_id", eventId);
         claims.put("token_use", type);
         claims.put("auth_time", authTime != null ? authTime : now);
         claims.put("iss", getIssuer(pool.getId()));
@@ -5963,11 +6023,15 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             claims.put("cognito:username", user.getUsername());
         }
 
-        // Add JWT ID (jti) claim for token revocation support
-        String jti = UUID.randomUUID().toString();
-        claims.put("jti", jti);
+        // An access token always has a jti. An ID token has one only when the client revokes or rotates
+        // tokens: "The origin_jti and jti claims are added to access and ID tokens" once either is enabled
+        // (token-revocation.html, amazon-cognito-user-pools-using-the-refresh-token.html).
+        if (!"id".equals(type) || isTokenRevocationEnabled(client)
+                || (client != null && isRefreshTokenRotationEnabled(client))) {
+            claims.put("jti", UUID.randomUUID().toString());
+        }
 
-        if (("access".equals(type) || "id".equals(type)) && originJti != null && isTokenRevocationEnabled(client)) {
+        if (("access".equals(type) || "id".equals(type)) && originJti != null) {
             claims.put("origin_jti", originJti);
         }
 
@@ -6835,12 +6899,16 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             // buildRefreshToken writes issued-at as epoch milliseconds, but the lifetime and
             // the comparison clock below are in seconds — convert before comparing so the check
             // is not off by a factor of ~1000 (which made it never fire for real tokens).
-            long issuedAtSeconds = Long.parseLong(parts[3]) / 1000L;
-            long expiresAtSeconds = issuedAtSeconds + resolveTokenLifetimeSeconds(client, "refresh");
-            return System.currentTimeMillis() / 1000L >= expiresAtSeconds;
+            return isRefreshTokenExpired(client, Long.parseLong(parts[3]));
         } catch (NumberFormatException ignored) {
             return false;
         }
+    }
+
+    /** Whether a refresh token of {@code client} issued at {@code issuedAtMillis} has expired. */
+    private boolean isRefreshTokenExpired(UserPoolClient client, long issuedAtMillis) {
+        long expiresAtSeconds = issuedAtMillis / 1000L + resolveTokenLifetimeSeconds(client, "refresh");
+        return System.currentTimeMillis() / 1000L >= expiresAtSeconds;
     }
 
     /**
@@ -6852,21 +6920,26 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      */
     String buildRefreshToken(UserPool pool, String username, String clientId, long issuedAt, String originJti,
                              List<String> grantedScopes, long authTime) {
-        return buildRefreshToken(pool, username, clientId, issuedAt, originJti, grantedScopes, authTime, null);
+        return buildRefreshToken(pool, username, clientId, issuedAt, originJti, grantedScopes, authTime, null, null);
     }
 
     /**
-     * As above, for a token that rotation issues in place of another of the same session: {@code rotation},
-     * unique to each, is its last field, so that no two tokens of the session are alike.
+     * As above, with the {@code event_id} of the sign-in, {@code eventId}, when not null, and for a token that rotation
+     * issues in place of another of the same session, {@code rotation}, unique to each, as its last field, so that no
+     * two tokens of the session are alike.
      */
     private String buildRefreshToken(UserPool pool, String username, String clientId, long issuedAt,
-                                     String originJti, List<String> grantedScopes, long authTime, String rotation) {
+                                     String originJti, List<String> grantedScopes, long authTime, String eventId,
+                                     String rotation) {
         if (ensureRefreshTokenSecret(pool)) {
             poolStore.put(pool.getId(), pool);
         }
         String familyId = originJti != null ? originJti : UUID.randomUUID().toString();
         String raw = pool.getId() + "|" + username + "|" + clientId + "|" + issuedAt + "|" + familyId
                 + "|" + REFRESH_TOKEN_AUTH_TIME_FIELD + authTime;
+        if (eventId != null) {
+            raw += "|" + REFRESH_TOKEN_EVENT_ID_FIELD + eventId;
+        }
         if (grantedScopes != null) {
             raw += "|" + REFRESH_TOKEN_SCOPE_FIELD + Base64Url.encode(String.join(" ", grantedScopes));
         }
@@ -6907,6 +6980,9 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             int scopesAt = end - 1;
             boolean hasScopes = end > 0 && parts[scopesAt].startsWith(REFRESH_TOKEN_SCOPE_FIELD);
             if (hasScopes) {
+                end--;
+            }
+            if (end > 0 && parts[end - 1].startsWith(REFRESH_TOKEN_EVENT_ID_FIELD)) {
                 end--;
             }
             boolean hasAuthTime = end > 0 && parts[end - 1].startsWith(REFRESH_TOKEN_AUTH_TIME_FIELD);
@@ -6955,6 +7031,25 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      */
     static long refreshTokenAuthTime(String[] parts, long issuedAtMillis) {
         return parts[5].isEmpty() ? issuedAtMillis / 1000L : Long.parseLong(parts[5]);
+    }
+
+    /**
+     * The {@code event_id} of the sign-in a refresh token whose signature verified comes from, or null for a token
+     * minted before refresh tokens kept it. Its field follows the sign-in time, and only the scopes and rotation fields
+     * can follow it, so it is looked for among the last three fields, after the sign-in time's: never in a username.
+     */
+    static String refreshTokenEventId(String refreshToken) {
+        String raw = new String(Base64.getDecoder().decode(refreshToken), StandardCharsets.UTF_8);
+        String[] fields = raw.substring(0, raw.lastIndexOf('|')).split("\\|", -1);
+        for (int index = fields.length - 1; index >= Math.max(0, fields.length - 3); index--) {
+            if (fields[index].startsWith(REFRESH_TOKEN_EVENT_ID_FIELD)) {
+                return fields[index].substring(REFRESH_TOKEN_EVENT_ID_FIELD.length());
+            }
+            if (fields[index].startsWith(REFRESH_TOKEN_AUTH_TIME_FIELD)) {
+                return null;
+            }
+        }
+        return null;
     }
 
     record VerifiedAccessToken(String username, String poolId, String subject, String clientId) {}

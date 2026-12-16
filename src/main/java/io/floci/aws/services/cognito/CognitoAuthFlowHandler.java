@@ -840,6 +840,7 @@ final class CognitoAuthFlowHandler {
             }
             throw ae;
         }
+        validateSecretHash(client, params, refreshSecretHashUsername(pool, user));
         // A client that rotated this session's tokens before refuses the ones it rotated out.
         service.rotateRefreshToken(pool, client, refreshToken, parts);
         CognitoService.ClaimsOverride override = firePreTokenGeneration(pool, client, user,
@@ -847,7 +848,8 @@ final class CognitoAuthFlowHandler {
         Map<String, Object> result = new HashMap<>();
         result.put("AuthenticationResult", service.accessAndIdTokens(user, pool, client, override,
                 service.refreshedOriginJti(client, refreshToken, parts), scopes,
-                CognitoService.refreshTokenAuthTime(parts, iat)));
+                CognitoService.refreshTokenAuthTime(parts, iat), CognitoService.refreshTokenEventId(refreshToken),
+                true));
         return result;
     }
 
@@ -895,13 +897,29 @@ final class CognitoAuthFlowHandler {
         return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * The username element of a {@code REFRESH_TOKEN_AUTH} request's {@code SECRET_HASH}: "When your user pool
+     * doesn't have {@code username} as a sign-in attribute, set the secret hash username value from the user's
+     * {@code sub} claim ... When {@code username} is a sign-in attribute, set the secret hash username value from
+     * the {@code username} claim" (signing-up-users-in-your-app.html, Computing secret hash values).
+     */
+    private static String refreshSecretHashUsername(UserPool pool, CognitoUser user) {
+        List<String> usernameAttributes = pool.getUsernameAttributes();
+        if (usernameAttributes != null && !usernameAttributes.isEmpty()) {
+            return user.getAttributes().getOrDefault("sub", user.getUsername());
+        }
+        return user.getUsername();
+    }
+
+    /** Refuses a missing or wrong {@code SECRET_HASH} with the wording of a real user pool's refusals. */
     private void validateSecretHash(UserPoolClient client, Map<String, String> params, String username) {
         String secret = client.getClientSecret();
         if (secret == null || secret.isBlank()) return;
         String provided = params.get("SECRET_HASH");
         if (provided == null || provided.isBlank()) {
-            throw new AwsException("InvalidParameterException",
-                    "Client " + client.getClientId() + " has a secret; SECRET_HASH is required", 400);
+            throw new AwsException("NotAuthorizedException",
+                    "Client " + client.getClientId() + " is configured with secret but SECRET_HASH was not received",
+                    400);
         }
         String expected;
         try {
@@ -914,7 +932,8 @@ final class CognitoAuthFlowHandler {
         }
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 provided.getBytes(StandardCharsets.UTF_8))) {
-            throw new AwsException("NotAuthorizedException", "SECRET_HASH does not match", 400);
+            throw new AwsException("NotAuthorizedException",
+                    "Unable to verify secret hash for client " + client.getClientId(), 400);
         }
     }
 
