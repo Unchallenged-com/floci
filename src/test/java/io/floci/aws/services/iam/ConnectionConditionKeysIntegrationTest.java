@@ -76,6 +76,23 @@ class ConnectionConditionKeysIntegrationTest {
         }
     }
 
+    /**
+     * Without a proxy Quarkus trusts, the scheme a client claims in {@code X-Forwarded-Proto} is not the one it
+     * used: a plain HTTP request saying {@code https} is still not sent over TLS.
+     */
+    @Test
+    void aForwardedProtoTheClientSendsIsNotTheTransport() {
+        String name = "forwarded-proto-user-" + suffix();
+        UserCredentials keys = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), auth(ACCOUNT, "iam"), name);
+        putUserPolicy(name, "base", listUsers("Allow", LOOPBACK));
+        putUserPolicy(name, "deny", overPlainHttp("false"));
+        try (IamClient caller = AwsTestClients.create(IamClient.builder(), keys.accessKeyId(), keys.secretAccessKey(),
+                Region.US_EAST_1)) {
+            denied(() -> caller.listUsers(request -> request.overrideConfiguration(
+                    override -> override.putHeader("X-Forwarded-Proto", "https"))));
+        }
+    }
+
     @Test
     void aPolicyReadsTheRefererTheRequestNames() {
         String name = "referer-user-" + suffix();
