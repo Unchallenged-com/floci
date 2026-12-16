@@ -77,6 +77,8 @@ public class LambdaExecutorService implements Resettable {
     /** Null in the constructor tests use, which exercise execution rather than delivery. */
     private final AsyncInvokeDestinationRouter destinationRouter;
     private final Instance<LambdaService> lambdaServiceInstance;
+    /** Null in the constructors tests use, which record nothing. */
+    private final Instance<LambdaCloudTrailEvents> cloudTrailEvents;
     private final LambdaService directLambdaService;
     private final Clock clock;
     private final long asyncRetryDelayMs;
@@ -100,12 +102,14 @@ public class LambdaExecutorService implements Resettable {
                                  LambdaConcurrencyLimiter concurrencyLimiter,
                                  AsyncInvokeDestinationRouter destinationRouter,
                                  Instance<LambdaService> lambdaServiceInstance,
+                                 Instance<LambdaCloudTrailEvents> cloudTrailEvents,
                                  Clock clock,
                                  EmulatorConfig config) {
         this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, lambdaServiceInstance, null, clock,
                 Duration.ofSeconds(config.services().lambda().asyncRetryDelaySeconds()),
                 "docker".equalsIgnoreCase(config.services().lambda().executor().trim()),
-                config.services().lambda().initTimeoutSeconds(), THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
+                config.services().lambda().initTimeoutSeconds(), THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS,
+                cloudTrailEvents);
     }
 
     LambdaExecutorService(WarmPool warmPool,
@@ -154,7 +158,26 @@ public class LambdaExecutorService implements Resettable {
                                   int initTimeoutSeconds,
                                   Duration throttledRetryMaxWait,
                                   DelayedTaskScheduler retryScheduler) {
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, lambdaServiceInstance, directLambdaService,
+                clock, asyncRetryDelay, dockerExecutor, initTimeoutSeconds, throttledRetryMaxWait, retryScheduler,
+                null);
+    }
+
+    private LambdaExecutorService(WarmPool warmPool,
+                                  ObjectMapper objectMapper,
+                                  LambdaConcurrencyLimiter concurrencyLimiter,
+                                  AsyncInvokeDestinationRouter destinationRouter,
+                                  Instance<LambdaService> lambdaServiceInstance,
+                                  LambdaService directLambdaService,
+                                  Clock clock,
+                                  Duration asyncRetryDelay,
+                                  boolean dockerExecutor,
+                                  int initTimeoutSeconds,
+                                  Duration throttledRetryMaxWait,
+                                  DelayedTaskScheduler retryScheduler,
+                                  Instance<LambdaCloudTrailEvents> cloudTrailEvents) {
         this.warmPool = warmPool;
+        this.cloudTrailEvents = cloudTrailEvents;
         this.objectMapper = objectMapper;
         this.concurrencyLimiter = concurrencyLimiter;
         this.destinationRouter = destinationRouter;
@@ -394,6 +417,7 @@ public class LambdaExecutorService implements Resettable {
                         event.requestId()), attempt - 1);
                 return;
             }
+            recordExecution(event, false);
             // ponytail: AWS backs a throttled event off up to five minutes; a lower cap notices a freed
             // permit sooner locally, and the event still expires on time.
             schedule(event, throttledWaitMs, attempt, previous, Math.min(throttledWaitMs * 2, throttledRetryMaxWaitMs));
@@ -404,6 +428,7 @@ public class LambdaExecutorService implements Resettable {
             result = executeSync(event.fn(), event.payload(), event.requestId(), null, event.invokedQualifier(), null, null, false);
         } catch (DockerCapacityExceededException throttled) {
             // Lambda's Docker budget is full: backed off like a throttled event, which it is to the caller.
+            recordExecution(event, false);
             schedule(event, throttledWaitMs, attempt, previous, Math.min(throttledWaitMs * 2, throttledRetryMaxWaitMs));
             return;
         } catch (RuntimeException e) {
@@ -415,11 +440,19 @@ public class LambdaExecutorService implements Resettable {
                     null, event.requestId()), attempt);
             return;
         }
+        recordExecution(event, true);
         if ((result.getFunctionError() == null && result.getStatusCode() < 300) || attempt > event.maxRetries()) {
             route(event, result, attempt);
             return;
         }
         schedule(event, asyncRetryDelayMs * attempt, attempt + 1, result, THROTTLED_RETRY_FIRST_WAIT_MS);
+    }
+
+    /** Records the attempt as Lambda's {@code InvokeExecution}; {@code ran} is false for one that was throttled. */
+    private void recordExecution(AsyncEvent event, boolean ran) {
+        if (cloudTrailEvents != null && cloudTrailEvents.isResolvable()) {
+            cloudTrailEvents.get().recordInvokeExecution(event.fn(), event.invokedQualifier(), event.requestId(), ran);
+        }
     }
 
     /**

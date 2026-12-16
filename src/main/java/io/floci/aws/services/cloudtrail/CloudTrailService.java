@@ -933,12 +933,16 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * without an {@code accountId} is written without it, as EventBridge's {@code PutEvents} records name their bus.
      * {@code userIdentity}, when not null, is the caller as the service records it, for a call made without AWS
      * credentials; when null it is read from {@code accessKeyId}.
+     * {@code requestId} is the request ID the call was answered with, generated when null. A call
+     * {@code invokedBy} names a service as making on its own, such as Lambda running an asynchronous invocation, is
+     * recorded as that service's ({@link #byService}).
      */
     public record DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                  ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
                                  String sourceIp, String userAgent, String errorCode, String errorMessage,
                                  List<DataEventResource> resources, String apiVersion,
-                                 ObjectNode additionalEventData, ObjectNode userIdentity) {
+                                 ObjectNode additionalEventData, ObjectNode userIdentity, String requestId,
+                                 String invokedBy) {
 
         /** A call whose caller is read from {@code accessKeyId}. */
         public DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
@@ -946,7 +950,22 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                               String sourceIp, String userAgent, String errorCode, String errorMessage,
                               List<DataEventResource> resources, String apiVersion) {
             this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly, sourceIp,
-                    userAgent, errorCode, errorMessage, resources, apiVersion, null, null);
+                    userAgent, errorCode, errorMessage, resources, apiVersion, null, null, null, null);
+        }
+
+        /**
+         * A call {@code service} makes on its own, as records of 2026 of Lambda's {@code InvokeExecution} and of an
+         * event source mapping's {@code Invoke} write it: {@code "userIdentity": {"type": "AWSService",
+         * "invokedBy": service}}, the service for {@code sourceIPAddress} and {@code userAgent}, no
+         * {@code tlsDetails}, and a {@code sharedEventID}.
+         */
+        public static DataEventInput byService(String service, String eventSource, String eventName, String region,
+                                               ObjectNode requestParameters, boolean readOnly,
+                                               List<DataEventResource> resources, ObjectNode additionalEventData,
+                                               String requestId) {
+            return new DataEventInput(eventSource, eventName, region, null, requestParameters, null, readOnly,
+                    service, service, null, null, resources, null, additionalEventData, null, requestId,
+                    service);
         }
     }
 
@@ -966,11 +985,15 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             String invokedBy = RequestScopes.invokedBy();
             boolean forwardAccessSession = RequestScopes.forwardAccessSession();
             RequestScopes.OnBehalf.Client client = RequestScopes.onBehalfClient();
-            Supplier<Caller> caller = memoized(() -> caller(in.accessKeyId(), null, in.sourceIp(), in.userAgent(),
-                    invokedBy, forwardAccessSession, client));
-            // A caller without AWS credentials has no ARN for a userIdentity.arn selector to match.
-            Supplier<String> callerArn = () -> in.userIdentity() != null
-                    ? JsonNodes.asText(in.userIdentity().path("arn"), null)
+            // A call a service makes on its own (DataEventInput.byService) is that service's, whatever the scope.
+            Supplier<Caller> caller = memoized(() -> in.invokedBy() != null
+                    ? new Caller(mapper.createObjectNode().put("type", "AWSService").put("invokedBy", in.invokedBy()),
+                            in.sourceIp(), in.userAgent(), false)
+                    : caller(in.accessKeyId(), null, in.sourceIp(), in.userAgent(), invokedBy, forwardAccessSession,
+                            client));
+            // A caller without AWS credentials, or a service, has no ARN for a userIdentity.arn selector to match.
+            Supplier<String> callerArn = () -> in.invokedBy() != null ? null
+                    : in.userIdentity() != null ? JsonNodes.asText(in.userIdentity().path("arn"), null)
                     : caller.get().identity().path("arn").asText();
             List<DataEventFields> fields = in.resources().stream()
                     .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
@@ -1024,7 +1047,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if (in.additionalEventData() != null) {
             record.set("additionalEventData", in.additionalEventData().deepCopy());
         }
-        record.put("requestID", UUID.randomUUID().toString());
+        record.put("requestID", in.requestId() != null ? in.requestId() : UUID.randomUUID().toString());
         record.put("eventID", UUID.randomUUID().toString());
         record.put("readOnly", in.readOnly());
         ArrayNode resources = record.putArray("resources");
@@ -1041,6 +1064,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
         record.put("managementEvent", false);
         record.put("recipientAccountId", regionResolver.getAccountId());
+        if (in.invokedBy() != null) {
+            record.put("sharedEventID", UUID.randomUUID().toString());
+        }
         record.put("eventCategory", "Data");
         putTlsDetails(record, caller, in.eventSource(), region);
         return record;

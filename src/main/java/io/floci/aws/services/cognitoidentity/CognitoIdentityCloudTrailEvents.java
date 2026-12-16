@@ -115,7 +115,7 @@ public class CognitoIdentityCloudTrailEvents {
                     current == null ? null : RequestSourceAddress.of(current),
                     current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage,
                     List.of(identityPool(request, region)), null, null,
-                    accessKeyId == null ? mapper.createObjectNode().put("type", "Unknown") : null));
+                    accessKeyId == null ? mapper.createObjectNode().put("type", "Unknown") : null, null, null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);

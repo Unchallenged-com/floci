@@ -80,7 +80,8 @@ class SqsEventSourcePollerTest {
                 mock(EsmStore.class),
                 config,
                 OBJECT_MAPPER,
-                new PipesFilterMatcher(OBJECT_MAPPER)
+                new PipesFilterMatcher(OBJECT_MAPPER),
+                mock(LambdaCloudTrailEvents.class)
         );
     }
 
@@ -662,7 +663,7 @@ class SqsEventSourcePollerTest {
         poller.shutdown();
         poller = new SqsEventSourcePoller(mock(Vertx.class), sqsService,
                 executorService, new LambdaTargetResolver(functionStore, aliasStore), mock(EsmStore.class),
-                config, OBJECT_MAPPER, new PipesFilterMatcher(OBJECT_MAPPER));
+                config, OBJECT_MAPPER, new PipesFilterMatcher(OBJECT_MAPPER), mock(LambdaCloudTrailEvents.class));
         EventSourceMapping esm = esm();
         LambdaFunction fn = new LambdaFunction();
         fn.setFunctionName("throwfn");

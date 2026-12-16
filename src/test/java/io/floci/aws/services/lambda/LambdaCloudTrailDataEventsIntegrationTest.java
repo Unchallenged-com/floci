@@ -19,19 +19,28 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.lambda.LambdaClient;
+import software.amazon.awssdk.services.lambda.model.CreateEventSourceMappingResponse;
 import software.amazon.awssdk.services.lambda.model.InvocationType;
+import software.amazon.awssdk.services.lambda.model.InvokeResponse;
+import software.amazon.awssdk.services.lambda.model.TooManyRequestsException;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 
@@ -39,7 +48,9 @@ import static org.hamcrest.Matchers.not;
  * Lambda's {@code Invoke} reaches a trail's log files as a CloudTrail data event when a selector selects the
  * function, and never the event history. The expected records follow records of 2026 of {@code Invoke} calls:
  * the function's ARN, qualified as the call qualifies it, the invocation type the call names, the version that ran,
- * and no payload.
+ * and no payload. The {@code InvokeExecution} records of an asynchronous invocation and the {@code Invoke} records of
+ * an event source mapping follow records of 2026 of those calls: Lambda's own, {@code AWSService} identity, carrying
+ * the source of the invocation in {@code sourceArn}.
  */
 @QuarkusTest
 @TestProfile(IamEnforcementProfile.class)
@@ -183,6 +194,212 @@ class LambdaCloudTrailDataEventsIntegrationTest {
         assertThat(CloudTrailRequests.invokeCloudTrail(auth(account, "cloudtrail"), "LookupEvents", """
                 {"LookupAttributes":[{"AttributeKey":"EventName","AttributeValue":"Invoke"}]}""")
                 .then().statusCode(200).extract().jsonPath().getList("Events"), hasSize(0));
+    }
+
+    @Test
+    void anAsynchronousInvokeIsFollowedByLambdasInvokeExecutionForEachAttempt() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambdae-logs-" + suffix;
+        String name = "ct-fn-" + suffix;
+        String functionArn = "arn:aws:lambda:" + REGION.id() + ":" + account + ":function:" + name;
+        startTrail(account, "ct-lambdae-" + suffix, logs, """
+                [{"Name":"function","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::Lambda::Function"]},
+                  {"Field":"resources.ARN","Equals":["%s"]}]}]""".formatted(functionArn), null);
+
+        String failing;
+        String succeeding;
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), account, REGION, baseUri)) {
+            createFunction(lambda, account, name, WORKER);
+            lambda.publishVersion(request -> request.functionName(name));
+            lambda.createAlias(request -> request.functionName(name).name("live").functionVersion("1"));
+            lambda.putFunctionEventInvokeConfig(request -> request.functionName(name).qualifier("live")
+                    .maximumRetryAttempts(1));
+
+            // One attempt and one retry: the function fails both.
+            failing = lambda.invoke(request -> request.functionName(name).qualifier("live")
+                    .invocationType(InvocationType.EVENT).payload(SdkBytes.fromUtf8String("{\"fail\":true}")))
+                    .responseMetadata().requestId();
+            succeeding = lambda.invoke(request -> request.functionName(name).invocationType(InvocationType.EVENT)
+                    .payload(SdkBytes.fromUtf8String("{}"))).responseMetadata().requestId();
+            // Neither a synchronous invocation nor a dry run is executed asynchronously.
+            lambda.invoke(request -> request.functionName(name).invocationType(InvocationType.REQUEST_RESPONSE)
+                    .payload(SdkBytes.fromUtf8String("{}")));
+            lambda.invoke(request -> request.functionName(name).invocationType(InvocationType.DRY_RUN));
+        }
+
+        List<JsonNode> executions = awaitRecords(account, logs, "InvokeExecution", 3);
+        assertThat(executions, hasSize(3));
+        for (JsonNode execution : executions) {
+            assertThat(execution.path("userIdentity").toString(), equalTo("""
+                    {"type":"AWSService","invokedBy":"lambda.amazonaws.com"}"""));
+            assertThat(execution.path("sourceIPAddress").asString(), equalTo("lambda.amazonaws.com"));
+            assertThat(execution.path("userAgent").asString(), equalTo("lambda.amazonaws.com"));
+            assertThat(execution.path("eventCategory").asString(), equalTo("Data"));
+            assertThat(execution.path("managementEvent").asBoolean(true), equalTo(false));
+            assertThat(execution.path("readOnly").asBoolean(true), equalTo(false));
+            assertThat(execution.path("responseElements").isNull(), equalTo(true));
+            assertThat(execution.path("sharedEventID").asString().isEmpty(), equalTo(false));
+            assertThat(execution.has("tlsDetails"), equalTo(false));
+            assertThat(execution.path("resources").toString(), equalTo("""
+                    [{"accountId":"%s","type":"AWS::Lambda::Function","ARN":"%s"}]"""
+                    .formatted(account, functionArn)));
+        }
+
+        // Each attempt of the event names the function as the call named it, and carries the call's request ID.
+        List<JsonNode> retried = executions.stream()
+                .filter(record -> failing.equals(record.path("requestID").asString())).toList();
+        assertThat(retried, hasSize(2));
+        for (JsonNode attempt : retried) {
+            assertThat(attempt.path("requestParameters").toString(), equalTo("""
+                    {"functionName":"%1$s:live","sourceArn":"%1$s:live","logType":"None",\
+                    "contentType":"application/json","sourceAccount":"%2$s"}""".formatted(functionArn, account)));
+            assertThat(attempt.path("additionalEventData").toString(), equalTo("""
+                    {"customerEniId":"","functionVersion":"%s:1"}""".formatted(functionArn)));
+        }
+        JsonNode unqualified = executions.stream()
+                .filter(record -> succeeding.equals(record.path("requestID").asString())).findFirst().orElseThrow();
+        assertThat(unqualified.path("requestParameters").toString(), equalTo("""
+                {"functionName":"%1$s","sourceArn":"%1$s","logType":"None",\
+                "contentType":"application/json","sourceAccount":"%2$s"}""".formatted(functionArn, account)));
+        assertThat(unqualified.path("additionalEventData").toString(), equalTo("""
+                {"customerEniId":"","functionVersion":"%s:$LATEST"}""".formatted(functionArn)));
+
+        // The caller's Invoke carries the request ID its answer gave, which the executions share.
+        List<JsonNode> invokes = lambdaRecords(account, logs, "Invoke");
+        assertThat(invokes.stream().filter(record -> failing.equals(record.path("requestID").asString())).toList(),
+                hasSize(1));
+        assertThat(invokes.stream().filter(record -> succeeding.equals(record.path("requestID").asString())).toList(),
+                hasSize(1));
+    }
+
+    @Test
+    void anAttemptThatFindsTheFunctionsConcurrencyInUseIsAnInvokeExecutionWithoutAnEni() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambdat-logs-" + suffix;
+        String name = "ct-fn-" + suffix;
+        String functionArn = "arn:aws:lambda:" + REGION.id() + ":" + account + ":function:" + name;
+        startTrail(account, "ct-lambdat-" + suffix, logs, null, """
+                [{"ReadWriteType":"All","IncludeManagementEvents":false,
+                  "DataResources":[{"Type":"AWS::Lambda::Function","Values":["%s"]}]}]""".formatted(functionArn));
+
+        String queued;
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), account, REGION, baseUri)) {
+            createFunction(lambda, account, name, WORKER);
+            lambda.putFunctionConcurrency(request -> request.functionName(name).reservedConcurrentExecutions(1));
+            // The one slot stays in use while the event is first attempted.
+            CompletableFuture<InvokeResponse> blocker = CompletableFuture.supplyAsync(() -> lambda.invoke(request ->
+                    request.functionName(name).invocationType(InvocationType.REQUEST_RESPONSE)
+                            .payload(SdkBytes.fromUtf8String("{\"sleep\":6000}"))));
+            await().atMost(Duration.ofSeconds(30)).until(() -> busy(lambda, name));
+            queued = lambda.invoke(request -> request.functionName(name).invocationType(InvocationType.EVENT)
+                    .payload(SdkBytes.fromUtf8String("{}"))).responseMetadata().requestId();
+            blocker.join();
+        }
+
+        List<JsonNode> attempts = await().atMost(Duration.ofSeconds(90)).until(() -> {
+            List<JsonNode> found = lambdaRecords(account, logs, "InvokeExecution").stream()
+                    .filter(record -> queued.equals(record.path("requestID").asString())).toList();
+            return found.stream().anyMatch(record -> record.path("additionalEventData").has("customerEniId"))
+                    ? found : null;
+        }, found -> found != null);
+        List<JsonNode> throttled = attempts.stream()
+                .filter(record -> !record.path("additionalEventData").has("customerEniId")).toList();
+        assertThat(throttled.size(), greaterThanOrEqualTo(1));
+        assertThat(throttled.getFirst().path("additionalEventData").toString(), equalTo("""
+                {"functionVersion":"%s:$LATEST"}""".formatted(functionArn)));
+        assertThat(attempts.size() - throttled.size(), equalTo(1));
+    }
+
+    @Test
+    void anEventSourceMappingsInvokeIsLambdasOwnWithTheMappingAsItsSource() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambdam-logs-" + suffix;
+        String name = "ct-fn-" + suffix;
+        String queue = "ct-q-" + suffix;
+        String functionArn = "arn:aws:lambda:" + REGION.id() + ":" + account + ":function:" + name;
+        startTrail(account, "ct-lambdam-" + suffix, logs, """
+                [{"Name":"function","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::Lambda::Function"]}]}]""", null);
+
+        String mappingArn;
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), account, REGION, baseUri);
+             SqsClient sqs = AwsTestClients.create(SqsClient.builder(), account, REGION, baseUri)) {
+            createFunction(lambda, account, name, WORKER);
+            String queueUrl = sqs.createQueue(request -> request.queueName(queue)).queueUrl();
+            cleanup.register(() -> sqs(account).deleteQueue(request -> request.queueUrl(queueUrl)));
+            String queueArn = "arn:aws:sqs:" + REGION.id() + ":" + account + ":" + queue;
+            CreateEventSourceMappingResponse mapping = lambda.createEventSourceMapping(request -> request
+                    .functionName(name).eventSourceArn(queueArn).batchSize(1));
+            mappingArn = mapping.eventSourceMappingArn();
+            cleanup.register(() -> lambda(account).deleteEventSourceMapping(request -> request.uuid(mapping.uuid())));
+            sqs.sendMessage(request -> request.queueUrl(queueUrl).messageBody("{\"secret\":\"" + SECRET + "\"}"));
+        }
+
+        List<JsonNode> invokes = awaitRecords(account, logs, "Invoke", 1);
+        assertThat(invokes.toString(), not(containsString(SECRET)));
+        assertThat(invokes, hasSize(1));
+        JsonNode invoke = invokes.getFirst();
+        assertThat(invoke.path("userIdentity").toString(), equalTo("""
+                {"type":"AWSService","invokedBy":"lambda.amazonaws.com"}"""));
+        assertThat(invoke.path("sourceIPAddress").asString(), equalTo("lambda.amazonaws.com"));
+        assertThat(invoke.path("userAgent").asString(), equalTo("lambda.amazonaws.com"));
+        assertThat(invoke.path("requestParameters").toString(), equalTo("""
+                {"functionName":"%s","invocationType":"RequestResponse","sourceArn":"%s","logType":"None",\
+                "contentType":"application/json","sourceAccount":"%s"}""".formatted(functionArn, mappingArn, account)));
+        assertThat(invoke.path("responseElements").isNull(), equalTo(true));
+        assertThat(invoke.path("additionalEventData").toString(), equalTo("""
+                {"customerEniId":"","functionVersion":"%s:$LATEST"}""".formatted(functionArn)));
+        assertThat(invoke.path("sharedEventID").asString().isEmpty(), equalTo(false));
+        assertThat(invoke.has("tlsDetails"), equalTo(false));
+        assertThat(invoke.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::Lambda::Function","ARN":"%s"}]""".formatted(account, functionArn)));
+    }
+
+    /** A function that sleeps for {@code sleep} milliseconds and fails when the event says {@code fail}. */
+    private static final String WORKER = """
+            exports.handler = async (event) => {
+              if (event.sleep) { await new Promise((resolve) => setTimeout(resolve, event.sleep)); }
+              if (event.fail) { throw new Error('failed as asked'); }
+              return 'ok';
+            };""";
+
+    /** Whether the function's one slot is taken: a dry run passes, a synchronous call is turned away. */
+    private static boolean busy(LambdaClient lambda, String name) {
+        try {
+            lambda.invoke(request -> request.functionName(name).invocationType(InvocationType.REQUEST_RESPONSE)
+                    .payload(SdkBytes.fromUtf8String("{}")));
+            return false;
+        } catch (TooManyRequestsException throttled) {
+            return true;
+        }
+    }
+
+    private List<JsonNode> awaitRecords(String account, String bucket, String eventName, int count) {
+        return await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).until(() -> {
+            try {
+                return lambdaRecords(account, bucket, eventName);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }, records -> records.size() >= count);
+    }
+
+    private SqsClient sqs(String account) {
+        return AwsTestClients.create(SqsClient.builder(), account, REGION, baseUri);
+    }
+
+    private void createFunction(LambdaClient lambda, String account, String name, String source) {
+        byte[] archive = LambdaCodeFixtures.nodeJsZip(source);
+        lambda.createFunction(request -> request.functionName(name).runtime("nodejs22.x")
+                .handler("index.handler").role("arn:aws:iam::" + account + ":role/ct").timeout(30)
+                .code(code -> code.zipFile(SdkBytes.fromByteArray(archive))));
+        cleanup.register(() -> lambda(account).deleteFunction(request -> request.functionName(name)));
     }
 
     private void createFunction(LambdaClient lambda, String account, String name) {
