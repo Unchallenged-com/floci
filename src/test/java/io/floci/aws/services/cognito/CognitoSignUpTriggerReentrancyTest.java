@@ -14,7 +14,7 @@ import io.floci.aws.services.cognito.verification.VerificationCodeService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
 import io.floci.aws.services.lambda.model.InvokeResult;
-import io.floci.aws.services.sns.SnsDeadLetterMetrics;
+import io.floci.aws.services.sns.SnsMetrics;
 import io.floci.aws.services.sns.SnsService;
 import io.floci.aws.testing.InMemoryStorageFactory;
 import io.floci.aws.testing.ParallelLocks;
@@ -82,7 +82,7 @@ class CognitoSignUpTriggerReentrancyTest {
         EmulatorConfig config = new SmallRyeConfigBuilder().withMapping(EmulatorConfig.class)
                 .build().getConfigMapping(EmulatorConfig.class);
         sns = new SnsService(storageFactory, config, regionResolver, null, null, null, MAPPER, null,
-                SnsDeadLetterMetrics.disabled());
+                SnsMetrics.disabled());
         codes = new VerificationCodeService(storageFactory, Clock.systemUTC());
         service = serviceWithSns(sns);
         callbackExecutor = Executors.newSingleThreadExecutor();

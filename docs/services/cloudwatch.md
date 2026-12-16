@@ -598,8 +598,8 @@ delivers metrics to the Firehose delivery stream a metric stream names.
 SQS publishes its queue metrics under `AWS/SQS` once a minute; see
 [SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics). EMR publishes its cluster metrics under
 `AWS/ElasticMapReduce` every five minutes; see [EMR CloudWatch metrics](emr.md#cloudwatch-metrics).
-SNS publishes the notifications it moved, or failed to move, to subscription dead-letter queues under
-`AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
+SNS publishes the notifications it delivered or failed to deliver, and those it moved, or failed to move, to
+subscription dead-letter queues under `AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite

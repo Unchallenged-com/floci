@@ -21,17 +21,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code AWS/SNS} metrics of subscription dead-letter queues: {@code NumberOfNotificationsRedrivenToDlq}
+ * The {@code AWS/SNS} metrics Floci publishes: {@code NumberOfNotificationsDelivered} for a message a subscription
+ * took, {@code NumberOfNotificationsFailed} for one SNS failed to deliver, {@code NumberOfNotificationsRedrivenToDlq}
  * for a message SNS moved to a subscription's dead-letter queue, {@code NumberOfNotificationsFailedToRedriveToDlq}
  * for one the queue refused. Each counts 1 on the topic's {@code TopicName}, under the topic's account and Region,
  * and the shared minute publisher sends a minute's counts once it ends, as SNS pushes its metrics every minute.
  */
 @ApplicationScoped
-public class SnsDeadLetterMetrics {
+public class SnsMetrics {
 
     static final String NAMESPACE = "AWS/SNS";
     static final String REDRIVEN = "NumberOfNotificationsRedrivenToDlq";
     static final String FAILED_TO_REDRIVE = "NumberOfNotificationsFailedToRedriveToDlq";
+    static final String DELIVERED = "NumberOfNotificationsDelivered";
+    static final String FAILED = "NumberOfNotificationsFailed";
 
     private record Scope(String accountId, String region) {
     }
@@ -48,12 +51,12 @@ public class SnsDeadLetterMetrics {
     private Map<Scope, Map<Counter, Long>> counts = new HashMap<>();
 
     @Inject
-    public SnsDeadLetterMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
+    public SnsMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
         this(cloudWatch, config.services().sns().enabled() && config.services().cloudwatchmetrics().enabled(),
                 config.services().cloudwatchmetrics().maxStoredDatapoints());
     }
 
-    SnsDeadLetterMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
+    SnsMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
         this.enabled = enabled;
         this.publisher = new MinuteMetricsPublisher<>(cloudWatch, NAMESPACE, enabled, maxStoredDatapoints) {
             @Override
@@ -101,8 +104,8 @@ public class SnsDeadLetterMetrics {
     }
 
     /** Counts nothing: for a service built without CDI. */
-    public static SnsDeadLetterMetrics disabled() {
-        return new SnsDeadLetterMetrics(null, false, 0);
+    public static SnsMetrics disabled() {
+        return new SnsMetrics(null, false, 0);
     }
 
     void onStart(@Observes StartupEvent ignored) {
@@ -116,6 +119,19 @@ public class SnsDeadLetterMetrics {
     /** Publishes the counts of the minute that ended before {@code now}. */
     void publish(Instant now) {
         publisher.publish(now);
+    }
+
+    /** A message of the topic {@code topicArn} that a subscription took. */
+    void delivered(String topicArn) {
+        count(DELIVERED, topicArn);
+    }
+
+    /**
+     * A message of the topic {@code topicArn} that SNS failed to deliver to a subscription: for an HTTP or HTTPS
+     * subscription each failed attempt, for any other once SNS stops trying.
+     */
+    void failed(String topicArn) {
+        count(FAILED, topicArn);
     }
 
     /** A message of the topic {@code topicArn} moved to a subscription's dead-letter queue. */
