@@ -85,18 +85,21 @@ public class EcrRegistryDataPlane {
     private final EmulatorConfig config;
     private final Vertx vertx;
     private final EcrRegistryTokens registryTokens;
+    private final EcrRegistryAuthorizer registryAuthorizer;
 
     @Inject
     public EcrRegistryDataPlane(EcrRegistryManager registryManager,
                                 EcrService ecrService,
                                 EmulatorConfig config,
                                 Vertx vertx,
-                                EcrRegistryTokens registryTokens) {
+                                EcrRegistryTokens registryTokens,
+                                EcrRegistryAuthorizer registryAuthorizer) {
         this.registryManager = registryManager;
         this.ecrService = ecrService;
         this.config = config;
         this.vertx = vertx;
         this.registryTokens = registryTokens;
+        this.registryAuthorizer = registryAuthorizer;
     }
 
     void register(@Observes Router router) {
@@ -113,7 +116,8 @@ public class EcrRegistryDataPlane {
             return;
         }
 
-        if (registryTokens.enabled() && !authenticated(context, request.get())) {
+        if (registryTokens.enabled()
+                && (!authenticated(context, request.get()) || !permitted(context, request.get()))) {
             return;
         }
 
@@ -189,6 +193,28 @@ public class EcrRegistryDataPlane {
         } else {
             response.setStatusCode(400).end();
         }
+        return false;
+    }
+
+    /**
+     * Admits a request made with a token whose caller IAM allows it ({@link EcrRegistryAuthorizer}), and refuses any
+     * other as ECR's registry refuses a caller without the permission: {@code 403} with a {@code DENIED} error carrying
+     * the access denied message.
+     */
+    private boolean permitted(RoutingContext context, RegistryRequest request) {
+        EcrRegistryTokens.RegistryCaller caller = context.get(REGISTRY_CALLER);
+        if (registryAuthorizer == null || caller == null) {
+            return true;
+        }
+        Optional<String> refused = registryAuthorizer.refusal(context, caller, request);
+        if (refused.isEmpty()) {
+            return true;
+        }
+        context.response().setStatusCode(403)
+                .putHeader("Content-Type", "application/json; charset=utf-8")
+                .putHeader("Docker-Distribution-API-Version", "registry/2.0")
+                .end(new JsonObject().put("errors", new JsonArray().add(new JsonObject()
+                        .put("code", "DENIED").put("message", refused.get()))).encode());
         return false;
     }
 
