@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /** AWS SDK S3 clients pointed at the Floci instance a {@code @QuarkusTest} runs, and what a test does with them. */
@@ -42,6 +43,22 @@ public final class S3TestClients {
                 .region(region)
                 .crossRegionAccessEnabled(crossRegionAccess)
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("741624100001", "test")))
+                .build();
+    }
+
+    /**
+     * A path-style client in us-east-1 on {@code port}, signing as {@code accessKeyId}, that sends {@code headers} with
+     * every request, as a client behind a proxy that adds its own.
+     */
+    public static S3Client signedAs(int port, String accessKeyId, String secretAccessKey, Map<String, String> headers) {
+        return S3Client.builder()
+                .endpointOverride(URI.create("http://localhost:" + port))
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .forcePathStyle(true)
+                .region(Region.US_EAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKeyId, secretAccessKey)))
+                .overrideConfiguration(override -> headers.forEach(override::putHeader))
                 .build();
     }
 
