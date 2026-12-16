@@ -477,6 +477,9 @@ AWS's Service Reference does not publish.
   `"additionalEventData": {"sub": ...}` names the user a call names by its username and pool or app client, its access
   token, or a refresh token issued to its app client, when that user exists, failed calls included; an
   `AdminCreateUser`'s or a `SignUp`'s is the user it creates.
+- On an app client that rotates refresh tokens, a `GetTokensFromRefreshToken` retried within the grace period adds
+  `"refreshTokenRotationRetry": "true"` to `additionalEventData`, and one refused with `RefreshTokenReuseException`
+  adds `"refreshTokenReuseDetected": "true"`, as 2026 records write them.
 - `responseElements` is `null` for a read-only call, a call that answers nothing and a failed one. A failed call keeps
   its members, under its error's type (`UserNotFoundException`); a call IAM enforcement refuses is recorded as
   `AccessDenied` with `"requestParameters": null`. No record carries `resources`.

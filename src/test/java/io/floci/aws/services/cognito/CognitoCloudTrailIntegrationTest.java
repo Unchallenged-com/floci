@@ -28,6 +28,7 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -151,6 +152,53 @@ class CognitoCloudTrailIntegrationTest {
         assertThat(read.path("additionalEventData").path("sub").asString(), equalTo(sub));
     }
 
+    /**
+     * As 2026 records of GetTokensFromRefreshToken on an app client that rotates refresh tokens: a retry within
+     * the grace period carries {@code "refreshTokenRotationRetry": "true"}, and a token refused as reused
+     * {@code "refreshTokenReuseDetected": "true"}, each beside the user's sub.
+     */
+    @Test
+    void refreshTokenRotationRetriesAndReusesAreRecordedAsTheirRecordsWriteThem() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-cognito-logs-" + suffix;
+        startTrail(ACCOUNT, "ct-cognito-" + suffix, logs);
+        String pool = cognito(ACCOUNT, "CreateUserPool", "{\"PoolName\": \"ct-pool-" + suffix + "\"}")
+                .statusCode(200).extract().jsonPath().getString("UserPool.Id");
+        cleanup.register(() -> cognito(ACCOUNT, "DeleteUserPool", "{\"UserPoolId\": \"" + pool + "\"}"));
+        String client = cognito(ACCOUNT, "CreateUserPoolClient", "{\"UserPoolId\": \"" + pool
+                + "\", \"ClientName\": \"rotating\", \"ExplicitAuthFlows\": [\"ALLOW_USER_PASSWORD_AUTH\"], "
+                + "\"RefreshTokenRotation\": {\"Feature\": \"ENABLED\", \"RetryGracePeriodSeconds\": 60}}")
+                .statusCode(200).extract().jsonPath().getString("UserPoolClient.ClientId");
+        String user = "ct-user-" + suffix;
+        cognito(ACCOUNT, "AdminCreateUser", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\", \"MessageAction\": \"SUPPRESS\"}").statusCode(200);
+        cognito(ACCOUNT, "AdminSetUserPassword", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\", \"Password\": \"" + PASSWORD + "\", \"Permanent\": true}").statusCode(200);
+        String sub = cognito(ACCOUNT, "AdminGetUser", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\"}").statusCode(200).extract().jsonPath().getString("UserAttributes.find { it.Name == 'sub' }.Value");
+        String original = unsigned("InitiateAuth", "{\"AuthFlow\": \"USER_PASSWORD_AUTH\", \"ClientId\": \""
+                + client + "\", \"AuthParameters\": {\"USERNAME\": \"" + user + "\", \"PASSWORD\": \"" + PASSWORD
+                + "\"}}").statusCode(200).extract().jsonPath().getString("AuthenticationResult.RefreshToken");
+
+        String first = refresh(client, original).statusCode(200).extract().jsonPath()
+                .getString("AuthenticationResult.RefreshToken");
+        refresh(client, original).statusCode(200);
+        refresh(client, first).statusCode(400);
+
+        List<JsonNode> refreshes = cognitoRecords(ACCOUNT, logs, pool, client, sub).stream()
+                .filter(record -> "GetTokensFromRefreshToken".equals(record.path("eventName").asString()))
+                .toList();
+        assertThat(refreshes.stream().filter(record -> !record.has("errorCode"))
+                        .map(record -> record.path("additionalEventData").toString()).toList(),
+                containsInAnyOrder("{\"sub\":\"" + sub + "\"}",
+                        "{\"sub\":\"" + sub + "\",\"refreshTokenRotationRetry\":\"true\"}"));
+        JsonNode reused = only(refreshes, "GetTokensFromRefreshToken", true);
+        assertThat(reused.path("errorCode").asString(), equalTo("RefreshTokenReuseException"));
+        assertThat(reused.path("errorMessage").asString(), equalTo("Refresh token reuse detected"));
+        assertThat(reused.path("additionalEventData").toString(),
+                equalTo("{\"sub\":\"" + sub + "\",\"refreshTokenReuseDetected\":\"true\"}"));
+    }
+
     @Test
     void aCallIamEnforcementRefusesIsRecordedWithoutItsParameters() throws IOException {
         String account = "6614" + String.format("%08d", (int) (Math.random() * 100_000_000));
@@ -188,6 +236,11 @@ class CognitoCloudTrailIntegrationTest {
 
     private ValidatableResponse cognito(String accessKeyId, String action, String body) {
         return send(given().header("Authorization", auth(accessKeyId, "cognito-idp")), action, body);
+    }
+
+    private ValidatableResponse refresh(String client, String refreshToken) {
+        return unsigned("GetTokensFromRefreshToken", "{\"ClientId\": \"" + client + "\", \"RefreshToken\": \""
+                + refreshToken + "\"}");
     }
 
     /** A call made without credentials, as a public app client makes it. */

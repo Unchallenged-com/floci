@@ -59,6 +59,9 @@ import java.util.function.Supplier;
  *   username and pool or app client, its access token, or a refresh token issued to its app client (an
  *   InitiateAuth's {@code REFRESH_TOKEN} included), when that user exists, failed calls included, as those records
  *   do; an AdminCreateUser's or a SignUp's is the user it creates.</li>
+ *   <li>On an app client that rotates refresh tokens, a GetTokensFromRefreshToken retried within the grace
+ *   period adds {@code "refreshTokenRotationRetry": "true"}, and one refused with
+ *   {@code RefreshTokenReuseException} adds {@code "refreshTokenReuseDetected": "true"}.</li>
  * </ul>
  *
  * <p>Not recorded: the requests to the managed login, hosted UI and OAuth endpoints, which Cognito logs as
@@ -70,6 +73,7 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
     private static final Logger LOG = Logger.getLogger(CognitoCloudTrailEvents.class);
     private static final String SERVICE = "cognito-idp";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
+    private static final String REFRESH_TOKEN_REUSE = "RefreshTokenReuseException";
     private static final DateTimeFormatter ISO_SECONDS =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
     /** How a Cognito record writes a call's members (the class's description). */
@@ -102,21 +106,24 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
         if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(action)) {
             return call.get();
         }
-        // The user is read before the call, which can delete it or end its tokens.
+        // The user is read before the call, which can delete it or end its tokens, and so is whether a refresh
+        // is a retry, which the call's rotation ends.
         String sub = sub(request);
+        boolean retry = "GetTokensFromRefreshToken".equals(action)
+                && cognito.isRefreshTokenRotationRetry(text(request, "ClientId"), text(request, "RefreshToken"));
         Response response;
         try {
             response = call.get();
         } catch (AwsException e) {
-            record(action, request, region, sub, null, e);
+            record(action, request, region, sub, retry, null, e);
             throw e;
         }
-        record(action, request, region, sub, response, null);
+        record(action, request, region, sub, retry, response, null);
         return response;
     }
 
-    private void record(String action, JsonNode request, String region, String subBefore, Response response,
-                        AwsException error) {
+    private void record(String action, JsonNode request, String region, String subBefore, boolean retry,
+                        Response response, AwsException error) {
         try {
             CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
             CloudTrailShapes shapes = CloudTrailShapes.of(SERVICE);
@@ -136,7 +143,8 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
             // A user the call creates (AdminCreateUser, SignUp) exists only once it ran.
             String sub = subBefore != null ? subBefore
                     : answeredSub(answer) != null ? answeredSub(answer) : sub(request);
-            ObjectNode additional = sub == null ? null : mapper.createObjectNode().put("sub", sub);
+            ObjectNode additional = additionalEventData(sub, retry && errorCode == null && answer != null,
+                    REFRESH_TOKEN_REUSE.equals(errorCode));
             String accessKeyId = requestContext.getAccessKeyId();
             RoutingContext context = currentRequest.getCurrent();
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region,
@@ -207,6 +215,28 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
     /** The sub a SignUp answers with, the user it created; null for any other answer. */
     private static String answeredSub(JsonNode answer) {
         return answer == null ? null : text(answer, "UserSub");
+    }
+
+    /**
+     * The user's sub, then, as 2026 records of GetTokensFromRefreshToken write them, {@code
+     * "refreshTokenRotationRetry": "true"} for a retry answered within the grace period and {@code
+     * "refreshTokenReuseDetected": "true"} for a token refused as reused; null when there is none of them.
+     */
+    private ObjectNode additionalEventData(String sub, boolean retried, boolean reused) {
+        if (sub == null && !retried && !reused) {
+            return null;
+        }
+        ObjectNode additional = mapper.createObjectNode();
+        if (sub != null) {
+            additional.put("sub", sub);
+        }
+        if (retried) {
+            additional.put("refreshTokenRotationRetry", "true");
+        }
+        if (reused) {
+            additional.put("refreshTokenReuseDetected", "true");
+        }
+        return additional;
     }
 
     private ObjectNode anonymous() {

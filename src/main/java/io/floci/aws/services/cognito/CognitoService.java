@@ -5287,8 +5287,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 return null;
             }
             long now = clock.millis();
-            boolean retry = !current && presented.equals(state.getPreviousTokenHash())
-                    && now < state.getPreviousValidUntil();
+            boolean retry = !current && isRetry(state, presented, now);
             if (!current && !retry) {
                 throw new AwsException("RefreshTokenReuseException", "Refresh token reuse detected", 400);
             }
@@ -5303,6 +5302,27 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             refreshTokenRotationStore.put(key, next);
             return rotated;
         }
+    }
+
+    /**
+     * True when {@code refreshToken}, presented to the app client {@code clientId}, is the token that client
+     * rotated out last and is still in its grace period: a request with it now is a retry.
+     */
+    boolean isRefreshTokenRotationRetry(String clientId, String refreshToken) {
+        String[] parts = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        UserPoolClient client = clientId == null ? null : clientStore.get(clientId).orElse(null);
+        if (parts == null || client == null || !parts[2].equals(clientId) || !isRefreshTokenRotationEnabled(client)) {
+            return false;
+        }
+        String presented = sha256Hex(refreshToken);
+        return refreshTokenRotationStore.get(refreshTokenRotationKey(parts[0], parts[4]))
+                .filter(state -> !presented.equals(state.getCurrentTokenHash()))
+                .map(state -> isRetry(state, presented, clock.millis()))
+                .orElse(false);
+    }
+
+    private static boolean isRetry(RefreshTokenRotation state, String presentedHash, long now) {
+        return presentedHash.equals(state.getPreviousTokenHash()) && now < state.getPreviousValidUntil();
     }
 
     /** True when the app client's {@code RefreshTokenRotation} has {@code Feature} {@code ENABLED}. */
