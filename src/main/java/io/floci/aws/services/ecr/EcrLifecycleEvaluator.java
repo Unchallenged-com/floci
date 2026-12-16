@@ -38,6 +38,12 @@ final class EcrLifecycleEvaluator {
     /** An image the policy expires, with the priority of the rule that marked it. */
     record Expiry(String digest, int rulePriority) {}
 
+    /**
+     * What a policy does to the images: those it expires, and those a rule marked for expiry that a manifest list keeps,
+     * each with the priority of the rule that marked it.
+     */
+    record Evaluation(List<Expiry> expiries, List<Expiry> keptByManifestLists) {}
+
     /** Newest first, as {@code imageCountMoreThan} keeps the newest; the digest settles a tie. */
     private static final Comparator<Image> NEWEST_FIRST = Comparator.comparing(Image::pushedAt).reversed()
             .thenComparing(Image::digest);
@@ -46,21 +52,25 @@ final class EcrLifecycleEvaluator {
     }
 
     static List<Expiry> expiries(EcrLifecyclePolicy policy, List<Image> images, Instant now) {
+        return evaluate(policy, images, now).expiries();
+    }
+
+    static Evaluation evaluate(EcrLifecyclePolicy policy, List<Image> images, Instant now) {
         List<Rule> rules = new ArrayList<>(policy.rules());
         rules.sort(Comparator.comparingInt(Rule::priority));
         Set<String> selectedByHigherRules = new HashSet<>();
         List<Expiry> expiries = new ArrayList<>();
+        List<Expiry> kept = new ArrayList<>();
         for (Rule rule : rules) {
             List<Image> selected = images.stream().filter(image -> selects(rule, image)).sorted(NEWEST_FIRST).toList();
             for (Image marked : marked(rule, selected, now)) {
-                if (!selectedByHigherRules.contains(marked.digest()) && !marked.inManifestList()
-                        && rule.action() == ActionType.EXPIRE) {
-                    expiries.add(new Expiry(marked.digest(), rule.priority()));
+                if (!selectedByHigherRules.contains(marked.digest()) && rule.action() == ActionType.EXPIRE) {
+                    (marked.inManifestList() ? kept : expiries).add(new Expiry(marked.digest(), rule.priority()));
                 }
             }
             selected.forEach(image -> selectedByHigherRules.add(image.digest()));
         }
-        return expiries;
+        return new Evaluation(expiries, kept);
     }
 
     private static boolean selects(Rule rule, Image image) {
