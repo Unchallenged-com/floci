@@ -2012,6 +2012,10 @@ public class S3Service implements Resettable, ResourceProvider {
         if (isBucketPolicyAction(action) && !sameAccountAsOwner) {
             throw accessDeniedException(bucketName, key);
         }
+        if (S3BucketPolicyLockout.exempts(action, RequestPrincipal.caller(caller),
+                bucketOwner != null ? bucketOwner : ownerId())) {
+            return;
+        }
 
         // RestrictPublicBuckets blocks cross-account access derived from a public bucket policy,
         // including the non-public delegation a statement naming a specific account would grant.

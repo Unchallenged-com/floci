@@ -143,6 +143,39 @@ class S3BucketPolicyEnforcementIntegrationTest {
     }
 
     /**
+     * "To ensure that bucket owners don't inadvertently lock themselves out of their own buckets, the root principal
+     * in a bucket owner's AWS account can perform the GetBucketPolicy, PutBucketPolicy, and DeleteBucketPolicy API
+     * actions, even if their bucket policy explicitly denies the root principal's access." A TLS-only policy, here
+     * over plain HTTP, still refuses the root everything else, and an administrator of the account all of it.
+     */
+    @Test
+    void theOwnersRootManagesABucketPolicyThatDeniesIt() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Credentials admin = adminOf("lockout-admin-" + suffix, "000000000000");
+        String bucket = "root-lockout-" + suffix;
+        cleanup.register(() -> EnforcementFixtures.removeBucket(endpoint.getPort(), ROOT_SIGNER, bucket));
+        createBucket(bucket);
+        putObject(bucket, "object.txt", "data");
+        String tlsOnly = """
+                {"Version":"2012-10-17","Statement":[{
+                  "Effect":"Deny","Principal":"*","Action":"s3:*",
+                  "Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"],
+                  "Condition":{"Bool":{"aws:SecureTransport":"false"}}}]}
+                """.formatted(bucket, bucket);
+        putBucketPolicy(bucket, tlsOnly);
+
+        given().filter(ROOT_SIGNER).get("/" + bucket + "/object.txt").then().statusCode(403);
+        given().filter(admin.signer()).get("/" + bucket + "?policy").then().statusCode(403);
+        given().filter(admin.signer()).delete("/" + bucket + "?policy").then().statusCode(403);
+
+        given().filter(ROOT_SIGNER).get("/" + bucket + "?policy")
+                .then().statusCode(200).body(containsString("aws:SecureTransport"));
+        putBucketPolicy(bucket, tlsOnly);
+        given().filter(ROOT_SIGNER).delete("/" + bucket + "?policy").then().statusCode(204);
+        given().filter(ROOT_SIGNER).get("/" + bucket + "/object.txt").then().statusCode(200);
+    }
+
+    /**
      * Within the bucket's account S3 refuses with the caller, the resource and the policy that refused it, and
      * CloudTrail records the message S3 answered.
      */

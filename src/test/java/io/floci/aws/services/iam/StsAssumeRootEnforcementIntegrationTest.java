@@ -5,6 +5,7 @@ import io.floci.aws.testing.OrganizationsRequests;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testing.S3IamEnforcementProfile;
+import io.floci.aws.testutil.S3RequestSigner;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -37,7 +38,9 @@ import static org.hamcrest.Matchers.equalTo;
 class StsAssumeRootEnforcementIntegrationTest {
 
     private static final String MANAGEMENT = "777777777771";
+    private static final String UNLOCKING_MANAGEMENT = "777777777772";
     private static final String TASK_POLICY = "arn:aws:iam::aws:policy/root-task/IAMAuditRootUserCredentials";
+    private static final String UNLOCK_BUCKET_POLICY = "arn:aws:iam::aws:policy/root-task/S3UnlockBucketPolicy";
 
     @TestHTTPResource("/")
     static URI baseUri;
@@ -52,8 +55,9 @@ class StsAssumeRootEnforcementIntegrationTest {
 
     @Test
     void aPrivilegedSessionMayAuditTheRootUserAndNothingElse() {
-        String member = memberAccountWithRootSessions();
-        ExtractableResponse<Response> session = privilegedSession(member, callerWithAssumeRoot());
+        String member = memberAccountWithRootSessions(MANAGEMENT);
+        ExtractableResponse<Response> session =
+                privilegedSession(member, callerWithAssumeRoot(MANAGEMENT), TASK_POLICY);
         String accessKeyId = session.path("AssumeRootResponse.AssumeRootResult.Credentials.AccessKeyId");
         String sessionToken = session.path("AssumeRootResponse.AssumeRootResult.Credentials.SessionToken");
 
@@ -77,18 +81,58 @@ class StsAssumeRootEnforcementIntegrationTest {
                 .body("ErrorResponse.Error.Code", equalTo("AccessDenied"));
     }
 
-    /** An organization with one member account and {@code RootSessions} enabled. */
-    private String memberAccountWithRootSessions() {
-        OrganizationsRequests.request(MANAGEMENT, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}")
+    /**
+     * The task the IAM User Guide gives {@code S3UnlockBucketPolicy}: "read, edit, and delete a misconfigured bucket
+     * policy that denies all principals from accessing the Amazon S3 bucket". The session is the bucket owner's root,
+     * which the S3 API reference lets manage the policy "even if their bucket policy explicitly denies the root
+     * principal's access"; the task policy still refuses it anything else.
+     */
+    @Test
+    void aPrivilegedSessionDeletesABucketPolicyThatDeniesEveryone() {
+        String member = memberAccountWithRootSessions(UNLOCKING_MANAGEMENT);
+        String userName = "locked-out-" + UUID.randomUUID();
+        String memberAuthorization = EnforcementFixtures.auth(member, "iam");
+        EnforcementFixtures.UserCredentials user = EnforcementFixtures
+                .createUser(cleanup, baseUri.getPort(), memberAuthorization, userName);
+        EnforcementFixtures.putUserPolicy(baseUri.getPort(), memberAuthorization, userName, "s3-admin",
+                "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\","
+                        + "\"Action\":\"s3:*\",\"Resource\":\"*\"}]}");
+        S3RequestSigner owner = S3RequestSigner.signedAs(user.accessKeyId(), user.secretAccessKey());
+        String bucket = "locked-out-" + UUID.randomUUID().toString().substring(0, 8);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), owner, bucket));
+        given().filter(owner).put("/" + bucket).then().statusCode(200);
+        given().filter(owner).body("data").put("/" + bucket + "/object.txt").then().statusCode(200);
+        given().filter(owner).contentType("application/json").body("""
+                {"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*","Action":"s3:*",
+                  "Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"]}]}
+                """.formatted(bucket, bucket)).put("/" + bucket + "?policy").then().statusCode(200);
+        given().filter(owner).delete("/" + bucket + "?policy").then().statusCode(403);
+
+        ExtractableResponse<Response> session = privilegedSession(member, callerWithAssumeRoot(UNLOCKING_MANAGEMENT),
+                UNLOCK_BUCKET_POLICY);
+        S3RequestSigner root = S3RequestSigner.signedAs(
+                session.path("AssumeRootResponse.AssumeRootResult.Credentials.AccessKeyId"),
+                session.path("AssumeRootResponse.AssumeRootResult.Credentials.SecretAccessKey"),
+                session.path("AssumeRootResponse.AssumeRootResult.Credentials.SessionToken"));
+
+        given().filter(root).get("/" + bucket + "/object.txt").then().statusCode(403);
+        given().filter(root).get("/" + bucket + "?policy").then().statusCode(200);
+        given().filter(root).delete("/" + bucket + "?policy").then().statusCode(204);
+        given().filter(owner).get("/" + bucket + "/object.txt").then().statusCode(200);
+    }
+
+    /** An organization of {@code management} with one member account and {@code RootSessions} enabled. */
+    private String memberAccountWithRootSessions(String management) {
+        OrganizationsRequests.request(management, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}")
                 .when().post("/").then().statusCode(200);
-        String member = OrganizationsRequests.request(MANAGEMENT, "CreateAccount",
+        String member = OrganizationsRequests.request(management, "CreateAccount",
                 "{\"Email\":\"audit@example.com\",\"AccountName\":\"Audit\"}")
                 .when().post("/").then().statusCode(200)
                 .extract().jsonPath().getString("CreateAccountStatus.AccountId");
-        OrganizationsRequests.request(MANAGEMENT, "EnableAWSServiceAccess",
+        OrganizationsRequests.request(management, "EnableAWSServiceAccess",
                 "{\"ServicePrincipal\":\"iam.amazonaws.com\"}")
                 .when().post("/").then().statusCode(200);
-        given().header("Authorization", EnforcementFixtures.auth(MANAGEMENT, "iam"))
+        given().header("Authorization", EnforcementFixtures.auth(management, "iam"))
                 .formParam("Action", "EnableOrganizationsRootSessions")
                 .formParam("Version", "2010-05-08")
                 .when().post("/").then().statusCode(200);
@@ -101,9 +145,9 @@ class StsAssumeRootEnforcementIntegrationTest {
      * credentials, so under enforcement the permission is granted to somebody rather than
      * inherited from the account's own allow-all.
      */
-    private String callerWithAssumeRoot() {
+    private String callerWithAssumeRoot(String management) {
         String userName = "root-session-caller-" + UUID.randomUUID();
-        String authorization = EnforcementFixtures.auth(MANAGEMENT, "iam");
+        String authorization = EnforcementFixtures.auth(management, "iam");
         String accessKeyId = EnforcementFixtures
                 .createUser(cleanup, baseUri.getPort(), authorization, userName).accessKeyId();
         EnforcementFixtures.putUserPolicy(baseUri.getPort(), authorization, userName, "assume-root",
@@ -112,13 +156,13 @@ class StsAssumeRootEnforcementIntegrationTest {
         return accessKeyId;
     }
 
-    private ExtractableResponse<Response> privilegedSession(String member, String callerKey) {
+    private ExtractableResponse<Response> privilegedSession(String member, String callerKey, String taskPolicy) {
         return given()
                 .header("Authorization", EnforcementFixtures.auth(callerKey, "sts"))
                 .formParam("Action", "AssumeRoot")
                 .formParam("Version", "2011-06-15")
                 .formParam("TargetPrincipal", member)
-                .formParam("TaskPolicyArn.arn", TASK_POLICY)
+                .formParam("TaskPolicyArn.arn", taskPolicy)
                 .when().post("/").then().statusCode(200).extract();
     }
 
