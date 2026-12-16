@@ -174,6 +174,37 @@ class CognitoRefreshTokenRotationIntegrationTest {
     }
 
     @Test
+    void aRotatingClientCannotAllowRefreshTokenAuth() {
+        String message = "ALLOW_REFRESH_TOKEN_AUTH is not a permitted ExplicitAuthFlow when refresh token rotation "
+                + "is enabled.";
+        RefreshTokenRotationType enabled = RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build();
+
+        assertRefused("InvalidParameterException", message,
+                () -> cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("conflicting")
+                        .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
+                                ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
+                        .refreshTokenRotation(enabled)));
+        String clientId = rotatingClient(0);
+        assertRefused("InvalidParameterException", message,
+                () -> cognito.updateUserPoolClient(r -> r.userPoolId(poolId).clientId(clientId)
+                        .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
+                                ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
+                        .refreshTokenRotation(enabled)));
+        assertEquals(ROTATION_FLOWS, cognito.describeUserPoolClient(r -> r.userPoolId(poolId).clientId(clientId))
+                .userPoolClient().explicitAuthFlows(), "a refused update leaves the client as it was");
+    }
+
+    @Test
+    void aRotatingClientWithoutExplicitAuthFlowsIsAccepted() {
+        String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("default-flows")
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build()))
+                .userPoolClient().clientId();
+
+        assertEquals(FeatureType.ENABLED, cognito.describeUserPoolClient(r -> r.userPoolId(poolId).clientId(clientId))
+                .userPoolClient().refreshTokenRotation().feature());
+    }
+
+    @Test
     void turningRotationOffKeepsTheCurrentTokenAndRefusesRotatedOutOnes() {
         String clientId = rotatingClient(0);
         String original = signIn(clientId).refreshToken();

@@ -678,6 +678,10 @@ An app client whose `RefreshTokenRotation` has `Feature` `ENABLED` rotates refre
   current token stays valid.
 - `InitiateAuth` and `AdminInitiateAuth` refuse `REFRESH_TOKEN_AUTH` with
   `UnsupportedOperationException` (`This API does not support refresh token rotation`).
+- `CreateUserPoolClient` and `UpdateUserPoolClient` refuse a client that enables rotation and lists
+  `ALLOW_REFRESH_TOKEN_AUTH` in `ExplicitAuthFlows` with `InvalidParameterException`
+  (`ALLOW_REFRESH_TOKEN_AUTH is not a permitted ExplicitAuthFlow when refresh token rotation is enabled.`).
+  A client that lists no flows is accepted.
 
 Once the client stops rotating, the session's current token refreshes without a new refresh token,
 and a token rotated out before fails with `NotAuthorizedException` (`Refresh Token has been revoked`).

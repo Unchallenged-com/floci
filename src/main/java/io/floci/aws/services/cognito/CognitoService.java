@@ -1668,6 +1668,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         );
         validateTokenValidityLimits(accessTokenValidity, idTokenValidity, normalizedRefreshTokenValidity,
                 copiedTokenValidityUnits);
+        List<String> normalizedExplicitAuthFlows = normalizeStringList(explicitAuthFlows);
+        validateRefreshTokenRotationFlows(refreshTokenRotation, normalizedExplicitAuthFlows);
 
         UserPoolClient settings = new UserPoolClient();
         settings.setClientName(clientName);
@@ -1677,7 +1679,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         settings.setAnalyticsConfiguration(copyObjectMap(analyticsConfiguration));
         settings.setCallbackURLs(normalizedCallbackUrls);
         settings.setDefaultRedirectURI(normalizedDefaultRedirectUri);
-        settings.setExplicitAuthFlows(normalizeStringList(explicitAuthFlows));
+        settings.setExplicitAuthFlows(normalizedExplicitAuthFlows);
         settings.setAccessTokenValidity(accessTokenValidity);
         settings.setIdTokenValidity(idTokenValidity);
         if (authSessionValidity != null) {
@@ -1695,6 +1697,21 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         settings.setRefreshTokenRotation(copyObjectMap(refreshTokenRotation));
         settings.setEnableTokenRevocation(enableTokenRevocation != null ? enableTokenRevocation : Boolean.TRUE);
         return settings;
+    }
+
+    /**
+     * AWS: "Refresh token rotation isn't compatible with the authentication flow {@code REFRESH_TOKEN_AUTH}. To
+     * implement refresh token rotation, you must disable this authentication flow in your app client"
+     * (amazon-cognito-user-pools-using-the-refresh-token.html). A real user pool refuses a client that lists it
+     * with rotation enabled, and accepts one that lists no flows at all.
+     */
+    private static void validateRefreshTokenRotationFlows(Map<String, Object> refreshTokenRotation,
+                                                          List<String> explicitAuthFlows) {
+        if (refreshTokenRotation != null && "ENABLED".equals(refreshTokenRotation.get("Feature"))
+                && explicitAuthFlows != null && explicitAuthFlows.contains("ALLOW_REFRESH_TOKEN_AUTH")) {
+            throw new AwsException("InvalidParameterException", "ALLOW_REFRESH_TOKEN_AUTH is not a permitted "
+                    + "ExplicitAuthFlow when refresh token rotation is enabled.", 400);
+        }
     }
 
     /** The name and every field {@link #updateUserPoolClient} sets. */
