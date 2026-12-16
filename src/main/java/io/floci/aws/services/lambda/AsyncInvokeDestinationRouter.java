@@ -80,7 +80,7 @@ public class AsyncInvokeDestinationRouter {
     private final Instance<EventBridgeService> eventBridgeService;
     private final Instance<SqsService> sqsService;
     private final Instance<SnsService> snsService;
-    private final LambdaDeliveryMetrics metrics;
+    private final LambdaMetrics metrics;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
 
@@ -89,7 +89,7 @@ public class AsyncInvokeDestinationRouter {
                                         Instance<EventBridgeService> eventBridgeService,
                                         Instance<SqsService> sqsService,
                                         Instance<SnsService> snsService,
-                                        LambdaDeliveryMetrics metrics,
+                                        LambdaMetrics metrics,
                                         ObjectMapper objectMapper,
                                         EmulatorConfig config) {
         this.lambdaService = lambdaService;

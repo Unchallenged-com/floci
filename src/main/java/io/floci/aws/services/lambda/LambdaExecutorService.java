@@ -76,6 +76,7 @@ public class LambdaExecutorService implements Resettable {
     private final LambdaConcurrencyLimiter concurrencyLimiter;
     /** Null in the constructor tests use, which exercise execution rather than delivery. */
     private final AsyncInvokeDestinationRouter destinationRouter;
+    private final LambdaMetrics metrics;
     private final Instance<LambdaService> lambdaServiceInstance;
     /** Null in the constructors tests use, which record nothing. */
     private final Instance<LambdaCloudTrailEvents> cloudTrailEvents;
@@ -101,11 +102,13 @@ public class LambdaExecutorService implements Resettable {
                                  ObjectMapper objectMapper,
                                  LambdaConcurrencyLimiter concurrencyLimiter,
                                  AsyncInvokeDestinationRouter destinationRouter,
+                                 LambdaMetrics metrics,
                                  Instance<LambdaService> lambdaServiceInstance,
                                  Instance<LambdaCloudTrailEvents> cloudTrailEvents,
                                  Clock clock,
                                  EmulatorConfig config) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, lambdaServiceInstance, null, clock,
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, metrics, lambdaServiceInstance, null,
+                clock,
                 Duration.ofSeconds(config.services().lambda().asyncRetryDelaySeconds()),
                 "docker".equalsIgnoreCase(config.services().lambda().executor().trim()),
                 config.services().lambda().initTimeoutSeconds(), THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS,
@@ -117,7 +120,8 @@ public class LambdaExecutorService implements Resettable {
                           LambdaConcurrencyLimiter concurrencyLimiter,
                           AsyncInvokeDestinationRouter destinationRouter,
                           LambdaService directLambdaService) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, null, directLambdaService,
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, LambdaMetrics.disabled(), null,
+                directLambdaService,
                 Clock.systemUTC(), Duration.ZERO, true, 0, THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
     }
 
@@ -128,7 +132,8 @@ public class LambdaExecutorService implements Resettable {
                           LambdaService directLambdaService,
                           Clock clock,
                           Duration asyncRetryDelay) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, null, directLambdaService, clock,
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, LambdaMetrics.disabled(), null,
+                directLambdaService, clock,
                 asyncRetryDelay, true, 0, THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
     }
 
@@ -142,7 +147,8 @@ public class LambdaExecutorService implements Resettable {
                           Duration asyncRetryDelay,
                           Duration throttledRetryMaxWait,
                           DelayedTaskScheduler retryScheduler) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, null, directLambdaService, clock,
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, LambdaMetrics.disabled(), null,
+                directLambdaService, clock,
                 asyncRetryDelay, true, 0, throttledRetryMaxWait, retryScheduler);
     }
 
@@ -150,6 +156,7 @@ public class LambdaExecutorService implements Resettable {
                                   ObjectMapper objectMapper,
                                   LambdaConcurrencyLimiter concurrencyLimiter,
                                   AsyncInvokeDestinationRouter destinationRouter,
+                                  LambdaMetrics metrics,
                                   Instance<LambdaService> lambdaServiceInstance,
                                   LambdaService directLambdaService,
                                   Clock clock,
@@ -181,6 +188,7 @@ public class LambdaExecutorService implements Resettable {
         this.objectMapper = objectMapper;
         this.concurrencyLimiter = concurrencyLimiter;
         this.destinationRouter = destinationRouter;
+        this.metrics = metrics;
         this.lambdaServiceInstance = lambdaServiceInstance;
         this.directLambdaService = directLambdaService;
         this.clock = clock;
@@ -195,7 +203,8 @@ public class LambdaExecutorService implements Resettable {
     LambdaExecutorService(WarmPool warmPool,
                           ObjectMapper objectMapper,
                           LambdaConcurrencyLimiter concurrencyLimiter) {
-        this(warmPool, objectMapper, concurrencyLimiter, null, (Instance<LambdaService>) null, null,
+        this(warmPool, objectMapper, concurrencyLimiter, null, LambdaMetrics.disabled(),
+                (Instance<LambdaService>) null, null,
                 Clock.systemUTC(), Duration.ZERO, true, 0, THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
     }
 
@@ -203,7 +212,7 @@ public class LambdaExecutorService implements Resettable {
                           ObjectMapper objectMapper,
                           LambdaConcurrencyLimiter concurrencyLimiter,
                           AsyncInvokeDestinationRouter destinationRouter) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter,
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, LambdaMetrics.disabled(),
                 (Instance<LambdaService>) null, null, Clock.systemUTC(), Duration.ZERO, true, 0,
                 THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
     }
@@ -212,7 +221,8 @@ public class LambdaExecutorService implements Resettable {
                           ObjectMapper objectMapper,
                           LambdaConcurrencyLimiter concurrencyLimiter,
                           int initTimeoutSeconds) {
-        this(warmPool, objectMapper, concurrencyLimiter, null, (Instance<LambdaService>) null, null,
+        this(warmPool, objectMapper, concurrencyLimiter, null, LambdaMetrics.disabled(),
+                (Instance<LambdaService>) null, null,
                 Clock.systemUTC(), Duration.ZERO, true, initTimeoutSeconds,
                 THROTTLED_RETRY_MAX_WAIT, DELAYED_RETRY_THREADS);
     }
@@ -468,13 +478,24 @@ public class LambdaExecutorService implements Resettable {
         retryScheduler.schedule(next, Math.max(0, Math.min(delayMs, remainingMs)));
     }
 
+    /**
+     * Ends an asynchronous event: hands its outcome to the destination router and, when the function never ran
+     * successfully, counts it in {@code AsyncEventsDropped}, which AWS counts whether or not a dead-letter queue
+     * or {@code OnFailure} destination then takes it.
+     */
     private void route(AsyncEvent event, InvokeResult result, int attempts) {
-        if (destinationRouter == null || stale(event)) {
+        if (stale(event)) {
             return;
         }
         // This Floci-only placeholder covers expiry before any attempt; AWS documents no payload.
         InvokeResult outcome = result != null ? result : new InvokeResult(200, "Unhandled",
                 buildErrorPayload("Event age exceeded", "EventAgeExceeded"), null, event.requestId());
+        if (outcome.getFunctionError() != null) {
+            metrics.asyncEventDropped(event.fn().getFunctionArn());
+        }
+        if (destinationRouter == null) {
+            return;
+        }
         destinationRouter.route(event.fn(), event.payload(), outcome, attempts, event.chainDepth(),
                 event.invokedQualifier());
     }
@@ -514,9 +535,22 @@ public class LambdaExecutorService implements Resettable {
         return null;
     }
 
+    /**
+     * Runs the function's code once and counts the run in its {@code Invocations} and, on a function error,
+     * {@code Errors} metrics, stamped with the run's start. A throttle throws and counts nothing, as on AWS.
+     */
     private InvokeResult executeSync(LambdaFunction fn, byte[] payload, String requestId,
                                      String clientContext, String invokedQualifier,
                                      ResponseStreamListener listener, String traceId, boolean logTail) {
+        LambdaMetrics.Invocation invocation = metrics.invocationStarted(fn.getFunctionArn());
+        InvokeResult result = run(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail);
+        invocation.ended(result.getFunctionError() != null);
+        return result;
+    }
+
+    private InvokeResult run(LambdaFunction fn, byte[] payload, String requestId,
+                             String clientContext, String invokedQualifier,
+                             ResponseStreamListener listener, String traceId, boolean logTail) {
         ContainerHandle handle;
         try {
             handle = warmPool.acquireProvisioned(fn, invokedQualifier);

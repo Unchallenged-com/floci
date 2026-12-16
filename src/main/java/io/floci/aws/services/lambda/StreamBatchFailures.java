@@ -58,13 +58,13 @@ public class StreamBatchFailures {
     private final SqsService sqsService;
     private final SnsService snsService;
     private final S3Service s3Service;
-    private final LambdaDeliveryMetrics metrics;
+    private final LambdaMetrics metrics;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
 
     @Inject
     public StreamBatchFailures(SqsService sqsService, SnsService snsService, S3Service s3Service,
-                               LambdaDeliveryMetrics metrics, ObjectMapper objectMapper, EmulatorConfig config) {
+                               LambdaMetrics metrics, ObjectMapper objectMapper, EmulatorConfig config) {
         this.sqsService = sqsService;
         this.snsService = snsService;
         this.s3Service = s3Service;

@@ -1,6 +1,7 @@
 package io.floci.aws.services.lambda;
 
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.services.cloudwatch.metrics.EndedMinuteTicks;
 import io.floci.aws.services.lambda.model.EventSourceMapping;
 import io.floci.aws.services.lambda.model.InvokeResult;
 import io.floci.aws.services.lambda.model.LambdaFunction;
@@ -44,7 +45,7 @@ class LambdaDeliveryMetricsIntegrationTest {
     StreamBatchFailures streamBatchFailures;
 
     @Inject
-    LambdaDeliveryMetrics metrics;
+    LambdaMetrics metrics;
 
     @Test
     void refusedDeadLetterQueueAndDestinationsAreCountedOnTheFunction() {
@@ -107,7 +108,7 @@ class LambdaDeliveryMetricsIntegrationTest {
      * scheduler ran meanwhile has published its share already; the sums cover both.
      */
     private void publishTheEndedMinute() {
-        metrics.publish(Instant.now().plusSeconds(30));
+        metrics.publish(EndedMinuteTicks.next());
     }
 
     private static double sum(CloudWatchClient cloudWatch, String metricName, String functionName) {
