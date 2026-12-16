@@ -6,6 +6,7 @@ import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.RequestHost;
+import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.ecr.EcrService;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
@@ -70,8 +71,11 @@ public class EcrRegistryDataPlane {
      * made as, which a record of the request names as its caller.
      */
     public static final String REGISTRY_CALLER = "floci.ecr.registryCaller";
-    /** The challenge's service, as ECR's registry names it: {@code Basic realm="...",service="ecr.amazonaws.com"}. */
-    private static final String CHALLENGE_SERVICE = "ecr.amazonaws.com";
+    /**
+     * The challenge's service, as ECR's registry names it: {@code Basic realm="...",service="ecr.amazonaws.com"}, ECR's
+     * service principal.
+     */
+    private static final String CHALLENGE_SERVICE = ServicePrincipals.of("ecr");
     /** The body ECR's registry answers its challenge with, 15 bytes of {@code text/plain}. */
     private static final String NOT_AUTHORIZED = "Not Authorized\n";
     private static final String TOKEN_EXPIRED = "Your authorization token has expired. Reauthenticate and try again.";
@@ -152,6 +156,14 @@ public class EcrRegistryDataPlane {
      * {@code 403}, as the troubleshooting page names it for "You have authenticated to a different region".
      */
     private boolean authenticated(RoutingContext context, RegistryRequest request) {
+        if (context.request().method() == HttpMethod.GET) {
+            // A client that follows the layer redirect to the same host may send its token along: the URL decides.
+            EcrRegistryTokens.LayerUrlCheck layerUrl = registryTokens.checkLayerUrl(
+                    RequestHost.of(context.request()), context.request().path(), context.request().query());
+            if (layerUrl != EcrRegistryTokens.LayerUrlCheck.NONE) {
+                return layerUrlAdmitted(context, layerUrl);
+            }
+        }
         EcrRegistryTokens.Check check = registryTokens.check(context.request().getHeader("Authorization"),
                 request.region());
         if (check instanceof EcrRegistryTokens.Valid valid) {
@@ -177,6 +189,27 @@ public class EcrRegistryDataPlane {
         } else {
             response.setStatusCode(400).end();
         }
+        return false;
+    }
+
+    /**
+     * Admits a {@code GET} of a layer by the URL {@code GetDownloadUrlForLayer} answered, which needs no token, as the
+     * pre-signed Amazon S3 URL AWS answers needs none, and is made by no caller; refuses one past its hour or not
+     * signed for the request's layer as Amazon S3 refuses such a pre-signed request: {@code 403} {@code AccessDenied}
+     * "Request has expired." and {@code 403} {@code SignatureDoesNotMatch}.
+     */
+    private static boolean layerUrlAdmitted(RoutingContext context, EcrRegistryTokens.LayerUrlCheck layerUrl) {
+        if (layerUrl == EcrRegistryTokens.LayerUrlCheck.VALID) {
+            return true;
+        }
+        boolean expired = layerUrl == EcrRegistryTokens.LayerUrlCheck.EXPIRED;
+        context.response().setStatusCode(403)
+                .putHeader("Content-Type", "application/xml")
+                .end("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>"
+                        + (expired ? "AccessDenied" : "SignatureDoesNotMatch") + "</Code><Message>"
+                        + (expired ? "Request has expired."
+                                : "The request signature we calculated does not match the signature you provided.")
+                        + "</Message></Error>");
         return false;
     }
 
@@ -470,6 +503,16 @@ public class EcrRegistryDataPlane {
         if (exchange.ended()) {
             return;
         }
+        if (redirectsToLayerUrl(context, upstream)) {
+            context.response().setStatusCode(307)
+                    .putHeader("Docker-Distribution-API-Version", "registry/2.0")
+                    .putHeader("Location", registryTokens.presignLayerUrl(context.request().scheme() + "://"
+                            + RequestHost.of(context.request()) + context.request().path()))
+                    .end();
+            // Closing the exchange's registry connection drops the layer's bytes the client fetches by the URL.
+            exchange.end();
+            return;
+        }
         Runnable update = exchange.holdingWriteLock() ? manifestMetadataUpdate(context, request, upstream) : null;
         if (update == null) {
             forwardResponse(context, request, exchange, upstream);
@@ -497,6 +540,24 @@ public class EcrRegistryDataPlane {
                 forwardResponse(context, request, exchange, upstream);
             }
         });
+    }
+
+    /**
+     * Whether the registry's answer to a layer {@code GET} made with a token becomes a redirect to the layer's pre-signed
+     * URL, as ECR answers a layer pull: "Amazon ECR uses Amazon S3 to store your image layers. When your containers
+     * download images from Amazon ECR, they must access Amazon ECR to get the image manifest and then Amazon S3 to
+     * download the actual image layers" (Amazon ECR interface VPC endpoints), by the redirect the registry API names for
+     * it: "This endpoint may return a {@code 307 Temporary Redirect} to a CDN or storage location" (Docker Registry HTTP
+     * API, Get blob). A layer the registry does not hold keeps its {@code 404}, and a
+     * mirror request, which names its registry in its query, is answered in place.
+     */
+    private boolean redirectsToLayerUrl(RoutingContext context, HttpClientResponse upstream) {
+        String path = context.request().path();
+        return context.get(REGISTRY_CALLER) != null
+                && context.request().method() == HttpMethod.GET
+                && (upstream.statusCode() == 200 || upstream.statusCode() == 206)
+                && path.contains("/blobs/") && !path.contains("/blobs/uploads/")
+                && context.request().query() == null;
     }
 
     private Runnable manifestMetadataUpdate(RoutingContext context, RegistryRequest request,

@@ -529,6 +529,9 @@ public class EcrJsonHandler {
                 digest,
                 JsonNodes.asText(request.path("registryId"), null),
                 region);
+        if (registryTokens != null && registryTokens.enabled()) {
+            url = registryTokens.presignLayerUrl(url);
+        }
         ObjectNode response = objectMapper.createObjectNode();
         response.put("downloadUrl", url);
         response.put("layerDigest", digest);

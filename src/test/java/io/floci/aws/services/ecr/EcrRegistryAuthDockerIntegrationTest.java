@@ -9,8 +9,10 @@ import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.AuthResponse;
 import com.github.dockerjava.api.model.PushResponseItem;
+import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.docker.ImageProvider;
 import io.floci.aws.testing.AwsTestClients;
+import io.floci.aws.testing.EcrTestImages;
 import io.floci.aws.testing.SidecarContainersProfile;
 import io.floci.aws.testing.SidecarServiceSettingsProfile;
 import io.floci.aws.testing.SignedIamUsers;
@@ -18,6 +20,7 @@ import io.floci.aws.testing.TestImages;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.RestAssured;
+import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterAll;
@@ -51,6 +54,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -218,6 +222,77 @@ class EcrRegistryAuthDockerIntegrationTest {
         }
 
         assertNotNull(imageProvider.ensureImageExists(image));
+    }
+
+    @Test
+    @Order(8)
+    void aLayerUrlIsFetchedWithoutATokenAndOnlyForItsLayer() {
+        byte[] layer = "a layer fetched by its URL".getBytes(StandardCharsets.UTF_8);
+        String digest = "sha256:" + Digests.sha256Hex(layer);
+        String host = ACCOUNT + ".dkr.ecr." + REGION + ".localhost:" + RestAssured.port;
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+                .addHeader("Authorization", "Basic " + token(pusher).authorizationToken()).build();
+        try {
+            EcrTestImages.uploadBlob(host, repository, digest, layer);
+        } finally {
+            RestAssured.requestSpecification = null;
+        }
+
+        URI url = URI.create(ecr.getDownloadUrlForLayer(request -> request.repositoryName(repository)
+                .layerDigest(digest)).downloadUrl());
+
+        assertEquals(host, url.getRawAuthority());
+        assertEquals("/v2/" + repository + "/blobs/" + digest, url.getRawPath());
+        assertThat(url.getRawQuery(), containsString("X-Amz-Expires=3600"));
+        Response fetched = given().header("Host", host).urlEncodingEnabled(false)
+                .get(url.getRawPath() + "?" + url.getRawQuery());
+        assertEquals(200, fetched.statusCode());
+        assertArrayEquals(layer, fetched.asByteArray());
+        Response otherLayer = given().header("Host", host).urlEncodingEnabled(false)
+                .get("/v2/" + repository + "/blobs/sha256:" + "0".repeat(64) + "?" + url.getRawQuery());
+        assertEquals(403, otherLayer.statusCode());
+        assertThat(otherLayer.asString(), containsString("<Code>SignatureDoesNotMatch</Code>"));
+    }
+
+    @Test
+    @Order(9)
+    void aLayerGetWithATokenIsRedirectedToTheLayersPresignedUrl() {
+        byte[] layer = "a layer the registry redirects to".getBytes(StandardCharsets.UTF_8);
+        String digest = "sha256:" + Digests.sha256Hex(layer);
+        String host = ACCOUNT + ".dkr.ecr." + REGION + ".localhost:" + RestAssured.port;
+        String token = token(pusher).authorizationToken();
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+                .addHeader("Authorization", "Basic " + token).build();
+        try {
+            EcrTestImages.uploadBlob(host, repository, digest, layer);
+        } finally {
+            RestAssured.requestSpecification = null;
+        }
+
+        Response redirected = given().header("Host", host).header("Authorization", "Basic " + token)
+                .redirects().follow(false).get("/v2/" + repository + "/blobs/" + digest);
+
+        assertEquals(307, redirected.statusCode());
+        assertEquals("registry/2.0", redirected.header("Docker-Distribution-API-Version"));
+        URI location = URI.create(redirected.header("Location"));
+        assertEquals("http", location.getScheme());
+        assertEquals(host, location.getRawAuthority());
+        assertEquals("/v2/" + repository + "/blobs/" + digest, location.getPath());
+        assertThat(location.getRawQuery(), containsString("X-Amz-Expires=3600"));
+        assertThat(location.getRawQuery(), containsString("X-Amz-Signature="));
+        Response fetched = given().header("Host", host).urlEncodingEnabled(false)
+                .get(location.getRawPath() + "?" + location.getRawQuery());
+        assertEquals(200, fetched.statusCode());
+        assertArrayEquals(layer, fetched.asByteArray());
+        // A client that keeps its header on a redirect to the same host still gets the layer once.
+        Response fetchedWithToken = given().header("Host", host).header("Authorization", "Basic " + token)
+                .urlEncodingEnabled(false).redirects().follow(false)
+                .get(location.getRawPath() + "?" + location.getRawQuery());
+        assertEquals(200, fetchedWithToken.statusCode());
+        assertArrayEquals(layer, fetchedWithToken.asByteArray());
+        Response missing = given().header("Host", host).header("Authorization", "Basic " + token)
+                .redirects().follow(false).get("/v2/" + repository + "/blobs/sha256:" + "0".repeat(64));
+        assertEquals(404, missing.statusCode());
     }
 
     private AuthorizationData token(SignedIamUsers.User user) {

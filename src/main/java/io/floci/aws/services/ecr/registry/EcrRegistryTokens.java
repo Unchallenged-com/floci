@@ -6,12 +6,18 @@ import io.floci.aws.core.common.Base64Url;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.docker.RegistryCredentialSource;
+import io.floci.aws.core.storage.AccountAwareStorageBackend;
+import io.floci.aws.core.storage.StorageFactory;
 import io.floci.aws.services.ecr.model.AuthorizationData;
+import io.floci.aws.services.ecr.model.RegistryTokenKeys;
+import io.floci.core.storage.StorageBackend;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import tools.jackson.core.type.TypeReference;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -19,8 +25,13 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,10 +47,11 @@ import java.util.regex.Pattern;
  * is that caller's. The user guide's regional token is "Valid in the same AWS Region that issued the token", and the
  * troubleshooting page adds that tokens "cannot be used across regions". The password is opaque, as AWS's is ("The
  * size of the authorization token returned by Amazon ECR is not fixed"): the caller, the Region and the expiry, signed
- * with a key this process holds, so a token keeps naming its caller after it expires and needs no store.
+ * with a key Floci stores, so a token keeps naming its caller after it expires, and stays valid for its 12 hours
+ * across a restart, as AWS's does.
  *
  * <p>Floci's own pulls of the images it runs (Lambda, ECS, EMR Serverless) present a credential of their own
- * ({@link #credentialFor}), made by no IAM caller.
+ * ({@link #credentialFor}), made by no IAM caller, stored beside the key.
  */
 @ApplicationScoped
 public class EcrRegistryTokens implements RegistryCredentialSource {
@@ -50,6 +62,15 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
     static final String USER = "AWS";
     private static final String VERSION = "1";
     private static final String HMAC = "HmacSHA256";
+    /**
+     * How long a {@code GetDownloadUrlForLayer} URL is valid: the CLI reference's example URL is pre-signed with
+     * {@code X-Amz-Expires=3600}.
+     */
+    static final Duration LAYER_URL_VALIDITY = Duration.ofHours(1);
+    private static final DateTimeFormatter AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+            .withZone(ZoneOffset.UTC);
+    /** The one entry of the key store, in the default account: the keys belong to the registry, not to an account. */
+    private static final String KEYS_ENTRY = "registry";
     private static final Pattern REGISTRY_HOST = Pattern.compile(
             "^(?:[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.)?localhost(?:\\.floci\\.io)?:([0-9]+)$");
 
@@ -88,27 +109,48 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
     public record Valid(RegistryCaller caller) implements Check {
     }
 
+    /** What a registry request's query amounts to as a layer URL {@link #presignLayerUrl} made. */
+    public enum LayerUrlCheck {
+        /** The query carries no layer URL signature: the request authenticates as any other. */
+        NONE,
+        /** A signature this registry made for the request's host and path, within its hour. */
+        VALID,
+        /** A signature this registry made, past its hour. */
+        EXPIRED,
+        /** A signature that is not one this registry made for the request's host and path. */
+        MISMATCHED
+    }
+
     private final EmulatorConfig config;
     private final RequestContext requestContext;
     private final RegionResolver regionResolver;
     private final EcrRegistryManager registryManager;
-    private final byte[] key;
-    private final String flociPassword;
+    private final StorageBackend<String, RegistryTokenKeys> keyStore;
+    private volatile byte[] key;
+    private volatile String flociPassword;
     private volatile Clock clock = Clock.systemUTC();
 
     @Inject
     public EcrRegistryTokens(EmulatorConfig config, RequestContext requestContext, RegionResolver regionResolver,
-                             EcrRegistryManager registryManager) {
+                             EcrRegistryManager registryManager, StorageFactory storageFactory) {
+        this(config, requestContext, regionResolver, registryManager, storageFactory.create("ecr",
+                "registry-token-keys.json", new TypeReference<Map<String, RegistryTokenKeys>>() {
+                }));
+    }
+
+    /** Over {@code keyStore}, for issuing and checking tokens alone, as a restart reads the stored keys. */
+    EcrRegistryTokens(RequestContext requestContext, RegionResolver regionResolver,
+                      StorageBackend<String, RegistryTokenKeys> keyStore) {
+        this(null, requestContext, regionResolver, null, keyStore);
+    }
+
+    EcrRegistryTokens(EmulatorConfig config, RequestContext requestContext, RegionResolver regionResolver,
+                      EcrRegistryManager registryManager, StorageBackend<String, RegistryTokenKeys> keyStore) {
         this.config = config;
         this.requestContext = requestContext;
         this.regionResolver = regionResolver;
         this.registryManager = registryManager;
-        SecureRandom random = new SecureRandom();
-        this.key = new byte[32];
-        random.nextBytes(key);
-        byte[] floci = new byte[32];
-        random.nextBytes(floci);
-        this.flociPassword = Base64Url.encode(floci);
+        this.keyStore = keyStore;
     }
 
     void setClock(Clock clock) {
@@ -148,7 +190,7 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
             return new Malformed();
         }
         if (MessageDigest.isEqual(password.get().getBytes(StandardCharsets.UTF_8),
-                flociPassword.getBytes(StandardCharsets.UTF_8))) {
+                flociPassword().getBytes(StandardCharsets.UTF_8))) {
             return new Valid(RegistryCaller.FLOCI);
         }
         String[] parts = password.get().split("\\.", -1);
@@ -193,7 +235,7 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
         if (!host.matches() || Integer.parseInt(host.group(1)) != registryManager.advertisedPort()) {
             return Optional.empty();
         }
-        return Optional.of(new AuthConfig().withUsername(USER).withPassword(flociPassword)
+        return Optional.of(new AuthConfig().withUsername(USER).withPassword(flociPassword())
                 .withRegistryAddress(registryHost));
     }
 
@@ -217,7 +259,120 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
         return Optional.of(decoded.substring(colon + 1));
     }
 
+    /**
+     * {@code blobUrl}, a layer's address on the registry endpoint, pre-signed so a client fetches it without a token, as
+     * the pre-signed Amazon S3 URL AWS answers {@code GetDownloadUrlForLayer} with is fetched: the request's date and
+     * validity in {@code X-Amz-Date} and {@code X-Amz-Expires}, and a signature of the URL's host and path with them
+     * in {@code X-Amz-Signature}. Only a {@code GET} of that layer is admitted with it ({@link #checkLayerUrl}).
+     */
+    public String presignLayerUrl(String blobUrl) {
+        URI uri = URI.create(blobUrl);
+        String date = AMZ_DATE.format(clock.instant());
+        long expires = LAYER_URL_VALIDITY.toSeconds();
+        return blobUrl + "?X-Amz-Date=" + date + "&X-Amz-Expires=" + expires + "&X-Amz-Signature="
+                + HexFormat.of().formatHex(sign(layerUrlPayload(uri.getRawAuthority(), uri.getPath(), date,
+                expires)));
+    }
+
+    /**
+     * What {@code query}, the query of a {@code GET} of {@code path} on the registry host {@code host}, amounts to as a
+     * layer URL {@link #presignLayerUrl} made.
+     */
+    public LayerUrlCheck checkLayerUrl(String host, String path, String query) {
+        String signature = queryParameter(query, "X-Amz-Signature");
+        if (signature == null) {
+            return LayerUrlCheck.NONE;
+        }
+        String date = queryParameter(query, "X-Amz-Date");
+        String expires = queryParameter(query, "X-Amz-Expires");
+        if (date == null || expires == null || host == null || !path.contains("/blobs/")) {
+            return LayerUrlCheck.MISMATCHED;
+        }
+        Instant signedAt;
+        long seconds;
+        byte[] presented;
+        try {
+            signedAt = Instant.from(AMZ_DATE.parse(date));
+            seconds = Long.parseLong(expires);
+            presented = HexFormat.of().parseHex(signature);
+        } catch (DateTimeParseException | IllegalArgumentException e) {
+            return LayerUrlCheck.MISMATCHED;
+        }
+        if (!MessageDigest.isEqual(presented, sign(layerUrlPayload(host, decodedPath(path), date, seconds)))) {
+            return LayerUrlCheck.MISMATCHED;
+        }
+        return clock.instant().isBefore(signedAt.plusSeconds(seconds)) ? LayerUrlCheck.VALID : LayerUrlCheck.EXPIRED;
+    }
+
+    /**
+     * {@code path} with its escapes decoded, so a layer URL is signed and checked on the same characters whether a
+     * client sends a digest's colon as is or as {@code %3A}.
+     */
+    private static String decodedPath(String path) {
+        if (path == null || !path.startsWith("/")) {
+            return path;
+        }
+        try {
+            return URI.create("http://localhost" + path).getPath();
+        } catch (IllegalArgumentException e) {
+            return path;
+        }
+    }
+
+    private static String layerUrlPayload(String host, String path, String date, long expires) {
+        return String.join("|", "layer", host.toLowerCase(Locale.ROOT), path, date, Long.toString(expires));
+    }
+
+    /** The first value of {@code name} in {@code query}, as sent: a layer URL's parameters need no decoding. */
+    private static String queryParameter(String query, String name) {
+        if (query == null || query.isEmpty()) {
+            return null;
+        }
+        for (String parameter : query.split("&")) {
+            int separator = parameter.indexOf('=');
+            if (separator > 0 && name.equals(parameter.substring(0, separator))) {
+                return parameter.substring(separator + 1);
+            }
+        }
+        return null;
+    }
+
+    /** The password Floci's own pulls present, the same across restarts. */
+    String flociPassword() {
+        loadKeys();
+        return flociPassword;
+    }
+
+    /**
+     * Reads the stored keys, or makes them on first use and stores them: a token must stay valid across a restart.
+     */
+    private void loadKeys() {
+        if (key != null) {
+            return;
+        }
+        synchronized (this) {
+            if (key != null) {
+                return;
+            }
+            String account = regionResolver.getDefaultAccountId();
+            RegistryTokenKeys stored = AccountAwareStorageBackend.getInAccount(keyStore, account, KEYS_ENTRY)
+                    .orElse(null);
+            if (stored == null || stored.getSigningKey() == null || stored.getFlociPassword() == null) {
+                SecureRandom random = new SecureRandom();
+                byte[] signing = new byte[32];
+                random.nextBytes(signing);
+                byte[] floci = new byte[32];
+                random.nextBytes(floci);
+                stored = new RegistryTokenKeys(Base64Url.encode(signing), Base64Url.encode(floci));
+                AccountAwareStorageBackend.putInAccount(keyStore, account, KEYS_ENTRY, stored);
+            }
+            flociPassword = stored.getFlociPassword();
+            key = Base64.getUrlDecoder().decode(stored.getSigningKey());
+        }
+    }
+
     private byte[] sign(String payload) {
+        loadKeys();
         try {
             Mac mac = Mac.getInstance(HMAC);
             mac.init(new SecretKeySpec(key, HMAC));
