@@ -8,5 +8,6 @@ import regen_cloudtrail_events as events
 import regen_kinesis_cloudtrail_shapes as cloudtrail
 
 
-def test_the_vendored_operations_are_the_kinesis_management_events_floci_records():
-    assert sorted(cloudtrail.OPERATIONS) == sorted(events.SERVICES["kinesis"].management_events)
+def test_the_vendored_operations_are_the_kinesis_events_floci_records():
+    kinesis = events.SERVICES["kinesis"]
+    assert sorted(cloudtrail.OPERATIONS) == sorted((*kinesis.management_events, *kinesis.data_events))

@@ -1335,6 +1335,19 @@ public class KinesisService implements ResourceProvider {
         return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** The name of the stream {@code shardIterator} reads, or null for a token this did not mint. */
+    public String streamNameOfIterator(String shardIterator) {
+        if (shardIterator == null) {
+            return null;
+        }
+        try {
+            String name = decodeShardIterator(shardIterator)[0];
+            return name.isEmpty() ? null : name;
+        } catch (AwsException e) {
+            return null;
+        }
+    }
+
     // A shard iterator is an opaque token we mint; a client that replays a garbage one gets
     // InvalidArgumentException, not a 500 from an unguarded base64 decode or Integer.parse.
     private String[] decodeShardIterator(String shardIterator) {

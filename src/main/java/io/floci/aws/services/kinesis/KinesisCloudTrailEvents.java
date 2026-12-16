@@ -23,15 +23,18 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * Records Kinesis Data Streams calls as CloudTrail management events: "CloudTrail captures all API calls for
  * Kinesis Data Streams as events" (https://docs.aws.amazon.com/streams/latest/dev/logging-using-cloudtrail.html).
  * Which are management events, and which are read-only, is the vendored {@code aws/kinesis-cloudtrail-events.json}
- * ({@link CloudTrailEventCatalog}). GetRecords, GetShardIterator, PutRecord, PutRecords and SubscribeToShard,
- * which records of 2026 write as data events, are not recorded.
+ * ({@link CloudTrailEventCatalog}). GetRecords, GetShardIterator, PutRecord, PutRecords and SubscribeToShard
+ * are recorded as data events, as records of 2026 write them (below).
  *
  * <p>A call is recorded whether it succeeds, fails, or is refused by IAM enforcement. The record follows that
  * page's examples and the records of 2026:
@@ -54,6 +57,23 @@ import java.util.function.Supplier;
  *   no {@code accountId} ({@code "arn:aws:kinesis:us-east-1:my-stream:stream/null"}). ListStreams carries
  *   none.</li>
  * </ul>
+ *
+ * <p>A data event reaches only the trails whose advanced event selectors select its stream or consumer
+ * ({@link CloudTrailService#emitDataEvent}): "You can use only advanced event selectors" for their resource types,
+ * {@code AWS::Kinesis::Stream} and {@code AWS::Kinesis::StreamConsumer}
+ * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html). As the
+ * records of 2026 write it:
+ * <ul>
+ *   <li>{@code readOnly} is {@code true}, {@code PutRecord} and {@code PutRecords} included, and
+ *   {@code responseElements} is null.</li>
+ *   <li>A {@code PutRecord} or {@code PutRecords} records neither its records' data nor their keys: only
+ *   {@code streamARN}, the ARN of the stream it names by its name or its ARN, and {@code dryRun} when sent. For a
+ *   stream that is not there, that ARN is {@code arn:aws:kinesis:<region>:null:stream/null}. The others record
+ *   their members as for a management event.</li>
+ *   <li>{@code resources} names what the request names, as for a management event, a read by its iterator alone
+ *   the iterator's stream as one named by its name; then, when that is not its ARN, the stream it resolves to,
+ *   by its ARN with its {@code accountId}, or {@code arn:aws:kinesis:<region>:null:stream/null} with none.</li>
+ * </ul>
  */
 @ApplicationScoped
 public class KinesisCloudTrailEvents implements ManagementEventSource {
@@ -63,6 +83,8 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final String STREAM_TYPE = "AWS::Kinesis::Stream";
     private static final String CONSUMER_TYPE = "AWS::Kinesis::StreamConsumer";
+    /** The data calls a record writes with the stream's ARN alone, leaving out the records sent. */
+    private static final Set<String> PUT_CALLS = Set.of("PutRecord", "PutRecords");
     /** How a Kinesis record writes a call's members: a timestamp with a comma after the year. */
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
             CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
@@ -71,14 +93,16 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
     private final RequestContext requestContext;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
+    private final KinesisService kinesis;
 
     @Inject
     public KinesisCloudTrailEvents(CloudTrailService cloudTrail, RequestContext requestContext,
-                                   CurrentVertxRequest currentRequest, ObjectMapper mapper) {
+                                   CurrentVertxRequest currentRequest, ObjectMapper mapper, KinesisService kinesis) {
         this.cloudTrail = cloudTrail;
         this.requestContext = requestContext;
         this.currentRequest = currentRequest;
         this.mapper = mapper;
+        this.kinesis = kinesis;
     }
 
     /** Runs {@code call}, the call {@code action}, and records it as the caller the request was signed by. */
@@ -96,6 +120,10 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
 
     private void record(String action, JsonNode request, String region, Response response, AwsException error) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
+        if (catalog.isDataEvent(action)) {
+            recordData(action, request, region, response, error);
+            return;
+        }
         if (!catalog.isManagementEvent(action)) {
             return;
         }
@@ -120,6 +148,97 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    private void recordData(String action, JsonNode request, String region, Response response, AwsException error) {
+        if (!cloudTrail.hasTrails()) {
+            return;
+        }
+        try {
+            String errorCode = error == null ? null : error.jsonType();
+            String errorMessage = error == null ? null : error.getMessage();
+            if (error == null && response != null && response.getEntity() instanceof AwsErrorResponse failure) {
+                errorCode = failure.type();
+                errorMessage = failure.message();
+            }
+            ObjectNode requestParameters = CloudTrailShapes.of(SERVICE).requestParameters(action, request, STYLE);
+            String resolved = "SubscribeToShard".equals(action) ? null : resolvedStreamArn(action, request, region);
+            if (PUT_CALLS.contains(action)) {
+                ObjectNode sent = requestParameters;
+                requestParameters = mapper.createObjectNode().put("streamARN", resolved);
+                if (sent != null && sent.has("dryRun")) {
+                    requestParameters.set("dryRun", sent.get("dryRun"));
+                }
+            }
+            List<CloudTrailService.DataEventResource> resources = new ArrayList<>();
+            ArrayNode named = resources(action, request, region);
+            if (named == null && "GetRecords".equals(action)) {
+                named = streamNamed(kinesis.streamNameOfIterator(JsonNodes.asText(request.path("ShardIterator"),
+                        null)), region);
+            }
+            if (named != null) {
+                for (JsonNode resource : named) {
+                    resources.add(new CloudTrailService.DataEventResource(
+                            JsonNodes.asText(resource.path("accountId"), null),
+                            JsonNodes.asText(resource.path("type")), JsonNodes.asText(resource.path("ARN"))));
+                }
+            }
+            if (resolved != null && resources.stream().noneMatch(resource -> resolved.equals(resource.arn()))) {
+                resources.add(new CloudTrailService.DataEventResource(
+                        resolved.equals(unresolved(region)) ? null : AwsArnUtils.accountOrDefault(resolved, ""),
+                        STREAM_TYPE, resolved));
+            }
+            HttpServerRequest current = currentRequest.getCurrent() == null ? null
+                    : currentRequest.getCurrent().request();
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
+                    requestContext.getAccessKeyId(), requestParameters, null,
+                    CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
+                    current == null ? null : RequestSourceAddress.of(current),
+                    current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage, resources,
+                    null));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    /**
+     * The ARN of the stream a data call acts on, the one it names by its ARN or its name, or a read's iterator
+     * reads; {@code arn:aws:kinesis:<region>:null:stream/null} for one that is not there, as 2026 records of
+     * PutRecord calls on a missing stream write it.
+     */
+    private String resolvedStreamArn(String action, JsonNode request, String region) {
+        String streamArn = JsonNodes.asText(request.path("StreamARN"), null);
+        String streamName = JsonNodes.asText(request.path("StreamName"), null);
+        if (streamName == null && streamArn == null && "GetRecords".equals(action)) {
+            streamName = kinesis.streamNameOfIterator(JsonNodes.asText(request.path("ShardIterator"), null));
+        }
+        try {
+            if (streamName != null && !streamName.isBlank()) {
+                return kinesis.describeStream(streamName, region).getStreamArn();
+            }
+            if (streamArn != null) {
+                return kinesis.describeStreamByArn(streamArn, region).getStreamArn();
+            }
+        } catch (AwsException e) {
+            return unresolved(region);
+        }
+        return unresolved(region);
+    }
+
+    private static String unresolved(String region) {
+        return AwsArnUtils.Arn.of(SERVICE, region, "null", "stream/null").toString();
+    }
+
+    /** A stream named by its name, as the records of 2026 write it; null for no name. */
+    private ArrayNode streamNamed(String streamName, String region) {
+        if (streamName == null) {
+            return null;
+        }
+        ArrayNode resources = mapper.createArrayNode();
+        resources.addObject().put("type", STREAM_TYPE)
+                .put("ARN", AwsArnUtils.Arn.of(SERVICE, region, streamName, "stream/null").toString());
+        return resources;
     }
 
     @Override
@@ -173,8 +292,7 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
         } else if (resourceArn != null) {
             named(resources, resourceArn.contains("/consumer/") ? CONSUMER_TYPE : STREAM_TYPE, resourceArn);
         } else if (streamName != null) {
-            resources.addObject().put("type", STREAM_TYPE)
-                    .put("ARN", AwsArnUtils.Arn.of(SERVICE, region, streamName, "stream/null").toString());
+            return streamNamed(streamName, region);
         }
         return resources.isEmpty() ? null : resources;
     }

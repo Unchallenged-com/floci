@@ -31,7 +31,8 @@ carries, so it stays in SERVICES below, as the guide lists them:
   SubscribeToShard as data events (`"eventCategory": "Data"`), and as management events the guide's
   others and DescribeStreamSummary, ListShards, the resource policy and generic tag calls,
   UpdateMaxRecordSize, DescribeLimits and DescribeAccountSettings, which it leaves out. The file lists
-  the management events Floci serves, which regen_kinesis_cloudtrail_shapes.py vendors the shapes of.
+  the management and data events Floci serves, which regen_kinesis_cloudtrail_shapes.py vendors the
+  shapes of. Those records show every data event read-only, PutRecord and PutRecords included.
 - DynamoDB (https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html):
   "CloudTrail captures all API calls for DynamoDB as events", and "The following API actions are
   logged by default as events in CloudTrail files", followed by the DynamoDB and DynamoDB Streams
@@ -199,7 +200,13 @@ SERVICES: dict[str, Service] = {
             "StopStreamEncryption", "TagResource", "UntagResource", "UpdateMaxRecordSize", "UpdateShardCount",
             "UpdateStreamMode",
         ),
-        read_only_anchors={"DescribeStreamSummary": True, "ListStreams": True, "DeleteStream": False},
+        read_only_anchors={"DescribeStreamSummary": True, "ListStreams": True, "DeleteStream": False,
+                           "GetRecords": True},
+        # The data events records of 2026 write (`"eventCategory": "Data"`).
+        data_events=("GetRecords", "GetShardIterator", "PutRecord", "PutRecords", "SubscribeToShard"),
+        # Records of 2026 show PutRecord and PutRecords with "readOnly": true, a call that succeeded, failed or
+        # was refused alike, although the reference gives them the Write access level.
+        read_only_operations=("PutRecord", "PutRecords"),
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",

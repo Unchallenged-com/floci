@@ -14,6 +14,8 @@
     "DescribeStreamSummary": "DescribeStreamSummaryInput",
     "DisableEnhancedMonitoring": "DisableEnhancedMonitoringInput",
     "EnableEnhancedMonitoring": "EnableEnhancedMonitoringInput",
+    "GetRecords": "GetRecordsInput",
+    "GetShardIterator": "GetShardIteratorInput",
     "IncreaseStreamRetentionPeriod": "IncreaseStreamRetentionPeriodInput",
     "ListShards": "ListShardsInput",
     "ListStreamConsumers": "ListStreamConsumersInput",
@@ -21,11 +23,14 @@
     "ListTagsForResource": "ListTagsForResourceInput",
     "ListTagsForStream": "ListTagsForStreamInput",
     "MergeShards": "MergeShardsInput",
+    "PutRecord": "PutRecordInput",
+    "PutRecords": "PutRecordsInput",
     "RegisterStreamConsumer": "RegisterStreamConsumerInput",
     "RemoveTagsFromStream": "RemoveTagsFromStreamInput",
     "SplitShard": "SplitShardInput",
     "StartStreamEncryption": "StartStreamEncryptionInput",
     "StopStreamEncryption": "StopStreamEncryptionInput",
+    "SubscribeToShard": "SubscribeToShardInput",
     "TagResource": "TagResourceInput",
     "UntagResource": "UntagResourceInput",
     "UpdateMaxRecordSize": "UpdateMaxRecordSizeInput",
@@ -53,6 +58,14 @@
       "shape": "EnhancedMonitoringOutput",
       "resultWrapper": null
     },
+    "GetRecords": {
+      "shape": "GetRecordsOutput",
+      "resultWrapper": null
+    },
+    "GetShardIterator": {
+      "shape": "GetShardIteratorOutput",
+      "resultWrapper": null
+    },
     "ListShards": {
       "shape": "ListShardsOutput",
       "resultWrapper": null
@@ -73,8 +86,20 @@
       "shape": "ListTagsForStreamOutput",
       "resultWrapper": null
     },
+    "PutRecord": {
+      "shape": "PutRecordOutput",
+      "resultWrapper": null
+    },
+    "PutRecords": {
+      "shape": "PutRecordsOutput",
+      "resultWrapper": null
+    },
     "RegisterStreamConsumer": {
       "shape": "RegisterStreamConsumerOutput",
+      "resultWrapper": null
+    },
+    "SubscribeToShard": {
+      "shape": "SubscribeToShardOutput",
       "resultWrapper": null
     },
     "UpdateShardCount": {
@@ -97,6 +122,18 @@
     },
     "ChannelCountObject": {
       "type": "integer"
+    },
+    "ChildShard": {
+      "type": "structure",
+      "members": {
+        "ShardId": "ShardId",
+        "ParentShards": "ShardIdList",
+        "HashKeyRange": "HashKeyRange"
+      }
+    },
+    "ChildShardList": {
+      "type": "list",
+      "member": "ChildShard"
     },
     "Consumer": {
       "type": "structure",
@@ -144,6 +181,9 @@
         "MaxRecordSizeInKiB": "MaxRecordSizeInKiB",
         "RecordDistributionStrategy": "RecordDistributionStrategy"
       }
+    },
+    "Data": {
+      "type": "blob"
     },
     "DecreaseStreamRetentionPeriodInput": {
       "type": "structure",
@@ -260,6 +300,53 @@
         "StreamARN": "StreamARN"
       }
     },
+    "ErrorCode": {
+      "type": "string"
+    },
+    "ErrorMessage": {
+      "type": "string"
+    },
+    "GetRecordsInput": {
+      "type": "structure",
+      "members": {
+        "ShardIterator": "ShardIterator",
+        "Limit": "GetRecordsInputLimit",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "DryRun": "BooleanObject"
+      }
+    },
+    "GetRecordsInputLimit": {
+      "type": "integer"
+    },
+    "GetRecordsOutput": {
+      "type": "structure",
+      "members": {
+        "Records": "RecordList",
+        "NextShardIterator": "ShardIterator",
+        "MillisBehindLatest": "MillisBehindLatest",
+        "ChildShards": "ChildShardList"
+      }
+    },
+    "GetShardIteratorInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "ShardId": "ShardId",
+        "ShardIteratorType": "ShardIteratorType",
+        "StartingSequenceNumber": "SequenceNumber",
+        "Timestamp": "Timestamp",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "DryRun": "BooleanObject"
+      }
+    },
+    "GetShardIteratorOutput": {
+      "type": "structure",
+      "members": {
+        "ShardIterator": "ShardIterator"
+      }
+    },
     "HashKey": {
       "type": "string"
     },
@@ -277,6 +364,48 @@
         "RetentionPeriodHours": "RetentionPeriodHours",
         "StreamARN": "StreamARN",
         "StreamId": "StreamId"
+      }
+    },
+    "InternalFailureException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSAccessDeniedException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSDisabledException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSInvalidStateException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSNotFoundException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSOptInRequired": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "KMSThrottlingException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
       }
     },
     "KeyId": {
@@ -398,20 +527,104 @@
       "type": "list",
       "member": "MetricsName"
     },
+    "MillisBehindLatest": {
+      "type": "long"
+    },
     "NaturalIntegerObject": {
       "type": "integer"
     },
     "NextToken": {
       "type": "string"
     },
+    "PartitionKey": {
+      "type": "string"
+    },
     "PositiveIntegerObject": {
       "type": "integer"
+    },
+    "PutRecordInput": {
+      "type": "structure",
+      "members": {
+        "StreamName": "StreamName",
+        "Data": "Data",
+        "PartitionKey": "PartitionKey",
+        "ExplicitHashKey": "HashKey",
+        "SequenceNumberForOrdering": "SequenceNumber",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "DryRun": "BooleanObject"
+      }
+    },
+    "PutRecordOutput": {
+      "type": "structure",
+      "members": {
+        "ShardId": "ShardId",
+        "SequenceNumber": "SequenceNumber",
+        "EncryptionType": "EncryptionType"
+      }
+    },
+    "PutRecordsInput": {
+      "type": "structure",
+      "members": {
+        "Records": "PutRecordsRequestEntryList",
+        "StreamName": "StreamName",
+        "StreamARN": "StreamARN",
+        "StreamId": "StreamId",
+        "DryRun": "BooleanObject"
+      }
+    },
+    "PutRecordsOutput": {
+      "type": "structure",
+      "members": {
+        "FailedRecordCount": "PositiveIntegerObject",
+        "Records": "PutRecordsResultEntryList",
+        "EncryptionType": "EncryptionType"
+      }
+    },
+    "PutRecordsRequestEntry": {
+      "type": "structure",
+      "members": {
+        "Data": "Data",
+        "ExplicitHashKey": "HashKey",
+        "PartitionKey": "PartitionKey"
+      }
+    },
+    "PutRecordsRequestEntryList": {
+      "type": "list",
+      "member": "PutRecordsRequestEntry"
+    },
+    "PutRecordsResultEntry": {
+      "type": "structure",
+      "members": {
+        "SequenceNumber": "SequenceNumber",
+        "ShardId": "ShardId",
+        "ErrorCode": "ErrorCode",
+        "ErrorMessage": "ErrorMessage"
+      }
+    },
+    "PutRecordsResultEntryList": {
+      "type": "list",
+      "member": "PutRecordsResultEntry"
     },
     "QueueCountObject": {
       "type": "integer"
     },
+    "Record": {
+      "type": "structure",
+      "members": {
+        "SequenceNumber": "SequenceNumber",
+        "ApproximateArrivalTimestamp": "Timestamp",
+        "Data": "Data",
+        "PartitionKey": "PartitionKey",
+        "EncryptionType": "EncryptionType"
+      }
+    },
     "RecordDistributionStrategy": {
       "type": "string"
+    },
+    "RecordList": {
+      "type": "list",
+      "member": "Record"
     },
     "RegisterStreamConsumerInput": {
       "type": "structure",
@@ -439,6 +652,18 @@
     },
     "ResourceARN": {
       "type": "string"
+    },
+    "ResourceInUseException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
+    },
+    "ResourceNotFoundException": {
+      "type": "structure",
+      "members": {
+        "message": "ErrorMessage"
+      }
     },
     "RetentionPeriodHours": {
       "type": "integer"
@@ -483,6 +708,16 @@
     "ShardId": {
       "type": "string"
     },
+    "ShardIdList": {
+      "type": "list",
+      "member": "ShardId"
+    },
+    "ShardIterator": {
+      "type": "string"
+    },
+    "ShardIteratorType": {
+      "type": "string"
+    },
     "ShardList": {
       "type": "list",
       "member": "Shard"
@@ -505,6 +740,14 @@
         "KeyId": "KeyId",
         "StreamARN": "StreamARN",
         "StreamId": "StreamId"
+      }
+    },
+    "StartingPosition": {
+      "type": "structure",
+      "members": {
+        "Type": "ShardIteratorType",
+        "SequenceNumber": "SequenceNumber",
+        "Timestamp": "Timestamp"
       }
     },
     "StopStreamEncryptionInput": {
@@ -593,6 +836,46 @@
     "StreamSummaryList": {
       "type": "list",
       "member": "StreamSummary"
+    },
+    "SubscribeToShardEvent": {
+      "type": "structure",
+      "members": {
+        "Records": "RecordList",
+        "ContinuationSequenceNumber": "SequenceNumber",
+        "MillisBehindLatest": "MillisBehindLatest",
+        "ChildShards": "ChildShardList"
+      }
+    },
+    "SubscribeToShardEventStream": {
+      "type": "structure",
+      "members": {
+        "SubscribeToShardEvent": "SubscribeToShardEvent",
+        "ResourceNotFoundException": "ResourceNotFoundException",
+        "ResourceInUseException": "ResourceInUseException",
+        "KMSDisabledException": "KMSDisabledException",
+        "KMSInvalidStateException": "KMSInvalidStateException",
+        "KMSAccessDeniedException": "KMSAccessDeniedException",
+        "KMSNotFoundException": "KMSNotFoundException",
+        "KMSOptInRequired": "KMSOptInRequired",
+        "KMSThrottlingException": "KMSThrottlingException",
+        "InternalFailureException": "InternalFailureException"
+      }
+    },
+    "SubscribeToShardInput": {
+      "type": "structure",
+      "members": {
+        "ConsumerARN": "ConsumerARN",
+        "StreamId": "StreamId",
+        "ShardId": "ShardId",
+        "StartingPosition": "StartingPosition",
+        "DryRun": "BooleanObject"
+      }
+    },
+    "SubscribeToShardOutput": {
+      "type": "structure",
+      "members": {
+        "EventStream": "SubscribeToShardEventStream"
+      }
     },
     "Tag": {
       "type": "structure",
