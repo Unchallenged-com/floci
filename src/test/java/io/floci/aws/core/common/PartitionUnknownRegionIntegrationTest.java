@@ -16,9 +16,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -107,6 +111,21 @@ class PartitionUnknownRegionIntegrationTest {
         .when().get("/").then().statusCode(400)
             .body(containsString("<Code>AuthorizationHeaderMalformed</Code>"))
             .body(containsString("the region '" + UNKNOWN + "' is wrong"));
+    }
+
+    /** The s3control SDKs read an error only in S3 Control's envelope; a bare S3 {@code Error} is an UnknownError. */
+    @Test
+    void anS3ControlRequestSignedForAnUnknownRegionGetsTheMalformedHeaderErrorInS3ControlsEnvelope() {
+        String body = given()
+            .header("Authorization", PartitionMatrix.sigV4Auth(UNKNOWN, "s3"))
+            .header("x-amz-account-id", "111122223333")
+        .when().get("/v20180820/accesspoint").then().statusCode(400)
+            .header("x-amzn-RequestId", nullValue())
+            .extract().asString();
+        assertThat(body, startsWith("<ErrorResponse><Error><Code>AuthorizationHeaderMalformed</Code><Message>"));
+        assertThat(body, containsString("the region '" + UNKNOWN + "' is wrong"));
+        assertThat(body, matchesPattern(".*</Error><RequestId>[0-9A-Z]{16}</RequestId><HostId>[A-Za-z0-9+/]+=*"
+                + "</HostId></ErrorResponse>"));
     }
 
     @Test

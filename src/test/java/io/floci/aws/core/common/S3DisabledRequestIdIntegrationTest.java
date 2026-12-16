@@ -14,10 +14,12 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 
 /**
  * A request to S3 switched off is refused before S3 sees it, and still answers with a request ID in S3's shape, 16
- * uppercase letters and digits, the same in its headers and in its body.
+ * uppercase letters and digits, the same in its header and in its body, and as S3 answers it, without the
+ * {@code x-amzn-RequestId} of the JSON services.
  */
 @QuarkusTest
 @TestProfile(S3DisabledRequestIdIntegrationTest.S3Disabled.class)
@@ -40,7 +42,7 @@ class S3DisabledRequestIdIntegrationTest {
 
         String id = refused.header("x-amz-request-id");
         assertThat(id, matchesPattern(S3_REQUEST_ID));
-        assertThat(refused.header("x-amzn-RequestId"), equalTo(id));
+        assertThat(refused.header("x-amzn-RequestId"), nullValue());
         assertThat(XmlPath.from(refused.asString()).getString("ErrorResponse.Error.Code"),
                 equalTo("ServiceNotAvailableException"));
         assertThat(XmlPath.from(refused.asString()).getString("ErrorResponse.RequestId"), equalTo(id));

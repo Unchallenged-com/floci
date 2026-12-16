@@ -82,7 +82,8 @@ ARN or storage namespace carries the pseudo-region.
 
 A scope region that no partition publishes or admits by its region pattern, such as
 `polygondwanaland-west-1`, is refused with a 400: an S3-signed request gets S3's
-`AuthorizationHeaderMalformed` ("the region '...' is wrong"), every other service gets
+`AuthorizationHeaderMalformed` ("the region '...' is wrong"), in S3 Control's `ErrorResponse`
+for an S3 Control request, every other service gets
 `InvalidSignatureException`. On AWS such a request never resolves a host; moto
 (`MOTO_ALLOW_NONEXISTENT_REGION`) and LocalStack (`ALLOW_NONSTANDARD_REGIONS`) refuse it too.
 The pattern rule is the AWS SDKs' own, so a region AWS launches after the vendored data was
