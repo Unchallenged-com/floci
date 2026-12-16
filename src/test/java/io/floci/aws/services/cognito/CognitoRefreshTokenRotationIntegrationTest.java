@@ -23,6 +23,7 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolCli
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolTierType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
 import java.util.Base64;
@@ -108,7 +109,7 @@ class CognitoRefreshTokenRotationIntegrationTest {
     }
 
     @Test
-    void rotatedTokensKeepTheSessionsOriginAndSignInTime() throws Exception {
+    void rotatedTokensKeepTheSessionsOriginSignInTimeAndEvent() throws Exception {
         String clientId = rotatingClient(0);
         AuthenticationResultType signedIn = signIn(clientId);
 
@@ -121,6 +122,8 @@ class CognitoRefreshTokenRotationIntegrationTest {
             assertEquals(original.path("origin_jti").asString(), access.path("origin_jti").asString());
             assertEquals(original.path("auth_time").asLong(), access.path("auth_time").asLong());
             assertEquals(original.path("origin_jti").asString(), claims(rotated.idToken()).path("origin_jti").asString());
+            assertEquals(original.path("event_id").asString(), access.path("event_id").asString());
+            assertEquals(original.path("event_id").asString(), claims(rotated.idToken()).path("event_id").asString());
         }
     }
 
@@ -405,6 +408,40 @@ class CognitoRefreshTokenRotationIntegrationTest {
         }
     }
 
+    /**
+     * A real user pool gives a sign-in's two tokens one {@code event_id}, which every token refreshed from it keeps.
+     * Without revocation or rotation its ID token has no {@code jti}, so a refresh's ID token differs from the
+     * sign-in's by its {@code iat} and {@code exp} alone, and two refreshes within one second answer the same ID token,
+     * through {@code REFRESH_TOKEN_AUTH} and {@code GetTokensFromRefreshToken} alike, each with a new access token.
+     */
+    @Test
+    void withoutRevocationOrRotationARefreshesIdTokenIsTheSignInsReissued() throws Exception {
+        String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("no-revocation-plain")
+                .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
+                        ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
+                .enableTokenRevocation(false)).userPoolClient().clientId();
+        AuthenticationResultType signedIn = signIn(clientId);
+        JsonNode signedInId = claims(signedIn.idToken());
+        String event = signedInId.path("event_id").asString(null);
+        assertNotNull(event);
+        assertEquals(event, claims(signedIn.accessToken()).path("event_id").asString(null));
+
+        for (int attempt = 0; attempt < 10; attempt++) {
+            AuthenticationResultType legacy = legacyRefresh(clientId, signedIn.refreshToken());
+            AuthenticationResultType refreshed = refresh(clientId, signedIn.refreshToken());
+            for (AuthenticationResultType result : List.of(legacy, refreshed)) {
+                assertEquals(event, claims(result.accessToken()).path("event_id").asString(null));
+                assertEquals(withoutTimes(signedInId), withoutTimes(claims(result.idToken())));
+            }
+            assertNotEquals(legacy.accessToken(), refreshed.accessToken());
+            if (claims(legacy.idToken()).path("iat").asLong() == claims(refreshed.idToken()).path("iat").asLong()) {
+                assertEquals(legacy.idToken(), refreshed.idToken());
+                return;
+            }
+        }
+        throw new AssertionError("no two refreshes within one second in ten attempts");
+    }
+
     private String rotatingClient(int graceSeconds) {
         return cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("rotating")
                 .explicitAuthFlows(ROTATION_FLOWS)
@@ -428,6 +465,19 @@ class CognitoRefreshTokenRotationIntegrationTest {
     private AuthenticationResultType refresh(String clientId, String refreshToken) {
         return cognito.getTokensFromRefreshToken(r -> r.clientId(clientId).refreshToken(refreshToken))
                 .authenticationResult();
+    }
+
+    private AuthenticationResultType legacyRefresh(String clientId, String refreshToken) {
+        return cognito.initiateAuth(r -> r.clientId(clientId).authFlow(AuthFlowType.REFRESH_TOKEN_AUTH)
+                .authParameters(Map.of("REFRESH_TOKEN", refreshToken))).authenticationResult();
+    }
+
+    /** A token's claims but {@code iat} and {@code exp}. */
+    private static JsonNode withoutTimes(JsonNode claims) {
+        ObjectNode copy = (ObjectNode) claims.deepCopy();
+        copy.remove("iat");
+        copy.remove("exp");
+        return copy;
     }
 
     private static Response refreshGrant(String clientId, String refreshToken) {

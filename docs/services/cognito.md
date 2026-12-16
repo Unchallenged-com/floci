@@ -697,6 +697,11 @@ the session's `origin_jti`: the ID token of a sign-in, and both tokens of a refr
 a sign-in has none, and neither has any token of a client that neither revokes nor rotates. Access
 tokens always carry a `jti`; ID tokens only when the client revokes or rotates tokens.
 
+The access and ID tokens of a sign-in share one `event_id`, which every token refreshed from it keeps,
+rotated or not. A client that neither revokes nor rotates therefore answers a refresh with the sign-in's
+ID token reissued, with only its `iat` and `exp` changed, and two refreshes within the same second, through
+`REFRESH_TOKEN_AUTH` or `GetTokensFromRefreshToken`, with the same ID token, as a real user pool does.
+
 A session's rotation state is removed with its pool, when the session is revoked, and, on the pool's
 next rotation, once its refresh token has expired or its client is deleted.
 
