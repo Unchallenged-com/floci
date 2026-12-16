@@ -987,6 +987,8 @@ REQUEST_CONDITION_KEYS_PATHS := src/main/resources/aws/request-condition-keys.js
 	tools/aws/sources/kms-condition-keys.json tools/aws/fetch_kms_conditions.py tools/aws/test_fetch_kms_conditions.py \
 	tools/aws/sources/emr-containers-condition-keys.json tools/aws/fetch_emr_containers_conditions.py \
 	tools/aws/test_fetch_emr_containers_conditions.py \
+	tools/aws/sources/ecs-condition-keys.json tools/aws/fetch_ecs_conditions.py tools/aws/test_fetch_ecs_conditions.py \
+	tools/aws/sources/s3-condition-keys.json tools/aws/fetch_s3_conditions.py tools/aws/test_fetch_s3_conditions.py \
 	src/main/resources/aws/iam-request-resources.json src/main/resources/aws/iam-condition-keys.json \
 	src/main/resources/aws/dynamodb-condition-keys.json src/main/resources/aws/iam-authorized-actions.json
 DOCUMENTED_ROUTES_PATHS := src/main/resources/aws/rest-routes.json tools/aws/regen_rest_routes.py \
@@ -1017,6 +1019,8 @@ IAM_REQUEST_RESOURCES_PATHS := src/main/resources/aws/iam-request-resources.json
 	tools/aws/sources/ec2-id-examples.json tools/aws/fetch_ec2_id_examples.py tools/aws/test_fetch_ec2_id_examples.py \
 	tools/aws/sources/ec2-request-samples.json tools/aws/fetch_ec2_request_samples.py \
 	tools/aws/test_fetch_ec2_request_samples.py \
+	tools/aws/sources/ec2-condition-keys.json tools/aws/fetch_ec2_conditions.py \
+	tools/aws/test_fetch_ec2_conditions.py \
 	tools/aws/sources/ssm-session-permissions.json tools/aws/fetch_ssm_session_permissions.py \
 	tools/aws/test_fetch_ssm_session_permissions.py \
 	tools/aws/sources/sqs-redrive-permissions.json tools/aws/fetch_sqs_redrive_permissions.py \

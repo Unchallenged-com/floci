@@ -5,6 +5,7 @@ import io.floci.aws.services.iam.IamActionRegistry;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MultivaluedMap;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -235,9 +236,203 @@ public final class RequestResources {
         Map<String, String> sent = IamConditionContextResolver.formParameters(ctx);
         JsonNode body = sent.isEmpty() ? located(table, operation, PassedRoles.jsonBody(ctx), ctx, labels) : null;
         Map<String, String> form = queryForm(table, operation, sent, ctx, labels);
-        return resources.isEmpty() ? List.of()
-                : named(operation, resources, formats(table, operation), form, body, partition, region, accountId,
-                        stored, signer(resources, ctx, stored));
+        if (resources.isEmpty()) {
+            return List.of();
+        }
+        List<String> named = named(operation, resources, formats(table, operation), form, body, partition, region,
+                accountId, stored, signer(resources, ctx, stored));
+        Set<String> taken = inheritance(table, operation, resources, sent, form, body, partition, region, accountId,
+                stored).map(Inheritance::taken).orElse(Set.of());
+        List<String> used = used(operation, resources, formats(table, operation), sent, form, body, region, stored);
+        if (taken.isEmpty() && used.isEmpty()) {
+            return named;
+        }
+        Set<String> all = new LinkedHashSet<>(named);
+        all.addAll(taken);
+        all.addAll(used);
+        return List.copyOf(all);
+    }
+
+    /**
+     * The ARNs of the resources of each type the table reads as its service uses it ({@code used}) that the service
+     * gives for the request, whose own parameters are {@code sent}, as it applies it: the security group a launch
+     * naming none gets, the network interface and volume it makes.
+     */
+    private static List<String> used(String operation, List<RequestResourceMembers.Resource> resources,
+                                     Map<String, RequestResourceMembers.ArnFormat> formats, Map<String, String> sent,
+                                     Map<String, String> form, JsonNode body, String region,
+                                     StoredResourceArns stored) {
+        if (stored == null) {
+            return List.of();
+        }
+        Set<String> used = new LinkedHashSet<>();
+        for (RequestResourceMembers.Resource resource : resources) {
+            if (resource.used() && applies(resource, form, body, formats)) {
+                used.addAll(stored.used(operation, resource.types().getFirst(), sent, region));
+            }
+        }
+        return List.copyOf(used);
+    }
+
+    /**
+     * What a request taking the parameters of a thing it names reads from that thing (the table's {@code inherits}:
+     * RunInstances' {@code LaunchTemplate}): the thing's ARN as the request names it, null where no resource reads it;
+     * the resources the request names itself, the thing and those it makes aside; and those it takes from the thing,
+     * read from the parameters {@code stored} gives for the thing where the request gives none of its own (a launch
+     * template's subnet, for a launch naming no network interface).
+     */
+    public record Inheritance(String thing, Set<String> given, Set<String> taken) {
+    }
+
+    /**
+     * Whether a request of the operation may take the parameters of a thing it names (the table's {@code inherits}).
+     */
+    public static boolean takesParameters(String operation) {
+        return operation != null && RequestResourceMembers.table().inherits().containsKey(operation);
+    }
+
+    /**
+     * As {@link #of(String, ContainerRequestContext, String, String, String, StoredResourceArns)} reads the request,
+     * what it reads from the thing whose parameters it takes; empty for an operation taking none's, or a request
+     * naming no such thing.
+     */
+    public static Optional<Inheritance> inheritance(String operation, ContainerRequestContext ctx, String partition,
+                                                    String region, String accountId, StoredResourceArns stored) {
+        RequestResourceMembers.Table table = RequestResourceMembers.table();
+        if (operation == null || !table.inherits().containsKey(operation) || !readable(table, operation)) {
+            return Optional.empty();
+        }
+        List<RequestResourceMembers.Resource> resources = served(operation, table.operations().get(operation), ctx);
+        if (resources == null || resources.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, String> sent = IamConditionContextResolver.formParameters(ctx);
+        JsonNode body = sent.isEmpty() ? located(table, operation, PassedRoles.jsonBody(ctx), ctx, Map.of()) : null;
+        return inheritance(table, operation, resources, sent, queryForm(table, operation, sent, ctx, Map.of()), body,
+                partition, region, accountId, stored);
+    }
+
+    private static Optional<Inheritance> inheritance(RequestResourceMembers.Table table, String operation,
+                                                     List<RequestResourceMembers.Resource> resources,
+                                                     Map<String, String> sent, Map<String, String> form,
+                                                     JsonNode body, String partition, String region, String accountId,
+                                                     StoredResourceArns stored) {
+        RequestResourceMembers.Inherits inherits = operation == null ? null : table.inherits().get(operation);
+        if (inherits == null || stored == null) {
+            return Optional.empty();
+        }
+        Map<String, String> names = new HashMap<>();
+        for (RequestResourceMembers.Member name : inherits.names()) {
+            List<String> given = values(form, body, name);
+            if (!given.isEmpty() && !given.getFirst().isBlank()) {
+                names.put(name.field() == null ? name.name() : name.field().name(), given.getFirst());
+            }
+        }
+        if (names.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, RequestResourceMembers.ArnFormat> formats = formats(table, operation);
+        List<RequestResourceMembers.Resource> things = resources.stream()
+                .filter(resource -> resource.types().equals(List.of(inherits.type()))).toList();
+        String thing = named(operation, things, formats, form, body, partition, region, accountId, stored).stream()
+                .findFirst().orElse(null);
+        Set<String> given = new LinkedHashSet<>(named(operation, resources.stream()
+                .filter(resource -> !resource.made() && !things.contains(resource)).toList(), formats, form, body,
+                partition, region, accountId, stored));
+        List<RequestResourceMembers.Resource> inheritable = resources.stream()
+                .filter(resource -> inheritable(resource, inherits)).toList();
+        Set<String> taken = new LinkedHashSet<>();
+        if (!inheritable.isEmpty()) {
+            Set<String> read = new HashSet<>();
+            inheritable.forEach(resource -> {
+                resource.fill().values().forEach(member -> addNames(read, member));
+                if (resource.arn() != null) {
+                    addNames(read, resource.arn());
+                }
+            });
+            stored.parameters(inherits.type(), names, sent, region).ifPresent(parameters -> taken.addAll(
+                    named(operation, inheritable, formats, Map.of(), namedAs(parameters, read), partition, region,
+                            accountId, stored)));
+        }
+        return Optional.of(new Inheritance(thing, Set.copyOf(given), Set.copyOf(taken)));
+    }
+
+    /**
+     * The keys a request using a thing whose parameters it takes ({@code inheritance}) gives {@code resource}, by the
+     * table's {@code inheritedKeys} for each type of the operation's namespace whose format the ARN fits: the thing's
+     * ARN, where the request names it so, and whether the resource is not one the request names itself, being the
+     * thing, one the thing gives or one the request makes ("whether users are able to override resources that are
+     * specified in the launch template"). None for a resource of a type given no such key.
+     */
+    public static Map<String, List<String>> inheritedKeys(String operation, String resource, Inheritance inheritance) {
+        RequestResourceMembers.Table table = RequestResourceMembers.table();
+        RequestResourceMembers.Inherits inherits = operation == null ? null : table.inherits().get(operation);
+        if (inherits == null) {
+            return Map.of();
+        }
+        Set<String> types = new HashSet<>();
+        formats(table, operation).forEach((type, format) -> {
+            if (format.pattern().matcher(resource).matches()) {
+                types.add(type);
+            }
+        });
+        Map<String, List<String>> keys = new LinkedHashMap<>();
+        inherits.keys().forEach((key, spec) -> {
+            if (spec.types().stream().noneMatch(types::contains)) {
+                return;
+            }
+            if (!spec.arn()) {
+                keys.put(key, List.of(String.valueOf(!inheritance.given().contains(resource))));
+            } else if (inheritance.thing() != null) {
+                keys.put(key, List.of(inheritance.thing()));
+            }
+        });
+        return keys;
+    }
+
+    /**
+     * Whether a thing whose parameters the request takes may give the resource: one filled from members, or read as an
+     * ARN from one, each under a top-level member named as one of the thing's parameters. Which of them the request
+     * takes beside its own is the service's to answer ({@link StoredResourceArns#parameters}), as its handler applies
+     * the thing's: a value a request gives blank, or a list it numbers from past 1, is not its own to EC2's.
+     */
+    private static boolean inheritable(RequestResourceMembers.Resource resource,
+                                       RequestResourceMembers.Inherits inherits) {
+        if (resource.made() || resource.fill().isEmpty() && resource.arn() == null || resource.through() != null
+                || !resource.find().isEmpty() || resource.byDefault() || resource.used() || resource.statement() != null
+                || resource.path() != null || resource.signer() || resource.types().equals(List.of(inherits.type()))) {
+            return false;
+        }
+        List<RequestResourceMembers.Member> members = new ArrayList<>(resource.fill().values());
+        if (resource.arn() != null) {
+            members.add(resource.arn());
+        }
+        return members.stream().allMatch(member -> inherits.members().contains(member.name()));
+    }
+
+    private static void addNames(Set<String> names, RequestResourceMembers.Member member) {
+        for (RequestResourceMembers.Member step = member; step != null; step = step.field()) {
+            names.add(step.name());
+        }
+    }
+
+    /**
+     * {@code node} with each field named, letter case aside, as one of {@code names} named as that one, at any depth:
+     * a service's record ({@code imageId}) read by the names botocore gives its members ({@code ImageId}).
+     */
+    private static JsonNode namedAs(JsonNode node, Set<String> names) {
+        if (node.isArray()) {
+            ArrayNode copy = JsonNodeFactory.instance.arrayNode();
+            node.forEach(element -> copy.add(namedAs(element, names)));
+            return copy;
+        }
+        if (!node.isObject()) {
+            return node;
+        }
+        ObjectNode copy = JsonNodeFactory.instance.objectNode();
+        node.properties().forEach(field -> copy.set(names.stream().filter(name -> name.equalsIgnoreCase(field.getKey()))
+                .findFirst().orElse(field.getKey()), namedAs(field.getValue(), names)));
+        return copy;
     }
 
     /**
@@ -650,6 +845,9 @@ public final class RequestResources {
                 through(arns, resource, formats, form, body, region, stored);
             } else if (!resource.find().isEmpty()) {
                 found(arns, resource, formats, form, body, partition, region, accountId, stored);
+            } else if (resource.used()) {
+                // Read apart, from the request as sent, which its service applies (used).
+                continue;
             } else if (resource.byDefault()) {
                 // The one its service acts on for a request naming none, as it finds it; none when it has none.
                 if (stored != null) {
@@ -1820,6 +2018,21 @@ public final class RequestResources {
         }
     }
 
+    /**
+     * An EC2 Query form, its members under the names the reader takes them by, with each element of a list of
+     * structures the request sends anything of, under those names ({@code LaunchTemplateConfigs.member.2.Overrides
+     * .member.1}). Its lists of structures are read as they are normalized, from 1 to the first element the request
+     * sends nothing of, so an element giving none of the members read does not hide the ones after it: a CreateFleet
+     * override naming an instance type alone, before one naming a subnet.
+     */
+    private static final class Ec2Form extends HashMap<String, String> {
+        private final Set<String> elements = new HashSet<>();
+
+        Ec2Form(Map<String, String> form) {
+            super(form);
+        }
+    }
+
     /** Normalize only generated EC2 wire members; JSON task inputs keep their SDK names. */
     private static Map<String, String> ec2Query(RequestResourceMembers.Table table, String operation,
                                                Map<String, String> sent) {
@@ -1827,12 +2040,28 @@ public final class RequestResources {
         if (sent.isEmpty() || members == null) {
             return sent;
         }
-        Map<String, String> form = new HashMap<>(sent);
+        Ec2Form form = new Ec2Form(sent);
         // Ignore forged SDK/Query spellings the EC2 handler itself does not read.
         members.keySet().forEach(member -> form.keySet().removeIf(
                 key -> key.equals(member.name()) || key.startsWith(member.name() + ".")));
-        members.forEach((member, wire) -> fromWire(sent, form, member, List.of(wire.split("\\.")), "", ""));
+        Set<String> sentUnder = sentUnder(sent);
+        members.forEach((member, wire) -> fromWire(sent, sentUnder, form, member, List.of(wire.split("\\.")), "", ""));
         return form;
+    }
+
+    /**
+     * Each prefix a form sends a parameter under, up to and with a dot ({@code LaunchTemplateConfigs.2.} and
+     * {@code LaunchTemplateConfigs.2.Overrides.3.} for {@code LaunchTemplateConfigs.2.Overrides.3.SubnetId}), read
+     * once, so finding a list's elements takes one lookup each rather than a pass over the form.
+     */
+    private static Set<String> sentUnder(Map<String, String> sent) {
+        Set<String> prefixes = new HashSet<>();
+        for (String key : sent.keySet()) {
+            for (int dot = key.indexOf('.'); dot >= 0; dot = key.indexOf('.', dot + 1)) {
+                prefixes.add(key.substring(0, dot + 1));
+            }
+        }
+        return prefixes;
     }
 
     /**
@@ -1841,22 +2070,27 @@ public final class RequestResources {
      * {@code NetworkInterface.1.SecurityGroupId.2} as {@code NetworkInterfaces.member.1.Groups.member.2}. A list is
      * read as the EC2 handler reads it, from 1 to its first missing element.
      */
-    private static void fromWire(Map<String, String> sent, Map<String, String> form,
+    private static void fromWire(Map<String, String> sent, Set<String> sentUnder, Map<String, String> form,
                                  RequestResourceMembers.Member member, List<String> wire, String from, String to) {
         String sentKey = from + wire.getFirst();
         String formKey = to + member.name();
         List<String> rest = wire.subList(1, wire.size());
         if (!member.list()) {
-            fromWireAt(sent, form, member.field(), rest, sentKey, formKey);
+            fromWireAt(sent, sentUnder, form, member.field(), rest, sentKey, formKey);
             return;
         }
+        // An element of a list of structures is sent when any of its fields is (sentUnder).
         for (int index = 1; member.field() == null ? sent.containsKey(sentKey + "." + index)
-                : sendsUnder(sent, sentKey + "." + index + "."); index++) {
-            fromWireAt(sent, form, member.field(), rest, sentKey + "." + index, formKey + ".member." + index);
+                : sentUnder.contains(sentKey + "." + index + "."); index++) {
+            if (member.field() != null && form instanceof Ec2Form ec2) {
+                ec2.elements.add(formKey + ".member." + index);
+            }
+            fromWireAt(sent, sentUnder, form, member.field(), rest, sentKey + "." + index,
+                    formKey + ".member." + index);
         }
     }
 
-    private static void fromWireAt(Map<String, String> sent, Map<String, String> form,
+    private static void fromWireAt(Map<String, String> sent, Set<String> sentUnder, Map<String, String> form,
                                    RequestResourceMembers.Member field, List<String> wire, String sentKey,
                                    String formKey) {
         if (field == null) {
@@ -1864,13 +2098,8 @@ public final class RequestResources {
                 form.put(formKey, sent.get(sentKey));
             }
         } else {
-            fromWire(sent, form, field, wire, sentKey + ".", formKey + ".");
+            fromWire(sent, sentUnder, form, field, wire, sentKey + ".", formKey + ".");
         }
-    }
-
-    /** Whether a form sends a parameter under a prefix: an element of a list of structures, any of its fields. */
-    private static boolean sendsUnder(Map<String, String> sent, String prefix) {
-        return sent.keySet().stream().anyMatch(key -> key.startsWith(prefix));
     }
 
     /**
@@ -1925,8 +2154,9 @@ public final class RequestResources {
 
     /**
      * A form's values of a member under {@code prefix}: each element of a list from 1 to the first that does not
-     * give the member, or its field, as a handler loops over them; for a {@link ReadPastAGap}, each element it
-     * numbers, one that does not give the field giving nothing.
+     * give the member, or its field, as a handler loops over them; for an {@link Ec2Form}'s list of structures, each
+     * element from 1 to the first the request sends nothing of, one not giving the field giving nothing; for a
+     * {@link ReadPastAGap}, each element it numbers, one that does not give the field giving nothing.
      */
     private static void addFormValues(List<String> values, Map<String, String> form, String prefix,
                                       RequestResourceMembers.Member member) {
@@ -1965,6 +2195,9 @@ public final class RequestResources {
     private static boolean given(Map<String, String> form, String element, RequestResourceMembers.Member field) {
         if (field == null) {
             return form.containsKey(element);
+        }
+        if (form instanceof Ec2Form ec2) {
+            return ec2.elements.contains(element);
         }
         return form.containsKey(element + "." + field.name() + (field.list() ? ".member.1" : ""));
     }

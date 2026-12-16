@@ -6,7 +6,7 @@
 
     <groupId>io.floci</groupId>
     <artifactId>floci</artifactId>
-    <version>2.6.0</version>
+    <version>2.7.0</version>
     <packaging>jar</packaging>
 
     <name>Floci</name>
@@ -533,6 +533,12 @@
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>bedrock</artifactId>
+            <version>${aws.sdk.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>bedrockruntime</artifactId>
             <version>${aws.sdk.version}</version>
             <scope>test</scope>
         </dependency>

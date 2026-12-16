@@ -2853,7 +2853,29 @@ provider), is checked in that account alone, and so is one its service acts on i
 (the sink an OAM `CreateLink` links to, a RAM invitation sent to the caller or a share another account owns). A
 request leaving out an optional member holding the ARN of a resource its service then uses one of its own for
 is checked on the one the service finds: Resource Explorer's `Search` and `ListResources` with no `ViewArn`
-on the Region's default view. A field of each value of a map of structures, named after a type the action acts
+on the Region's default view. An action whose row the Service Authorization Reference splits into scenarios, one
+for each shape its request may take, is checked on each resource of a type a scenario requires that its service uses
+for the request beside those the request names: EC2's `RunInstances`, whose scenarios (`EC2-VPC-EBS`,
+`EC2-VPC-EBS-Subnet`, `EC2-VPC-InstanceStore` and the others) require a security group in every one, a network
+interface in every VPC one, a volume in each EBS one and a subnet only in the `-Subnet` ones, is checked on
+`volume/*` for the root volume every Floci launch makes, on `network-interface/*` for the interface it makes unless
+it is placed on an existing one, and on the `default` security group of the VPC it is placed in (by its subnet, else
+its zone or its dedicated host's) where it has no group of its own, of its launch template's or of an existing
+interface; a launch naming no subnet is not checked on the default subnet it takes, and is placed in the subnet the
+check took for it, refused if that subnet is gone by then. The EC2 User Guide's policy that "allows users to launch
+instances using only the specified AMIs" lists `volume/*`, `security-group/*` and `network-interface/*` beside the
+images, so it lets a launch through, a policy leaving out either made resource refuses every launch, and one allowing a
+single group refuses a launch taking the VPC's default. `tools/aws/fetch_required_resource_types.py` copies each
+scenario's starred types from the reference's page, `used` in `iam-request-resources.json` marks each type a scenario
+requires that the operation does not make, and EC2 answers which of its resources the launch uses as its handler applies
+the request. The made interface and volume carry none of their own keys yet (`ec2:Subnet`, `ec2:VolumeType`).
+A create is checked as well on each type the reference stars in its action's own row, as required, that its request
+names nothing of, on the one it makes (`type/*`): `CreateFleet`, which requires `instance*` and names no instance, on
+`instance/*` for the instances it launches, `CreateImage` on `snapshot/*` beside its image, and a transit gateway's
+attachments on `transit-gateway-attachment/*`, so a policy leaving that type out refuses the create as AWS does.
+Like a launch's made interface and volume, these carry none of their own keys yet (`ec2:InstanceType` on a fleet's
+instances), so a grant on them conditioned on such a key refuses the create.
+A field of each value of a map of structures, named after a type the action acts
 on, names one resource for each: an FIS experiment template's create and update are checked on each action
 its `actions` map names by `actionId`, `action/<actionId>`. Every other request is checked on `*`, as is an
 operation whose action acts on no resource type or whose request names none, where AWS checks `*` too. `make
@@ -3905,11 +3927,13 @@ wherever the Service Reference lists those keys for it or for a resource it acts
 null" hold as on AWS. EC2's `RunInstances` is checked on the instance with the instance's tags and on
 the volume with the volume's, as the EC2 User Guide's policies require each of its own ("The tag must
 be applied to both instances and volumes"), a type it is not checked on otherwise taking the ARN the
-Service Reference gives it; its other resources, such as the image and the subnet, are checked with
-each set. It is checked once for each reading of the tags and refused if any is denied: the
-sets its handler reads, those under any other spelling (below), and none where its handler reads
-none, so a deny on a tag holds whichever reading a handler applies, and a create that requires a tag
-gets it only where its handler applies it. A request that carries no tags needs only its own action.
+Service Reference gives it; a resource it makes of a type no set names, such as the instances of a fleet
+whose request tags only the fleet, is checked with none of them, as it is made with none; its other
+resources, such as the image and the subnet, are checked with each set. It is checked once for each
+reading of the tags and refused if any is denied: the sets its handler reads, those under any other
+spelling (below), and none where its handler reads none, so a deny on a tag holds whichever reading a
+handler applies, and a create that requires a tag gets it only where its handler applies it. A request
+that carries no tags needs only its own action.
 As with passed roles, an operation Floci does not serve is in the table too.
 - The tags are read from a top-level request member named `Tags`, `TagList`, `TagSpecifications` or
   the like that holds a tag list or map, as the Floci handler that applies them reads it, so the check
@@ -4322,7 +4346,11 @@ network interface, you must specify any security groups as part of the network i
 using this parameter"), so the groups and subnet each `NetworkInterfaces` element names are checked too.
 A path into an EC2 list of structures is read under the names the EC2 Query protocol sends it with:
 `NetworkInterfaces[].Groups[]` as `NetworkInterface.N.SecurityGroupId.N`, and
-`SecurityGroupRules[].SecurityGroupRuleId` as `SecurityGroupRule.N.SecurityGroupRuleId`.
+`SecurityGroupRules[].SecurityGroupRuleId` as `SecurityGroupRule.N.SecurityGroupRuleId`. Each element
+the request sends anything of is read, from 1 to the first it sends nothing of, one not giving the
+member read included: a launch's third interface's groups are checked past a second interface giving
+none (an existing interface it attaches), as AWS launches on every interface the request numbers,
+though Floci's handler launches on the first alone.
 
 Nothing of this is written out in Java. The table gives each IAM operation its action, types and
 members from the Service Reference and botocore, as for any other service, and what neither says
@@ -4466,6 +4494,12 @@ trust policy and the value it sits in matches nothing.
 - `NumericEquals`, `NumericNotEquals`, `NumericLessThan`, `NumericGreaterThan` (and Equals variants)
 - `DateEquals`, `DateNotEquals`, `DateLessThan`, `DateGreaterThan` (and Equals variants)
 - `Bool`, `IpAddress`, `NotIpAddress`, `Null`
+- `IpAddress` and `NotIpAddress` take a CIDR block or a single address. A single address matches
+  only that address, however either side spells it (`2001:db8::42` is `2001:0db8:0:0:0:0:0:0042`),
+  as IAM's policy simulator answers. Written in IPv6 it is a different address from IPv4, so
+  `::ffff:203.0.113.42` does not match `203.0.113.42`. A value that is not an address, or an IPv6
+  address with a zone (`fe80::1%1`), matches no request address under `IpAddress`, so under
+  `NotIpAddress` it excludes none.
 - Supports `...IfExists` variants for all operators except `Null`.
 - Set operators `ForAllValues:` and `ForAnyValue:` over multi-valued condition keys, in AWS's
   own spelling (the prefix match is case-sensitive). They compose with `IfExists`
@@ -4714,6 +4748,46 @@ floci populates:
   request's `vpc` resource does not take them, as the Service Reference lists neither key on it. Which
   parameter fills which part of the ARN comes from AWS's sample request and response on the EC2 API
   reference's `CreateVpcPeeringConnection` page, which `tools/aws/fetch_ec2_request_samples.py` copies.
+- A launch from a launch template: botocore documents RunInstances' `LaunchTemplate` as "The launch template. Any
+  additional parameters that you specify for the new instance overwrite the corresponding parameters included in the
+  launch template.", so `RunInstances` is checked on the resources the launch takes from the template where the
+  request gives none of its own, as the EC2 handler applies them: the template's image and key pair where the request
+  gives none, or a blank one; its security groups (its own, else its interfaces') where the request gives none in
+  `SecurityGroupId.N` numbered from 1, nor on its primary interface, and the launch uses no existing network interface,
+  which brings its own groups; its primary interface's network interface, else its subnet, where the request sends no
+  interface; and its capacity reservation's resource group where the request
+  sends no capacity reservation. The corresponding parameters are the request's members named as members of
+  `CreateLaunchTemplate`'s `LaunchTemplateData`; which of them the launch takes is read once, by the handler's own
+  rules, for the check and the launch alike, so a deny on the template's group refuses a launch that leaves its groups
+  out. A template's version named `$Latest` or `$Default`, or left out, is read once too: the launch takes the version
+  the check read, whatever version the template gains meanwhile. A template's placement group, license
+  configurations and interfaces other than its primary are not applied by the launch, and are not checked. Every
+  resource the launch is checked on carries `ec2:LaunchTemplate`, which the Service Authorization
+  Reference describes as "Filters access by the ARN of a launch template", and `ec2:IsLaunchTemplateResource`, "Filters
+  access by whether users are able to override resources that are specified in the launch template": true on the
+  template, on a resource the template gives and on one the launch makes, false on one the request names itself. The
+  EC2 User Guide's policy allowing a launch with `ArnLike` on `ec2:LaunchTemplate` and `Bool` on
+  `ec2:IsLaunchTemplateResource` therefore lets a launch from that template through and refuses one overriding its
+  security group. `inherits` in `iam-request-resources.json` gives the member naming the template and the parameters
+  it supplies, and `inheritedKeys` the keys and the types they are given to, generated by
+  `tools/aws/regen_iam_request_resources.py` from botocore, the Service Reference and the reference's rows, which
+  `tools/aws/fetch_ec2_conditions.py` copies. `ec2:LaunchTemplate` is given where the table reads the template's ARN,
+  from its `LaunchTemplateId`; a launch naming the template by `LaunchTemplateName` takes its resources but is given
+  no `ec2:LaunchTemplate` yet.
+- A fleet's launch templates and overrides: botocore documents the `Overrides` of each of CreateFleet's
+  `LaunchTemplateConfigs` as "Any parameters that you specify override the same parameters in the launch template.", so
+  `CreateFleet` is checked on each config's launch template, by its `LaunchTemplateId`, and on each override's subnet,
+  image and placement group, beside the fleet it makes (`fleet/*`). `ModifyFleet` and `ModifySpotFleetRequest`, whose
+  lists botocore documents the same way, read theirs so too. A config's overrides are read from 1 to the first the
+  request sends nothing of, past one naming none of these resources (an instance type alone): a deny on a later
+  override's subnet refuses the fleet. An override's placement group, a type the Service Reference lists for
+  `CreateFleet`, is checked though Floci's fleet does not yet place its instances in one, and so is an override after
+  one giving none of an instance type, image, subnet or Availability Zone, which Floci's fleet does not yet launch from.
+  The rows are generated by `tools/aws/regen_iam_request_resources.py` from botocore and the Service Reference. Not
+  checked yet: the resources the templates themselves give, which the Service Authorization Reference says are checked
+  as `ec2:RunInstances` ("Resource-level permissions for this action do not include the resources specified in a launch
+  template"), the instances and volumes the fleet launches, a template named by `LaunchTemplateName` alone, and a
+  request sending its configs as `LaunchTemplateConfig.N`, which Floci also accepts.
 - `s3:ExistingObjectTag/<key>`: the tags already on the target object version, for
   `s3:GetObject`, `s3:GetObjectTagging`, `s3:GetObjectAcl`, `s3:PutObjectAcl`,
   `s3:DeleteObjectTagging`, `s3:PutObjectTagging` and the annotation actions, and for their
@@ -4744,13 +4818,30 @@ floci populates:
 - `s3:x-amz-server-side-encryption` and `s3:x-amz-server-side-encryption-aws-kms-key-id`: the
   encryption a request asks for, for `s3:PutObject`, from the `x-amz-server-side-encryption` and
   `x-amz-server-side-encryption-aws-kms-key-id` headers of a `PutObject`, `CopyObject` or
-  `CreateMultipartUpload`. The value is the header's text: an alias or a bare key id is not resolved
-  to an ARN, and a bucket's default encryption fills neither key. A part or a
+  `CreateMultipartUpload`, and from the form fields of those names of a browser POST, whose caller is
+  the form's credential. `s3:x-amz-server-side-encryption` holds the header's or field's text, and
+  `s3:x-amz-server-side-encryption-aws-kms-key-id` the ARN of the KMS key it names: a key's ARN
+  as it is, and a key ID, an alias name or an alias's ARN as the ARN of the key KMS finds by it in the
+  caller's account and the bucket's Region, where S3 reads the key,
+  `arn:aws:kms:us-east-1:123456789012:key/` followed by its ID, even for a presigned write signed for
+  another Region. A value KMS finds no key by gives the key no value, and a bucket's default
+  encryption fills neither key of the request creating an object or an upload. The S3 user guide's
+  [page on SSE-KMS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html)
+  says a policy gives the key "a key Amazon Resource Name (ARN) that is in the
+  arn:aws:kms:region:acct-id:key/key-id format", and that "the AWS KMS key ID that Amazon S3 uses for
+  object encryption must match the AWS KMS key ID in the policy". A vendored source,
+  `tools/aws/sources/s3-condition-keys.json`, written by `tools/aws/fetch_s3_conditions.py` from that
+  page, the reference's list of services and KMS's
+  [page](https://docs.aws.amazon.com/service-authorization/latest/reference/list_kms.html), gives the
+  key the resource type `key` of KMS, which the `arnKeyResources` section of
+  `request-condition-keys.json` holds for the three operations. A part or a
   `CompleteMultipartUpload` sends neither header and carries what its upload recorded when it was
-  created. An upload holds only what its creation asked for, so one created with no encryption
-  carries neither key, where S3 gives it the bucket's default. A part naming an upload floci does
-  not hold answers `NoSuchUpload`, as on AWS, whatever the policy says, unless it copies from a
-  source.
+  created, a key ID or an alias read the same way in the account of the upload's initiator and the
+  bucket's Region, where S3 reads the key, whoever sends the part. An upload records the encryption
+  its creation asked for, or, for one asking for none, the bucket's default encryption when it was
+  created, so its parts carry that default's keys even after the default changes. A part naming an
+  upload floci does not hold answers `NoSuchUpload`, as on AWS, whatever the policy says, unless it
+  copies from a source.
 - The other keys the Service Reference names after a header, `s3:x-amz-acl`, the
   `s3:x-amz-grant-*` keys, `s3:x-amz-storage-class`, `s3:x-amz-website-redirect-location`,
   `s3:x-amz-copy-source`, `s3:x-amz-metadata-directive`, `s3:x-amz-object-ownership`,
@@ -4973,8 +5064,9 @@ floci populates:
   Each key's resource comes from the `arnKeyResources` section of the same `request-condition-keys.json`, which
   `tools/aws/regen_request_condition_keys.py` generates and `--check` re-derives; the generator refuses a member it
   cannot join this way rather than leave its key without a value. A member giving the resource by its ID reads the
-  same way where a vendored page names the resource (`emr-containers:JobTemplateArn`, below). This is Floci's reading
-  of the key's type and has not been verified against AWS.
+  same way where a vendored page names the resource (`emr-containers:JobTemplateArn`, below), and one naming another
+  service's resource by its name where a vendored page names that service's resource type (`ecs:namespace`, below).
+  This is Floci's reading of the key's type and has not been verified against AWS.
   In CodeBuild, KMS and SageMaker, a key naming a path of members is read from the member at
   that path, from the top of the request: `codebuild:vpcConfig.vpcId` from a `CreateProject`'s `vpcConfig.vpcId`. A
   key holding a variable there is read once for each entry of the map or element of the list it names, in a JSON or
@@ -5079,8 +5171,10 @@ floci populates:
 - `bedrock:GuardrailIdentifier`: the guardrail an `InvokeModel`, `InvokeModelWithResponseStream`, `Converse` or
   `ConverseStream` request applies, as its ARN followed by `:` and its version for a numeric version, and as its ARN
   alone for its `DRAFT` version, read from `InvokeModel`'s `X-Amzn-Bedrock-GuardrailIdentifier` and
-  `X-Amzn-Bedrock-GuardrailVersion` headers and from `Converse`'s `guardrailConfig`. A request applying no guardrail,
-  or naming its guardrail by its id rather than its ARN, carries none, so a `StringEquals` on the key refuses it.
+  `X-Amzn-Bedrock-GuardrailVersion` headers and from `Converse`'s `guardrailConfig`. A request naming its guardrail by
+  its ID gives the key the ARN of the caller's guardrail of that ID in the request's Region, followed by its version
+  the same way. An identifier starting with `arn:` is never read as an ID, as Bedrock refuses a malformed one, so it
+  gives the key no value unless it is a whole ARN. A request applying no guardrail carries none, so a `StringEquals` on the key refuses it.
   Neither botocore nor the Service Reference says which members carry the key or how they are joined, so a vendored
   source, `tools/aws/sources/bedrock-guardrail-condition-keys.json`, written by
   `tools/aws/fetch_bedrock_guardrail_conditions.py`, gives them from three pages: the
@@ -5090,7 +5184,10 @@ floci populates:
   which names "the guardrail that you want to use" and its version, which "can also be DRAFT", and the
   [Bedrock user guide](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-permissions-id.html)'s
   examples, which give the numeric version as the ARN with `:1` and the `DRAFT` version as the ARN alone, and list the
-  four operations. `Converse` and `ConverseStream` are authorized as `bedrock:InvokeModel` and
+  four operations. The Service Authorization Reference's table of Bedrock's resource types gives the `DRAFT` example's
+  value as the ARN of a `guardrail`, `arn:${Partition}:bedrock:${Region}:${Account}:guardrail/${GuardrailId}`, so
+  the `arnKeyResources` section of `request-condition-keys.json` gives the key that type and the place of the format
+  holding its ID, which Floci fills with the ARN of the guardrail of that ID. `Converse` and `ConverseStream` are authorized as `bedrock:InvokeModel` and
   `bedrock:InvokeModelWithResponseStream` but carry the guardrail in their body, so `request-condition-keys.json`
   gives their members under their own names, as it does for every operation the actions table
   `iam-authorized-actions.json` authorizes under another action's name; its `omittedPlaces` gives the version a
@@ -5207,6 +5304,23 @@ floci populates:
   gives each operation the members of its result naming the keys it records its use on (`recordedBy`), each
   operation's `KeyId` and `ReEncrypt`'s `SourceKeyId` too. The value is read from the record of the key the action
   is checked on, at the present time.
+- `ecs:namespace`: the ARN of the Cloud Map namespace a `CreateService` or `UpdateService` names in its
+  `serviceConnectConfiguration.namespace`, or a `ListServicesByNamespace` in its `namespace`, which botocore documents
+  as "The namespace name or full Amazon Resource Name (ARN) of the Cloud Map namespace". A request naming the
+  namespace by its name is checked on the ARN of the caller's namespace of that name in the Region, as Cloud Map holds
+  it and as ECS looks it up, `arn:aws:servicediscovery:us-east-1:123456789012:namespace/` followed by its ID. A name
+  that matches none of the caller's namespaces in the Region gives the key no value, and a namespace's ARN is kept as
+  it is. A name starting with `arn:` that is no whole ARN, or that is the ARN of another type, is looked up as a name,
+  as `CreateService` and `UpdateService` join the namespace of that name. A vendored source,
+  `tools/aws/sources/ecs-condition-keys.json`, written by
+  `tools/aws/fetch_ecs_conditions.py` from
+  the [Service Authorization
+  Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ecs.html), gives
+  the key "the ARN of AWS Cloud Map namespace", the reference's list of services gives "AWS Cloud Map
+  (servicediscovery)", and that service's
+  [page](https://docs.aws.amazon.com/service-authorization/latest/reference/list_servicediscovery.html) gives the
+  resource type `namespace` its ARN. The resource is in the `arnKeyResources` section of
+  `request-condition-keys.json` as that service's type, with nothing filled from the member.
 - `eks:accessEntryType`, `eks:clusterName`, `eks:kubernetesGroups`, `eks:principalArn` and `eks:username` on the
   access entry itself: what the entry EKS holds records in the member the vendored rows above name for each key,
   on every operation acting on one (`DescribeAccessEntry`, `UpdateAccessEntry`, `DeleteAccessEntry`,

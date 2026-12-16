@@ -365,6 +365,7 @@ See [Initialization Hooks](./initialization-hooks.md) for lifecycle phases and s
 |---|---|---|
 | `FLOCI_SERVICES_APIGATEWAY_ENABLED` | `true` | Enable the API Gateway v1 (REST) service |
 | `FLOCI_SERVICES_APIGATEWAYV2_ENABLED` | `true` | Enable the API Gateway v2 (HTTP + WebSocket) service |
+| `FLOCI_SERVICES_APIGATEWAYV2_ENDPOINT_STRATEGY` | `floci` | Shape of the returned `ApiEndpoint`. `floci` gives `http://<apiId>.execute-api.<region>.<suffix>:<port>`, the suffix being `FLOCI_HOSTNAME` or else `localhost.floci.io` (as load balancer DNS names), scheme and port from `FLOCI_BASE_URL` (`ws://` for WebSocket APIs, `https`/`wss` with TLS), which reaches Floci; `aws` gives the AWS form `https://<apiId>.execute-api.<region>.<dns-suffix>`. Fixed when the API is created |
 
 ### IAM
 
@@ -664,8 +665,9 @@ These services spawn Docker containers. They require access to the Docker socket
 |---|---|---|
 | `FLOCI_SERVICES_ATHENA_ENABLED` | `true` | Enable the Athena service |
 | `FLOCI_SERVICES_ATHENA_MOCK` | `false` | When `true`, queries are accepted but not executed |
-| `FLOCI_SERVICES_ATHENA_DEFAULT_IMAGE` | `floci/floci-duck:0.4.3` | Docker image for the DuckDB query engine |
-| `FLOCI_SERVICES_ATHENA_DUCK_URL` | _(none)_ | URL of an existing DuckDB service. When set, Floci skips managing the container |
+| `FLOCI_SERVICES_DUCK_DEFAULT_IMAGE` | `floci/floci-duck:1.1.0` | Docker image for the DuckDB query engine |
+| `FLOCI_SERVICES_DUCK_URL` | _(none)_ | URL of an existing DuckDB service. When set, Floci skips managing the container |
+| `FLOCI_SERVICES_DUCK_TOKEN` | _(none)_ | Bearer token floci-duck requires on its SQL endpoints. The managed container is started with it; a service at `FLOCI_SERVICES_DUCK_URL` must be started with the same `FLOCI_DUCK_TOKEN`. Printable ASCII with no whitespace; a blank or other value stops floci-duck from being used. The token travels over plain HTTP, so a floci-duck at a remote URL should sit behind TLS or on a trusted network |
 
 ---
 

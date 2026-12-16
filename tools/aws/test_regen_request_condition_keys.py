@@ -1417,14 +1417,112 @@ def test_a_vendored_page_gives_an_arn_key_the_resource_its_actions_own_resources
         r.arn_key_resources({"svc:UpdateService": {"svc:cluster": ["cluster"]}}, key_types)
 
 
+def test_a_vendored_page_gives_an_arn_key_the_type_of_another_service_that_finds_what_it_names(monkeypatch, tmp_path):
+    import regen_request_condition_keys as r
+    namespace = "arn:${Partition}:other:${Region}:${Account}:namespace/${NamespaceId}"
+    table = arn_key_table(tmp_path, {"svc:UpdateService": {"resources": [SERVICE]}})
+    formats = json.loads(table.read_text())
+    formats["arnFormats"]["other"] = {"namespace": namespace}
+    table.write_text(json.dumps(formats))
+    monkeypatch.setattr(r, "REQUEST_RESOURCES", table)
+    members = {"svc:ListServicesByNamespace": {"svc:namespace": ["namespace"]},
+               "svc:CreateService": {"svc:namespace": ["serviceConnectConfiguration.namespace"]}}
+    key_types = {"svc:namespace": ["ARN"], "svc:cluster": ["ARN"]}
+
+    def paged(page):
+        monkeypatch.setitem(r.SERVICES, "svc", {**r.NO_SERVICE, "resources": page})
+
+    # The other service's type, with nothing filled from the member, which gives the resource as that service finds it.
+    paged({"svc:namespace": {"type": "namespace", "arn": namespace, "namespace": "other"}})
+    found = {"namespace": "other", "type": "namespace"}
+    assert r.arn_key_resources(members, key_types) == {
+        "svc:CreateService": {"svc:namespace": found}, "svc:ListServicesByNamespace": {"svc:namespace": found}}
+    # A page's ARN the other service's table gives otherwise, or none of, is refused.
+    paged({"svc:namespace": {"type": "namespace", "arn": namespace.replace("namespace/", "namespaces/"),
+                             "namespace": "other"}})
+    with pytest.raises(ValueError, match="which the request resources table gives as"):
+        r.arn_key_resources(members, key_types)
+    paged({"svc:namespace": {"type": "namespace", "arn": namespace, "namespace": "unknown"}})
+    with pytest.raises(ValueError, match="gives as None"):
+        r.arn_key_resources(members, key_types)
+    # So is a member the action's own resources fill a variable from.
+    paged({"svc:cluster": {"type": "namespace", "arn": namespace, "namespace": "other"}})
+    with pytest.raises(ValueError, match="in its own resources, and a vendored page as other's namespace"):
+        r.arn_key_resources({"svc:UpdateService": {"svc:cluster": ["cluster"]}}, key_types)
+
+
+def test_a_vendored_page_gives_a_formatted_arn_key_the_type_whose_id_its_first_place_holds(monkeypatch, tmp_path):
+    import regen_request_condition_keys as r
+    template = "arn:${Partition}:svc:${Region}:${Account}:template/${TemplateId}"
+    monkeypatch.setattr(r, "REQUEST_RESOURCES", arn_key_table(tmp_path, {
+        "svc:UpdateService": {"resources": [SERVICE]}}))
+    members = {"svc:Invoke": {"svc:TemplateIdentifier": ["{config.templateIdentifier}:{config.templateVersion}"]},
+               "svc:InvokeModel": {"svc:TemplateIdentifier": ["{^X-Template}:{^X-Template-Version}"]}}
+    key_types = {"svc:TemplateIdentifier": ["ARN"]}
+
+    def paged(page):
+        monkeypatch.setitem(r.SERVICES, "svc", {**r.NO_SERVICE, "resources": page})
+
+    # The page's type, in the format's first place, a body's member or a header, the resolver renders the ID it holds.
+    paged({"svc:TemplateIdentifier": {"type": "template", "arn": template}})
+    assert r.arn_key_resources(members, key_types) == {
+        "svc:Invoke": {"svc:TemplateIdentifier": {"type": "template", "place": "config.templateIdentifier"}},
+        "svc:InvokeModel": {"svc:TemplateIdentifier": {"type": "template", "place": "^X-Template"}}}
+    # A page's ARN the table gives otherwise, or of a type of two variables, is refused.
+    paged({"svc:TemplateIdentifier": {"type": "template", "arn": template.replace("template/", "templates/")}})
+    with pytest.raises(ValueError, match="which the request resources table gives as"):
+        r.arn_key_resources(members, key_types)
+    paged({"svc:TemplateIdentifier": {"type": "service", "arn": SERVICE_ARN}})
+    with pytest.raises(ValueError, match="not that ARN of one variable"):
+        r.arn_key_resources(members, key_types)
+    # So is a place the action's own resources fill a variable from.
+    paged({"svc:cluster": {"type": "template", "arn": template}})
+    with pytest.raises(ValueError, match="names svc:cluster's resource from cluster in its own resources"):
+        r.arn_key_resources({"svc:UpdateService": {"svc:cluster": ["{cluster}:{version}"]}},
+                            {"svc:cluster": ["ARN"]})
+
+
+def test_a_vendored_page_giving_another_services_type_reads_the_member_botocore_names_as_the_key():
+    import regen_request_condition_keys as r
+    # The page names no member: the key is read from the one botocore names as it is, as any other key.
+    ecs = r.vendored_service("ecs")
+    assert ecs["resources"] == {"ecs:namespace": {
+        "type": "namespace", "arn": "arn:${Partition}:servicediscovery:${Region}:${Account}:namespace/${NamespaceId}",
+        "namespace": "servicediscovery"}}
+    assert "ecs:namespace" not in ecs["request"]
+    s3 = r.vendored_service("s3")
+    assert s3["resources"] == {"s3:x-amz-server-side-encryption-aws-kms-key-id": {
+        "type": "key", "arn": "arn:${Partition}:kms:${Region}:${Account}:key/${KeyId}", "namespace": "kms"}}
+    assert s3["request"] == {}
+
+
 def test_the_vendored_table_gives_a_name_or_an_id_the_arn_of_what_it_names():
     import regen_request_condition_keys as r
     document = json.loads(OUTPUT.read_text())
     resources = document["arnKeyResources"]
     cluster = {"type": "cluster", "fill": {"ClusterName": "cluster"}}
     assert sorted({key for keys in resources.values() for key in keys}) == [
-        "ecs:cluster", "ecs:service", "ecs:task", "emr-containers:JobTemplateArn", "secretsmanager:SecretId"]
-    assert sum(len(keys) for keys in resources.values()) == 49
+        "bedrock:GuardrailIdentifier", "ecs:cluster", "ecs:namespace", "ecs:service", "ecs:task",
+        "emr-containers:JobTemplateArn", "s3:x-amz-server-side-encryption-aws-kms-key-id", "secretsmanager:SecretId"]
+    assert sum(len(keys) for keys in resources.values()) == 59
+    # The KMS key a write encrypts with, which its header names by its ID, an alias or an ARN, as KMS finds it.
+    sse_kms = "s3:x-amz-server-side-encryption-aws-kms-key-id"
+    assert {action: keys[sse_kms] for action, keys in resources.items() if sse_kms in keys} == {
+        action: {"namespace": "kms", "type": "key"}
+        for action in ("s3:CopyObject", "s3:CreateMultipartUpload", "s3:PutObject")}
+    assert document["members"]["s3:PutObject"][sse_kms] == ["^x-amz-server-side-encryption-aws-kms-key-id"]
+    # The guardrail an inference request names by its ID or ARN ahead of its version, in a header or the body.
+    assert {action: keys["bedrock:GuardrailIdentifier"] for action, keys in resources.items()
+            if "bedrock:GuardrailIdentifier" in keys} == {
+        **{action: {"type": "guardrail", "place": "guardrailConfig.guardrailIdentifier"}
+           for action in ("bedrock:Converse", "bedrock:ConverseStream")},
+        **{action: {"type": "guardrail", "place": "^X-Amzn-Bedrock-GuardrailIdentifier"}
+           for action in ("bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream")}}
+    # The Cloud Map namespace a Service Connect configuration, or ListServicesByNamespace, names by its name or ARN.
+    assert {action: keys["ecs:namespace"] for action, keys in resources.items() if "ecs:namespace" in keys} == {
+        action: {"namespace": "servicediscovery", "type": "namespace"}
+        for action in ("ecs:CreateService", "ecs:ListServicesByNamespace", "ecs:UpdateService")}
+    assert document["members"]["ecs:CreateService"]["ecs:namespace"] == ["serviceConnectConfiguration.namespace"]
     # The job template StartJobRun's jobTemplateId gives by its ID, as the vendored reference names it.
     assert resources["emr-containers:StartJobRun"] == {"emr-containers:JobTemplateArn": {
         "type": "jobTemplate", "fill": {"JobTemplateId": "jobTemplateId"}}}
@@ -1448,6 +1546,21 @@ def test_the_vendored_table_gives_a_name_or_an_id_the_arn_of_what_it_names():
     unread = {**resources, "ecs:RunTask": {"ecs:namespace": cluster}}
     assert any("arnKeyResources is not" in problem
                for problem in r.validate({**document, "arnKeyResources": unread}))
+    misplaced = {**resources, "bedrock:Converse": {"bedrock:GuardrailIdentifier": {
+        "type": "guardrail", "place": "^X-Amzn-Bedrock-GuardrailIdentifier"}}}
+    assert any("arnKeyResources is not" in problem
+               for problem in r.validate({**document, "arnKeyResources": misplaced}))
+    # A key read from more than one member, which the resolver refuses to load, is refused here too.
+    converse = document["members"]["bedrock:Converse"]
+    two = {**document["members"], "bedrock:Converse": {**converse, "bedrock:GuardrailIdentifier": [
+        *converse["bedrock:GuardrailIdentifier"], "guardrailConfig.guardrailIdentifier"]}}
+    assert any("arnKeyResources is not" in problem for problem in r.validate({**document, "members": two}))
+    unplaced = {**resources, "bedrock:Converse": {}}
+    assert any("bedrock:Converse does not give" in problem
+               for problem in r.validate({**document, "arnKeyResources": unplaced}))
+    unfound = {**resources, "s3:PutObject": {}}
+    assert any("s3:PutObject does not give" in problem
+               for problem in r.validate({**document, "arnKeyResources": unfound}))
 
 
 def _publishing_model(code_doc: str) -> dict:

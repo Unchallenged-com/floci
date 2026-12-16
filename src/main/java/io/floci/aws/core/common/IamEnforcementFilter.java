@@ -652,7 +652,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             // Each tag specification's tags on the resources of its type (TagOnCreate#ownChecks).
             List<TagOnCreate.OwnCheck> ownChecks = tagOnCreate.filter(TagOnCreate.Tagging::requestTags)
                     .map(tagging -> TagOnCreate.ownChecks(tagging, resolvedOperation.operation(), requestPartition(),
-                            region, accountId, resources))
+                            region, accountId, resources, RequestResources.created(resolvedOperation.operation(), ctx,
+                                    requestPartition(), region, accountId,
+                                    IamActionRegistry.pathLabels(credentialScope, ctx))))
                     .orElse(List.of(new TagOnCreate.OwnCheck(resources, List.of())));
             for (TagOnCreate.OwnCheck check : ownChecks) {
                 if (abortIfDenied(ctx, caller, principal, action, credentialScope, check.resources(),
@@ -1434,6 +1436,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                             resource, region, accountId, IamConditionContextResolver.formParameters(ctx),
                             targetContext);
                 }
+                if (RequestResources.takesParameters(operationAction) && AwsArnUtils.isArn(resource)) {
+                    taggedContext = conditionContextResolver.withInheritedKeys(operationAction, resource, ctx, region,
+                            accountId, taggedContext);
+                }
                 taggedContext = conditionContextResolver.withResourceContext(taggedContext, action, resource);
                 Map<String, List<String>> effectiveContext = IamConditionContextResolver.withGlobalContext(
                         taggedContext, resource, region, accountId, resourceOwnerAccountId, action);
@@ -1904,6 +1910,14 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
 
     /** A CloudTrail record to write when IAM refuses a request: its event name and its Region. */
     private record DeniedEvent(String name, String region) {
+    }
+
+    /**
+     * The account that owns the credential {@code authorizationHeader} names, read as {@link #authorizeForwarded}
+     * reads its caller's: a browser POST's form credential, which no filter reads.
+     */
+    public String credentialAccountId(String authorizationHeader) {
+        return resolveCredentialAccountId(accountResolver.extractAccessKeyId(authorizationHeader), authorizationHeader);
     }
 
     /**

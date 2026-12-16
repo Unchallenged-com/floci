@@ -951,6 +951,51 @@ def test_the_vendored_reference_gives_the_types_an_action_requires():
         r.required_types("identitystore:DeleteGroupMembership", ["Group", "GroupMembership", "Identitystore"])
 
 
+def test_an_actions_scenarios_give_the_types_its_service_says_a_request_uses():
+    types = ["image", "instance", "key-pair", "network-interface", "security-group", "subnet", "volume"]
+    # Every type a scenario of RunInstances stars, whichever scenario: the request's shape decides which apply.
+    assert r.scenario_types("ec2:RunInstances", types) == {"image", "instance", "network-interface", "security-group",
+                                                           "subnet", "volume"}
+    # An action with no scenario, and a namespace the source is not granted for, have none.
+    assert r.scenario_types("ec2:StartInstances", ["instance"]) == set()
+    assert r.scenario_types("elasticache:CreateCacheCluster", ["cluster", "parametergroup"]) == set()
+    with pytest.raises(ValueError, match="does not give it"):
+        r.scenario_types("ec2:RunInstances", [kind for kind in types if kind != "volume"])
+    # Each one the operation does not make is read as its service uses it; one it makes stays as it is read.
+    named = [{"type": "image", "fill": {"ImageId": "ImageId"}}, {"type": "instance", "fill": {}, "made": True}]
+    assert r.with_used(named, {"image", "instance", "volume"}) == named + [
+        {"type": "image", "fill": {}, "used": True}, {"type": "volume", "fill": {}, "used": True}]
+    assert r.with_used(named, set()) == named
+
+
+def test_a_create_makes_each_type_its_action_requires_that_its_request_names_none_of():
+    named = [{"type": "fleet", "fill": {}, "made": True}, {"type": "subnet", "fill": {"SubnetId": "SubnetId"}}]
+    # The reference stars `fleet*` and `instance*`: the fleet it makes already, the instances it launches added.
+    assert r.with_required_made(named, "ec2:CreateFleet", {"fleet", "instance", "subnet"}) == named + [
+        {"type": "instance", "fill": {}, "made": True}]
+    assert r.with_required_made(named, "ec2:CreateFleet", set()) == named
+    # An operation of another verb makes nothing it does not name: an instance profile's disassociation.
+    assert r.with_required_made([], "ec2:DisassociateIamInstanceProfile", {"instance"}) == []
+
+
+def test_the_vendored_table_checks_a_fleet_on_the_instances_it_launches():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]
+    assert {"type": "instance", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["ec2:CreateFleet"]["resources"]
+    assert {"type": "snapshot", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["ec2:CreateImage"]["resources"]
+
+
+def test_a_type_its_service_uses_is_read_no_other_way():
+    types, formats = ["volume"], {"volume": "arn:${Partition}:ec2:${Region}:${Account}:volume/${VolumeId}"}
+    assert r._resource_problems("ec2:RunInstances", {"type": "volume", "fill": {}, "used": True}, types, formats) == []
+    for bad in ({"type": "volume", "fill": {}, "used": False},
+                {"type": "volume", "fill": {"VolumeId": "VolumeId"}, "used": True},
+                {"type": "volume", "fill": {}, "used": True, "made": True},
+                {"type": "volume", "fill": {}, "used": True, "when": {"VolumeId": [None]}}):
+        assert r._resource_problems("ec2:RunInstances", bad, types, formats), bad
+
+
 def test_a_member_holding_another_services_arn_names_nothing_of_the_namespace(tmp_path):
     # Route 53 Resolver's CreateOutpostResolver names the Outpost it runs on in its OutpostArn, an outposts ARN, whose
     # name begins its own outpost resolver's.
@@ -1589,7 +1634,10 @@ def with_a_create() -> dict:
     (lambda d: d["operations"]["svc:A"]["resources"][0].update(fixed={"GroupId": "x"}), "neither an ARN member"),
     (lambda d: d["operations"]["svc:B"]["resources"][0].update(made=False), "not true"),
     (lambda d: d["operations"]["svc:A"]["resources"][0].update(made="true"), "not true"),
-    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Value"), "no variables"),
+    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Values[]"),
+     "no variables"),
+    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Value.Item.Name"),
+     "no variables"),
     (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupId="Groups[].Id"), "more than one list"),
     (lambda d: d["operations"]["svc:B"]["resources"][0].update(arnOf={"Groups[].Name": "thing"}), "types of one variable"),
     (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(Other="Name"), "no variables"),
@@ -5833,3 +5881,186 @@ def test_a_namespace_granted_a_catalog_source_reads_the_member_the_cli_passes_a_
 def test_a_catalog_names_one_member_and_a_variable_its_row_fills(resource, problem):
     problems = r._resource_problems("svc:GetThings", resource, set(CATALOG_FORMATS), CATALOG_FORMATS)
     assert problems == [] if problem is None else problem in problems[0]
+
+
+def _launching_model(documentation: str) -> dict:
+    """A model whose RunThing names a thing template by a member documented `documentation`, beside members its
+    CreateThingTemplate's data holds too, and one it does not (MinCount)."""
+    shapes = {"String": {"type": "string"},
+              "Spec": {"type": "structure", "members": {"ThingTemplateId": {"shape": "String"},
+                                                        "ThingTemplateName": {"shape": "String"},
+                                                        "Version": {"shape": "String"}}},
+              "Data": {"type": "structure", "members": {"ImageId": {"shape": "String"}, "SubnetId": {"shape": "String"},
+                                                        "KeyName": {"shape": "String"}, "Other": {"shape": "String"}}},
+              "RunThingIn": {"type": "structure", "members": {
+                  "ThingTemplate": {"shape": "Spec", "documentation": documentation},
+                  "ImageId": {"shape": "String"}, "SubnetId": {"shape": "String"}, "KeyName": {"shape": "String"},
+                  "MinCount": {"shape": "String"}}},
+              "CreateThingTemplateIn": {"type": "structure", "members": {"ThingTemplateName": {"shape": "String"},
+                                                                         "ThingTemplateData": {"shape": "Data"}}}}
+    return {"metadata": {"apiVersion": "2016-11-15", "protocol": "ec2"}, "shapes": shapes,
+            "operations": {"RunThing": {"input": {"shape": "RunThingIn"}},
+                           "CreateThingTemplate": {"input": {"shape": "CreateThingTemplateIn"}}}}
+
+
+INHERITING_DOC = ("<p>The thing template. Any additional parameters that you specify for the new thing overwrite the "
+                  "corresponding parameters included in the thing template.</p>")
+
+
+def test_a_request_takes_the_parameters_of_the_thing_a_member_is_documented_to_overwrite(monkeypatch):
+    # RunInstances' LaunchTemplate: "Any additional parameters that you specify for the new instance overwrite the
+    # corresponding parameters included in the launch template." The parameters are the request's members its create's
+    # data holds too, not those it alone has (MinCount), nor the member naming the template.
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {"svc": Path("unused")})
+    models = {"svc": _launching_model(INHERITING_DOC)}
+    rows = [{"type": "thing-template", "fill": {"ThingTemplateId": "ThingTemplate.ThingTemplateId"}}]
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows, models) == {
+        "member": "ThingTemplate", "type": "thing-template",
+        "names": ["ThingTemplate.ThingTemplateId", "ThingTemplate.ThingTemplateName", "ThingTemplate.Version"],
+        "members": ["ImageId", "KeyName", "SubnetId"]}
+    # None where the action does not act on the thing, no resource reads it from that member, the member is not so
+    # documented, or the namespace is not granted.
+    assert r.inherits_for("svc:RunThing", ["subnet"], rows, models) is None
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], [], models) is None
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows,
+                          {"svc": _launching_model("<p>The thing template.</p>")}) is None
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {})
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows, models) is None
+
+
+def test_a_things_parameters_are_those_of_the_create_structure_sharing_most_names_with_the_request():
+    model = _launching_model(INHERITING_DOC)
+    assert r.inherited_members(model, "thing-template", {"ImageId", "SubnetId", "MinCount"}) == ["ImageId", "SubnetId"]
+    # One shared name is no structure of the thing's parameters, and a type of no create has none.
+    assert r.inherited_members(model, "thing-template", {"ImageId", "MinCount"}) == []
+    assert r.inherited_members(model, "other-thing", {"ImageId", "SubnetId"}) == []
+
+
+def test_the_keys_of_a_request_using_a_thing_are_read_from_their_rows_by_what_they_hold(monkeypatch, tmp_path):
+    # The Service Authorization Reference: ec2:LaunchTemplate "Filters access by the ARN of a launch template",
+    # ec2:IsLaunchTemplateResource "by whether users are able to override resources that are specified in the launch
+    # template"; each given to the types the Service Reference gives the key.
+    rows = tmp_path / "keys.json"
+    rows.write_text(json.dumps({"keys": [
+        {"key": "svc:ThingTemplate", "arnOf": "thing template", "row": "Filters access by the ARN of a thing template"},
+        {"key": "svc:IsThingTemplateResource", "specifiedIn": "thing template", "row": "..."},
+        {"key": "svc:ThingProfile", "arnOf": "thing profile", "row": "..."}]}), encoding="utf-8")
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {"svc": rows})
+    documents = [{"Name": "svc", "Resources": [
+        {"Name": "subnet", "ConditionKeys": ["svc:IsThingTemplateResource", "svc:ThingTemplate"]},
+        {"Name": "thing-template", "ConditionKeys": ["svc:IsThingTemplateResource", "svc:ThingProfile"]},
+        {"Name": "volume", "ConditionKeys": []}]}]
+    operations = {"svc:RunThing": {"inherits": {"type": "thing-template"}}, "svc:Other": {}}
+    keys = r.inherited_keys(documents, operations)
+    assert keys == {"svc": {"thing-template": {
+        "svc:IsThingTemplateResource": {"value": "specified", "types": ["subnet", "thing-template"]},
+        "svc:ThingTemplate": {"value": "arn", "types": ["subnet"]}}}}
+    formats = {"svc": {"subnet": "arn:${Partition}:svc:${Region}:${Account}:subnet/${SubnetId}",
+                       "thing-template": "arn:${Partition}:svc:${Region}:${Account}:thing-template/${Id}",
+                       "volume": "arn:${Partition}:svc:${Region}:${Account}:volume/${VolumeId}"}}
+    assert r._valid_inherited_keys(keys, formats)
+    # None for a namespace no operation of takes a thing's parameters.
+    assert r.inherited_keys(documents, {"svc:Other": {}}) == {}
+    # Refused: a value neither the ARN nor the override, a type of no format, or an ungranted namespace.
+    bad = json.loads(json.dumps(keys))
+    bad["svc"]["thing-template"]["svc:ThingTemplate"]["value"] = "name"
+    assert not r._valid_inherited_keys(bad, formats)
+    bad = json.loads(json.dumps(keys))
+    bad["svc"]["thing-template"]["svc:ThingTemplate"]["types"] = ["nothing"]
+    assert not r._valid_inherited_keys(bad, formats)
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {})
+    assert not r._valid_inherited_keys(keys, formats)
+
+
+def test_an_inherits_names_a_thing_of_a_type_the_operation_acts_on_by_members_under_it():
+    good = {"member": "ThingTemplate", "type": "thing-template", "names": ["ThingTemplate.ThingTemplateId"],
+            "members": ["ImageId", "SubnetId"]}
+    assert r._valid_inherits(good, ["subnet", "thing-template"])
+    assert not r._valid_inherits(good, ["subnet"])
+    assert not r._valid_inherits({**good, "names": ["Other.ThingTemplateId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["SubnetId", "ImageId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["ImageId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["ImageId", "ThingTemplate"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "extra": 1}, ["thing-template"])
+    # A malformed entry is reported as invalid, not raised while the entries are sorted or counted.
+    for malformed in ({**good, "members": [{"x": 1}, "ImageId"]}, {**good, "names": [{"x": 1}]},
+                      {**good, "type": {"x": 1}}):
+        assert not r._valid_inherits(malformed, ["thing-template"])
+    assert not r._valid_inherited_keys({"ec2": {"launch-template": {"ec2:LaunchTemplate": {
+        "value": "arn", "types": [{"x": 1}]}}}}, {"ec2": {"launch-template": "arn"}})
+
+
+def _fleet_model(documentation: str) -> dict:
+    """A model whose CreateThingFleet holds a list of configs, each naming a thing template and a list of overrides
+    documented `documentation`, each an override's subnet, image and placement."""
+    shapes = {"String": {"type": "string"}, "Strings": {"type": "list", "member": {"shape": "String"}},
+              "Spec": {"type": "structure", "members": {"ThingTemplateId": {"shape": "String"},
+                                                        "Version": {"shape": "String"}}},
+              "Placement": {"type": "structure", "members": {"GroupName": {"shape": "String"}}},
+              "Override": {"type": "structure", "members": {"SubnetId": {"shape": "String"},
+                                                            "ImageId": {"shape": "String"},
+                                                            "Placement": {"shape": "Placement"},
+                                                            "Zones": {"shape": "Strings"}}},
+              "Overrides": {"type": "list", "member": {"shape": "Override"}},
+              "Config": {"type": "structure", "members": {"ThingTemplateSpecification": {"shape": "Spec"},
+                                                          "Overrides": {"shape": "Overrides",
+                                                                        "documentation": documentation}}},
+              "Configs": {"type": "list", "member": {"shape": "Config"}},
+              "CreateThingFleetIn": {"type": "structure", "members": {"ThingTemplateConfigs": {"shape": "Configs"},
+                                                                      "Type": {"shape": "String"}}}}
+    return {"metadata": {"apiVersion": "2016-11-15", "protocol": "ec2"}, "shapes": shapes,
+            "operations": {"CreateThingFleet": {"input": {"shape": "CreateThingFleetIn"}}}}
+
+
+OVERRIDING_DOC = "<p>Any parameters that you specify override the same parameters in the thing template.</p>"
+
+
+def test_each_override_of_a_list_overriding_a_things_parameters_is_read_with_its_things_selector():
+    # CreateFleet's `LaunchTemplateConfigs[].Overrides`: "Any parameters that you specify override the same parameters
+    # in the launch template." Each config's template selector and each override's fields, and the fields of an
+    # override's structures, are members the request names resources by; a list inside an override is not.
+    found = r.documented_members({"svc": _fleet_model(OVERRIDING_DOC)}, "CreateThingFleet")
+    assert {path: fact["path"] for path, fact in found.items() if fact["nested"]} == {
+        "ThingTemplateConfigs[].ThingTemplateSpecification.ThingTemplateId":
+            "ThingTemplateConfigs[].ThingTemplateSpecification.ThingTemplateId",
+        "ThingTemplateConfigs[].ThingTemplateSpecification.Version":
+            "ThingTemplateConfigs[].ThingTemplateSpecification.Version",
+        "ThingTemplateConfigs[].Overrides[].SubnetId": "ThingTemplateConfigs[].Overrides[].SubnetId",
+        "ThingTemplateConfigs[].Overrides[].ImageId": "ThingTemplateConfigs[].Overrides[].ImageId",
+        "ThingTemplateConfigs[].Overrides[].Placement.GroupName":
+            "ThingTemplateConfigs[].Overrides[].Placement.GroupName"}
+    for path in found:
+        assert r.FILL_PATH_RE.match(path), path
+    # A list of structures whose structures override no thing's parameters is read as before: not at all.
+    assert not [path for path, fact in r.documented_members({"svc": _fleet_model("<p>The overrides.</p>")},
+                                                            "CreateThingFleet").items() if fact["nested"]]
+
+
+def test_the_vendored_table_reads_each_fleet_configs_template_and_overrides():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))
+    rows = {(row["type"], tuple(row["fill"].values())) for row in
+            table["operations"]["ec2:CreateFleet"]["resources"] if "fill" in row and row["fill"]}
+    assert rows == {("launch-template", ("LaunchTemplateConfigs[].LaunchTemplateSpecification.LaunchTemplateId",)),
+                    ("image", ("LaunchTemplateConfigs[].Overrides[].ImageId",)),
+                    ("subnet", ("LaunchTemplateConfigs[].Overrides[].SubnetId",)),
+                    ("placement-group", ("LaunchTemplateConfigs[].Overrides[].Placement.GroupName",))}
+    assert {"type": "fleet", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["operations"]["ec2:CreateFleet"]["resources"]
+    # ModifyFleet's list is sent under another wire name, as botocore gives it.
+    assert table["operations"]["ec2:ModifyFleet"]["ec2Query"]["LaunchTemplateConfigs[].Overrides[].SubnetId"] == \
+        "LaunchTemplateConfig.Overrides.SubnetId"
+
+
+def test_the_vendored_table_has_run_instances_take_the_parameters_of_its_launch_template():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))
+    inherits = table["operations"]["ec2:RunInstances"]["inherits"]
+    assert inherits["member"] == "LaunchTemplate" and inherits["type"] == "launch-template"
+    assert inherits["names"] == ["LaunchTemplate.LaunchTemplateId", "LaunchTemplate.LaunchTemplateName",
+                                 "LaunchTemplate.Version"]
+    assert {"ImageId", "KeyName", "NetworkInterfaces", "SecurityGroupIds"} <= set(inherits["members"])
+    # A template gives its subnet in its network interfaces, so a launch's SubnetId is its own.
+    assert not {"LaunchTemplate", "MinCount", "MaxCount", "DryRun", "SubnetId"} & set(inherits["members"])
+    keys = table["inheritedKeys"]["ec2"]["launch-template"]
+    assert {key: spec["value"] for key, spec in keys.items()} == {"ec2:IsLaunchTemplateResource": "specified",
+                                                                  "ec2:LaunchTemplate": "arn"}
+    assert {"launch-template", "security-group", "subnet"} <= set(keys["ec2:LaunchTemplate"]["types"])

@@ -28,7 +28,6 @@ import io.floci.aws.services.sns.SnsService;
 import io.floci.aws.services.sqs.SqsCloudTrailEvents;
 import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
-import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.StepFunctionsService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -41,13 +40,15 @@ import tools.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
+import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.concurrent.Callable;
 
 /**
  * Delivers an EventBridge Scheduler target invocation to the underlying service.
@@ -71,6 +72,7 @@ public class ScheduleInvoker {
     private static final String UNIVERSAL_TARGET = "aws-sdk";
 
     private final SqsService sqsService;
+    private final SqsJsonHandler sqsJson;
     private final LambdaService lambdaService;
     private final SnsService snsService;
     private final EventBridgeService eventBridgeService;
@@ -88,6 +90,7 @@ public class ScheduleInvoker {
 
     @Inject
     public ScheduleInvoker(SqsService sqsService,
+                           SqsJsonHandler sqsJson,
                            LambdaService lambdaService,
                            SnsService snsService,
                            EventBridgeService eventBridgeService,
@@ -103,6 +106,7 @@ public class ScheduleInvoker {
                            EcsCloudTrailEvents ecsCloudTrailEvents,
                            SqsCloudTrailEvents sqsCloudTrailEvents) {
         this.sqsService = sqsService;
+        this.sqsJson = sqsJson;
         this.lambdaService = lambdaService;
         this.snsService = snsService;
         this.eventBridgeService = eventBridgeService;
@@ -175,7 +179,7 @@ public class ScheduleInvoker {
             case STEP_FUNCTIONS -> {
                 String targetAccount = AwsArnUtils.parse(arn).accountId();
                 withRoleSession(target.getRoleArn(), targetRegion, () -> RequestScopes.runAs(targetAccount,
-                        () -> stepFunctionsService.startExecution(arn, null, payload, targetRegion)));
+                        () -> stepFunctionsService.startExecution(arn, executionId, payload, targetRegion)));
                 LOG.debugv("Scheduler started Step Functions execution: {0}", arn);
             }
             case EVENT_BRIDGE -> {
@@ -186,14 +190,14 @@ public class ScheduleInvoker {
             case UNSUPPORTED ->
                     throw new UnsupportedOperationException("Scheduler: unsupported target ARN type: " + arn);
         }
-        return templatedTargetRequest(target, kind, payload);
+        return templatedTargetRequest(target, kind, payload, executionId);
     }
 
     /**
      * Returns the JSON request sent to the target service, for invocation diagnostics and DLQs.
-     * Templated targets use the field names of the target service's API (SQS SendMessage, Lambda
-     * Invoke, SNS Publish, ECS RunTask, Step Functions StartExecution, EventBridge PutEvents), as
-     * in the dead-letter queue example of the Scheduler user guide.
+     * Templated targets use the members of the target service's SDK request (SQS SendMessage, Lambda
+     * Invoke, SNS Publish, ECS RunTask, Step Functions StartExecution, EventBridge PutEvents) in
+     * alphabetical order, as AWS writes them to a dead-letter queue.
      */
     public String materializeRequest(Schedule schedule, Instant scheduledAt) {
         return materializeRequest(schedule, scheduledAt, newExecutionId(), 1);
@@ -211,16 +215,16 @@ public class ScheduleInvoker {
             return universalTargetRequest(input);
         }
         return templatedTargetRequest(target, TargetKind.of(target),
-                templatedPayload(schedule, input, scheduledAt));
+                templatedPayload(schedule, input, scheduledAt), executionId);
     }
 
     static String formatScheduledTime(Instant scheduledAt) {
         return scheduledAt.truncatedTo(ChronoUnit.SECONDS).toString();
     }
 
-    /** A Scheduler-style execution id: 16 lowercase hex characters. */
+    /** A Scheduler execution id, which AWS gives as a UUID. */
     public static String newExecutionId() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        return UUID.randomUUID().toString();
     }
 
     /**
@@ -284,9 +288,9 @@ public class ScheduleInvoker {
         return validJsonOrString(input != null ? input : "{}");
     }
 
-    private String templatedTargetRequest(Target target, TargetKind kind, String payload) {
+    private String templatedTargetRequest(Target target, TargetKind kind, String payload, String executionId) {
         String arn = target.getArn();
-        Map<String, Object> request = new LinkedHashMap<>();
+        Map<String, Object> request = new TreeMap<>();
         switch (kind) {
             case SQS -> {
                 request.put("MessageBody", payload);
@@ -302,13 +306,14 @@ public class ScheduleInvoker {
                 request.put("Payload", payload);
             }
             case SNS -> {
-                request.put("TopicArn", arn);
                 request.put("Message", payload);
+                request.put("TopicArn", arn);
             }
             case ECS_RUN_TASK -> request.putAll(ecsRunTaskRequest(target));
             case STEP_FUNCTIONS -> {
-                request.put("stateMachineArn", arn);
-                request.put("input", payload);
+                request.put("Input", payload);
+                request.put("Name", executionId);
+                request.put("StateMachineArn", arn);
             }
             case EVENT_BRIDGE -> request.put("Entries", List.of(eventBridgeEntry(target, payload)));
             case UNSUPPORTED -> {
@@ -320,25 +325,37 @@ public class ScheduleInvoker {
 
     private static Map<String, Object> ecsRunTaskRequest(Target target) {
         EcsParameters ecs = target.getEcsParameters();
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("cluster", target.getArn());
-        request.put("taskDefinition", ecs.getTaskDefinitionArn());
-        request.put("count", ecs.getTaskCount() != null ? ecs.getTaskCount() : 1);
-        putIfPresent(request, "launchType", ecs.getLaunchType());
-        putIfPresent(request, "group", ecs.getGroup());
+        Map<String, Object> request = new TreeMap<>();
+        request.put("Cluster", target.getArn());
+        request.put("TaskDefinition", ecs.getTaskDefinitionArn());
+        request.put("Count", ecs.getTaskCount() != null ? ecs.getTaskCount() : 1);
+        putIfPresent(request, "LaunchType", ecs.getLaunchType());
+        putIfPresent(request, "Group", ecs.getGroup());
         if (ecs.getNetworkConfiguration() != null && ecs.getNetworkConfiguration().getAwsvpcConfiguration() != null) {
             AwsVpcConfiguration vpc = ecs.getNetworkConfiguration().getAwsvpcConfiguration();
-            Map<String, Object> awsvpc = new LinkedHashMap<>();
-            putIfPresent(awsvpc, "subnets", vpc.getSubnets());
-            putIfPresent(awsvpc, "securityGroups", vpc.getSecurityGroups());
-            putIfPresent(awsvpc, "assignPublicIp", vpc.getAssignPublicIp());
-            request.put("networkConfiguration", Map.of("awsvpcConfiguration", awsvpc));
+            Map<String, Object> awsvpc = new TreeMap<>();
+            putIfPresent(awsvpc, "Subnets", vpc.getSubnets());
+            putIfPresent(awsvpc, "SecurityGroups", vpc.getSecurityGroups());
+            putIfPresent(awsvpc, "AssignPublicIp", vpc.getAssignPublicIp());
+            request.put("NetworkConfiguration", Map.of("AwsvpcConfiguration", awsvpc));
         }
         return request;
     }
 
+    /** {@code node} with each member, at every depth, named with a lower first letter ({@code TaskDefinition}). */
+    private static ObjectNode lowerFirstNames(ObjectNode node) {
+        ObjectNode named = node.objectNode();
+        for (Map.Entry<String, JsonNode> member : node.properties()) {
+            String name = member.getKey();
+            JsonNode value = member.getValue();
+            named.set(Character.toLowerCase(name.charAt(0)) + name.substring(1),
+                    value instanceof ObjectNode object ? lowerFirstNames(object) : value);
+        }
+        return named;
+    }
+
     private static void putIfPresent(Map<String, Object> map, String key, Object value) {
-        if (value != null) {
+        if (value != null && !(value instanceof Collection<?> values && values.isEmpty())) {
             map.put(key, value);
         }
     }
@@ -407,8 +424,9 @@ public class ScheduleInvoker {
                     List.of(), network, region);
             return;
         }
-        // The request diagnostics and dead-letter messages report (materializeRequest), as recorded.
-        ObjectNode request = objectMapper.valueToTree(ecsRunTaskRequest(target));
+        // The request diagnostics and dead-letter messages report (materializeRequest), its members named as ECS's
+        // JSON protocol and CloudTrail name them.
+        ObjectNode request = lowerFirstNames(objectMapper.valueToTree(ecsRunTaskRequest(target)));
         try {
             RequestScopes.runOnBehalf(AwsArnUtils.accountOrDefault(target.getArn(), scheduleAccountId), region,
                     session.get().caller(), () -> {
@@ -428,45 +446,51 @@ public class ScheduleInvoker {
         }
     }
 
-    /** Sends {@code payload} to the target's queue, as {@link #sendMessage} does. */
+    /** Sends {@code payload} to the target's queue, in a session of its role as {@link #sendInRoleSession} does. */
     private void deliverToSqs(Target target, String queueUrl, String payload, String messageGroupId, String region) {
         ObjectNode request = objectMapper.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", payload);
         if (messageGroupId != null) {
             request.put("MessageGroupId", messageGroupId);
         }
-        sendMessage(target.getRoleArn(), AwsArnUtils.parse(target.getArn()).accountId(), region, request,
-                () -> sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region));
+        if (!sendInRoleSession(target.getRoleArn(), AwsArnUtils.parse(target.getArn()).accountId(), region, request,
+                () -> SqsJsonHandler.sendMessageAnswer(objectMapper,
+                        sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region)))) {
+            sqsService.sendMessage(queueUrl, payload, 0, messageGroupId, null, region);
+        }
     }
 
     /**
-     * Sends a message to a queue of {@code queueAccount} with {@code send}, {@code request} being the SendMessage
-     * request Scheduler makes. With a role IAM holds, it is sent with a session of the role
-     * ({@link ScheduleRoleSessions}) and its {@code SendMessage} is recorded as that session's data event; without
-     * one, it is sent as before, unrecorded.
+     * With a role IAM holds, sends a message to a queue of {@code queueAccount} with {@code send}, which answers
+     * SendMessage's answer, in a session of the role ({@link ScheduleRoleSessions}), and records its
+     * {@code SendMessage}, {@code request} being the request Scheduler makes, as that session's data event. Without
+     * one, sends nothing and answers false, for the caller to send it as before, unrecorded.
      */
-    private void sendMessage(String roleArn, String queueAccount, String region, JsonNode request,
-                             Supplier<Message> send) {
+    private boolean sendInRoleSession(String roleArn, String queueAccount, String region, JsonNode request,
+                                      Callable<JsonNode> send) {
         Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
                 ? Optional.empty() : roleSession(roleArn, region);
         if (session.isEmpty()) {
-            send.get();
-            return;
+            return false;
         }
         try {
             RequestScopes.runOnBehalf(queueAccount, region, session.get().caller(), () -> {
-                Message message;
+                JsonNode answer;
                 try {
-                    message = send.get();
+                    answer = send.call();
                 } catch (AwsException e) {
                     sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
                     throw e;
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
                 }
-                sqsCloudTrailEvents.recordInProcess("SendMessage", request, region,
-                        SqsJsonHandler.sendMessageAnswer(objectMapper, message), null);
+                sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, answer, null);
             });
         } finally {
             roleSessions.close(session.get());
         }
+        return true;
     }
 
     /**
@@ -556,15 +580,15 @@ public class ScheduleInvoker {
             }
             case "sqs:sendMessage" -> {
                 String queueUrl = text(params, "QueueUrl");
-                String body = text(params, "MessageBody");
-                String messageGroupId = text(params, "MessageGroupId");
-                String messageDeduplicationId = text(params, "MessageDeduplicationId");
-                Map<String, MessageAttributeValue> messageAttributes =
-                        parseUniversalSqsMessageAttributes(params.path("MessageAttributes"));
+                ObjectNode request = params instanceof ObjectNode object
+                        ? object.deepCopy() : objectMapper.createObjectNode();
+                binaryValuesAsText(request.get("MessageAttributes"));
+                binaryValuesAsText(request.get("MessageSystemAttributes"));
                 String queueAccount = queueUrl == null ? null : SqsService.queueAccount(queueUrl);
-                sendMessage(principal, queueAccount != null ? queueAccount : scheduleAccountId, region, params,
-                        () -> sqsService.sendMessage(queueUrl, body, 0, messageGroupId, messageDeduplicationId,
-                                messageAttributes, region));
+                if (!sendInRoleSession(principal, queueAccount != null ? queueAccount : scheduleAccountId, region,
+                        params, () -> (JsonNode) sqsJson.handle("SendMessage", request, region).getEntity())) {
+                    sendThroughSqsJson(request, region, scheduleAccountId);
+                }
                 LOG.debugv("Scheduler delivered to SQS (universal target): {0}", queueUrl);
             }
             case "redshiftdata:executeStatement" -> {
@@ -602,31 +626,27 @@ public class ScheduleInvoker {
         }
     }
 
-    private static Map<String, MessageAttributeValue> parseUniversalSqsMessageAttributes(JsonNode attrsNode) {
-        Map<String, MessageAttributeValue> attributes = new HashMap<>();
-        if (attrsNode == null || !attrsNode.isObject()) {
-            return attributes;
+    private static void binaryValuesAsText(JsonNode attributes) {
+        if (attributes == null || !attributes.isObject()) {
+            return;
         }
-        attrsNode.properties().iterator().forEachRemaining(entry -> {
-            JsonNode valueNode = entry.getValue();
-            String dataType = JsonNodes.asText(valueNode.path("DataType"), null);
-            String stringValue = JsonNodes.asText(valueNode.path("StringValue"), null);
-            String binaryValueText = JsonNodes.asText(valueNode.path("BinaryValue"), null);
-            if (dataType == null) {
-                return;
+        for (JsonNode attribute : attributes.values()) {
+            if (attribute instanceof ObjectNode object && object.path("BinaryValue").isString()) {
+                String text = object.path("BinaryValue").asString();
+                object.put("BinaryValue",
+                        Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
             }
-            if (binaryValueText != null) {
-                // Unlike the SQS JSON protocol, AWS does not base64-decode BinaryValue in a universal
-                // target Input: the attribute bytes are the UTF-8 encoding of the JSON string, and a
-                // base64 string is delivered as its own text.
-                byte[] binaryValue = binaryValueText.getBytes(StandardCharsets.UTF_8);
-                attributes.put(entry.getKey(), new MessageAttributeValue(binaryValue, dataType));
-            } else if (stringValue != null) {
-                attributes.put(entry.getKey(), new MessageAttributeValue(
-                        stringValue, dataType));
-            }
-        });
-        return attributes;
+        }
+    }
+
+    private void sendThroughSqsJson(JsonNode request, String region, String accountId) {
+        try {
+            RequestScopes.callAsChecked(accountId, region, () -> sqsJson.handle("SendMessage", request, region));
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String text(JsonNode node, String field) {
@@ -654,7 +674,6 @@ public class ScheduleInvoker {
     /** One PutEvents entry for an event-bus target, as delivered and as reported in diagnostics. */
     private Map<String, Object> eventBridgeEntry(Target target, String payload) {
         String busArn = target.getArn();
-        String busName = AwsArnUtils.parse(busArn).resourceAfterType();
 
         // AWS requires DetailType and Source on the target's EventBridgeParameters for
         // event-bus targets; honor them. Keep the historical defaults as a fallback for
@@ -665,8 +684,8 @@ public class ScheduleInvoker {
         String detailType = ebp != null && ebp.getDetailType() != null && !ebp.getDetailType().isBlank()
                 ? ebp.getDetailType() : "Scheduled Event";
 
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("EventBusName", busName);
+        Map<String, Object> entry = new TreeMap<>();
+        entry.put("EventBusName", busArn);
         entry.put("Source", source);
         entry.put("DetailType", detailType);
         entry.put("Detail", asDetail(payload));

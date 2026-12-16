@@ -1,11 +1,17 @@
 package io.floci.aws.services.ec2;
 
 import io.floci.aws.core.common.AwsArnUtils;
+import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.StoredResourceArns;
+import io.floci.aws.services.ec2.model.LaunchTemplateData;
 import io.floci.aws.services.ec2.model.Tag;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +21,8 @@ import java.util.Optional;
 /** Resolves EC2 names and attachments and reads the tags of the resource an ARN names. */
 @ApplicationScoped
 public class Ec2StoredResourceArns implements StoredResourceArns {
+
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapperBuilder().build();
 
     private final Ec2Service ec2;
     private final RegionResolver regionResolver;
@@ -58,6 +66,70 @@ public class Ec2StoredResourceArns implements StoredResourceArns {
                     .findFirst();
         }
         return find(type, names, region);
+    }
+
+    /**
+     * Of the data of the version of a launch template a launch names by its id, its name and its version, what the
+     * launch takes beside its own parameters ({@link Ec2LaunchTemplateInputs#taken}), as RunInstances applies it.
+     */
+    @Override
+    public Optional<JsonNode> parameters(String type, Map<String, String> names, Map<String, String> request,
+                                         String region) {
+        if (!"launch-template".equals(type)) {
+            return Optional.empty();
+        }
+        MultivaluedMap<String, String> sent = new MultivaluedHashMap<>();
+        request.forEach(sent::putSingle);
+        return ec2.heldLaunchTemplateData(region, names.get("LaunchTemplateId"), names.get("LaunchTemplateName"),
+                names.get("Version")).map(data -> MAPPER.valueToTree(Ec2LaunchTemplateInputs.taken(data, sent)));
+    }
+
+    /**
+     * The resources RunInstances uses beside those its request names and those its launch template gives, as the
+     * launch applies them ({@link Ec2Service#runInstances}): the {@code default} security group of the launch's VPC
+     * where it has no group of its own or of its template's and is placed on no existing network interface, which
+     * brings its own; the network interface it makes where it is placed on none; and the root volume each launch makes
+     * from its EBS-backed image. None for another operation, or another type.
+     */
+    @Override
+    public List<String> used(String operation, String type, Map<String, String> request, String region) {
+        if (!"ec2:RunInstances".equals(operation)) {
+            return List.of();
+        }
+        MultivaluedMap<String, String> sent = new MultivaluedHashMap<>();
+        request.forEach(sent::putSingle);
+        LaunchTemplateData taken = ec2.heldLaunchTemplateData(region, request.get("LaunchTemplate.LaunchTemplateId"),
+                        request.get("LaunchTemplate.LaunchTemplateName"), request.get("LaunchTemplate.Version"))
+                .map(data -> Ec2LaunchTemplateInputs.taken(data, sent)).orElse(null);
+        LaunchTemplateData.NetworkInterface placed = taken == null ? null : taken.primaryNetworkInterface();
+        boolean existingInterface = isSet(request.get("NetworkInterface.1.NetworkInterfaceId"))
+                || placed != null && isSet(placed.getNetworkInterfaceId());
+        return switch (type) {
+            case "volume" -> List.of(arn(region, "volume/*"));
+            case "network-interface" -> existingInterface ? List.of() : List.of(arn(region, "network-interface/*"));
+            case "security-group" -> existingInterface
+                    || !Ec2LaunchTemplateInputs.requestSecurityGroupIds(sent).isEmpty()
+                    || taken != null && !taken.getSecurityGroupIds().isEmpty() ? List.of()
+                    : ec2.launchDefaultSecurityGroupId(region, launchSubnetId(sent, placed),
+                            request.get("Placement.AvailabilityZone"), request.get("Placement.HostId"))
+                            .map(group -> arn(region, "security-group/" + group)).stream().toList();
+            default -> List.of();
+        };
+    }
+
+    /** The subnet a launch names, as the handler reads it: its own, else its launch template's primary interface's. */
+    private static String launchSubnetId(MultivaluedMap<String, String> request,
+                                         LaunchTemplateData.NetworkInterface placed) {
+        String own = Ec2LaunchTemplateInputs.requestSubnetId(request);
+        return own == null && placed != null ? placed.getSubnetId() : own;
+    }
+
+    private String arn(String region, String resource) {
+        return AwsArnUtils.Arn.of("ec2", region, ec2.callerAccountId(), resource).toString();
+    }
+
+    private static boolean isSet(String value) {
+        return value != null && !value.isBlank();
     }
 
     @Override

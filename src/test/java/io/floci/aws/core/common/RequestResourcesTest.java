@@ -8,16 +8,20 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -143,6 +147,170 @@ class RequestResourcesTest {
         assertEquals(expected, of("ec2:CreateNetworkInterface", json("""
                 {"SubnetId":"subnet-one","Groups":["sg-one","sg-two"]}
                 """)));
+    }
+
+    /**
+     * A launch is checked on the resources of each type a scenario of RunInstances requires that the service answers
+     * the launch uses, asked with the request's own parameters (the VPC's default group for a launch naming none, the
+     * interface and volume it makes), beside those it names; none where the service answers none.
+     */
+    @Test
+    void aLaunchIsCheckedOnTheResourcesItsServiceSaysItUses() {
+        String prefix = "arn:aws:ec2:us-east-1:000000000000:";
+        Map<String, Map<String, String>> asked = new LinkedHashMap<>();
+        StoredResourceArns stored = new StoredResourceArns() {
+            @Override
+            public String namespace() {
+                return "ec2";
+            }
+
+            @Override
+            public Optional<String> find(String type, List<String> names, String region) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> used(String operation, String type, Map<String, String> request, String region) {
+                asked.put(type, request);
+                return switch (type) {
+                    case "security-group" -> List.of(prefix + "security-group/sg-default");
+                    case "volume" -> List.of(prefix + "volume/*");
+                    default -> List.of();
+                };
+            }
+        };
+        String launch = "Action=RunInstances&MinCount=1&MaxCount=1&ImageId=ami-0own";
+        assertEquals(List.of("arn:aws:ec2:us-east-1::image/ami-0own", prefix + "instance/*",
+                prefix + "security-group/sg-default", prefix + "volume/*"),
+                of("ec2:RunInstances", form(launch), stored));
+        // Each type a scenario requires and the launch does not make, as the reference stars them.
+        assertEquals(Set.of("image", "network-interface", "security-group", "subnet", "volume"), asked.keySet());
+        assertEquals("ami-0own", asked.get("security-group").get("ImageId"));
+        // No service, nothing beyond what the request names.
+        assertEquals(List.of("arn:aws:ec2:us-east-1::image/ami-0own", prefix + "instance/*"),
+                of("ec2:RunInstances", form(launch)));
+    }
+
+    /**
+     * A launch naming a launch template takes the resources of the template's parameters the service answers it takes,
+     * given the request's own parameters: the template's image, key pair, groups, interfaces' subnets and capacity
+     * reservation group here, and not the subnet of a request sending its own interface. The template, what the launch
+     * takes from it and what it makes are not overridden; what the request names itself is.
+     */
+    @Test
+    void aLaunchTakesTheResourcesOfItsTemplatesParametersItGivesNoneOf() throws Exception {
+        String prefix = "arn:aws:ec2:us-east-1:000000000000:";
+        // What the launch takes from its template, as EC2 answers it for the request (Ec2LaunchTemplateInputs).
+        JsonNode template = new ObjectMapper().readTree("""
+                {"imageId":"ami-0template","keyName":"kp-template","networkInterfaces":[{"deviceIndex":0,
+                "subnetId":"subnet-template","groups":[]}],"securityGroupIds":["sg-template"],
+                "capacityReservationSpecification":{"capacityReservationTarget":{
+                "capacityReservationResourceGroupArn":"arn:aws:resource-groups:us-east-1:000000000000:group/crg"}}}""");
+        JsonNode overriddenTemplate = new ObjectMapper().readTree("""
+                {"imageId":"ami-0template","keyName":"kp-template","securityGroupIds":["sg-template"]}""");
+        List<Map<String, String>> asked = new ArrayList<>();
+        StoredResourceArns stored = new StoredResourceArns() {
+            @Override
+            public String namespace() {
+                return "ec2";
+            }
+
+            @Override
+            public Optional<String> find(String type, List<String> names, String region) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<JsonNode> parameters(String type, Map<String, String> names, Map<String, String> request,
+                                                 String region) {
+                asked.add(request);
+                if (!"launch-template".equals(type) || !"lt-0abc".equals(names.get("LaunchTemplateId"))) {
+                    return Optional.empty();
+                }
+                return Optional.of(request.containsKey("NetworkInterface.1.SubnetId") ? overriddenTemplate : template);
+            }
+        };
+        String launch = "Action=RunInstances&MinCount=1&MaxCount=1&LaunchTemplate.LaunchTemplateId=lt-0abc";
+        RequestResources.Inheritance taken = RequestResources.inheritance("ec2:RunInstances", form(launch), "aws",
+                "us-east-1", "000000000000", stored).orElseThrow();
+        assertEquals(prefix + "launch-template/lt-0abc", taken.thing());
+        // Each resource the answer gives, a capacity reservation's group read as an ARN too, is taken.
+        assertEquals(Set.of("arn:aws:ec2:us-east-1::image/ami-0template", prefix + "key-pair/kp-template",
+                prefix + "subnet/subnet-template", prefix + "security-group/sg-template",
+                "arn:aws:resource-groups:us-east-1:000000000000:group/crg"), taken.taken());
+        assertTrue(of("ec2:RunInstances", form(launch), stored).contains(prefix + "subnet/subnet-template"));
+        // The service is asked with the request's own parameters, which decide what it takes.
+        assertEquals("lt-0abc", asked.getLast().get("LaunchTemplate.LaunchTemplateId"));
+
+        RequestResources.Inheritance overridden = RequestResources.inheritance("ec2:RunInstances",
+                form(launch + "&NetworkInterface.1.DeviceIndex=0&NetworkInterface.1.SubnetId=subnet-own"), "aws",
+                "us-east-1", "000000000000", stored).orElseThrow();
+        assertEquals(Set.of("arn:aws:ec2:us-east-1::image/ami-0template", prefix + "key-pair/kp-template",
+                prefix + "security-group/sg-template"), overridden.taken());
+        assertEquals(Map.of("ec2:IsLaunchTemplateResource", List.of("false"),
+                        "ec2:LaunchTemplate", List.of(prefix + "launch-template/lt-0abc")),
+                RequestResources.inheritedKeys("ec2:RunInstances", prefix + "subnet/subnet-own", overridden));
+        for (String resource : List.of(prefix + "launch-template/lt-0abc", prefix + "instance/*",
+                "arn:aws:ec2:us-east-1::image/ami-0template")) {
+            assertEquals(List.of("true"), RequestResources.inheritedKeys("ec2:RunInstances", resource, overridden)
+                    .get("ec2:IsLaunchTemplateResource"), resource);
+        }
+        // None for a launch naming no template.
+        assertFalse(RequestResources.inheritance("ec2:RunInstances", form("Action=RunInstances&ImageId=ami-1"),
+                "aws", "us-east-1", "000000000000", stored).isPresent());
+    }
+
+    @Test
+    void aFleetIsCheckedOnEachConfigsTemplateAndEachOverridesResourcesPastOneNamingNone() {
+        String prefix = "arn:aws:ec2:us-east-1:000000000000:";
+        // The second config's first override names none of them; its second override is read all the same, as the
+        // request's normalization numbers them.
+        String fleet = "Action=CreateFleet&Type=instant"
+                + "&LaunchTemplateConfigs.1.LaunchTemplateSpecification.LaunchTemplateId=lt-one"
+                + "&LaunchTemplateConfigs.1.LaunchTemplateSpecification.Version=1"
+                + "&LaunchTemplateConfigs.1.Overrides.1.SubnetId=subnet-one"
+                + "&LaunchTemplateConfigs.1.Overrides.1.ImageId=ami-one"
+                + "&LaunchTemplateConfigs.2.LaunchTemplateSpecification.LaunchTemplateId=lt-two"
+                + "&LaunchTemplateConfigs.2.LaunchTemplateSpecification.Version=1"
+                + "&LaunchTemplateConfigs.2.Overrides.1.InstanceType=t3.micro"
+                + "&LaunchTemplateConfigs.2.Overrides.2.SubnetId=subnet-two"
+                + "&LaunchTemplateConfigs.2.Overrides.2.Placement.GroupName=spread";
+        List<String> checked = of("ec2:CreateFleet", form(fleet));
+        assertTrue(checked.containsAll(List.of(prefix + "fleet/*", prefix + "launch-template/lt-one",
+                prefix + "launch-template/lt-two", prefix + "subnet/subnet-one", prefix + "subnet/subnet-two",
+                "arn:aws:ec2:us-east-1::image/ami-one", prefix + "placement-group/spread")), checked.toString());
+    }
+
+    @Test
+    void aRuleUpdateNamingNoRuleEndsTheRulesReadAsItsHandlerStopsThere() {
+        String prefix = "arn:aws:ec2:us-east-1:000000000000:security-group-rule/";
+        // A field of each rule is read rule by rule, up to the first naming none of the members read: a first rule
+        // giving only a description hides the second's ID, as the handler stops at a rule without one.
+        String past = "Action=ModifySecurityGroupRules&GroupId=sg-one"
+                + "&SecurityGroupRule.1.SecurityGroupRule.Description=first"
+                + "&SecurityGroupRule.2.SecurityGroupRuleId=sgr-second";
+        List<String> stopped = of("ec2:ModifySecurityGroupRules", form(past));
+        assertFalse(stopped.contains(prefix + "sgr-second"), stopped.toString());
+        List<String> both = of("ec2:ModifySecurityGroupRules", form(past
+                + "&SecurityGroupRule.1.SecurityGroupRuleId=sgr-first"));
+        assertTrue(both.containsAll(List.of(prefix + "sgr-first", prefix + "sgr-second")), both.toString());
+    }
+
+    @Test
+    void aLaunchIsCheckedOnEachInterfacesGroupsPastAnInterfaceGivingNone() {
+        String prefix = "arn:aws:ec2:us-east-1:000000000000:";
+        // The second interface is an existing one and gives no groups; the third's are read all the same, as AWS
+        // launches on each interface the request numbers, though Floci's handler launches on the first alone. Each
+        // interface's subnet, a field of the interface itself, was already read so.
+        String launch = "Action=RunInstances&MinCount=1&MaxCount=1&ImageId=ami-0own"
+                + "&NetworkInterface.1.DeviceIndex=0&NetworkInterface.1.SubnetId=subnet-first"
+                + "&NetworkInterface.1.SecurityGroupId.1=sg-first"
+                + "&NetworkInterface.2.DeviceIndex=1&NetworkInterface.2.NetworkInterfaceId=eni-existing"
+                + "&NetworkInterface.3.DeviceIndex=2&NetworkInterface.3.SubnetId=subnet-third"
+                + "&NetworkInterface.3.SecurityGroupId.1=sg-third";
+        List<String> checked = of("ec2:RunInstances", form(launch));
+        assertTrue(checked.containsAll(List.of(prefix + "security-group/sg-first", prefix + "security-group/sg-third",
+                prefix + "subnet/subnet-first", prefix + "subnet/subnet-third")), checked.toString());
     }
 
     @Test

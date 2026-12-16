@@ -51,7 +51,10 @@ it. Two readings say which, and where:
     guardrail it applies as `bedrock:GuardrailIdentifier`: its `guardrailIdentifier`, followed by `:` and its
     `guardrailVersion` for a numeric version, and alone for the DRAFT version, from the headers of the first two and
     the `guardrailConfig` of the others. Converse and ConverseStream, which AWS authorizes as InvokeModel and
-    InvokeModelWithResponseStream, carry it apart, so the table gives their members under their own names.
+    InvokeModelWithResponseStream, carry it apart, so the table gives their members under their own names. A
+    `guardrailIdentifier` giving the guardrail by its ID gives its place the guardrail's ARN: the page gives the key
+    the resource type whose ARN the guide's DRAFT example is (`resources`), and the place holding its ID
+    (`arnKeyResources`).
   - `kms`: a request is checked with the caller's account as `kms:CallerAccount`, where the action takes it, and with
     the key of each encryption context pair as `kms:EncryptionContextKeys`, read where
     `kms:EncryptionContext:${EncryptionContextKey}` is (`EncryptionContext.*()`), each pair's key in place of its
@@ -79,6 +82,15 @@ it. Two readings say which, and where:
   - `emr-containers`: a StartJobRun request is checked with the ARN of the job template it starts the run from as
     `emr-containers:JobTemplateArn`, read from its `jobTemplateId`, which gives the template by its ID: the page gives
     the key's resource type (`resources`), whose ARN the key holds (`arnKeyResources`).
+  - `ecs`: a request naming the Cloud Map namespace of its Service Connect configuration, or the one whose services it
+    lists, is checked with that namespace's ARN as `ecs:namespace`, read from the member botocore names as the key
+    is, which gives the namespace by its name or its ARN: the page gives the key a resource type of another service
+    (`resources`, with that service's prefix), whose ARN the key holds as that service finds it by the name
+    (`arnKeyResources`).
+  - `s3`: a PutObject, CopyObject or CreateMultipartUpload request naming the KMS key it encrypts with is checked with
+    that key's ARN as `s3:x-amz-server-side-encryption-aws-kms-key-id`, read from the header botocore names as the key
+    is, which gives the key by its ID, an alias or an ARN: the page gives the key KMS's `key` type (`resources`, with
+    KMS's prefix), whose ARN the key holds as KMS finds the key by what the header gives (`arnKeyResources`).
 
 The table comes from two sources:
 
@@ -118,7 +130,8 @@ as an ARN (ECS's `cluster`, Secrets Manager's `SecretId`) gives such a key the A
 instead, the one `arnKeyResources` gives in the request resources table's spelling, which the request is checked on
 as that table reads it: the type of the action's namespace whose ARN ends in the variable the member fills in the
 action's own resources, or in all of its namespace's for an action whose own fill none from it
-(`arn_key_resources`).
+(`arn_key_resources`). A key whose member is a format of members, where a vendored page gives its type, gives the
+format's first place the ARN of the resource of the ID it holds (Bedrock's guardrail, ahead of its version).
 
 The two gates split along the sources:
 
@@ -146,6 +159,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import fetch_bedrock_guardrail_conditions
+import fetch_ecs_conditions
 import fetch_eic_tunnel_parameters
 import fetch_eks_conditions
 import fetch_emr_containers_conditions
@@ -154,6 +168,7 @@ import fetch_kms_conditions
 import fetch_lambda_conditions
 import fetch_lambda_function_url_permissions
 import fetch_route53_conditions
+import fetch_s3_conditions
 import fetch_s3tables_conditions
 import fetch_sts_source_identity
 from regen_dynamodb_condition_keys import member_paths
@@ -170,6 +185,9 @@ FLAT_PROTOCOLS = ("query", "ec2")
 # A `<Member>=<value>` part of a key's format, and a member's place in the format the table writes.
 FORMAT_VALUE_RE = re.compile(r"(?P<member>[A-Za-z]+)=<[a-z-]+>")
 FORMAT_PLACE_RE = re.compile(r"\{(?P<member>[A-Za-z]+)}")
+# A place of a key's member that is a format of members, as the table writes it: the member whose value it holds, as
+# the resolver reads it (a path, or a header after ^).
+MEMBER_PLACE_RE = re.compile(r"\{(?P<member>[^}]+)}")
 
 # CONDITION_SOURCES: the namespaces whose documentation says which request member carries a key, where neither
 # botocore nor the Service Reference says it, with their botocore model and the vendored page that says so. Granted
@@ -207,8 +225,9 @@ FORMAT_PLACE_RE = re.compile(r"\{(?P<member>[A-Za-z]+)}")
 # GuardrailIdentifier containing the GuardrailArn or the GuardrailArn:NumericVersion", InvokeModel's API reference
 # page gives `guardrailVersion` as "the version number for the guardrail. The value can also be DRAFT", and the user
 # guide's page on enforcing guardrails names the inference APIs the key applies to and shows a numeric version's value
-# as the ARN followed by `:1` and the DRAFT version's as the ARN alone; tools/aws/fetch_bedrock_guardrail_conditions.py
-# vendors the three pages and `vendored_service` reads them. And granted for KMS: the Service Authorization Reference's
+# as the ARN followed by `:1` and the DRAFT version's as the ARN alone, which the reference's table of the resource
+# types Bedrock defines gives as the ARN of a `guardrail`; tools/aws/fetch_bedrock_guardrail_conditions.py vendors the
+# three pages and `vendored_service` reads them. And granted for KMS: the Service Authorization Reference's
 # table of the keys KMS defines gives `kms:CallerAccount` as "based on the AWS account ID of the caller", and
 # `kms:EncryptionContextKeys` as evaluating "only the key in each key-value encryption context pair", where
 # `kms:EncryptionContext:${EncryptionContextKey}` "evaluates the key and value in each key-value encryption context
@@ -220,7 +239,16 @@ FORMAT_PLACE_RE = re.compile(r"\{(?P<member>[A-Za-z]+)}")
 # EMR on EKS defines gives `emr-containers:JobTemplateArn` as "the job template arn present in the request", its table
 # of resource types gives `jobTemplate` the ARN ending in `${JobTemplateId}`, and StartJobRun's API reference page
 # gives `jobTemplateId` as "The job template ID to be used to start the job run";
-# tools/aws/fetch_emr_containers_conditions.py vendors both pages and `vendored_service` reads them.
+# tools/aws/fetch_emr_containers_conditions.py vendors both pages and `vendored_service` reads them. And granted for
+# ECS: the Service Authorization Reference's table of the keys ECS defines gives `ecs:namespace` as "the ARN of AWS
+# Cloud Map namespace", its list of services gives "AWS Cloud Map (servicediscovery)", and that service's table of
+# resource types gives `namespace` its ARN; tools/aws/fetch_ecs_conditions.py vendors the three pages and
+# `vendored_service` reads them. And granted for S3: the S3 user guide's page on SSE-KMS says a policy gives
+# `s3:x-amz-server-side-encryption-aws-kms-key-id` as "a key Amazon Resource Name (ARN) that is in the
+# arn:aws:kms:region:acct-id:key/key-id format" and that "the AWS KMS key ID that Amazon S3 uses for object encryption
+# must match the AWS KMS key ID in the policy", the Service Authorization Reference's list of services gives "AWS Key
+# Management Service (kms)", and that service's table of resource types gives `key` that ARN;
+# tools/aws/fetch_s3_conditions.py vendors the four pages and `vendored_service` reads them.
 # Each file is written by its own script from the page, unchanged, and nothing about an operation is stated here.
 CONDITION_SOURCES: dict[str, list[dict]] = {
     "eks": [{"model": "eks", "source": REPO_ROOT / "tools/aws/sources/eks-condition-keys.json",
@@ -242,6 +270,10 @@ CONDITION_SOURCES: dict[str, list[dict]] = {
                  "fetcher": fetch_bedrock_guardrail_conditions}],
     "kms": [{"model": "kms", "source": REPO_ROOT / "tools/aws/sources/kms-condition-keys.json",
              "fetcher": fetch_kms_conditions}],
+    "ecs": [{"model": "ecs", "source": REPO_ROOT / "tools/aws/sources/ecs-condition-keys.json",
+             "fetcher": fetch_ecs_conditions}],
+    "s3": [{"model": "s3", "source": REPO_ROOT / "tools/aws/sources/s3-condition-keys.json",
+            "fetcher": fetch_s3_conditions}],
     "emr-containers": [{"model": "emr-containers",
                         "source": REPO_ROOT / "tools/aws/sources/emr-containers-condition-keys.json",
                         "fetcher": fetch_emr_containers_conditions}],
@@ -283,7 +315,10 @@ def vendored_service(namespace: str) -> dict:
     parts of the operation the request resources table checks are each checked on the same resource. A key the page gives the time since a date of the resource's record (`since`, by
     key, with the formulas it gives the date by) is read from no member either. A key the page gives as the ARN of a
     resource type the member gives by its ID (`resources`, the type and its ARN) is read from that member, as the ARN
-    of the resource of that ID (`arn_key_resources`). A namespace may have several pages,
+    of the resource of that ID (`arn_key_resources`), or, where its member is a format of members, in place of the
+    format's first place, the ID it holds; one it gives as the ARN of another service's resource type
+    (`resources`, with that service's `namespace`) is read from the member botocore names as the key is, as the ARN
+    of the resource that service finds by what the member gives. A namespace may have several pages,
     each read in the botocore model of its own SDK client (`models`, by key); a key two pages give is refused. A key's
     member is given by the operation it is read from (`request`, by key, None for every operation taking it): a page
     may give one key another member on each operation it names (EventBridge's `events:source`, PutRule's event pattern
@@ -339,6 +374,10 @@ def _vendored_entries(document: dict, request: dict, operations: dict, stored: l
             readings["values"][entry["key"]] = {"given": entry["given"], "value": entry["value"]}
         if "type" in entry:
             readings["resources"][entry["key"]] = {"type": entry["type"], "arn": entry["arn"]}
+            if "namespace" in entry:
+                # Another service's resource, the key read from the member botocore names as it is.
+                readings["resources"][entry["key"]]["namespace"] = entry["namespace"]
+                continue
         if "stored" in entry:
             stored.append(entry["key"])
             continue
@@ -1248,18 +1287,35 @@ def validate(document: dict) -> list[str]:
     arn_resources = document.get("arnKeyResources", {})
     if not isinstance(arn_resources, dict) or any(
             not isinstance(keys, dict) or any(
-                members.get(action, {}).get(key) is None or not isinstance(resource, dict)
-                or not isinstance(resource.get("type"), str) or not isinstance(resource.get("fill"), dict)
-                or not resource["fill"] for key, resource in keys.items())
+                len(members.get(action, {}).get(key) or []) != 1 or not isinstance(resource, dict)
+                or not isinstance(resource.get("type"), str)
+                or len({"fill", "namespace", "place"} & set(resource)) != 1
+                or "fill" in resource and (not isinstance(resource["fill"], dict) or not resource["fill"])
+                or "namespace" in resource and (set(resource) != {"namespace", "type"}
+                                                or not isinstance(resource["namespace"], str))
+                or "place" in resource and (set(resource) != {"place", "type"} or not isinstance(resource["place"], str)
+                                            or "{" + resource["place"] + "}" not in members[action][key][0])
+                for key, resource in keys.items())
             for action, keys in arn_resources.items()):
-        problems.append("arnKeyResources is not the resource of a type and its fill each key read from a member is the "
-                        "ARN of")
+        problems.append("arnKeyResources is not the resource of a type and its fill, another service's type, or a type "
+                        "and the place of its ID, each key read from one member is the ARN of")
     elif arn_resources.get("ecs:RunTask", {}).get("ecs:cluster") != {"type": "cluster",
                                                                     "fill": {"ClusterName": "cluster"}} \
             or arn_resources.get("secretsmanager:GetSecretValue", {}).get("secretsmanager:SecretId") != {
                 "type": "Secret", "fill": {"SecretId": "SecretId"}}:
         problems.append("ecs:RunTask's cluster and secretsmanager:GetSecretValue's SecretId do not give ecs:cluster "
                         "and secretsmanager:SecretId the ARN of the cluster and of the secret they name")
+    elif arn_resources.get("ecs:CreateService", {}).get("ecs:namespace") != {"namespace": "servicediscovery",
+                                                                            "type": "namespace"}:
+        problems.append("ecs:CreateService does not give ecs:namespace the ARN of the Cloud Map namespace it names")
+    elif arn_resources.get("s3:PutObject", {}).get("s3:x-amz-server-side-encryption-aws-kms-key-id") != {
+            "namespace": "kms", "type": "key"}:
+        problems.append("s3:PutObject does not give s3:x-amz-server-side-encryption-aws-kms-key-id the ARN of the KMS "
+                        "key it names")
+    elif arn_resources.get("bedrock:Converse", {}).get("bedrock:GuardrailIdentifier") != {
+            "type": "guardrail", "place": "guardrailConfig.guardrailIdentifier"}:
+        problems.append("bedrock:Converse does not give bedrock:GuardrailIdentifier the ARN of the guardrail its "
+                        "guardrailConfig names by its ID")
     return problems
 
 
@@ -1447,7 +1503,13 @@ def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[
     own resources give none takes the variable every resource of its namespace filling one from a member of that name
     fills, for a type of that one variable (`ecs:cluster`, RunTask's `cluster`, which its resources fill nothing
     from), unless a vendored page gives the key its resource type (`resources`), whose one variable the member then
-    fills (`emr-containers:JobTemplateArn`, StartJobRun's `jobTemplateId`). A member the action's resources name two
+    fills (`emr-containers:JobTemplateArn`, StartJobRun's `jobTemplateId`). A page giving the key a resource type of
+    another service (`namespace`) gives the key that type, which that service finds by what the member gives, with
+    nothing filled (`ecs:namespace`, CreateService's `serviceConnectConfiguration.namespace`, a Cloud Map namespace's
+    name or ARN). A page giving the type of a key whose member is a format of members gives it the format's first
+    place, the member the page names, which holds the resource's ID or ARN (`bedrock:GuardrailIdentifier`, Converse's
+    `{guardrailConfig.guardrailIdentifier}:{guardrailConfig.guardrailVersion}`, a guardrail's ID or ARN and its
+    version). A member the action's resources name two
     resources by, or name one by in a way this reading does not read, or another than a page gives, and a page's type
     whose ARN the request resources table gives otherwise or with more than one variable, fail the run rather than
     leaving its key no resource."""
@@ -1465,12 +1527,58 @@ def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[
         for key, paths in keys.items():
             if key not in arn_keys or len(paths) != 1:
                 continue
+            page = SERVICES.get(namespace, NO_SERVICE)["resources"].get(key)
+            if page is not None and page.get("namespace", namespace) != namespace:
+                found.setdefault(action, {})[key] = _found_resource(
+                    action, key, paths[0], formats.get(page["namespace"], {}),
+                    operations.get(action, {}).get("resources", []), page)
+                continue
+            if page is not None and MEMBER_PLACE_RE.search(paths[0]):
+                found.setdefault(action, {})[key] = _placed_resource(
+                    action, key, paths[0], formats.get(namespace, {}),
+                    operations.get(action, {}).get("resources", []), page)
+                continue
             resource = _key_resource(action, key, paths[0], formats.get(namespace, {}),
-                                     operations.get(action, {}).get("resources", []), filled.get(namespace, {}),
-                                     SERVICES.get(namespace, NO_SERVICE)["resources"].get(key))
+                                     operations.get(action, {}).get("resources", []), filled.get(namespace, {}), page)
             if resource is not None:
                 found.setdefault(action, {})[key] = resource
     return {action: dict(sorted(keys.items())) for action, keys in sorted(found.items())}
+
+
+def _placed_resource(action: str, key: str, member: str, formats: dict[str, str], resources: list[dict],
+                     page: dict) -> dict:
+    """The resource `key`'s `member`, a format of members, names for `action` in its first place, as a vendored page
+    gives it (`page`, the type and its ARN): the type, whose ARN, rendered from the ID the place holds, the resolver
+    puts in that place, a place holding an ARN keeping it (`arn_key_resources`). The page's member is the format's
+    first place, as `_vendored_entries` writes it ahead of the version. A type whose ARN the request resources table
+    gives otherwise or with more than one variable, and a place the action's own resources fill a variable from, fail
+    the run."""
+    place = MEMBER_PLACE_RE.search(member).group("member")
+    if formats.get(page["type"]) != page["arn"] or len(_own_variables(page["arn"])) != 1:
+        raise ValueError(f"a vendored page gives {key} the ARN of {page['type']}, {page['arn']}, which the request "
+                         f"resources table gives as {formats.get(page['type'])}, not that ARN of one variable")
+    if any(place in (resource.get("fill") or {}).values() for resource in resources
+           if resource.get("action", action) == action):
+        raise ValueError(f"{action} names {key}'s resource from {place} in its own resources, and a vendored page as "
+                         f"{page['type']}")
+    return {"type": page["type"], "place": place}
+
+
+def _found_resource(action: str, key: str, member: str, formats: dict[str, str], resources: list[dict],
+                    page: dict) -> dict:
+    """The resource of another service `key`'s `member` names for `action`, as a vendored page gives it (`page`, the
+    service's `namespace`, the type and its ARN): that service's type, whose ARN the service finds by what the member
+    gives (`arn_key_resources`). The member gives no variable of the ARN, so nothing is filled from it. A type whose ARN
+    the request resources table gives otherwise, and a member the action's own resources fill a variable from, fail
+    the run."""
+    if formats.get(page["type"]) != page["arn"]:
+        raise ValueError(f"a vendored page gives {key} the ARN of {page['namespace']}'s {page['type']}, {page['arn']}, "
+                         f"which the request resources table gives as {formats.get(page['type'])}")
+    if any(member in (resource.get("fill") or {}).values() for resource in resources
+           if resource.get("action", action) == action):
+        raise ValueError(f"{action} names {key}'s resource from {member} in its own resources, and a vendored page as "
+                         f"{page['namespace']}'s {page['type']}")
+    return {"namespace": page["namespace"], "type": page["type"]}
 
 
 def _key_resource(action: str, key: str, member: str, formats: dict[str, str], resources: list[dict],
