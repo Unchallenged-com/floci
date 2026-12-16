@@ -44,18 +44,21 @@ public class KmsJsonHandler {
     private final ObjectMapper objectMapper;
     private final RegionResolver regionResolver;
     private final KmsCustomKeyStoreService customKeyStores;
+    private final KmsCloudTrailEvents cloudTrailEvents;
 
     @Inject
     public KmsJsonHandler(KmsService service, ObjectMapper objectMapper, RegionResolver regionResolver,
-                          KmsCustomKeyStoreService customKeyStores) {
+                          KmsCustomKeyStoreService customKeyStores, KmsCloudTrailEvents cloudTrailEvents) {
         this.service = service;
         this.objectMapper = objectMapper;
         this.regionResolver = regionResolver;
         this.customKeyStores = customKeyStores;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
     /**
-     * Answers {@code action}. First, each member its input gives as a boolean is read as KMS's deserializer reads one
+     * Answers {@code action}, and records it in CloudTrail ({@link KmsCloudTrailEvents}) as the caller the
+     * request was signed by. First, each member its input gives as a boolean is read as KMS's deserializer reads one
      * ({@link #booleanMember}), so one of another JSON type, such as a number, is refused before anything else: IAM
      * gives such a value no condition key, and an operation reading it otherwise would act on a request AWS refuses.
      * A dry run is one of an operation whose request takes {@code DryRun}: it is checked as
@@ -65,6 +68,19 @@ public class KmsJsonHandler {
      * an alias in is refused one ({@link KmsService#refuseAliases}).
      */
     public Response handle(String action, JsonNode request, String region) {
+        String keyArn = cloudTrailEvents.keyNamed(action, request, region);
+        Response response;
+        try {
+            response = dispatch(action, request, region);
+        } catch (AwsException e) {
+            cloudTrailEvents.record(action, request, region, keyArn, null, e);
+            throw e;
+        }
+        cloudTrailEvents.record(action, request, region, keyArn, response, null);
+        return response;
+    }
+
+    private Response dispatch(String action, JsonNode request, String region) {
         for (String member : KmsRequestShapes.booleanMembers(action)) {
             booleanMember(request, member);
         }

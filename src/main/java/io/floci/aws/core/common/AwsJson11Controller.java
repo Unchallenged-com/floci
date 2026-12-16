@@ -12,6 +12,7 @@ import io.floci.aws.services.cloudhsmv2.CloudHsmV2JsonHandler;
 import io.floci.aws.services.cloudmap.CloudMapHandler;
 import io.floci.aws.services.cloudtrail.CloudTrailJsonHandler;
 import io.floci.aws.services.cloudwatch.logs.CloudWatchLogsHandler;
+import io.floci.aws.services.cloudwatch.logs.LogsCloudTrailEvents;
 import io.floci.aws.services.codebuild.CodeBuildJsonHandler;
 import io.floci.aws.services.codedeploy.CodeDeployJsonHandler;
 import io.floci.aws.services.codepipeline.CodePipelineJsonHandler;
@@ -23,6 +24,7 @@ import io.floci.aws.services.cur.CurJsonHandler;
 import io.floci.aws.services.datasync.DataSyncJsonHandler;
 import io.floci.aws.services.dms.DmsJsonHandler;
 import io.floci.aws.services.ec2instanceconnect.InstanceConnectJsonHandler;
+import io.floci.aws.services.ecr.EcrCloudTrailEvents;
 import io.floci.aws.services.ecr.EcrJsonHandler;
 import io.floci.aws.services.ecs.EcsJsonHandler;
 import io.floci.aws.services.emr.EmrHandler;
@@ -103,6 +105,7 @@ public class AwsJson11Controller {
     private final MemoryDbHandler memoryDbHandler;
     private final WafV2Handler wafV2Handler;
     private final CloudWatchLogsHandler cloudWatchLogsHandler;
+    private final LogsCloudTrailEvents logsCloudTrailEvents;
     private final SecretsManagerJsonHandler secretsManagerJsonHandler;
     private final KinesisJsonHandler kinesisJsonHandler;
     private final KinesisAnalyticsV2JsonHandler kinesisAnalyticsV2JsonHandler;
@@ -112,6 +115,7 @@ public class AwsJson11Controller {
     private final AcmJsonHandler acmJsonHandler;
     private final EcsJsonHandler ecsJsonHandler;
     private final EcrJsonHandler ecrJsonHandler;
+    private final EcrCloudTrailEvents ecrCloudTrailEvents;
     private final GlueJsonHandler glueJsonHandler;
     private final AthenaJsonHandler athenaJsonHandler;
     private final RedshiftDataJsonHandler redshiftDataJsonHandler;
@@ -164,13 +168,15 @@ public class AwsJson11Controller {
                                MemoryDbHandler memoryDbHandler,
                                WafV2Handler wafV2Handler,
                                CloudWatchLogsHandler cloudWatchLogsHandler,
+                               LogsCloudTrailEvents logsCloudTrailEvents,
                                SecretsManagerJsonHandler secretsManagerJsonHandler,
                                KinesisJsonHandler kinesisJsonHandler,
                                KinesisAnalyticsV2JsonHandler kinesisAnalyticsV2JsonHandler,
                                ApiGatewayV2JsonHandler apigwV2JsonHandler,
                                KmsJsonHandler kmsJsonHandler, CognitoJsonHandler cognitoJsonHandler,
                                AcmJsonHandler acmJsonHandler, EcsJsonHandler ecsJsonHandler,
-                               EcrJsonHandler ecrJsonHandler, GlueJsonHandler glueJsonHandler,
+                               EcrJsonHandler ecrJsonHandler, EcrCloudTrailEvents ecrCloudTrailEvents,
+                               GlueJsonHandler glueJsonHandler,
                                AthenaJsonHandler athenaJsonHandler,
                                RedshiftDataJsonHandler redshiftDataJsonHandler,
                                RedshiftServerlessJsonHandler redshiftServerlessJsonHandler,
@@ -223,6 +229,7 @@ public class AwsJson11Controller {
         this.memoryDbHandler = memoryDbHandler;
         this.wafV2Handler = wafV2Handler;
         this.cloudWatchLogsHandler = cloudWatchLogsHandler;
+        this.logsCloudTrailEvents = logsCloudTrailEvents;
         this.secretsManagerJsonHandler = secretsManagerJsonHandler;
         this.kinesisJsonHandler = kinesisJsonHandler;
         this.kinesisAnalyticsV2JsonHandler = kinesisAnalyticsV2JsonHandler;
@@ -232,6 +239,7 @@ public class AwsJson11Controller {
         this.acmJsonHandler = acmJsonHandler;
         this.ecsJsonHandler = ecsJsonHandler;
         this.ecrJsonHandler = ecrJsonHandler;
+        this.ecrCloudTrailEvents = ecrCloudTrailEvents;
         this.glueJsonHandler = glueJsonHandler;
         this.athenaJsonHandler = athenaJsonHandler;
         this.redshiftDataJsonHandler = redshiftDataJsonHandler;
@@ -355,7 +363,8 @@ public class AwsJson11Controller {
             case "elasticmapreduce" -> emrHandler.handle(action, request, region);
             case "wafv2" -> wafV2Handler.handle(action, request, region);
             case "memorydb" -> memoryDbHandler.handle(action, request, region);
-            case "logs" -> cloudWatchLogsHandler.handle(action, request, region);
+            case "logs" -> logsCloudTrailEvents.recorded(action, request, region, authorization,
+                    () -> cloudWatchLogsHandler.handle(action, request, region));
             case "secretsmanager" -> secretsManagerJsonHandler.handle(action, request, region, authorization);
             case "kinesis" -> kinesisJsonHandler.handle(action, request, region);
             case "kinesisanalytics" -> kinesisAnalyticsV2JsonHandler.handle(action, request, region);
@@ -364,7 +373,8 @@ public class AwsJson11Controller {
             case "cognito-idp" -> cognitoJsonHandler.handle(action, request, region);
             case "acm" -> acmJsonHandler.handle(action, request, region);
             case "ecs" -> ecsJsonHandler.handle(action, request, region, baseUri);
-            case "ecr" -> ecrJsonHandler.handle(action, request, region);
+            case "ecr" -> ecrCloudTrailEvents.recorded(action, request, region, authorization,
+                    () -> ecrJsonHandler.handle(action, request, region));
             case "glue" -> glueJsonHandler.handle(action, request, region, authorization);
             case "athena" -> athenaJsonHandler.handle(action, request, region);
             case "redshift-data" -> redshiftDataJsonHandler.handle(action, request, region);

@@ -1,0 +1,1280 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_ec2_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "AttachVolume": "AttachVolumeRequest",
+    "AuthorizeSecurityGroupEgress": "AuthorizeSecurityGroupEgressRequest",
+    "AuthorizeSecurityGroupIngress": "AuthorizeSecurityGroupIngressRequest",
+    "CopyImage": "CopyImageRequest",
+    "CopySnapshot": "CopySnapshotRequest",
+    "CreateFlowLogs": "CreateFlowLogsRequest",
+    "CreateImage": "CreateImageRequest",
+    "CreateKeyPair": "CreateKeyPairRequest",
+    "CreateNetworkAcl": "CreateNetworkAclRequest",
+    "CreateNetworkAclEntry": "CreateNetworkAclEntryRequest",
+    "CreateSecurityGroup": "CreateSecurityGroupRequest",
+    "CreateSnapshot": "CreateSnapshotRequest",
+    "CreateVolume": "CreateVolumeRequest",
+    "DeleteFlowLogs": "DeleteFlowLogsRequest",
+    "DeleteNetworkAcl": "DeleteNetworkAclRequest",
+    "DeleteNetworkAclEntry": "DeleteNetworkAclEntryRequest",
+    "DeleteSecurityGroup": "DeleteSecurityGroupRequest",
+    "DeleteSnapshot": "DeleteSnapshotRequest",
+    "DeleteVolume": "DeleteVolumeRequest",
+    "DeregisterImage": "DeregisterImageRequest",
+    "DetachVolume": "DetachVolumeRequest",
+    "GetPasswordData": "GetPasswordDataRequest",
+    "ImportKeyPair": "ImportKeyPairRequest",
+    "ModifyImageAttribute": "ModifyImageAttributeRequest",
+    "ModifyInstanceAttribute": "ModifyInstanceAttributeRequest",
+    "ModifySecurityGroupRules": "ModifySecurityGroupRulesRequest",
+    "ModifySnapshotAttribute": "ModifySnapshotAttributeRequest",
+    "ReplaceNetworkAclEntry": "ReplaceNetworkAclEntryRequest",
+    "RevokeSecurityGroupEgress": "RevokeSecurityGroupEgressRequest",
+    "RevokeSecurityGroupIngress": "RevokeSecurityGroupIngressRequest",
+    "RunInstances": "RunInstancesRequest",
+    "StartInstances": "StartInstancesRequest",
+    "StopInstances": "StopInstancesRequest",
+    "TerminateInstances": "TerminateInstancesRequest"
+  },
+  "results": {
+    "AttachVolume": {
+      "shape": "VolumeAttachment",
+      "resultWrapper": null
+    },
+    "AuthorizeSecurityGroupEgress": {
+      "shape": "AuthorizeSecurityGroupEgressResult",
+      "resultWrapper": null
+    },
+    "AuthorizeSecurityGroupIngress": {
+      "shape": "AuthorizeSecurityGroupIngressResult",
+      "resultWrapper": null
+    },
+    "CopyImage": {
+      "shape": "CopyImageResult",
+      "resultWrapper": null
+    },
+    "CopySnapshot": {
+      "shape": "CopySnapshotResult",
+      "resultWrapper": null
+    },
+    "CreateFlowLogs": {
+      "shape": "CreateFlowLogsResult",
+      "resultWrapper": null
+    },
+    "CreateImage": {
+      "shape": "CreateImageResult",
+      "resultWrapper": null
+    },
+    "CreateKeyPair": {
+      "shape": "KeyPair",
+      "resultWrapper": null
+    },
+    "CreateNetworkAcl": {
+      "shape": "CreateNetworkAclResult",
+      "resultWrapper": null
+    },
+    "CreateSecurityGroup": {
+      "shape": "CreateSecurityGroupResult",
+      "resultWrapper": null
+    },
+    "CreateSnapshot": {
+      "shape": "Snapshot",
+      "resultWrapper": null
+    },
+    "CreateVolume": {
+      "shape": "Volume",
+      "resultWrapper": null
+    },
+    "DeleteFlowLogs": {
+      "shape": "DeleteFlowLogsResult",
+      "resultWrapper": null
+    },
+    "DeleteSecurityGroup": {
+      "shape": "DeleteSecurityGroupResult",
+      "resultWrapper": null
+    },
+    "DeregisterImage": {
+      "shape": "DeregisterImageResult",
+      "resultWrapper": null
+    },
+    "DetachVolume": {
+      "shape": "VolumeAttachment",
+      "resultWrapper": null
+    },
+    "GetPasswordData": {
+      "shape": "GetPasswordDataResult",
+      "resultWrapper": null
+    },
+    "ImportKeyPair": {
+      "shape": "ImportKeyPairResult",
+      "resultWrapper": null
+    },
+    "ModifySecurityGroupRules": {
+      "shape": "ModifySecurityGroupRulesResult",
+      "resultWrapper": null
+    },
+    "RevokeSecurityGroupEgress": {
+      "shape": "RevokeSecurityGroupEgressResult",
+      "resultWrapper": null
+    },
+    "RevokeSecurityGroupIngress": {
+      "shape": "RevokeSecurityGroupIngressResult",
+      "resultWrapper": null
+    },
+    "RunInstances": {
+      "shape": "Reservation",
+      "resultWrapper": null
+    },
+    "StartInstances": {
+      "shape": "StartInstancesResult",
+      "resultWrapper": null
+    },
+    "StopInstances": {
+      "shape": "StopInstancesResult",
+      "resultWrapper": null
+    },
+    "TerminateInstances": {
+      "shape": "TerminateInstancesResult",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AmdSevSnpSpecification": {
+      "type": "string"
+    },
+    "ArchitectureValues": {
+      "type": "string"
+    },
+    "AssociatedKmsKey": {
+      "type": "structure",
+      "members": {
+        "kmsKeyId": "String"
+      }
+    },
+    "AssociatedKmsKeySet": {
+      "type": "list",
+      "member": "AssociatedKmsKey"
+    },
+    "AttachmentStatus": {
+      "type": "string"
+    },
+    "AuthorizeSecurityGroupEgressResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "securityGroupRuleSet": "SecurityGroupRuleList"
+      }
+    },
+    "AuthorizeSecurityGroupIngressResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "securityGroupRuleSet": "SecurityGroupRuleList"
+      }
+    },
+    "AvailabilityZoneId": {
+      "type": "string"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "BootModeValues": {
+      "type": "string"
+    },
+    "CapacityReservationPreference": {
+      "type": "string"
+    },
+    "CapacityReservationSpecificationResponse": {
+      "type": "structure",
+      "members": {
+        "capacityReservationPreference": "CapacityReservationPreference",
+        "capacityReservationTarget": "CapacityReservationTargetResponse"
+      }
+    },
+    "CapacityReservationTargetResponse": {
+      "type": "structure",
+      "members": {
+        "capacityReservationId": "String",
+        "capacityReservationResourceGroupArn": "String"
+      }
+    },
+    "ConnectionTrackingSpecificationResponse": {
+      "type": "structure",
+      "members": {
+        "tcpEstablishedTimeout": "Integer",
+        "udpStreamTimeout": "Integer",
+        "udpTimeout": "Integer"
+      }
+    },
+    "CopyImageResult": {
+      "type": "structure",
+      "members": {
+        "imageId": "String"
+      }
+    },
+    "CopySnapshotResult": {
+      "type": "structure",
+      "members": {
+        "tagSet": "TagList",
+        "snapshotId": "String"
+      }
+    },
+    "CpuOptions": {
+      "type": "structure",
+      "members": {
+        "coreCount": "Integer",
+        "threadsPerCore": "Integer",
+        "amdSevSnp": "AmdSevSnpSpecification",
+        "nestedVirtualization": "NestedVirtualizationSpecification"
+      }
+    },
+    "CreateFlowLogsResult": {
+      "type": "structure",
+      "members": {
+        "clientToken": "String",
+        "flowLogIdSet": "ValueStringList",
+        "unsuccessful": "UnsuccessfulItemSet"
+      }
+    },
+    "CreateImageResult": {
+      "type": "structure",
+      "members": {
+        "imageId": "String"
+      }
+    },
+    "CreateNetworkAclResult": {
+      "type": "structure",
+      "members": {
+        "networkAcl": "NetworkAcl",
+        "clientToken": "String"
+      }
+    },
+    "CreateSecurityGroupResult": {
+      "type": "structure",
+      "members": {
+        "groupId": "String",
+        "tagSet": "TagList",
+        "securityGroupArn": "String"
+      }
+    },
+    "DateTime": {
+      "type": "timestamp"
+    },
+    "DeleteFlowLogsResult": {
+      "type": "structure",
+      "members": {
+        "unsuccessful": "UnsuccessfulItemSet"
+      }
+    },
+    "DeleteSecurityGroupResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "groupId": "SecurityGroupId"
+      }
+    },
+    "DeleteSnapshotResultSet": {
+      "type": "list",
+      "member": "DeleteSnapshotReturnCode"
+    },
+    "DeleteSnapshotReturnCode": {
+      "type": "structure",
+      "members": {
+        "snapshotId": "SnapshotId",
+        "returnCode": "SnapshotReturnCodes"
+      }
+    },
+    "DeregisterImageResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "deleteSnapshotResultSet": "DeleteSnapshotResultSet"
+      }
+    },
+    "DeviceType": {
+      "type": "string"
+    },
+    "EbsInstanceBlockDevice": {
+      "type": "structure",
+      "members": {
+        "attachTime": "DateTime",
+        "deleteOnTermination": "Boolean",
+        "status": "AttachmentStatus",
+        "volumeId": "String",
+        "associatedResource": "String",
+        "volumeOwnerId": "String",
+        "operator": "OperatorResponse",
+        "ebsCardIndex": "Integer",
+        "multiAvailabilityZoneConfiguration": "MultiAvailabilityZoneVolumeConfiguration",
+        "trimState": "TrimState"
+      }
+    },
+    "ElasticGpuAssociation": {
+      "type": "structure",
+      "members": {
+        "elasticGpuId": "ElasticGpuId",
+        "elasticGpuAssociationId": "String",
+        "elasticGpuAssociationState": "String",
+        "elasticGpuAssociationTime": "String"
+      }
+    },
+    "ElasticGpuAssociationList": {
+      "type": "list",
+      "member": "ElasticGpuAssociation"
+    },
+    "ElasticGpuId": {
+      "type": "string"
+    },
+    "ElasticInferenceAcceleratorAssociation": {
+      "type": "structure",
+      "members": {
+        "elasticInferenceAcceleratorArn": "String",
+        "elasticInferenceAcceleratorAssociationId": "String",
+        "elasticInferenceAcceleratorAssociationState": "String",
+        "elasticInferenceAcceleratorAssociationTime": "DateTime"
+      }
+    },
+    "ElasticInferenceAcceleratorAssociationList": {
+      "type": "list",
+      "member": "ElasticInferenceAcceleratorAssociation"
+    },
+    "EnclaveOptions": {
+      "type": "structure",
+      "members": {
+        "enabled": "Boolean"
+      }
+    },
+    "GetPasswordDataResult": {
+      "type": "structure",
+      "members": {
+        "instanceId": "String",
+        "timestamp": "DateTime",
+        "passwordData": "PasswordData"
+      }
+    },
+    "GroupIdentifier": {
+      "type": "structure",
+      "members": {
+        "groupId": "String",
+        "groupName": "String"
+      }
+    },
+    "GroupIdentifierList": {
+      "type": "list",
+      "member": "GroupIdentifier"
+    },
+    "HibernationOptions": {
+      "type": "structure",
+      "members": {
+        "configured": "Boolean"
+      }
+    },
+    "HostnameType": {
+      "type": "string"
+    },
+    "HttpTokensState": {
+      "type": "string"
+    },
+    "HypervisorType": {
+      "type": "string"
+    },
+    "IamInstanceProfile": {
+      "type": "structure",
+      "members": {
+        "arn": "String",
+        "id": "String"
+      }
+    },
+    "IcmpTypeCode": {
+      "type": "structure",
+      "members": {
+        "code": "Integer",
+        "type": "Integer"
+      }
+    },
+    "ImportKeyPairResult": {
+      "type": "structure",
+      "members": {
+        "keyFingerprint": "String",
+        "keyName": "String",
+        "keyPairId": "String",
+        "tagSet": "TagList"
+      }
+    },
+    "Instance": {
+      "type": "structure",
+      "members": {
+        "architecture": "ArchitectureValues",
+        "blockDeviceMapping": "InstanceBlockDeviceMappingList",
+        "clientToken": "String",
+        "ebsOptimized": "Boolean",
+        "enaSupport": "Boolean",
+        "hypervisor": "HypervisorType",
+        "iamInstanceProfile": "IamInstanceProfile",
+        "instanceLifecycle": "InstanceLifecycleType",
+        "elasticGpuAssociationSet": "ElasticGpuAssociationList",
+        "elasticInferenceAcceleratorAssociationSet": "ElasticInferenceAcceleratorAssociationList",
+        "networkInterfaceSet": "InstanceNetworkInterfaceList",
+        "outpostArn": "String",
+        "rootDeviceName": "String",
+        "rootDeviceType": "DeviceType",
+        "groupSet": "GroupIdentifierList",
+        "sourceDestCheck": "Boolean",
+        "spotInstanceRequestId": "String",
+        "sriovNetSupport": "String",
+        "stateReason": "StateReason",
+        "tagSet": "TagList",
+        "virtualizationType": "VirtualizationType",
+        "cpuOptions": "CpuOptions",
+        "capacityBlockId": "String",
+        "capacityReservationId": "String",
+        "capacityReservationSpecification": "CapacityReservationSpecificationResponse",
+        "hibernationOptions": "HibernationOptions",
+        "licenseSet": "LicenseList",
+        "metadataOptions": "InstanceMetadataOptionsResponse",
+        "enclaveOptions": "EnclaveOptions",
+        "bootMode": "BootModeValues",
+        "platformDetails": "String",
+        "usageOperation": "String",
+        "usageOperationUpdateTime": "MillisecondDateTime",
+        "privateDnsNameOptions": "PrivateDnsNameOptionsResponse",
+        "ipv6Address": "String",
+        "tpmSupport": "String",
+        "maintenanceOptions": "InstanceMaintenanceOptions",
+        "currentInstanceBootMode": "InstanceBootModeValues",
+        "networkPerformanceOptions": "InstanceNetworkPerformanceOptions",
+        "operator": "OperatorResponse",
+        "secondaryInterfaceSet": "InstanceSecondaryInterfaceList",
+        "instanceId": "String",
+        "imageId": "String",
+        "instanceState": "InstanceState",
+        "privateDnsName": "String",
+        "dnsName": "String",
+        "reason": "String",
+        "keyName": "String",
+        "amiLaunchIndex": "Integer",
+        "productCodes": "ProductCodeList",
+        "instanceType": "InstanceType",
+        "launchTime": "DateTime",
+        "placement": "Placement",
+        "kernelId": "String",
+        "ramdiskId": "String",
+        "platform": "PlatformValues",
+        "monitoring": "Monitoring",
+        "subnetId": "String",
+        "vpcId": "String",
+        "privateIpAddress": "String",
+        "ipAddress": "String"
+      }
+    },
+    "InstanceAttachmentEnaSrdSpecification": {
+      "type": "structure",
+      "members": {
+        "enaSrdEnabled": "Boolean",
+        "enaSrdUdpSpecification": "InstanceAttachmentEnaSrdUdpSpecification"
+      }
+    },
+    "InstanceAttachmentEnaSrdUdpSpecification": {
+      "type": "structure",
+      "members": {
+        "enaSrdUdpEnabled": "Boolean"
+      }
+    },
+    "InstanceAutoRecoveryState": {
+      "type": "string"
+    },
+    "InstanceBandwidthWeighting": {
+      "type": "string"
+    },
+    "InstanceBlockDeviceMapping": {
+      "type": "structure",
+      "members": {
+        "deviceName": "String",
+        "ebs": "EbsInstanceBlockDevice"
+      }
+    },
+    "InstanceBlockDeviceMappingList": {
+      "type": "list",
+      "member": "InstanceBlockDeviceMapping"
+    },
+    "InstanceBootModeValues": {
+      "type": "string"
+    },
+    "InstanceIpv4Prefix": {
+      "type": "structure",
+      "members": {
+        "ipv4Prefix": "String"
+      }
+    },
+    "InstanceIpv4PrefixList": {
+      "type": "list",
+      "member": "InstanceIpv4Prefix"
+    },
+    "InstanceIpv6Address": {
+      "type": "structure",
+      "members": {
+        "ipv6Address": "String",
+        "isPrimaryIpv6": "Boolean"
+      }
+    },
+    "InstanceIpv6AddressList": {
+      "type": "list",
+      "member": "InstanceIpv6Address"
+    },
+    "InstanceIpv6Prefix": {
+      "type": "structure",
+      "members": {
+        "ipv6Prefix": "String"
+      }
+    },
+    "InstanceIpv6PrefixList": {
+      "type": "list",
+      "member": "InstanceIpv6Prefix"
+    },
+    "InstanceLifecycleType": {
+      "type": "string"
+    },
+    "InstanceList": {
+      "type": "list",
+      "member": "Instance"
+    },
+    "InstanceMaintenanceOptions": {
+      "type": "structure",
+      "members": {
+        "autoRecovery": "InstanceAutoRecoveryState",
+        "rebootMigration": "InstanceRebootMigrationState"
+      }
+    },
+    "InstanceMetadataEndpointState": {
+      "type": "string"
+    },
+    "InstanceMetadataOptionsResponse": {
+      "type": "structure",
+      "members": {
+        "state": "InstanceMetadataOptionsState",
+        "httpTokens": "HttpTokensState",
+        "httpPutResponseHopLimit": "Integer",
+        "httpEndpoint": "InstanceMetadataEndpointState",
+        "httpProtocolIpv6": "InstanceMetadataProtocolState",
+        "instanceMetadataTags": "InstanceMetadataTagsState"
+      }
+    },
+    "InstanceMetadataOptionsState": {
+      "type": "string"
+    },
+    "InstanceMetadataProtocolState": {
+      "type": "string"
+    },
+    "InstanceMetadataTagsState": {
+      "type": "string"
+    },
+    "InstanceNetworkInterface": {
+      "type": "structure",
+      "members": {
+        "association": "InstanceNetworkInterfaceAssociation",
+        "attachment": "InstanceNetworkInterfaceAttachment",
+        "description": "String",
+        "groupSet": "GroupIdentifierList",
+        "ipv6AddressesSet": "InstanceIpv6AddressList",
+        "macAddress": "String",
+        "networkInterfaceId": "String",
+        "ownerId": "String",
+        "privateDnsName": "String",
+        "privateIpAddress": "String",
+        "privateIpAddressesSet": "InstancePrivateIpAddressList",
+        "sourceDestCheck": "Boolean",
+        "status": "NetworkInterfaceStatus",
+        "subnetId": "String",
+        "vpcId": "String",
+        "interfaceType": "String",
+        "ipv4PrefixSet": "InstanceIpv4PrefixList",
+        "ipv6PrefixSet": "InstanceIpv6PrefixList",
+        "connectionTrackingConfiguration": "ConnectionTrackingSpecificationResponse",
+        "operator": "OperatorResponse"
+      }
+    },
+    "InstanceNetworkInterfaceAssociation": {
+      "type": "structure",
+      "members": {
+        "carrierIp": "String",
+        "customerOwnedIp": "String",
+        "ipOwnerId": "String",
+        "publicDnsName": "String",
+        "publicIp": "String"
+      }
+    },
+    "InstanceNetworkInterfaceAttachment": {
+      "type": "structure",
+      "members": {
+        "attachTime": "DateTime",
+        "attachmentId": "String",
+        "deleteOnTermination": "Boolean",
+        "deviceIndex": "Integer",
+        "status": "AttachmentStatus",
+        "networkCardIndex": "Integer",
+        "enaSrdSpecification": "InstanceAttachmentEnaSrdSpecification",
+        "enaQueueCount": "Integer"
+      }
+    },
+    "InstanceNetworkInterfaceList": {
+      "type": "list",
+      "member": "InstanceNetworkInterface"
+    },
+    "InstanceNetworkPerformanceOptions": {
+      "type": "structure",
+      "members": {
+        "bandwidthWeighting": "InstanceBandwidthWeighting"
+      }
+    },
+    "InstancePrivateIpAddress": {
+      "type": "structure",
+      "members": {
+        "association": "InstanceNetworkInterfaceAssociation",
+        "primary": "Boolean",
+        "privateDnsName": "String",
+        "privateIpAddress": "String"
+      }
+    },
+    "InstancePrivateIpAddressList": {
+      "type": "list",
+      "member": "InstancePrivateIpAddress"
+    },
+    "InstanceRebootMigrationState": {
+      "type": "string"
+    },
+    "InstanceSecondaryInterface": {
+      "type": "structure",
+      "members": {
+        "attachment": "InstanceSecondaryInterfaceAttachment",
+        "macAddress": "String",
+        "secondaryInterfaceId": "SecondaryInterfaceId",
+        "ownerId": "String",
+        "privateIpAddressSet": "InstanceSecondaryInterfacePrivateIpAddressList",
+        "sourceDestCheck": "Boolean",
+        "status": "SecondaryInterfaceStatus",
+        "secondarySubnetId": "SecondarySubnetId",
+        "secondaryNetworkId": "SecondaryNetworkId",
+        "interfaceType": "SecondaryInterfaceType",
+        "ipv6AddressSet": "InstanceSecondaryInterfaceIpv6AddressList",
+        "vlanMode": "SecondaryInterfaceVlanMode"
+      }
+    },
+    "InstanceSecondaryInterfaceAttachment": {
+      "type": "structure",
+      "members": {
+        "attachTime": "MillisecondDateTime",
+        "attachmentId": "String",
+        "deleteOnTermination": "Boolean",
+        "deviceIndex": "Integer",
+        "status": "AttachmentStatus",
+        "networkCardIndex": "Integer",
+        "enaQueueCount": "Integer"
+      }
+    },
+    "InstanceSecondaryInterfaceIpv6Address": {
+      "type": "structure",
+      "members": {
+        "ipv6Address": "String"
+      }
+    },
+    "InstanceSecondaryInterfaceIpv6AddressList": {
+      "type": "list",
+      "member": "InstanceSecondaryInterfaceIpv6Address"
+    },
+    "InstanceSecondaryInterfaceList": {
+      "type": "list",
+      "member": "InstanceSecondaryInterface"
+    },
+    "InstanceSecondaryInterfacePrivateIpAddress": {
+      "type": "structure",
+      "members": {
+        "privateIpAddress": "String"
+      }
+    },
+    "InstanceSecondaryInterfacePrivateIpAddressList": {
+      "type": "list",
+      "member": "InstanceSecondaryInterfacePrivateIpAddress"
+    },
+    "InstanceState": {
+      "type": "structure",
+      "members": {
+        "code": "Integer",
+        "name": "InstanceStateName"
+      }
+    },
+    "InstanceStateChange": {
+      "type": "structure",
+      "members": {
+        "instanceId": "String",
+        "currentState": "InstanceState",
+        "previousState": "InstanceState"
+      }
+    },
+    "InstanceStateChangeList": {
+      "type": "list",
+      "member": "InstanceStateChange"
+    },
+    "InstanceStateName": {
+      "type": "string"
+    },
+    "InstanceType": {
+      "type": "string"
+    },
+    "Integer": {
+      "type": "integer"
+    },
+    "IpPermission": {
+      "type": "structure",
+      "members": {
+        "ipProtocol": "String",
+        "fromPort": "Integer",
+        "toPort": "Integer",
+        "groups": "UserIdGroupPairList",
+        "ipRanges": "IpRangeList",
+        "ipv6Ranges": "Ipv6RangeList",
+        "prefixListIds": "PrefixListIdList"
+      }
+    },
+    "IpPermissionList": {
+      "type": "list",
+      "member": "IpPermission"
+    },
+    "IpRange": {
+      "type": "structure",
+      "members": {
+        "description": "String",
+        "cidrIp": "String"
+      }
+    },
+    "IpRangeList": {
+      "type": "list",
+      "member": "IpRange"
+    },
+    "Ipv6Range": {
+      "type": "structure",
+      "members": {
+        "description": "String",
+        "cidrIpv6": "String"
+      }
+    },
+    "Ipv6RangeList": {
+      "type": "list",
+      "member": "Ipv6Range"
+    },
+    "KeyPair": {
+      "type": "structure",
+      "members": {
+        "keyPairId": "String",
+        "tagSet": "TagList",
+        "keyName": "String",
+        "keyFingerprint": "String",
+        "keyMaterial": "SensitiveUserData"
+      }
+    },
+    "LicenseConfiguration": {
+      "type": "structure",
+      "members": {
+        "licenseConfigurationArn": "String"
+      }
+    },
+    "LicenseList": {
+      "type": "list",
+      "member": "LicenseConfiguration"
+    },
+    "Long": {
+      "type": "long"
+    },
+    "MetricCategoryId": {
+      "type": "string"
+    },
+    "MetricCategoryIdList": {
+      "type": "list",
+      "member": "MetricCategoryId"
+    },
+    "MillisecondDateTime": {
+      "type": "timestamp"
+    },
+    "ModifySecurityGroupRulesResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean"
+      }
+    },
+    "Monitoring": {
+      "type": "structure",
+      "members": {
+        "metricCategoryIdSet": "MetricCategoryIdList",
+        "state": "MonitoringState"
+      }
+    },
+    "MonitoringState": {
+      "type": "string"
+    },
+    "MultiAvailabilityZoneVolumeConfiguration": {
+      "type": "structure",
+      "members": {
+        "configurationType": "MultiAzConfigurationType",
+        "standbyAvailabilityZoneSet": "StandbyVolumeAvailabilityZoneList"
+      }
+    },
+    "MultiAzConfigurationType": {
+      "type": "string"
+    },
+    "NestedVirtualizationSpecification": {
+      "type": "string"
+    },
+    "NetworkAcl": {
+      "type": "structure",
+      "members": {
+        "associationSet": "NetworkAclAssociationList",
+        "entrySet": "NetworkAclEntryList",
+        "default": "Boolean",
+        "networkAclId": "String",
+        "tagSet": "TagList",
+        "vpcId": "String",
+        "ownerId": "String"
+      }
+    },
+    "NetworkAclAssociation": {
+      "type": "structure",
+      "members": {
+        "networkAclAssociationId": "String",
+        "networkAclId": "String",
+        "subnetId": "String"
+      }
+    },
+    "NetworkAclAssociationList": {
+      "type": "list",
+      "member": "NetworkAclAssociation"
+    },
+    "NetworkAclEntry": {
+      "type": "structure",
+      "members": {
+        "cidrBlock": "String",
+        "egress": "Boolean",
+        "icmpTypeCode": "IcmpTypeCode",
+        "ipv6CidrBlock": "String",
+        "portRange": "PortRange",
+        "protocol": "String",
+        "ruleAction": "RuleAction",
+        "ruleNumber": "Integer"
+      }
+    },
+    "NetworkAclEntryList": {
+      "type": "list",
+      "member": "NetworkAclEntry"
+    },
+    "NetworkInterfaceStatus": {
+      "type": "string"
+    },
+    "OperatorResponse": {
+      "type": "structure",
+      "members": {
+        "managed": "Boolean",
+        "principal": "String",
+        "hiddenByDefault": "Boolean"
+      }
+    },
+    "PasswordData": {
+      "type": "string",
+      "sensitive": true
+    },
+    "Placement": {
+      "type": "structure",
+      "members": {
+        "availabilityZoneId": "AvailabilityZoneId",
+        "affinity": "String",
+        "groupName": "PlacementGroupName",
+        "partitionNumber": "Integer",
+        "hostId": "String",
+        "tenancy": "Tenancy",
+        "spreadDomain": "String",
+        "hostResourceGroupArn": "String",
+        "groupId": "PlacementGroupId",
+        "availabilityZone": "String"
+      }
+    },
+    "PlacementGroupId": {
+      "type": "string"
+    },
+    "PlacementGroupName": {
+      "type": "string"
+    },
+    "PlatformValues": {
+      "type": "string"
+    },
+    "PortRange": {
+      "type": "structure",
+      "members": {
+        "from": "Integer",
+        "to": "Integer"
+      }
+    },
+    "PrefixListId": {
+      "type": "structure",
+      "members": {
+        "description": "String",
+        "prefixListId": "String"
+      }
+    },
+    "PrefixListIdList": {
+      "type": "list",
+      "member": "PrefixListId"
+    },
+    "PrefixListResourceId": {
+      "type": "string"
+    },
+    "PrivateDnsNameOptionsResponse": {
+      "type": "structure",
+      "members": {
+        "hostnameType": "HostnameType",
+        "enableResourceNameDnsARecord": "Boolean",
+        "enableResourceNameDnsAAAARecord": "Boolean"
+      }
+    },
+    "ProductCode": {
+      "type": "structure",
+      "members": {
+        "productCode": "String",
+        "type": "ProductCodeValues"
+      }
+    },
+    "ProductCodeList": {
+      "type": "list",
+      "member": "ProductCode"
+    },
+    "ProductCodeValues": {
+      "type": "string"
+    },
+    "ReferencedSecurityGroup": {
+      "type": "structure",
+      "members": {
+        "groupId": "String",
+        "peeringStatus": "String",
+        "userId": "String",
+        "vpcId": "String",
+        "vpcPeeringConnectionId": "String"
+      }
+    },
+    "Reservation": {
+      "type": "structure",
+      "members": {
+        "reservationId": "String",
+        "ownerId": "String",
+        "requesterId": "String",
+        "groupSet": "GroupIdentifierList",
+        "instancesSet": "InstanceList"
+      }
+    },
+    "RevokeSecurityGroupEgressResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "unknownIpPermissionSet": "IpPermissionList",
+        "revokedSecurityGroupRuleSet": "RevokedSecurityGroupRuleList"
+      }
+    },
+    "RevokeSecurityGroupIngressResult": {
+      "type": "structure",
+      "members": {
+        "return": "Boolean",
+        "unknownIpPermissionSet": "IpPermissionList",
+        "revokedSecurityGroupRuleSet": "RevokedSecurityGroupRuleList"
+      }
+    },
+    "RevokedSecurityGroupRule": {
+      "type": "structure",
+      "members": {
+        "securityGroupRuleId": "SecurityGroupRuleId",
+        "groupId": "SecurityGroupId",
+        "isEgress": "Boolean",
+        "ipProtocol": "String",
+        "fromPort": "Integer",
+        "toPort": "Integer",
+        "cidrIpv4": "String",
+        "cidrIpv6": "String",
+        "prefixListId": "PrefixListResourceId",
+        "referencedGroupId": "SecurityGroupId",
+        "description": "String"
+      }
+    },
+    "RevokedSecurityGroupRuleList": {
+      "type": "list",
+      "member": "RevokedSecurityGroupRule"
+    },
+    "RuleAction": {
+      "type": "string"
+    },
+    "SSEType": {
+      "type": "string"
+    },
+    "SecondaryInterfaceId": {
+      "type": "string"
+    },
+    "SecondaryInterfaceStatus": {
+      "type": "string"
+    },
+    "SecondaryInterfaceType": {
+      "type": "string"
+    },
+    "SecondaryInterfaceVlanMode": {
+      "type": "string"
+    },
+    "SecondaryNetworkId": {
+      "type": "string"
+    },
+    "SecondarySubnetId": {
+      "type": "string"
+    },
+    "SecurityGroupId": {
+      "type": "string"
+    },
+    "SecurityGroupRule": {
+      "type": "structure",
+      "members": {
+        "securityGroupRuleId": "SecurityGroupRuleId",
+        "groupId": "SecurityGroupId",
+        "groupOwnerId": "String",
+        "isEgress": "Boolean",
+        "ipProtocol": "String",
+        "fromPort": "Integer",
+        "toPort": "Integer",
+        "cidrIpv4": "String",
+        "cidrIpv6": "String",
+        "prefixListId": "PrefixListResourceId",
+        "referencedGroupInfo": "ReferencedSecurityGroup",
+        "description": "String",
+        "tagSet": "TagList",
+        "securityGroupRuleArn": "String"
+      }
+    },
+    "SecurityGroupRuleId": {
+      "type": "string"
+    },
+    "SecurityGroupRuleList": {
+      "type": "list",
+      "member": "SecurityGroupRule"
+    },
+    "SensitiveUserData": {
+      "type": "string",
+      "sensitive": true
+    },
+    "Snapshot": {
+      "type": "structure",
+      "members": {
+        "ownerAlias": "String",
+        "outpostArn": "String",
+        "tagSet": "TagList",
+        "storageTier": "StorageTier",
+        "restoreExpiryTime": "MillisecondDateTime",
+        "sseType": "SSEType",
+        "availabilityZone": "String",
+        "transferType": "TransferType",
+        "completionDurationMinutes": "SnapshotCompletionDurationMinutesResponse",
+        "completionTime": "MillisecondDateTime",
+        "fullSnapshotSizeInBytes": "Long",
+        "associatedKmsKeySet": "AssociatedKmsKeySet",
+        "snapshotId": "String",
+        "volumeId": "String",
+        "status": "SnapshotState",
+        "statusMessage": "String",
+        "startTime": "DateTime",
+        "progress": "String",
+        "ownerId": "String",
+        "description": "String",
+        "volumeSize": "Integer",
+        "encrypted": "Boolean",
+        "kmsKeyId": "String",
+        "dataEncryptionKeyId": "String"
+      }
+    },
+    "SnapshotCompletionDurationMinutesResponse": {
+      "type": "integer"
+    },
+    "SnapshotId": {
+      "type": "string"
+    },
+    "SnapshotReturnCodes": {
+      "type": "string"
+    },
+    "SnapshotState": {
+      "type": "string"
+    },
+    "StandbyVolumeAvailabilityZone": {
+      "type": "structure",
+      "members": {
+        "availabilityZone": "SupplementaryAvailabilityZoneName",
+        "availabilityZoneId": "SupplementaryAvailabilityZoneId"
+      }
+    },
+    "StandbyVolumeAvailabilityZoneList": {
+      "type": "list",
+      "member": "StandbyVolumeAvailabilityZone"
+    },
+    "StartInstancesResult": {
+      "type": "structure",
+      "members": {
+        "instancesSet": "InstanceStateChangeList"
+      }
+    },
+    "StateReason": {
+      "type": "structure",
+      "members": {
+        "code": "String",
+        "message": "String"
+      }
+    },
+    "StopInstancesResult": {
+      "type": "structure",
+      "members": {
+        "instancesSet": "InstanceStateChangeList"
+      }
+    },
+    "StorageTier": {
+      "type": "string"
+    },
+    "String": {
+      "type": "string"
+    },
+    "SupplementaryAvailabilityZoneId": {
+      "type": "string"
+    },
+    "SupplementaryAvailabilityZoneName": {
+      "type": "string"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "key": "String",
+        "value": "String"
+      }
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "Tenancy": {
+      "type": "string"
+    },
+    "TerminateInstancesResult": {
+      "type": "structure",
+      "members": {
+        "instancesSet": "InstanceStateChangeList"
+      }
+    },
+    "TransferType": {
+      "type": "string"
+    },
+    "TrimOnAttach": {
+      "type": "string"
+    },
+    "TrimState": {
+      "type": "string"
+    },
+    "UnsuccessfulItem": {
+      "type": "structure",
+      "members": {
+        "error": "UnsuccessfulItemError",
+        "resourceId": "String"
+      }
+    },
+    "UnsuccessfulItemError": {
+      "type": "structure",
+      "members": {
+        "code": "String",
+        "message": "String"
+      }
+    },
+    "UnsuccessfulItemSet": {
+      "type": "list",
+      "member": "UnsuccessfulItem"
+    },
+    "UserIdGroupPair": {
+      "type": "structure",
+      "members": {
+        "description": "String",
+        "userId": "String",
+        "groupName": "String",
+        "groupId": "String",
+        "vpcId": "String",
+        "vpcPeeringConnectionId": "String",
+        "peeringStatus": "String"
+      }
+    },
+    "UserIdGroupPairList": {
+      "type": "list",
+      "member": "UserIdGroupPair"
+    },
+    "ValueStringList": {
+      "type": "list",
+      "member": "String"
+    },
+    "VirtualizationType": {
+      "type": "string"
+    },
+    "Volume": {
+      "type": "structure",
+      "members": {
+        "availabilityZoneId": "String",
+        "outpostArn": "String",
+        "sourceVolumeId": "String",
+        "iops": "Integer",
+        "tagSet": "TagList",
+        "volumeType": "VolumeType",
+        "fastRestored": "Boolean",
+        "multiAttachEnabled": "Boolean",
+        "throughput": "Integer",
+        "sseType": "SSEType",
+        "operator": "OperatorResponse",
+        "volumeInitializationRate": "Integer",
+        "volumeArn": "String",
+        "ownerId": "String",
+        "multiAvailabilityZoneConfiguration": "MultiAvailabilityZoneVolumeConfiguration",
+        "trimOnAttach": "TrimOnAttach",
+        "volumeId": "String",
+        "size": "Integer",
+        "snapshotId": "String",
+        "availabilityZone": "String",
+        "status": "VolumeState",
+        "createTime": "DateTime",
+        "attachmentSet": "VolumeAttachmentList",
+        "encrypted": "Boolean",
+        "kmsKeyId": "String"
+      }
+    },
+    "VolumeAttachment": {
+      "type": "structure",
+      "members": {
+        "deleteOnTermination": "Boolean",
+        "associatedResource": "String",
+        "instanceOwningService": "String",
+        "ebsCardIndex": "Integer",
+        "availabilityZone": "String",
+        "availabilityZoneId": "String",
+        "trimState": "TrimState",
+        "volumeId": "String",
+        "instanceId": "String",
+        "device": "String",
+        "status": "VolumeAttachmentState",
+        "attachTime": "DateTime"
+      }
+    },
+    "VolumeAttachmentList": {
+      "type": "list",
+      "member": "VolumeAttachment"
+    },
+    "VolumeAttachmentState": {
+      "type": "string"
+    },
+    "VolumeState": {
+      "type": "string"
+    },
+    "VolumeType": {
+      "type": "string"
+    }
+  },
+  "errors": {}
+}
