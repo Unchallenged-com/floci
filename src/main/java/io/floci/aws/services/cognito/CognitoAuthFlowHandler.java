@@ -840,6 +840,7 @@ final class CognitoAuthFlowHandler {
             }
             throw ae;
         }
+        validateSecretHash(client, params, refreshSecretHashUsername(pool, user));
         // A client that rotated this session's tokens before refuses the ones it rotated out.
         service.rotateRefreshToken(pool, client, refreshToken, parts);
         CognitoService.ClaimsOverride override = firePreTokenGeneration(pool, client, user,
@@ -893,6 +894,20 @@ final class CognitoAuthFlowHandler {
     private static String userAuthSessionToken(String poolId, String clientId) {
         String raw = poolId + "|" + clientId + "|" + UUID.randomUUID();
         return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The username element of a {@code REFRESH_TOKEN_AUTH} request's {@code SECRET_HASH}: "When your user pool
+     * doesn't have {@code username} as a sign-in attribute, set the secret hash username value from the user's
+     * {@code sub} claim ... When {@code username} is a sign-in attribute, set the secret hash username value from
+     * the {@code username} claim" (signing-up-users-in-your-app.html, Computing secret hash values).
+     */
+    private static String refreshSecretHashUsername(UserPool pool, CognitoUser user) {
+        List<String> usernameAttributes = pool.getUsernameAttributes();
+        if (usernameAttributes != null && !usernameAttributes.isEmpty()) {
+            return user.getAttributes().getOrDefault("sub", user.getUsername());
+        }
+        return user.getUsername();
     }
 
     /** Refuses a missing or wrong {@code SECRET_HASH} with the wording of a real user pool's refusals. */

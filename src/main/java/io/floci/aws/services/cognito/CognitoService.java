@@ -5716,7 +5716,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         // present a valid secret first, matching AWS which validates identity ahead of feature checks.
         String secret = client.getClientSecret();
         if (secret != null && !secret.isBlank() && !secret.equals(clientSecret)) {
-            throw new AwsException("UnauthorizedException", "Invalid client secret", 403);
+            throw new AwsException("UnauthorizedException", "Invalid client or secret", 400);
         }
 
         if (!isTokenRevocationEnabled(client)) {
@@ -5951,9 +5951,13 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             claims.put("cognito:username", user.getUsername());
         }
 
-        // Add JWT ID (jti) claim for token revocation support
-        String jti = UUID.randomUUID().toString();
-        claims.put("jti", jti);
+        // An access token always has a jti. An ID token has one only when the client revokes or rotates
+        // tokens: "The origin_jti and jti claims are added to access and ID tokens" once either is enabled
+        // (token-revocation.html, amazon-cognito-user-pools-using-the-refresh-token.html).
+        if (!"id".equals(type) || isTokenRevocationEnabled(client)
+                || (client != null && isRefreshTokenRotationEnabled(client))) {
+            claims.put("jti", UUID.randomUUID().toString());
+        }
 
         if (("access".equals(type) || "id".equals(type)) && originJti != null) {
             claims.put("origin_jti", originJti);

@@ -379,6 +379,9 @@ class CognitoRefreshTokenRotationIntegrationTest {
         AuthenticationResultType rotated = refresh(clientId, signedIn.refreshToken());
         assertEquals(origin, claims(rotated.accessToken()).path("origin_jti").asString(null));
         assertEquals(origin, claims(rotated.idToken()).path("origin_jti").asString(null));
+        for (AuthenticationResultType result : List.of(signedIn, rotated)) {
+            assertNotNull(claims(result.idToken()).path("jti").asString(null), "a rotating client's ID token has a jti");
+        }
 
         assertRefused("UnsupportedOperationException", "This feature is not enabled for this client",
                 () -> cognito.revokeToken(r -> r.clientId(clientId).token(rotated.refreshToken())));
@@ -386,7 +389,7 @@ class CognitoRefreshTokenRotationIntegrationTest {
     }
 
     @Test
-    void withoutRevocationOrRotationNoTokenCarriesAnOrigin() throws Exception {
+    void withoutRevocationOrRotationNoTokenCarriesAnOriginAndTheIdTokenNoJti() throws Exception {
         String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("no-revocation-plain")
                 .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
                         ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
@@ -397,6 +400,8 @@ class CognitoRefreshTokenRotationIntegrationTest {
         for (AuthenticationResultType result : List.of(signedIn, refreshed)) {
             assertTrue(claims(result.accessToken()).path("origin_jti").isMissingNode());
             assertTrue(claims(result.idToken()).path("origin_jti").isMissingNode());
+            assertNotNull(claims(result.accessToken()).path("jti").asString(null), "an access token always has a jti");
+            assertTrue(claims(result.idToken()).path("jti").isMissingNode(), "the ID token has no jti");
         }
     }
 
