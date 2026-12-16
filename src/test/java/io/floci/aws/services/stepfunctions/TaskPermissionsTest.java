@@ -557,7 +557,8 @@ class TaskPermissionsTest {
     @Test
     void anSdkRunTaskIsCheckedOnTheRevisionEcsResolves() throws Exception {
         for (String reference : List.of("orders", "orders:7", TASK_DEFINITION)) {
-            assertEquals(TaskPermissions.accessDenied("Ecs.", List.of(new Permission("ecs:RunTask", TASK_DEFINITION))),
+            assertEquals(TaskPermissions.accessDenied("Ecs.",
+                    List.of(new Permission("ecs:RunTask", TASK_DEFINITION, ON_DEFAULT))),
                     ecsPermissions("aws-sdk:ecs:runTask", "{\"TaskDefinition\":\"" + reference + "\"}", ecs()),
                     reference);
         }
