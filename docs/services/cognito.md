@@ -466,7 +466,7 @@ which a pre token generation trigger leaves when it suppresses every scope.
 | AdminInitiateAuth | Starts an admin authentication flow for a user pool user. |
 | RespondToAuthChallenge | Responds to supported Cognito auth challenges, including TOTP setup and software-token MFA. |
 | AdminRespondToAuthChallenge | Responds to a challenge from `AdminInitiateAuth`, with the same challenges `RespondToAuthChallenge` supports. |
-| GetTokensFromRefreshToken | Issues new access and ID tokens from a refresh token, and a new refresh token when the client's `RefreshTokenRotation` is `ENABLED` (see [Refresh token rotation](#refresh-token-rotation)). |
+| GetTokensFromRefreshToken | Issues new access and ID tokens from a refresh token, and a new refresh token when the client's `RefreshTokenRotation` is `ENABLED` (see [Refresh token rotation](#refresh-token-rotation)). A client with a secret must present it. |
 | RevokeToken | Revokes a refresh token. The client must have token revocation enabled and, when it has a secret, present it. Only refresh tokens can be revoked. |
 | AssociateSoftwareToken | Creates a TOTP secret for a user identified by an MFA setup session or access token. |
 | VerifySoftwareToken | Verifies the TOTP code and registers the user's authenticator. |
@@ -685,6 +685,21 @@ An app client whose `RefreshTokenRotation` has `Feature` `ENABLED` rotates refre
 
 Once the client stops rotating, the session's current token refreshes without a new refresh token,
 and a token rotated out before fails with `NotAuthorizedException` (`Refresh Token has been revoked`).
+The access and ID tokens such a refresh issues carry an `origin_jti` of the refresh token's own, the
+same for each of its refreshes: revoking the session, with any of its refresh tokens, refuses its
+refresh tokens and the tokens issued from them before, and leaves these valid, as a real user pool does.
+
+The client's `RefreshTokenRotation` is described with `RetryGracePeriodSeconds` 0 when the request
+leaves it out, and when `Feature` is `DISABLED`. Rotation is an Essentials feature: in a pool on the
+`LITE` tier, `CreateUserPoolClient` and `UpdateUserPoolClient` refuse a client that enables it with
+`FeatureUnavailableInTierException`, and `UpdateUserPool` refuses to move a pool with such a client to
+`LITE` with `TierChangeNotAllowedException`, both worded `The following features need to be disabled
+for the LITE pricing tier configured: Refresh Token Rotation`.
+
+`GetTokensFromRefreshToken` requires the `ClientSecret` of a client that has one, refusing its absence
+with `NotAuthorizedException` (`Client <id> is configured for secret but secret was not received`) and a
+wrong one with `NotAuthorizedException` (`Unable to verify secret hash for client <id>`). A secret sent
+for a client without one is ignored.
 
 ## Custom Message Trigger
 

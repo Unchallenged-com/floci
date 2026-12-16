@@ -174,6 +174,9 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * starts with it, so a token issued at sign-in, which has none, is read as it always was.
      */
     private static final String REFRESH_TOKEN_ROTATION_FIELD = "rotation=";
+    /** A real user pool's refusal of refresh token rotation in, or on the way to, the Lite feature plan. */
+    private static final String LITE_ROTATION_REFUSAL =
+            "The following features need to be disabled for the LITE pricing tier configured: Refresh Token Rotation";
 
     private static final String IDENTITIES_ATTRIBUTE = "identities";
 
@@ -559,6 +562,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         String id = (String) request.get("UserPoolId");
         synchronized (poolLock(id)) {
             UserPool pool = describeUserPoolRefusingSilently(id);
+            if ("LITE".equals(request.get("UserPoolTier"))
+                    && listUserPoolClients(id).stream().anyMatch(CognitoService::isRefreshTokenRotationEnabled)) {
+                // As a real user pool refuses it, the pool keeping its feature plan.
+                throw new AwsException("TierChangeNotAllowedException", LITE_ROTATION_REFUSAL, 400);
+            }
             UserPool updatedPool = MAPPER.convertValue(pool, UserPool.class);
 
             populateUserPool(updatedPool, request);
@@ -1304,6 +1312,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                     }
                 });
         deleteAuthEventsOfPool(id);
+        deleteRefreshTokenRotationsOfPool(id);
         resourceServerStore.scan(k -> k.startsWith(prefix))
                 .forEach(r -> resourceServerStore.delete(resourceServerKey(id, r.getIdentifier())));
         // Clients are keyed by client id alone, so they are found by their userPoolId field.
@@ -1336,6 +1345,18 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 poolStore.delete(id);
             }
         }
+    }
+
+    /**
+     * The rotation state of the pool's sessions, keyed {@code {poolId}:{origin}}. The origin is a UUID, which
+     * has no colon, so a key whose rest holds one belongs to a pool whose id extends this one.
+     */
+    private void deleteRefreshTokenRotationsOfPool(String poolId) {
+        String prefix = poolId + ":";
+        refreshTokenRotationStore.keys().stream()
+                .filter(k -> k.startsWith(prefix) && k.indexOf(':', prefix.length()) < 0)
+                .toList()
+                .forEach(refreshTokenRotationStore::delete);
     }
 
     // ──────────────────────────── User Pool Clients ────────────────────────────
@@ -1412,7 +1433,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
 
             client.getUserPoolClientSecrets().add(userPoolClientSecret);
         }
-        clientStore.put(clientId, client);
+        // Under the pool's lock, so that an UpdateUserPool moving the pool to Lite sees this client.
+        synchronized (poolLock(userPoolId)) {
+            requireRotationInFeaturePlan(describeUserPool(userPoolId), client);
+            clientStore.put(clientId, client);
+        }
         LOG.infov("Created User Pool Client: {0} for pool {1}", clientId, userPoolId);
         return client;
     }
@@ -1578,6 +1603,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                     idTokenValidity, logoutURLs, preventUserExistenceErrors, readAttributes, refreshTokenValidity,
                     supportedIdentityProviders, tokenValidityUnits, writeAttributes, refreshTokenRotation,
                     enableTokenRevocation, authSessionValidity);
+            requireRotationInFeaturePlan(describeUserPool(userPoolId), settings);
             UserPoolClient client = copyOf(stored);
             copyUserPoolClientSettings(settings, client);
 
@@ -1694,7 +1720,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 : normalizeStringList(supportedIdentityProviders));
         settings.setTokenValidityUnits(copiedTokenValidityUnits);
         settings.setWriteAttributes(normalizeStringList(writeAttributes));
-        settings.setRefreshTokenRotation(copyObjectMap(refreshTokenRotation));
+        settings.setRefreshTokenRotation(describedRefreshTokenRotation(refreshTokenRotation));
         settings.setEnableTokenRevocation(enableTokenRevocation != null ? enableTokenRevocation : Boolean.TRUE);
         return settings;
     }
@@ -1746,6 +1772,32 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             throw validationError(
                     "Value '" + authSessionValidity
                             + "' at 'authSessionValidity' failed to satisfy constraint: " + constraint);
+        }
+    }
+
+    /**
+     * The client's {@code RefreshTokenRotation} as a real user pool keeps and describes it: its
+     * {@code RetryGracePeriodSeconds} is 0 when the request leaves it out, and when rotation is
+     * {@code DISABLED}, whatever the request says.
+     */
+    private Map<String, Object> describedRefreshTokenRotation(Map<String, Object> requested) {
+        Map<String, Object> rotation = copyObjectMap(requested);
+        if (rotation != null) {
+            Object grace = rotation.get("RetryGracePeriodSeconds");
+            rotation.put("RetryGracePeriodSeconds",
+                    "ENABLED".equals(rotation.get("Feature")) && grace instanceof Number ? grace : 0);
+        }
+        return rotation;
+    }
+
+    /**
+     * Refresh token rotation is an Essentials feature ("Refresh token rotation | Essentials + Plus",
+     * cognito-sign-in-feature-plans.html): a Lite pool refuses a client that enables it with
+     * {@code FeatureUnavailableInTierException}, worded as a real user pool words it.
+     */
+    private static void requireRotationInFeaturePlan(UserPool pool, UserPoolClient settings) {
+        if ("LITE".equals(pool.getUserPoolTier()) && isRefreshTokenRotationEnabled(settings)) {
+            throw new AwsException("FeatureUnavailableInTierException", LITE_ROTATION_REFUSAL, 400);
         }
     }
 
@@ -5425,8 +5477,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     /**
      * Mints new access and ID tokens from a refresh token, as the sign-in that issued it did: an OAuth
      * grant's access token keeps the grant's scopes, and has an ID token only with {@code openid}.
-     * Shared by {@code GetTokensFromRefreshToken} and the OAuth token endpoint's refresh_token grant,
-     * which has no {@code ClientMetadata} to pass.
+     * The OAuth token endpoint's refresh_token grant, which authenticates the client itself and has no
+     * {@code ClientMetadata} to pass, shares it with {@code GetTokensFromRefreshToken}.
      */
     public Map<String, Object> getTokensFromRefreshToken(String clientId, String refreshToken) {
         return getTokensFromRefreshToken(clientId, refreshToken, Map.of());
@@ -5435,10 +5487,48 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     /** As above, with the request's {@code ClientMetadata}, which reaches only the PreTokenGeneration trigger. */
     public Map<String, Object> getTokensFromRefreshToken(String clientId, String refreshToken,
                                                          Map<String, String> clientMetadata) {
+        return refreshTokens(describeUserPoolClient(clientId), refreshToken, clientMetadata);
+    }
+
+    /**
+     * {@code GetTokensFromRefreshToken} itself: as above, from a client that must present its secret when it
+     * has one, "The client secret of the requested app client, if the client has a secret"
+     * (API_GetTokensFromRefreshToken.html). A secret sent by a client without one is ignored, as on AWS.
+     */
+    public Map<String, Object> getTokensFromRefreshToken(String clientId, String refreshToken, String clientSecret,
+                                                         Map<String, String> clientMetadata) {
+        UserPoolClient client = describeUserPoolClient(clientId);
+        requireRefreshClientSecret(client, clientSecret);
+        return refreshTokens(client, refreshToken, clientMetadata);
+    }
+
+    /** With the wording of a real user pool's refusals. */
+    private static void requireRefreshClientSecret(UserPoolClient client, String clientSecret) {
+        Set<String> secrets = new HashSet<>();
+        for (UserPoolClientSecret secret : client.getUserPoolClientSecrets()) {
+            secrets.add(secret.getClientSecretValue());
+        }
+        if (client.getClientSecret() != null && !client.getClientSecret().isBlank()) {
+            secrets.add(client.getClientSecret());
+        }
+        if (secrets.isEmpty()) {
+            return;
+        }
+        if (clientSecret == null || clientSecret.isEmpty()) {
+            throw new AwsException("NotAuthorizedException",
+                    "Client " + client.getClientId() + " is configured for secret but secret was not received", 400);
+        }
+        if (!secrets.contains(clientSecret)) {
+            throw new AwsException("NotAuthorizedException",
+                    "Unable to verify secret hash for client " + client.getClientId(), 400);
+        }
+    }
+
+    private Map<String, Object> refreshTokens(UserPoolClient client, String refreshToken,
+                                              Map<String, String> clientMetadata) {
         if (refreshToken == null) {
             throw new AwsException("InvalidParameterException", "RefreshToken is required", 400);
         }
-        UserPoolClient client = describeUserPoolClient(clientId);
         String[] parts = parseRefreshToken(refreshToken);
         if (parts == null) {
             throw new AwsException("NotAuthorizedException", CognitoErrors.INVALID_REFRESH_TOKEN, 400);
@@ -5471,9 +5561,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         ClaimsOverride override = authFlowHandler.preTokenGenerationForRefresh(pool, client, user, scopes,
                 clientMetadata);
 
-        // Use refresh token UUID as origin_jti for derived tokens
-        Map<String, Object> authentication = accessAndIdTokens(user, pool, client, override, refreshTokenUuid,
-                scopes, refreshTokenAuthTime(parts, issuedAt));
+        Map<String, Object> authentication = accessAndIdTokens(user, pool, client, override,
+                refreshedOriginJti(client, refreshToken, parts), scopes, refreshTokenAuthTime(parts, issuedAt));
         if (rotatedRefreshToken != null) {
             authentication.put("RefreshToken", rotatedRefreshToken);
         }
@@ -5555,6 +5644,26 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     }
 
     /**
+     * The {@code origin_jti} of the tokens a refresh token refreshes: its session's, but for a token that rotation
+     * issued, refreshed once its client stopped rotating. Those tokens carry an origin of that token's own, the
+     * same for each of its refreshes, so that revoking the session, with that token or another of it, leaves
+     * them valid, as a real user pool does.
+     */
+    String refreshedOriginJti(UserPoolClient client, String refreshToken, String[] parts) {
+        String rotation = isRefreshTokenRotationEnabled(client) ? null : refreshTokenRotationId(refreshToken);
+        return rotation != null ? rotation : parts[4];
+    }
+
+    /** The field unique to a refresh token that rotation issued, or null for any other token. */
+    private static String refreshTokenRotationId(String refreshToken) {
+        String raw = new String(Base64.getDecoder().decode(refreshToken), StandardCharsets.UTF_8);
+        String payload = raw.substring(0, raw.lastIndexOf('|'));
+        String last = payload.substring(payload.lastIndexOf('|') + 1);
+        return last.startsWith(REFRESH_TOKEN_ROTATION_FIELD)
+                ? last.substring(REFRESH_TOKEN_ROTATION_FIELD.length()) : null;
+    }
+
+    /**
      * Refuses a refresh token issued to another client of the pool, as AWS does for
      * {@code GetTokensFromRefreshToken} and {@code InitiateAuth} {@code REFRESH_TOKEN_AUTH} alike.
      */
@@ -5626,6 +5735,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         long expiresAtSeconds = nowMs / 1000L + (365L * 24L * 60L * 60L);
         RevokedTokenInfo info = new RevokedTokenInfo(familyId, "refresh", username, poolId, nowMs, expiresAtSeconds);
         revokedTokenStore.put(revokedTokenKey(poolId, familyId), info);
+        // No token of the session refreshes any more, so where its rotation stands no longer matters.
+        refreshTokenRotationStore.delete(refreshTokenRotationKey(poolId, familyId));
         LOG.infov("RevokeToken: revoked refresh token family {0} for user {1} in pool {2}", familyId, username, poolId);
     }
 

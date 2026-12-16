@@ -932,6 +932,7 @@ public class CognitoJsonHandler {
         Map<String, Object> result = service.getTokensFromRefreshToken(
                 JsonNodes.asText(request.path("ClientId")),
                 JsonNodes.asText(request.path("RefreshToken")),
+                JsonNodes.asText(request.path("ClientSecret"), null),
                 clientMetadata(request)
         );
         return Response.ok(objectMapper.valueToTree(result)).build();

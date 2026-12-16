@@ -845,8 +845,9 @@ final class CognitoAuthFlowHandler {
         CognitoService.ClaimsOverride override = firePreTokenGeneration(pool, client, user,
                 clientMetadata, "TokenGeneration_RefreshTokens", scopes);
         Map<String, Object> result = new HashMap<>();
-        result.put("AuthenticationResult", service.accessAndIdTokens(user, pool, client, override, refreshTokenUuid,
-                scopes, CognitoService.refreshTokenAuthTime(parts, iat)));
+        result.put("AuthenticationResult", service.accessAndIdTokens(user, pool, client, override,
+                service.refreshedOriginJti(client, refreshToken, parts), scopes,
+                CognitoService.refreshTokenAuthTime(parts, iat)));
         return result;
     }
 
