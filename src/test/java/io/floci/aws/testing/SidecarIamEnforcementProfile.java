@@ -5,7 +5,8 @@ import java.util.Map;
 
 /**
  * IAM enforcement and signature validation on, over the sidecar containers' namespace and port, for
- * the classes that check what a role may do when AppSync or EventBridge acts as it. Quarkus builds
+ * the classes that check what a role may do when AppSync or EventBridge acts as it, and what a caller may
+ * do through the ECR registry. Quarkus builds
  * the application once per distinct profile class, and keeps every one it built for the rest of the
  * test JVM, so they share this one rather than each declaring their own.
  *
@@ -22,11 +23,16 @@ import java.util.Map;
  *   match its credentials. {@code AppSyncHttpDataSourceSidecarIntegrationTest} and
  *   {@code AwsIamHttpDataSourceIntegrationTest} check the signature an AWS_IAM HTTP data source
  *   sends with it.</li>
+ *   <li>{@code floci.services.ecr.registry-auth-enabled=true} makes registry requests authenticate with a token
+ *   {@code GetAuthorizationToken} issued, whose caller IAM decides them for.
+ *   {@code EcrRegistryIamDockerIntegrationTest} relies on it.</li>
  * </ul>
  *
  * <p>The namespace never reaches {@code AwsIamHttpDataSourceIntegrationTest}, which starts no
  * container, and the port is the one it already sends to. {@code EventBridgeAppSyncSidecarIntegrationTest}
- * sends every request through an SDK client, which signs it, so signature validation passes it.
+ * sends every request through an SDK client, which signs it, so signature validation passes it. No
+ * AppSync or EventBridge class pushes or pulls through Floci's registry, and the ECR class signs its API
+ * requests through SDK clients and sends its registry requests with tokens.
  *
  * <p>A class joins if every setting here is either one it relies on or one that never reaches its
  * requests, and if it signs every request it sends.
@@ -38,6 +44,7 @@ public class SidecarIamEnforcementProfile extends SidecarContainersProfile {
         Map<String, String> overrides = new HashMap<>(containerOverrides());
         overrides.put("floci.services.iam.enforcement-enabled", "true");
         overrides.put("floci.auth.validate-signatures", "true");
+        overrides.put("floci.services.ecr.registry-auth-enabled", "true");
         return overrides;
     }
 }
