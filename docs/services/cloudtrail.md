@@ -213,13 +213,14 @@ never reach the event history:
 - `responseElements` is the result as for a management event: `null` for a read-only call and a call that answers
   nothing, a batch's `successful` and `failed` entries otherwise. A batch whose entries fail records no `errorCode`.
 - `resources` names the queue, `ListQueues` every queue of the account (`arn:aws:sqs:<region>:<account>:*`).
+- A call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`, the message its
+  refusal answers with and the queue in `resources`.
 
 Not recorded:
 
-- A data event IAM enforcement refuses.
 - A call made over SQS's Query protocol (`Action=CreateQueue` in a form body): botocore's SQS model no longer
-  carries that protocol's member names, so its request cannot be read as the model's members. A call IAM enforcement
-  refuses is recorded whichever protocol it uses.
+  carries that protocol's member names, so its request cannot be read as the model's members. A control plane call
+  IAM enforcement refuses is recorded whichever protocol it uses; a data plane call only over the JSON protocol.
 - A call another service makes for the caller, such as a Step Functions task or an API Gateway integration.
 
 ## Secrets Manager Coverage
@@ -494,11 +495,13 @@ the classic API" ([log entries](https://docs.aws.amazon.com/amazondynamodb/lates
   never read-only, a `SELECT` included.
 - `resources` names every table the call acts on; a Streams read names the table and its stream
   (`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`).
+- A call IAM enforcement refuses is recorded as `AccessDenied` with the message its refusal answers with, and with
+  the `requestParameters` and `resources` it is recorded with when it runs, as records of refused `ExecuteStatement`
+  calls keep their statement.
 
 Not recorded:
 
 - `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
-- A data event IAM enforcement refuses.
 
 ## EventBridge delivery
 
