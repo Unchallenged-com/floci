@@ -614,6 +614,8 @@ SNS publishes the notifications it moved, or failed to move, to subscription dea
 `AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
 EventBridge Scheduler publishes its dead-letter queue deliveries under `AWS/Scheduler` once a minute; see
 [Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
+EventBridge Pipes publishes its pipes' execution metrics under `AWS/EventBridge/Pipes` once a minute; see
+[Pipes CloudWatch Metrics](pipes.md#cloudwatch-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
@@ -627,7 +629,8 @@ whole: about 500 bytes of JSON each in `cwmetrics.json`. Services that publish t
 fill it without a `PutMetricData` call: an active SQS queue adds 8 to 11 datapoints a minute.
 
 Floci therefore keeps at most 100,000 datapoints per account in each namespace it publishes
-itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda`, `AWS/SNS` and `AWS/Scheduler`
+itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda`, `AWS/SNS`, `AWS/Scheduler`
+and `AWS/EventBridge/Pipes`
 (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
 Once a minute, an account holding more than that in one of those namespaces loses its oldest
 datapoints there, by datapoint timestamp and whichever metrics they belong to, until nine tenths
@@ -1052,6 +1055,7 @@ a native histogram (`histogram_count`, `histogram_sum`, `histogram_avg`). CloudW
 how it turns a classic datapoint into a histogram, so this reading of its statistics is Floci's own.
 
 Of the metrics Floci vends, the page lists every AWS/SQS queue metric, with the queue's ARN and tags,
+the AWS/EventBridge/Pipes metrics Floci publishes, with the pipe's ARN and tags,
 and the `ACUUtilization` and `CPUUtilization` a paused Aurora Serverless v2 instance publishes by
 `DBInstanceIdentifier`. The others stay classic only: the page does not list
 `ServerlessDatabaseCapacity`, lists a cluster's `CPUUtilization` by `DBClusterIdentifier` and `Role`

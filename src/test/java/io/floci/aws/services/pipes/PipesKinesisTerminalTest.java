@@ -92,7 +92,7 @@ class PipesKinesisTerminalTest {
         when(config.effectiveBaseUrl()).thenReturn("http://localhost:4566");
         PipesPoller poller = new PipesPoller(mock(Vertx.class), sqs, kinesis, mock(DynamoDbStreamReader.class),
                 mock(PipesKafkaConsumerManager.class), target, new PipesFilterMatcher(mapper),
-                mock(PipesSqsSource.class), mapper, config,
+                mock(PipesSqsSource.class), PipesMetrics.disabled(), mapper, config,
                 new RegionResolver("eu-west-1", "111111111111"));
         try {
             for (int i = 0; i < recordCount + 3; i++) {

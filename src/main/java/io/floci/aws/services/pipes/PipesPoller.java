@@ -83,6 +83,7 @@ public class PipesPoller implements Resettable {
     private final PipesTargetInvoker targetInvoker;
     private final PipesFilterMatcher filterMatcher;
     private final PipesSqsSource sqsSource;
+    private final PipesMetrics metrics;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final RegionResolver regionResolver;
@@ -110,6 +111,7 @@ public class PipesPoller implements Resettable {
                        PipesTargetInvoker targetInvoker,
                        PipesFilterMatcher filterMatcher,
                        PipesSqsSource sqsSource,
+                       PipesMetrics metrics,
                        ObjectMapper objectMapper,
                        EmulatorConfig config,
                        RegionResolver regionResolver) {
@@ -121,6 +123,7 @@ public class PipesPoller implements Resettable {
         this.targetInvoker = targetInvoker;
         this.filterMatcher = filterMatcher;
         this.sqsSource = sqsSource;
+        this.metrics = metrics;
         this.objectMapper = objectMapper;
         this.baseUrl = config.effectiveBaseUrl();
         this.regionResolver = regionResolver;
@@ -325,7 +328,12 @@ public class PipesPoller implements Resettable {
         }
 
         if (!filtered.isEmpty()) {
-            disposed.addAll(deliverSqsRecords(pipe, region, messages, filtered, matchedMessageIds));
+            PipesMetrics.Execution execution = metrics.start(pipe, filtered.size());
+            try {
+                disposed.addAll(deliverSqsRecords(pipe, execution, region, messages, filtered, matchedMessageIds));
+            } finally {
+                execution.end();
+            }
         }
         poller.delete(disposed);
     }
@@ -336,13 +344,15 @@ public class PipesPoller implements Resettable {
      * configured it is invoked once with the filtered events (as a bare JSON array, matching the Lambda's
      * SQSRecord[] input) and its response is forwarded to the target.
      */
-    private List<Message> deliverSqsRecords(Pipe pipe, String region, List<Message> messages,
-                                            List<JsonNode> filtered, Set<String> matchedMessageIds) {
+    private List<Message> deliverSqsRecords(Pipe pipe, PipesMetrics.Execution execution, String region,
+                                            List<Message> messages, List<JsonNode> filtered,
+                                            Set<String> matchedMessageIds) {
         if (hasEnrichment(pipe)) {
-            return deliverEnrichedBatch(pipe, filtered, region) ? matched(messages, matchedMessageIds) : List.of();
+            return deliverEnrichedBatch(pipe, execution, filtered, region)
+                    ? matched(messages, matchedMessageIds) : List.of();
         }
         if (isLambdaTarget(pipe)) {
-            return invokeWithDlq(pipe, wrapRecords(filtered), region)
+            return invokeWithDlq(pipe, execution, wrapRecords(filtered), region)
                     ? matched(messages, matchedMessageIds) : List.of();
         }
         Map<String, Message> messagesById = new HashMap<>();
@@ -352,7 +362,7 @@ public class PipesPoller implements Resettable {
         List<Message> delivered = new ArrayList<>();
         for (JsonNode record : filtered) {
             Message msg = messagesById.get(JsonNodes.asText(record.get("messageId")));
-            if (invokeWithDlq(pipe, record.toString(), region) && msg != null) {
+            if (invokeWithDlq(pipe, execution, record.toString(), region) && msg != null) {
                 delivered.add(msg);
             }
         }
@@ -676,13 +686,23 @@ public class PipesPoller implements Resettable {
      * record the target took is delivered again, as AWS does.
      */
     private boolean tryDeliverStreamBatch(Pipe pipe, List<JsonNode> records, String region) {
+        PipesMetrics.Execution execution = metrics.start(pipe, records.size());
+        try {
+            return tryDeliverStreamBatch(pipe, execution, records, region);
+        } finally {
+            execution.end();
+        }
+    }
+
+    private boolean tryDeliverStreamBatch(Pipe pipe, PipesMetrics.Execution execution, List<JsonNode> records,
+                                          String region) {
         try {
             if (hasEnrichment(pipe)) {
-                enrichAndDeliver(pipe, bareArray(records), region);
+                enrichAndDeliver(pipe, execution, bareArray(records), region);
                 return true;
             }
             if (isLambdaTarget(pipe)) {
-                targetInvoker.invoke(pipe, wrapRecords(records), region);
+                execution.target(() -> targetInvoker.invoke(pipe, wrapRecords(records), region));
                 return true;
             }
         } catch (Exception e) {
@@ -693,7 +713,7 @@ public class PipesPoller implements Resettable {
         boolean delivered = true;
         for (JsonNode record : records) {
             try {
-                targetInvoker.invoke(pipe, record.toString(), region);
+                execution.target(() -> targetInvoker.invoke(pipe, record.toString(), region));
             } catch (Exception e) {
                 LOG.warnv("Pipe {0}: delivery failed: {1} ({2})",
                         pipe.getName(), e.getMessage(), e.getClass().getSimpleName());
@@ -798,9 +818,17 @@ public class PipesPoller implements Resettable {
             return;
         }
 
-        int failed = isLambdaTarget(pipe)
-                ? deliverKafkaLambdaRecords(pipe, region, deliverable, deliveryRecordsByIdentity, filtered, blockedPartitions)
-                : deliverKafkaRecords(pipe, region, deliverable, deliveryRecordsByIdentity, filtered, blockedPartitions);
+        PipesMetrics.Execution execution = metrics.start(pipe, deliveryRecords.size());
+        int failed;
+        try {
+            failed = isLambdaTarget(pipe)
+                    ? deliverKafkaLambdaRecords(pipe, execution, region, deliverable, deliveryRecordsByIdentity,
+                            filtered, blockedPartitions)
+                    : deliverKafkaRecords(pipe, execution, region, deliverable, deliveryRecordsByIdentity, filtered,
+                            blockedPartitions);
+        } finally {
+            execution.end();
+        }
         if (failed == 0) {
             return;
         }
@@ -810,6 +838,7 @@ public class PipesPoller implements Resettable {
     }
 
     private int deliverKafkaLambdaRecords(Pipe pipe,
+                                          PipesMetrics.Execution execution,
                                           String region,
                                           List<KafkaRecordDto> batch,
                                           Map<String, JsonNode> deliveryRecordsByIdentity,
@@ -823,7 +852,7 @@ public class PipesPoller implements Resettable {
         int failed = 0;
 
         for (Map.Entry<KafkaTopicPartition, List<KafkaRecordDto>> entry : recordsByPartition.entrySet()) {
-            int partitionFailed = deliverKafkaLambdaPartition(pipe, region, entry.getKey(), entry.getValue(),
+            int partitionFailed = deliverKafkaLambdaPartition(pipe, execution, region, entry.getKey(), entry.getValue(),
                     deliveryRecordsByIdentity, matchedIdentities, offsetsToCommit);
             if (partitionFailed > 0) {
                 blockedPartitions.add(entry.getKey());
@@ -836,6 +865,7 @@ public class PipesPoller implements Resettable {
     }
 
     private int deliverKafkaLambdaPartition(Pipe pipe,
+                                            PipesMetrics.Execution execution,
                                             String region,
                                             KafkaTopicPartition partition,
                                             List<KafkaRecordDto> partitionRecords,
@@ -849,7 +879,7 @@ public class PipesPoller implements Resettable {
             String identity = kafkaRecordIdentity(record);
             if (!matchedIdentities.contains(identity)) {
                 if (!pendingBatch.isEmpty()) {
-                    if (!invokeWithDlq(pipe, wrapRecords(pendingBatch), region)) {
+                    if (!invokeWithDlq(pipe, execution, wrapRecords(pendingBatch), region)) {
                         return pendingBatch.size();
                     }
                     offsetsToCommit.put(partition, pendingOffset);
@@ -867,7 +897,7 @@ public class PipesPoller implements Resettable {
         }
 
         if (!pendingBatch.isEmpty()) {
-            if (!invokeWithDlq(pipe, wrapRecords(pendingBatch), region)) {
+            if (!invokeWithDlq(pipe, execution, wrapRecords(pendingBatch), region)) {
                 return pendingBatch.size();
             }
             offsetsToCommit.put(partition, pendingOffset);
@@ -876,6 +906,7 @@ public class PipesPoller implements Resettable {
     }
 
     private int deliverKafkaRecords(Pipe pipe,
+                                    PipesMetrics.Execution execution,
                                     String region,
                                     List<KafkaRecordDto> batch,
                                     Map<String, JsonNode> deliveryRecordsByIdentity,
@@ -900,7 +931,7 @@ public class PipesPoller implements Resettable {
             }
 
             JsonNode deliveryRecord = deliveryRecordsByIdentity.get(identity);
-            if (deliveryRecord != null && invokeWithDlq(pipe, deliveryRecord.toString(), region)) {
+            if (deliveryRecord != null && invokeWithDlq(pipe, execution, deliveryRecord.toString(), region)) {
                 offsetsToCommit.put(partition, record.offset() + 1);
                 continue;
             }
@@ -916,25 +947,34 @@ public class PipesPoller implements Resettable {
     // ──────────────────────────── Invocation & DLQ ────────────────────────────
 
     private int deliverRecords(Pipe pipe, List<JsonNode> records, String region) {
+        PipesMetrics.Execution execution = metrics.start(pipe, records.size());
+        try {
+            return deliverRecords(pipe, execution, records, region);
+        } finally {
+            execution.end();
+        }
+    }
+
+    private int deliverRecords(Pipe pipe, PipesMetrics.Execution execution, List<JsonNode> records, String region) {
         // Enrichment (source → filter → ENRICHMENT → target) is applied on the SQS source path (see
         // deliverEnrichedBatch) and the DynamoDB Streams one (see tryDeliverStreamBatch). Kinesis and
         // Kafka sources deliver the filtered records straight to the target, so a pipe that configures an
         // enrichment on those sources bypasses it; see docs/services/pipes.md.
         if (isLambdaTarget(pipe)) {
-            return invokeWithDlq(pipe, wrapRecords(records), region) ? 0 : records.size();
+            return invokeWithDlq(pipe, execution, wrapRecords(records), region) ? 0 : records.size();
         }
         int failed = 0;
         for (JsonNode record : records) {
-            if (!invokeWithDlq(pipe, record.toString(), region)) {
+            if (!invokeWithDlq(pipe, execution, record.toString(), region)) {
                 failed++;
             }
         }
         return failed;
     }
 
-    private boolean invokeWithDlq(Pipe pipe, String eventJson, String region) {
+    private boolean invokeWithDlq(Pipe pipe, PipesMetrics.Execution execution, String eventJson, String region) {
         try {
-            targetInvoker.invoke(pipe, eventJson, region);
+            execution.target(() -> targetInvoker.invoke(pipe, eventJson, region));
             return true;
         } catch (Exception e) {
             LOG.warnv("Pipe {0}: delivery failed: {1} ({2})",
@@ -955,9 +995,10 @@ public class PipesPoller implements Resettable {
      * redrive policy. A DynamoDB stream source goes through {@link #tryDeliverStreamBatch} instead, under
      * its retry policy.
      */
-    private boolean deliverEnrichedBatch(Pipe pipe, List<JsonNode> filtered, String region) {
+    private boolean deliverEnrichedBatch(Pipe pipe, PipesMetrics.Execution execution, List<JsonNode> filtered,
+                                         String region) {
         try {
-            enrichAndDeliver(pipe, bareArray(filtered), region);
+            enrichAndDeliver(pipe, execution, bareArray(filtered), region);
             return true;
         } catch (Exception e) {
             LOG.warnv("Pipe {0}: enriched delivery failed: {1} ({2})",
@@ -967,16 +1008,20 @@ public class PipesPoller implements Resettable {
     }
 
     /**
-     * Runs the enrichment on the batch and invokes the target with what it returned; an empty answer invokes
-     * nothing. Throws when the enrichment or a target invocation fails.
+     * Runs the enrichment on the batch and invokes the target with what it returned, as one target stage; an empty
+     * answer skips the target stage. Throws when the enrichment or a target invocation fails.
      */
-    private void enrichAndDeliver(Pipe pipe, String eventsArray, String region) {
-        String enriched = targetInvoker.applyEnrichment(pipe, eventsArray, region);
-        if (enriched != null) {
+    private void enrichAndDeliver(Pipe pipe, PipesMetrics.Execution execution, String eventsArray, String region) {
+        String enriched = execution.enrich(() -> targetInvoker.applyEnrichment(pipe, eventsArray, region));
+        if (enriched == null) {
+            execution.skipTarget();
+            return;
+        }
+        execution.target(() -> {
             for (String targetPayload : enrichedTargetPayloads(pipe, enriched)) {
                 targetInvoker.invoke(pipe, targetPayload, region);
             }
-        }
+        });
     }
 
     /**
