@@ -2,6 +2,7 @@ package io.floci.aws.services.sqs;
 
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.testing.AwsTestClients;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
@@ -17,17 +18,28 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.MessageAttributeValue;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeValue;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
@@ -40,6 +52,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * SQS's data plane calls reach a trail's log files as CloudTrail data events when an advanced event selector
@@ -52,6 +65,7 @@ class SqsCloudTrailDataEventsIntegrationTest {
 
     private static final String REGION = "us-east-1";
     private static final String HIDDEN = "HIDDEN_DUE_TO_SECURITY_REASONS";
+    private static final String UNIVERSAL_SEND_MESSAGE = "arn:aws:scheduler:::aws-sdk:sqs:sendMessage";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     @TestHTTPResource("/")
@@ -297,7 +311,7 @@ class SqsCloudTrailDataEventsIntegrationTest {
                   "Principal":{"Service":"scheduler.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
                 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
         scheduleNow(account, "ct-sched-" + suffix, queueArn, roleArn,
-                MAPPER.createObjectNode().put("marker", suffix).toString());
+                MAPPER.createObjectNode().put("marker", suffix).toString(), null);
 
         await().atMost(Duration.ofSeconds(40)).until(() -> !named(sqsRecords(account, logs), "SendMessage").isEmpty());
         JsonNode sent = only(sqsRecords(account, logs), "SendMessage");
@@ -335,8 +349,7 @@ class SqsCloudTrailDataEventsIntegrationTest {
         ObjectNode input = MAPPER.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", "secret-" + suffix)
                 .put("DelaySeconds", 0);
         input.putObject("MessageAttributes").putObject("kind").put("DataType", "String").put("StringValue", "invoice");
-        scheduleNow(account, "ct-schedu-" + suffix, "arn:aws:scheduler:::aws-sdk:sqs:sendMessage", roleArn,
-                input.toString());
+        scheduleNow(account, "ct-schedu-" + suffix, UNIVERSAL_SEND_MESSAGE, roleArn, input.toString(), null);
 
         await().atMost(Duration.ofSeconds(40)).until(() -> !named(sqsRecords(account, logs), "SendMessage").isEmpty());
         JsonNode sent = only(sqsRecords(account, logs), "SendMessage");
@@ -349,6 +362,115 @@ class SqsCloudTrailDataEventsIntegrationTest {
         assertThat(sent.path("responseElements").path("messageId").asString(), not(emptyOrNullString()));
         assertThat(sent.path("resources").toString(), equalTo("""
                 [{"accountId":"%s","type":"AWS::SQS::Queue","ARN":"%s"}]""".formatted(account, queueArn)));
+    }
+
+    /**
+     * The record of a universal target's {@code SendMessage} holds the request Scheduler sent: a binary value its
+     * {@code Input} gives as text is sent as the bytes of that text, base64-encoded as SQS's JSON protocol carries a
+     * blob, and is recorded as an SDK client's {@code SendMessage} of the same bytes is.
+     */
+    @Test
+    void aScheduleUniversalTargetSendMessageIsRecordedAsSent() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "ct-schedb-" + suffix;
+        String logs = "ct-sqsb-logs-" + suffix;
+        String queueUrl = createQueue(account, name);
+        startTrail(account, "ct-sqsb-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String role = "ct-schedb-role-" + suffix;
+        String roleArn = schedulerRole(account, role);
+        String trace = "trace-" + suffix;
+        try (SqsClient client = AwsTestClients.create(SqsClient.builder(), account, Region.US_EAST_1)) {
+            client.sendMessage(request -> request.queueUrl(queueUrl).messageBody("direct-" + suffix)
+                    .messageSystemAttributesWithStrings(Map.of("AWSTraceHeader", MessageSystemAttributeValue.builder()
+                            .dataType("Binary").binaryValue(SdkBytes.fromUtf8String(trace)).build())));
+        }
+        ObjectNode input = MAPPER.createObjectNode().put("QueueUrl", queueUrl).put("MessageBody", "secret-" + suffix);
+        input.putObject("MessageSystemAttributes").putObject("AWSTraceHeader").put("DataType", "Binary")
+                .put("BinaryValue", trace);
+        scheduleNow(account, "ct-schedb-" + suffix, UNIVERSAL_SEND_MESSAGE, roleArn, input.toString(), null);
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> named(sqsRecords(account, logs), "SendMessage").size() == 2);
+        List<JsonNode> sends = named(sqsRecords(account, logs), "SendMessage");
+        JsonNode direct = sends.stream().filter(record -> record.path("userIdentity").path("type").asString()
+                .equals("Root")).findFirst().orElseThrow();
+        JsonNode scheduled = sends.stream().filter(record -> record != direct).findFirst().orElseThrow();
+        assertScheduleSession(scheduled, account, role, roleArn);
+        String encoded = Base64.getEncoder().encodeToString(trace.getBytes(StandardCharsets.UTF_8));
+        assertThat(scheduled.path("requestParameters").path("messageSystemAttributes").toString(), equalTo("""
+                {"AWSTraceHeader":{"dataType":"Binary","binaryValue":"%s"}}""".formatted(encoded)));
+        assertThat(scheduled.path("requestParameters").path("messageSystemAttributes"),
+                equalTo(direct.path("requestParameters").path("messageSystemAttributes")));
+    }
+
+    /**
+     * A universal target's {@code SendMessage} SQS refuses is recorded as the schedule role session's failed call, as
+     * a client's refused call is, and the delivery fails: "EventBridge Scheduler delivers a JSON payload containing
+     * invocation details and any response received from the target" to the dead-letter queue, whose
+     * {@code ERROR_CODE} "Contains the error code that EventBridge Scheduler receives from the target's service API"
+     * and {@code ERROR_MESSAGE} its error message, as the guide's dead-letter event of a missing queue shows. A
+     * missing queue is not a retryable error, so the event carries no {@code EXHAUSTED_RETRY_CONDITION}.
+     */
+    @Test
+    void aScheduleUniversalTargetSendMessageSqsRefusesIsRecordedAsFailedAndDeadLettered() throws Exception {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sqsf-logs-" + suffix;
+        String dlqName = "ct-schedf-dlq-" + suffix;
+        String dlqUrl = createQueue(account, dlqName);
+        String missingUrl = dlqUrl.substring(0, dlqUrl.lastIndexOf('/') + 1) + "ct-schedf-missing-" + suffix;
+        startTrail(account, "ct-sqsf-" + suffix, logs, """
+                [{"Name":"queue","FieldSelectors":[
+                  {"Field":"eventCategory","Equals":["Data"]},
+                  {"Field":"resources.type","Equals":["AWS::SQS::Queue"]}]}]""");
+        String role = "ct-schedf-role-" + suffix;
+        String roleArn = schedulerRole(account, role);
+        AwsErrorDetails refusal;
+        try (SqsClient client = AwsTestClients.create(SqsClient.builder(), account, Region.US_EAST_1)) {
+            refusal = assertThrows(SqsException.class, () -> client.sendMessage(
+                    request -> request.queueUrl(missingUrl).messageBody("direct-" + suffix))).awsErrorDetails();
+        }
+        String input = MAPPER.createObjectNode().put("QueueUrl", missingUrl).put("MessageBody", "secret-" + suffix)
+                .toString();
+        scheduleNow(account, "ct-schedf-" + suffix, UNIVERSAL_SEND_MESSAGE, roleArn, input,
+                "arn:aws:sqs:" + REGION + ":" + account + ":" + dlqName);
+
+        List<Message> dead;
+        try (SqsClient client = AwsTestClients.create(SqsClient.builder(), account, Region.US_EAST_1)) {
+            dead = await().atMost(Duration.ofSeconds(40)).until(() -> client.receiveMessage(request -> request
+                    .queueUrl(dlqUrl).messageAttributeNames("All").waitTimeSeconds(1)).messages(), hasSize(1));
+        }
+        Map<String, MessageAttributeValue> attributes = dead.getFirst().messageAttributes();
+        assertThat(attributes.get("ERROR_CODE").stringValue(), equalTo("AWS.SimpleQueueService.NonExistentQueue"));
+        assertThat(attributes.get("ERROR_MESSAGE").stringValue(), equalTo(refusal.errorMessage()));
+        assertThat(attributes.get("RETRY_ATTEMPTS").stringValue(), equalTo("0"));
+        assertThat(attributes.get("TARGET_ARN").stringValue(), equalTo(UNIVERSAL_SEND_MESSAGE));
+        assertThat(attributes.containsKey("EXHAUSTED_RETRY_CONDITION"), equalTo(false));
+        assertThat(MAPPER.readTree(dead.getFirst().body()), equalTo(MAPPER.readTree(input)));
+
+        await().atMost(Duration.ofSeconds(40)).until(() -> named(sqsRecords(account, logs), "SendMessage").size() == 2);
+        List<JsonNode> sends = named(sqsRecords(account, logs), "SendMessage");
+        JsonNode direct = sends.stream().filter(record -> record.path("userIdentity").path("type").asString()
+                .equals("Root")).findFirst().orElseThrow();
+        JsonNode scheduled = sends.stream().filter(record -> record != direct).findFirst().orElseThrow();
+        assertScheduleSession(scheduled, account, role, roleArn);
+        assertThat(scheduled.path("errorCode").asString(), not(emptyOrNullString()));
+        assertThat(scheduled.path("errorCode"), equalTo(direct.path("errorCode")));
+        assertThat(scheduled.path("errorMessage"), equalTo(direct.path("errorMessage")));
+        assertThat(scheduled.path("requestParameters").toString(), equalTo("""
+                {"queueUrl":"%s","messageBody":"%s"}""".formatted(missingUrl, HIDDEN)));
+        assertThat(scheduled.path("responseElements").isNull(), equalTo(true));
+    }
+
+    /** A role EventBridge Scheduler may assume, allowed to send messages to every queue. */
+    private String schedulerRole(String account, String role) {
+        return EnforcementFixtures.createRole(cleanup, baseUri.getPort(), account, "/", role, """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                  "Principal":{"Service":"scheduler.amazonaws.com"},"Action":"sts:AssumeRole"}]}""", """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}""");
     }
 
     /**
@@ -373,13 +495,20 @@ class SqsCloudTrailDataEventsIntegrationTest {
         assertThat(sent.path("recipientAccountId").asString(), equalTo(account));
     }
 
-    /** Creates a schedule of {@code account} that fires now and calls {@code targetArn} with {@code input}. */
-    private void scheduleNow(String account, String name, String targetArn, String roleArn, String input) {
+    /**
+     * Creates a schedule of {@code account} that fires now and calls {@code targetArn} with {@code input}, its failed
+     * deliveries sent to the queue {@code deadLetterArn} when it is set.
+     */
+    private void scheduleNow(String account, String name, String targetArn, String roleArn, String input,
+                             String deadLetterArn) {
         String at = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC)
                 .format(Instant.now());
         ObjectNode body = MAPPER.createObjectNode().put("ScheduleExpression", "at(" + at + ")");
         body.putObject("FlexibleTimeWindow").put("Mode", "OFF");
-        body.putObject("Target").put("Arn", targetArn).put("RoleArn", roleArn).put("Input", input);
+        ObjectNode target = body.putObject("Target").put("Arn", targetArn).put("RoleArn", roleArn).put("Input", input);
+        if (deadLetterArn != null) {
+            target.putObject("DeadLetterConfig").put("Arn", deadLetterArn);
+        }
         given().port(baseUri.getPort()).header("Authorization", auth(account, REGION, "scheduler"))
                 .contentType("application/json").body(body.toString())
                 .when().post("/schedules/" + name).then().statusCode(200);

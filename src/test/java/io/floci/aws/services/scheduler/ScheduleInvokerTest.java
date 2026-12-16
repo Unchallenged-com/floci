@@ -140,11 +140,11 @@ class ScheduleInvokerTest {
         schedule.setTarget(target);
 
         chinaInvoker.invoke(schedule, SCHEDULED_AT);
-        verify(sqsJson).handle(eq("SendMessage"), any(), eq("cn-north-1"));
+        verify(sqsJson).sendMessage(any(), eq("cn-north-1"));
 
         schedule.setArn("arn:aws:scheduler:eu-west-1:000000000000:schedule/default/nightly");
         chinaInvoker.invoke(schedule, SCHEDULED_AT);
-        verify(sqsJson).handle(eq("SendMessage"), any(), eq("eu-west-1"));
+        verify(sqsJson).sendMessage(any(), eq("eu-west-1"));
     }
 
     @Test
@@ -379,7 +379,7 @@ class ScheduleInvokerTest {
 
     private JsonNode sentRequest() throws Exception {
         ArgumentCaptor<JsonNode> request = ArgumentCaptor.forClass(JsonNode.class);
-        verify(sqsJson).handle(eq("SendMessage"), request.capture(), eq("us-east-1"));
+        verify(sqsJson).sendMessage(request.capture(), eq("us-east-1"));
         return request.getValue();
     }
 
@@ -431,7 +431,7 @@ class ScheduleInvokerTest {
     void universalSqsSendMessageFailureReachesTheCallerUnchanged() throws Exception {
         AwsException refused = new AwsException("AWS.SimpleQueueService.UnsupportedOperation",
                 "Message attribute list values in SendMessage operation are not supported.", 400);
-        when(sqsJson.handle(eq("SendMessage"), any(), eq("us-east-1"))).thenThrow(refused);
+        when(sqsJson.sendMessage(any(), eq("us-east-1"))).thenThrow(refused);
         Target target = new Target();
         target.setArn("arn:aws:scheduler:::aws-sdk:sqs:sendMessage");
         target.setRoleArn("arn:aws:iam::000000000000:role/x");

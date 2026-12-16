@@ -195,8 +195,10 @@ recorded as the session's own, as 2026 records of a schedule's `SendMessage` wri
 address reserved for documentation, where those records hold an address of AWS's); `userAgent` is
 `AmazonEventBridgeScheduler aws-sdk-java/2.50.3`, the start of those records' agent; and `tlsDetails` are
 `TLSv1.3`, `TLS_AES_128_GCM_SHA256` and the endpoint's host (`sqs.us-east-1.amazonaws.com`). No record of a
-universal target's call has been published; an `aws-sdk:sqs:sendMessage` target's `SendMessage` and an
-`aws-sdk:ecs:runTask` target's `RunTask` are recorded the same way, with the members its `Input` gives the call. A
+universal target's call has been published; an `aws-sdk:ecs:runTask` target's `RunTask` is recorded the same way, with
+the members its `Input` gives the call, and so is an `aws-sdk:sqs:sendMessage` target's `SendMessage`, with the
+request as sent: a `BinaryValue` given as text sent and recorded as the base64 of its bytes, as a client's
+`SendMessage` of the same bytes is. A `SendMessage` SQS refuses is recorded as failed, and fails the delivery. A
 target whose call Floci does not record (a Lambda, SNS, Step Functions or event bus target, an `aws-sdk:sns:publish`
 or Redshift Data API universal target) still opens its session, and its `AssumeRole` is recorded: "An execution role is an IAM role that EventBridge Scheduler assumes in
 order to interact with other AWS services on your behalf"
