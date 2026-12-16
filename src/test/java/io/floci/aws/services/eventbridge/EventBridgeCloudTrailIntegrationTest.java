@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
@@ -185,6 +186,12 @@ class EventBridgeCloudTrailIntegrationTest {
             cleanup.register(() -> sqs.deleteQueue(request -> request.queueUrl(queueUrl)));
             String queueArn = sqs.getQueueAttributes(request -> request.queueUrl(queueUrl)
                     .attributeNames(QueueAttributeName.QUEUE_ARN)).attributes().get(QueueAttributeName.QUEUE_ARN);
+            // EventBridge delivers to a queue only as far as its policy lets events.amazonaws.com send to it.
+            sqs.setQueueAttributes(request -> request.queueUrl(queueUrl)
+                    .attributes(Map.of(QueueAttributeName.POLICY, """
+                    {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                     "Principal":{"Service":"events.amazonaws.com"},"Action":"sqs:SendMessage","Resource":"%s"}]}"""
+                    .formatted(queueArn))));
             String pattern = "{\"source\":[\"aws.events\"],\"detail-type\":[\"AWS API Call via CloudTrail\"]}";
             events(account, "PutRule", "{\"Name\": \"" + watcher + "\", \"EventPattern\": "
                     + MAPPER.writeValueAsString(pattern) + "}").statusCode(200);
