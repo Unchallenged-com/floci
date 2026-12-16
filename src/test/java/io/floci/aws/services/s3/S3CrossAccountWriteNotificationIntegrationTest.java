@@ -67,6 +67,14 @@ class S3CrossAccountWriteNotificationIntegrationTest {
         String queueUrl = createQueue(cleanup, port, sqs, queueName);
         String busQueueName = "xacct-notify-bus-" + suffix;
         String busQueueUrl = createQueue(cleanup, port, sqs, busQueueName);
+        // EventBridge delivers to a queue only as far as its policy lets events.amazonaws.com send to it.
+        given().port(port).contentType("application/x-www-form-urlencoded").header("Authorization", sqs)
+                .formParam("Action", "SetQueueAttributes").formParam("QueueUrl", busQueueUrl)
+                .formParam("Attribute.1.Name", "Policy").formParam("Attribute.1.Value", """
+                        {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                         "Principal":{"Service":"events.amazonaws.com"},"Action":"sqs:SendMessage","Resource":"%s"}]}"""
+                        .formatted(queueArn(busQueueName)))
+                .when().post("/").then().statusCode(200);
         String topicQueueName = "xacct-notify-topic-" + suffix;
         String topicQueueUrl = createQueue(cleanup, port, sqs, topicQueueName);
         String topicArn = EnforcementFixtures.createTopic(cleanup, port, auth(OWNER_ACCOUNT, "sns"),
