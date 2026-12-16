@@ -35,6 +35,7 @@ import io.floci.aws.services.iam.ScpProvider;
 import io.floci.aws.services.iam.StsCloudTrailEvents;
 import io.floci.aws.services.iam.TokenCreator;
 import io.floci.aws.services.iam.model.CallerContext;
+import io.floci.aws.services.s3.S3BucketPolicyLockout;
 import io.floci.aws.services.s3.S3CloudTrailEvents;
 import io.floci.aws.services.s3.S3CloudTrailFilter;
 import io.floci.aws.services.s3.S3ObjectActions;
@@ -1398,7 +1399,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                     .map(ResourcePolicyProvider.ResourcePolicy::policyDocument)
                     .filter(doc -> doc != null && !doc.isBlank())
                     .toList();
-            List<String> effectiveResourcePolicies = policyDocs.isEmpty() ? null : policyDocs;
+            List<String> effectiveResourcePolicies = policyDocs.isEmpty()
+                    || "s3".equals(credentialScope) && S3BucketPolicyLockout.exempts(action, principal,
+                            resourceOwnerAccountId == null ? accountId : resourceOwnerAccountId)
+                    ? null : policyDocs;
 
             ResourceAccountRelationship accountRelationship = resourceOwnerAccountId == null
                     || accountId.equals(resourceOwnerAccountId)
