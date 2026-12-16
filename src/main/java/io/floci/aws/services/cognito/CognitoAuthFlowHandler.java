@@ -848,7 +848,8 @@ final class CognitoAuthFlowHandler {
         Map<String, Object> result = new HashMap<>();
         result.put("AuthenticationResult", service.accessAndIdTokens(user, pool, client, override,
                 service.refreshedOriginJti(client, refreshToken, parts), scopes,
-                CognitoService.refreshTokenAuthTime(parts, iat), true));
+                CognitoService.refreshTokenAuthTime(parts, iat), CognitoService.refreshTokenEventId(refreshToken),
+                true));
         return result;
     }
 
