@@ -189,6 +189,14 @@ When a notification fails permanently or runs out of retries and the subscriptio
 `RedrivePolicy` naming an SQS queue, Floci sends the notification body to that queue, as AWS does.
 Otherwise it is dropped with a warning in the log. The `SubscriptionConfirmation` is posted once.
 
+Whatever the protocol, a notification sent to a subscription's dead-letter queue counts 1 in the topic's
+`NumberOfNotificationsRedrivenToDlq` CloudWatch metric, and one the queue refuses (for example, because it
+does not exist) counts 1 in `NumberOfNotificationsFailedToRedriveToDlq`, as AWS describes. Both are
+published under `AWS/SNS` on the `TopicName` dimension, in the topic's account and Region, unit `Count`;
+the counts of a minute are published just after it ends, so `Sum` is the number of notifications, and a
+minute without any publishes nothing. Publication stops when the CloudWatch Metrics service is disabled.
+SNS's other metrics are not published.
+
 Pending retries are held in memory and, as on AWS, bounded only per message by the delivery policy.
 Deleting the subscription or its topic cancels its pending retries, and a state reset
 (`POST /_floci/state/reset`) or shutdown cancels them all.
