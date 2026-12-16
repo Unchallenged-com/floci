@@ -1219,7 +1219,8 @@ class EcrRegistryDataPlaneTest {
         when(registryManager.isCatalogReconciled()).thenReturn(true);
 
         Router router = Router.router(vertx);
-        new EcrRegistryDataPlane(registryManager, ecrService, config, vertx).register(router);
+        new EcrRegistryDataPlane(registryManager, ecrService, config, vertx,
+                new EcrRegistryTokens(config, null, null, registryManager)).register(router);
         return vertx.createHttpServer().requestHandler(router)
                 .listen(0, "127.0.0.1")
                 .toCompletionStage().toCompletableFuture().get(2, TimeUnit.SECONDS);

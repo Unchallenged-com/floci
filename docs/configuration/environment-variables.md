@@ -609,6 +609,7 @@ These services spawn Docker containers. They require access to the Docker socket
 | `FLOCI_SERVICES_ECR_DOCKER_NETWORK` | _(none)_ | Docker network for the ECR registry container |
 | `FLOCI_SERVICES_ECR_LIFECYCLE_SWEEP_ENABLED` | `true` | Apply repository lifecycle policies in the background, expiring the images their rules select |
 | `FLOCI_SERVICES_ECR_LIFECYCLE_SWEEP_INTERVAL_SECONDS` | `60` | How often the lifecycle sweep runs |
+| `FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED` | `false` | Require registry requests to present a `GetAuthorizationToken` token, issued per IAM caller and valid 12 hours |
 
 ### EKS (Elastic Kubernetes Service)
 

@@ -94,7 +94,7 @@ returns with `imageStatus` `ACTIVE`, the status AWS gives an image in standard s
   - `GetDownloadUrlForLayer` returns `<scheme>://<repository URI host>/v2/<repo>/blobs/<digest>`, served by Floci's registry endpoint without credentials, in place of AWS's pre-signed S3 URL.
   - `BatchCheckLayerAvailability` lists held layers as `AVAILABLE`, and a layer the repository does not hold under `failures` as `MissingLayerDigest`.
 - **Image deletion.** `BatchDeleteImage` follows the AWS rules. Deleting by `imageTag` removes only that tag: when other tags reference the same manifest they keep serving the shared digest, so `docker pull`, `batch-get-image` and `describe-images` by a surviving tag still find the image. The manifest is deleted once the last tag referencing it goes. Deleting by `imageDigest` removes the image together with all of its tags, and the response reports one `imageIds` entry per removed tag, as the API reference's example does. Unknown tags come back per entry under `failures` as `ImageNotFound`. A manifest write to the repository, a `docker push`, a `crane delete` or a `PutImage`, is coordinated with the delete that rewrites a shared manifest under its surviving tags, so a push that arrives during the delete is never overwritten by the restore; it waits and lands after it.
-- **Authorization.** `GetAuthorizationToken` returns `Base64("AWS:floci")` plus a proxy endpoint. The backing `registry:2` runs without auth, so any `aws ecr get-login-password | docker login` succeeds.
+- **Authorization.** By default `GetAuthorizationToken` returns `Base64("AWS:floci")` plus a proxy endpoint, and the registry accepts any client, so any `aws ecr get-login-password | docker login` succeeds. See [Registry authentication](#registry-authentication) to require tokens.
 - **Pull through cache rule configuration.** Pull-through cache rule actions persist AWS-compatible rule metadata with account and Region isolation. A rule created without `upstreamRepositoryPrefix` reports `ROOT` only when its upstream is another ECR registry; for any other upstream the field is left out of the response, as AWS does. A rule stored by an earlier Floci release keeps the `ROOT` it was saved with until it is recreated. `UpdatePullThroughCacheRule` preserves fields omitted by the request and refreshes `updatedAt`. `ValidatePullThroughCacheRule` checks that the rule exists and reports it as valid; Floci does not contact the upstream registry or validate credentials. Rules do not proxy or cache images from the configured upstream registry.
 - **Registry settings.** The registry policy, replication configuration and scanning configuration are kept per account and Region and returned as written. Floci does not replicate or scan images, or evaluate the registry policy.
   - Each request is checked against the constraints of the ECR service model, vendored in `src/main/resources/aws/ecr-request-shapes.json` by `tools/aws/regen_ecr_shapes.py`: member types, required members, lengths and counts, patterns and enum values. A request outside them is `InvalidParameterException` in ECR's form, `Invalid parameter at '<member>' failed to satisfy constraint: '<rule>'`.
@@ -110,6 +110,23 @@ returns with `imageStatus` `ACTIVE`, the status AWS gives an image in standard s
 - **Upgrade from direct registry access.** Floci recreates an older backing container with the same volume and a loopback-only port binding. Repositories written through the former direct endpoint retain their physical paths and map to the default account and Region; their returned URI moves to port `4566`.
 - **Lambda, ECS and EMR Serverless integration.** Image-backed Lambda functions (`PackageType=Image`), ECS task containers and the custom images of EMR Serverless applications (in its `docker` runner mode) reference the same loopback `repositoryUri`. Floci rewrites real-AWS-shaped `<account>.dkr.ecr.<region>.amazonaws.com/...` URIs to the loopback registry at pull time, path style on `localhost` (`localhost:<flociPort>/<account>/<region>/<repo>`) in either URI style and with or without TLS, an address a Linux Docker daemon pulls from over plain HTTP. On Docker Desktop the rewrite is `<account>.dkr.ecr.<region>.localhost:<flociPort>/<repo>` instead: Desktop's daemon runs in a VM and dials `localhost` there, where a host port Docker chose for Floci is not bound, while it sends `*.localhost` through its host proxy to the port Floci publishes. Floci asks the daemon once whether it is Docker Desktop. CDK's `DockerImageFunction` (which generates AWS-shaped URIs in CloudFormation templates) works without any user-side rewriting. With `FLOCI_DOCKER_IMAGE_REGISTRY_BASE` set, the rewritten reference, and a loopback `repositoryUri` named directly, are still pulled from Floci's registry: the base goes in front of the images a mirror holds, never of one on `localhost`.
 - **Locally built images win.** An AWS-shaped URI that names an image already present on the Docker daemon is used as-is instead of being rewritten (`FLOCI_SERVICES_ECR_PREFER_LOCAL_IMAGES`, default `true`). Build the image under the exact URI your function or task definition declares (`docker build -t <account>.dkr.ecr.<region>.amazonaws.com/<repo>:<tag> .`) and it runs without a push to the emulated registry, and without the registry container being started. The check uses the reference Floci would launch, so with `FLOCI_DOCKER_IMAGE_REGISTRY_BASE` set the image must be present as `<base>/<account>.dkr.ecr.<region>.amazonaws.com/<repo>:<tag>`.
+
+## Registry authentication
+
+Set `FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED=true` to make the registry authenticate its clients as ECR does
+([Private registry authentication](https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html),
+[GetAuthorizationToken](https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetAuthorizationToken.html)):
+
+- `GetAuthorizationToken` issues each caller a token of its own: `Base64("AWS:<password>")`, valid 12 hours (`expiresAt`), in the Region of the signed request. The password is opaque and names the IAM caller whose credentials signed the request, so every registry request made with it is that caller's.
+- A registry request without credentials gets ECR's challenge: `401`, `WWW-Authenticate: Basic realm="<scheme>://<registry host>/",service="ecr.amazonaws.com"` and the body `Not Authorized`. Docker then presents the credentials `docker login` stored.
+- Credentials that are not a token Floci issued answer `400 Bad Request`, which `docker login` reports as `login attempt to .../v2/ failed with status: 400 Bad Request`.
+- An expired token answers `403` with `{"errors":[{"code":"DENIED","message":"Your authorization token has expired. Reauthenticate and try again."}]}` and no challenge.
+- A token used on a registry of another Region answers `403`: regional tokens "cannot be used across regions".
+- A token is not a permission: IAM and repository policies are not evaluated for registry requests.
+
+Floci's own pulls of the images it runs (image-backed Lambda functions, ECS tasks, EMR Serverless custom images) present a credential Floci holds, so they keep working. Not covered yet with the setting on: the EKS nodes' registry mirror sends no credentials, so a node cannot pull from Floci's registry, and the `GetDownloadUrlForLayer` URL needs a token like any registry request.
+
+Tokens are signed with a key Floci generates at startup: a token issued before a restart is refused afterwards (`400`), and `docker login` has to be run again.
 
 ## Lifecycle policies
 
@@ -192,6 +209,7 @@ Every ECR call, the ones IAM enforcement refuses included, is recorded in CloudT
 | `FLOCI_SERVICES_ECR_TLS_URI` | `false` | Report `localhost.floci.io` registry addresses and an HTTPS login endpoint when global `FLOCI_TLS_ENABLED` is also `true` |
 | `FLOCI_SERVICES_ECR_PREFER_LOCAL_IMAGES` | `true` | Use an AWS-shaped ECR image URI as-is when the Docker daemon already has that image, instead of rewriting it to the loopback registry |
 | `FLOCI_SERVICES_ECR_TLS_ENABLED` | `false` | Reserved for future ACM-backed TLS |
+| `FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED` | `false` | Require registry requests to present a `GetAuthorizationToken` token, one per IAM caller (see [Registry authentication](#registry-authentication)) |
 
 When Docker reports the chosen registry port as already in use, for example by another emulator on the same daemon, Floci tries the next free port in the range. When no port in the range is free, startup fails and the error names the ports Docker refused. Any other startup error, such as an unreachable Docker daemon or a failed image pull, fails at once.
 
@@ -338,7 +356,7 @@ Repository repo = ecr.createRepository(req -> req.repositoryName("floci-it/app")
 GetAuthorizationTokenResponse auth = ecr.getAuthorizationToken();
 AuthorizationData data = auth.authorizationData().get(0);
 String decoded = new String(Base64.getDecoder().decode(data.authorizationToken()));
-// decoded = "AWS:floci" → pipe to `docker login --username AWS --password-stdin <proxyEndpoint>`
+// decoded = "AWS:floci" (or "AWS:<token>" with registry authentication on) → pipe to `docker login --username AWS --password-stdin <proxyEndpoint>`
 
 // List images after a docker push
 ListImagesResponse images = ecr.listImages(req -> req.repositoryName("floci-it/app"));

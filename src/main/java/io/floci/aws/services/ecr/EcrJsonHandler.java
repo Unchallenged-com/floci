@@ -15,6 +15,7 @@ import io.floci.aws.services.ecr.model.PullThroughCacheRule;
 import io.floci.aws.services.ecr.model.RegistrySettings;
 import io.floci.aws.services.ecr.model.Repository;
 import io.floci.aws.services.ecr.model.RepositoryCreationTemplate;
+import io.floci.aws.services.ecr.registry.EcrRegistryTokens;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
@@ -41,11 +42,17 @@ public class EcrJsonHandler {
 
     private final EcrService service;
     private final ObjectMapper objectMapper;
+    private final EcrRegistryTokens registryTokens;
+
+    public EcrJsonHandler(EcrService service, ObjectMapper objectMapper) {
+        this(service, objectMapper, null);
+    }
 
     @Inject
-    public EcrJsonHandler(EcrService service, ObjectMapper objectMapper) {
+    public EcrJsonHandler(EcrService service, ObjectMapper objectMapper, EcrRegistryTokens registryTokens) {
         this.service = service;
         this.objectMapper = objectMapper;
+        this.registryTokens = registryTokens;
     }
 
     /** The actions whose requests are checked against the vendored model constraints first. */
@@ -331,6 +338,9 @@ public class EcrJsonHandler {
 
     private Response handleGetAuthorizationToken(JsonNode request) {
         AuthorizationData data = service.getAuthorizationToken();
+        if (registryTokens != null && registryTokens.enabled()) {
+            data = registryTokens.issue(data.getProxyEndpoint());
+        }
         ObjectNode response = objectMapper.createObjectNode();
         ArrayNode arr = objectMapper.createArrayNode();
         ObjectNode entry = objectMapper.createObjectNode();

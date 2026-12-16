@@ -11,6 +11,7 @@ import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.PullResponseItem;
 import io.floci.aws.config.EmulatorConfig;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
@@ -48,6 +49,7 @@ public class ImageCacheService implements ImageProvider {
 
     private final DockerClient dockerClient;
     private final List<EmulatorConfig.DockerConfig.RegistryCredential> registryCredentials;
+    private final Iterable<RegistryCredentialSource> credentialSources;
     // floci.docker.image-pull-timeout-seconds: how long each pull attempt may take.
     private final int pullTimeoutSeconds;
     private final Map<ImageKey, String> resolvedImages = new ConcurrentHashMap<>();
@@ -55,10 +57,21 @@ public class ImageCacheService implements ImageProvider {
     private final ConcurrentHashMap<String, Object> locks = new ConcurrentHashMap<>();
     private volatile String daemonPlatform;
 
-    @Inject
     public ImageCacheService(DockerClient dockerClient, EmulatorConfig config) {
+        this(dockerClient, config, List.of());
+    }
+
+    @Inject
+    public ImageCacheService(DockerClient dockerClient, EmulatorConfig config,
+                             Instance<RegistryCredentialSource> credentialSources) {
+        this(dockerClient, config, (Iterable<RegistryCredentialSource>) credentialSources);
+    }
+
+    private ImageCacheService(DockerClient dockerClient, EmulatorConfig config,
+                              Iterable<RegistryCredentialSource> credentialSources) {
         this.dockerClient = dockerClient;
         this.registryCredentials = config.docker().registryCredentials();
+        this.credentialSources = credentialSources;
         this.pullTimeoutSeconds = DockerClientProducer.validateImagePullTimeoutSeconds(
                 config.docker().imagePullTimeoutSeconds());
     }
@@ -394,7 +407,8 @@ public class ImageCacheService implements ImageProvider {
     }
 
     /**
-     * The explicit credentials configured for the image's registry, or null when none match. Null,
+     * The explicit credentials configured for the image's registry, else those Floci holds for a registry it serves
+     * itself ({@link RegistryCredentialSource}), or null when none match. Null,
      * not an empty {@link AuthConfig}, so docker-java falls back to the Docker config file
      * ({@code floci.docker.docker-config-path}) and then to an anonymous pull; an empty AuthConfig
      * would override that lookup.
@@ -408,6 +422,12 @@ public class ImageCacheService implements ImageProvider {
                         .withUsername(cred.username())
                         .withPassword(cred.password())
                         .withRegistryAddress(cred.server());
+            }
+        }
+        for (RegistryCredentialSource source : credentialSources) {
+            Optional<AuthConfig> own = source.credentialFor(host);
+            if (own.isPresent()) {
+                return own.get();
             }
         }
         return null;
