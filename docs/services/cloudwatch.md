@@ -612,6 +612,8 @@ Lambda publishes the records its destinations and dead-letter queues refused und
 minute; see [Lambda delivery failure metrics](lambda.md#delivery-failure-metrics).
 SNS publishes the notifications it moved, or failed to move, to subscription dead-letter queues under
 `AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
+EventBridge Scheduler publishes its dead-letter queue deliveries under `AWS/Scheduler` once a minute; see
+[Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
@@ -625,7 +627,7 @@ whole: about 500 bytes of JSON each in `cwmetrics.json`. Services that publish t
 fill it without a `PutMetricData` call: an active SQS queue adds 8 to 11 datapoints a minute.
 
 Floci therefore keeps at most 100,000 datapoints per account in each namespace it publishes
-itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda` and `AWS/SNS`
+itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda`, `AWS/SNS` and `AWS/Scheduler`
 (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
 Once a minute, an account holding more than that in one of those namespaces loses its oldest
 datapoints there, by datapoint timestamp and whichever metrics they belong to, until nine tenths

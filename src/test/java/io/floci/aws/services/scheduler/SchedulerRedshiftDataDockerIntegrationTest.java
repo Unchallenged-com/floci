@@ -150,7 +150,8 @@ class SchedulerRedshiftDataDockerIntegrationTest {
         SchedulerService scopedSchedulerService = mock(SchedulerService.class);
         when(scopedSchedulerService.listAllSchedules()).thenReturn(List.of(schedule));
         ScheduleDispatcher dispatcher = new ScheduleDispatcher(
-                scopedSchedulerService, scheduleInvoker, sqsService, config, new RegionResolver(config));
+                scopedSchedulerService, scheduleInvoker, sqsService, SchedulerDeadLetterMetrics.disabled(), config,
+                new RegionResolver(config));
         testDispatchers.add(dispatcher);
         return dispatcher;
     }
