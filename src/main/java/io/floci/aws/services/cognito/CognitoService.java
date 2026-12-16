@@ -5321,6 +5321,24 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 .orElse(false);
     }
 
+    /**
+     * True when {@code refreshToken}, issued to the app client {@code clientId}, is still live: its session is not
+     * revoked, and no rotation replaced it. Read for a CloudTrail record.
+     */
+    boolean isLiveRefreshToken(String refreshToken, String clientId) {
+        String[] parts = refreshToken == null ? null : parseRefreshToken(refreshToken);
+        if (parts == null || !parts[2].equals(clientId)) {
+            return false;
+        }
+        boolean revoked = revokedTokenStore.get(revokedTokenKey(parts[0], parts[4]))
+                .map(info -> !info.isExpired())
+                .orElse(false);
+        String presented = sha256Hex(refreshToken);
+        return !revoked && refreshTokenRotationStore.get(refreshTokenRotationKey(parts[0], parts[4]))
+                .map(state -> presented.equals(state.getCurrentTokenHash()))
+                .orElse(true);
+    }
+
     private static boolean isRetry(RefreshTokenRotation state, String presentedHash, long now) {
         return presentedHash.equals(state.getPreviousTokenHash()) && now < state.getPreviousValidUntil();
     }

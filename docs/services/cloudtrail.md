@@ -476,7 +476,9 @@ AWS's Service Reference does not publish.
 - "Amazon Cognito records `UserSub` but not `UserName` in CloudTrail logs for requests that are specific to a user":
   `"additionalEventData": {"sub": ...}` names the user a call names by its username and pool or app client, its access
   token, or a refresh token issued to its app client, when that user exists, failed calls included; an
-  `AdminCreateUser`'s or a `SignUp`'s is the user it creates.
+  `AdminCreateUser`'s or a `SignUp`'s is the user it creates. A `RevokeToken`'s names it only when the call succeeds
+  on a live token, the current token of a session not revoked yet: none for a token that rotation replaced, for one
+  already revoked, or for a refused call, as 2026 records write them.
 - On an app client that rotates refresh tokens, a `GetTokensFromRefreshToken` retried within the grace period adds
   `"refreshTokenRotationRetry": "true"` to `additionalEventData`, and one refused with `RefreshTokenReuseException`
   adds `"refreshTokenReuseDetected": "true"`, as 2026 records write them.

@@ -199,6 +199,46 @@ class CognitoCloudTrailIntegrationTest {
                 equalTo("{\"sub\":\"" + sub + "\",\"refreshTokenReuseDetected\":\"true\"}"));
     }
 
+    /**
+     * As 2026 records of RevokeToken write them: the user's sub only when the token revoked was live, the current
+     * token of a session not revoked yet; none for a token rotation had replaced, for one already revoked, and
+     * for a refused call.
+     */
+    @Test
+    void revokeTokenNamesTheUserOnlyWhenTheTokenWasLive() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-cognito-logs-" + suffix;
+        startTrail(ACCOUNT, "ct-cognito-" + suffix, logs);
+        String pool = cognito(ACCOUNT, "CreateUserPool", "{\"PoolName\": \"ct-pool-" + suffix + "\"}")
+                .statusCode(200).extract().jsonPath().getString("UserPool.Id");
+        cleanup.register(() -> cognito(ACCOUNT, "DeleteUserPool", "{\"UserPoolId\": \"" + pool + "\"}"));
+        String rotating = client(pool, "rotating", "\"RefreshTokenRotation\": {\"Feature\": \"ENABLED\"}");
+        String plain = client(pool, "plain", "\"EnableTokenRevocation\": true");
+        String unrevocable = client(pool, "unrevocable", "\"EnableTokenRevocation\": false");
+        String user = "ct-user-" + suffix;
+        cognito(ACCOUNT, "AdminCreateUser", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\", \"MessageAction\": \"SUPPRESS\"}").statusCode(200);
+        cognito(ACCOUNT, "AdminSetUserPassword", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\", \"Password\": \"" + PASSWORD + "\", \"Permanent\": true}").statusCode(200);
+        String sub = cognito(ACCOUNT, "AdminGetUser", "{\"UserPoolId\": \"" + pool + "\", \"Username\": \"" + user
+                + "\"}").statusCode(200).extract().jsonPath().getString("UserAttributes.find { it.Name == 'sub' }.Value");
+
+        String rotatedOut = signIn(rotating, user);
+        refresh(rotating, rotatedOut).statusCode(200);
+        revoke(rotating, rotatedOut).statusCode(200);
+        String live = signIn(plain, user);
+        revoke(plain, live).statusCode(200);
+        revoke(plain, live).statusCode(200);
+        revoke(unrevocable, signIn(unrevocable, user)).statusCode(400);
+
+        List<JsonNode> revokes = cognitoRecords(ACCOUNT, logs, null, null, null).stream()
+                .filter(record -> "RevokeToken".equals(record.path("eventName").asString()))
+                .toList();
+        assertThat(subsOf(revokes, rotating), equalTo(List.of("")));
+        assertThat(subsOf(revokes, plain), containsInAnyOrder(sub, ""));
+        assertThat(subsOf(revokes, unrevocable), equalTo(List.of("")));
+    }
+
     @Test
     void aCallIamEnforcementRefusesIsRecordedWithoutItsParameters() throws IOException {
         String account = "6614" + String.format("%08d", (int) (Math.random() * 100_000_000));
@@ -236,6 +276,30 @@ class CognitoCloudTrailIntegrationTest {
 
     private ValidatableResponse cognito(String accessKeyId, String action, String body) {
         return send(given().header("Authorization", auth(accessKeyId, "cognito-idp")), action, body);
+    }
+
+    private String client(String pool, String name, String settings) {
+        return cognito(ACCOUNT, "CreateUserPoolClient", "{\"UserPoolId\": \"" + pool + "\", \"ClientName\": \""
+                + name + "\", \"ExplicitAuthFlows\": [\"ALLOW_USER_PASSWORD_AUTH\"], " + settings + "}")
+                .statusCode(200).extract().jsonPath().getString("UserPoolClient.ClientId");
+    }
+
+    private String signIn(String client, String user) {
+        return unsigned("InitiateAuth", "{\"AuthFlow\": \"USER_PASSWORD_AUTH\", \"ClientId\": \"" + client
+                + "\", \"AuthParameters\": {\"USERNAME\": \"" + user + "\", \"PASSWORD\": \"" + PASSWORD
+                + "\"}}").statusCode(200).extract().jsonPath().getString("AuthenticationResult.RefreshToken");
+    }
+
+    private ValidatableResponse revoke(String client, String token) {
+        return unsigned("RevokeToken", "{\"ClientId\": \"" + client + "\", \"Token\": \"" + token + "\"}");
+    }
+
+    /** The sub each record of a call made with {@code client} names, empty for a record naming none. */
+    private static List<String> subsOf(List<JsonNode> records, String client) {
+        return records.stream()
+                .filter(record -> client.equals(record.path("requestParameters").path("clientId").asString("")))
+                .map(record -> record.path("additionalEventData").path("sub").asString(""))
+                .toList();
     }
 
     private ValidatableResponse refresh(String client, String refreshToken) {
