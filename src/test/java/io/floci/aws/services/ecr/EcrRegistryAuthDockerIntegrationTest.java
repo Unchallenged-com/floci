@@ -254,6 +254,47 @@ class EcrRegistryAuthDockerIntegrationTest {
         assertThat(otherLayer.asString(), containsString("<Code>SignatureDoesNotMatch</Code>"));
     }
 
+    @Test
+    @Order(9)
+    void aLayerGetWithATokenIsRedirectedToTheLayersPresignedUrl() {
+        byte[] layer = "a layer the registry redirects to".getBytes(StandardCharsets.UTF_8);
+        String digest = "sha256:" + Digests.sha256Hex(layer);
+        String host = ACCOUNT + ".dkr.ecr." + REGION + ".localhost:" + RestAssured.port;
+        String token = token(pusher).authorizationToken();
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+                .addHeader("Authorization", "Basic " + token).build();
+        try {
+            EcrTestImages.uploadBlob(host, repository, digest, layer);
+        } finally {
+            RestAssured.requestSpecification = null;
+        }
+
+        Response redirected = given().header("Host", host).header("Authorization", "Basic " + token)
+                .redirects().follow(false).get("/v2/" + repository + "/blobs/" + digest);
+
+        assertEquals(307, redirected.statusCode());
+        assertEquals("registry/2.0", redirected.header("Docker-Distribution-API-Version"));
+        URI location = URI.create(redirected.header("Location"));
+        assertEquals("http", location.getScheme());
+        assertEquals(host, location.getRawAuthority());
+        assertEquals("/v2/" + repository + "/blobs/" + digest, location.getPath());
+        assertThat(location.getRawQuery(), containsString("X-Amz-Expires=3600"));
+        assertThat(location.getRawQuery(), containsString("X-Amz-Signature="));
+        Response fetched = given().header("Host", host).urlEncodingEnabled(false)
+                .get(location.getRawPath() + "?" + location.getRawQuery());
+        assertEquals(200, fetched.statusCode());
+        assertArrayEquals(layer, fetched.asByteArray());
+        // A client that keeps its header on a redirect to the same host still gets the layer once.
+        Response fetchedWithToken = given().header("Host", host).header("Authorization", "Basic " + token)
+                .urlEncodingEnabled(false).redirects().follow(false)
+                .get(location.getRawPath() + "?" + location.getRawQuery());
+        assertEquals(200, fetchedWithToken.statusCode());
+        assertArrayEquals(layer, fetchedWithToken.asByteArray());
+        Response missing = given().header("Host", host).header("Authorization", "Basic " + token)
+                .redirects().follow(false).get("/v2/" + repository + "/blobs/sha256:" + "0".repeat(64));
+        assertEquals(404, missing.statusCode());
+    }
+
     private AuthorizationData token(SignedIamUsers.User user) {
         try (EcrClient client = AwsTestClients.create(EcrClient.builder(), user.accessKeyId(),
                 user.secretAccessKey(), Region.US_EAST_1)) {
