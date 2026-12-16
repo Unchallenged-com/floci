@@ -950,19 +950,19 @@ public class PipesPoller implements Resettable {
     /**
      * Runs the pipe enrichment once over the filtered batch and forwards its response to the target.
      * The enrichment Lambda receives the events as a bare JSON array; a null/empty enrichment response
-     * skips the target (AWS behavior) while the batch still counts as delivered. A failure sends the
-     * batch to the DLQ. Returns whether the batch is disposed of, so SQS can delete its messages. A
-     * DynamoDB stream source goes through {@link #tryDeliverStreamBatch} instead, under its retry policy.
+     * skips the target (AWS behavior) while the batch still counts as delivered. Returns whether the
+     * batch was delivered, so SQS can delete its messages; a failed batch stays on the queue, under its
+     * redrive policy. A DynamoDB stream source goes through {@link #tryDeliverStreamBatch} instead, under
+     * its retry policy.
      */
     private boolean deliverEnrichedBatch(Pipe pipe, List<JsonNode> filtered, String region) {
-        String eventsArray = bareArray(filtered);
         try {
-            enrichAndDeliver(pipe, eventsArray, region);
+            enrichAndDeliver(pipe, bareArray(filtered), region);
             return true;
         } catch (Exception e) {
             LOG.warnv("Pipe {0}: enriched delivery failed: {1} ({2})",
                     pipe.getName(), e.getMessage(), e.getClass().getSimpleName());
-            return sendToDeadLetterQueue(pipe, eventsArray, region);
+            return false;
         }
     }
 
@@ -1059,12 +1059,16 @@ public class PipesPoller implements Resettable {
         }
     }
 
+    /**
+     * The pipe's dead-letter queue: only a Kinesis or DynamoDB stream source has one. An SQS source has none, and
+     * its failed messages go back to the queue, whose own redrive policy applies.
+     */
     private String getDlqArn(Pipe pipe) {
         JsonNode sp = pipe.getSourceParameters();
         if (sp == null) {
             return null;
         }
-        for (String key : List.of("SqsQueueParameters", "KinesisStreamParameters", "DynamoDBStreamParameters")) {
+        for (String key : List.of("KinesisStreamParameters", "DynamoDBStreamParameters")) {
             JsonNode dlq = sp.path(key).path("DeadLetterConfig").path("Arn");
             if (!dlq.isMissingNode() && dlq.isString()) {
                 return JsonNodes.asText(dlq);

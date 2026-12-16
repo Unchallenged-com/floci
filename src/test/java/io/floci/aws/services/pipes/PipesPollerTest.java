@@ -312,7 +312,7 @@ class PipesPollerTest {
     }
 
     @Test
-    void pollSqs_aRecordTheTargetRefusesGoesToADeadLetterTopic() throws Exception {
+    void pollSqs_aRecordTheTargetRefusesStaysOnTheQueueWhateverItsDeadLetterConfig() throws Exception {
         String topic = "arn:aws:sns:us-east-1:000000000000:pipe-dlq-topic";
         Message message = new Message("{\"n\":1}");
         message.setMessageId("m1");
@@ -323,9 +323,9 @@ class PipesPollerTest {
 
         poller.pollSqs(pipe, "us-east-1");
 
-        verify(targetInvoker).publishDeadLetter(eq(topic), contains("\"messageId\":\"m1\""), eq("us-east-1"));
+        verify(targetInvoker, never()).publishDeadLetter(anyString(), anyString(), anyString());
         verify(sqsService, never()).sendMessage(anyString(), anyString(), anyInt(), anyString());
-        verify(sqsService).deleteMessageInBatch(anyString(), eq("rh1"), eq("us-east-1"));
+        verify(sqsService, never()).deleteMessageInBatch(anyString(), anyString(), anyString());
     }
 
     private Pipe sqsDeliveryPipe(Message message) {
