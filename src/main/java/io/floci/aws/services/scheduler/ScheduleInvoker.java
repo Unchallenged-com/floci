@@ -48,7 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
 /**
  * Delivers an EventBridge Scheduler target invocation to the underlying service.
@@ -461,12 +461,13 @@ public class ScheduleInvoker {
 
     /**
      * With a role IAM holds, sends a message to a queue of {@code queueAccount} with {@code send}, which answers
-     * SendMessage's answer, in a session of the role ({@link ScheduleRoleSessions}), and records its
-     * {@code SendMessage}, {@code request} being the request Scheduler makes, as that session's data event. Without
-     * one, sends nothing and answers false, for the caller to send it as before, unrecorded.
+     * SendMessage's answer or throws what SQS refuses it with, in a session of the role ({@link ScheduleRoleSessions}),
+     * and records its {@code SendMessage}, {@code request} being the request Scheduler sends, as that session's data
+     * event: answered, or failed with the refusal, which fails the delivery. Without one, sends nothing and answers
+     * false, for the caller to send it as before, unrecorded.
      */
     private boolean sendInRoleSession(String roleArn, String queueAccount, String region, JsonNode request,
-                                      Callable<JsonNode> send) {
+                                      Supplier<JsonNode> send) {
         Optional<ServiceRoleSessions.Session> session = sqsCloudTrailEvents == null
                 ? Optional.empty() : roleSession(roleArn, region);
         if (session.isEmpty()) {
@@ -476,14 +477,10 @@ public class ScheduleInvoker {
             RequestScopes.runOnBehalf(queueAccount, region, session.get().caller(), () -> {
                 JsonNode answer;
                 try {
-                    answer = send.call();
+                    answer = send.get();
                 } catch (AwsException e) {
                     sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, null, e);
                     throw e;
-                } catch (RuntimeException e) {
-                    throw e;
-                } catch (Exception e) {
-                    throw new IllegalStateException(e);
                 }
                 sqsCloudTrailEvents.recordInProcess("SendMessage", request, region, answer, null);
             });
@@ -586,8 +583,8 @@ public class ScheduleInvoker {
                 binaryValuesAsText(request.get("MessageSystemAttributes"));
                 String queueAccount = queueUrl == null ? null : SqsService.queueAccount(queueUrl);
                 if (!sendInRoleSession(principal, queueAccount != null ? queueAccount : scheduleAccountId, region,
-                        params, () -> (JsonNode) sqsJson.handle("SendMessage", request, region).getEntity())) {
-                    sendThroughSqsJson(request, region, scheduleAccountId);
+                        request, () -> sqsJson.sendMessage(request, region))) {
+                    RequestScopes.callAs(scheduleAccountId, region, () -> sqsJson.sendMessage(request, region));
                 }
                 LOG.debugv("Scheduler delivered to SQS (universal target): {0}", queueUrl);
             }
@@ -639,15 +636,6 @@ public class ScheduleInvoker {
         }
     }
 
-    private void sendThroughSqsJson(JsonNode request, String region, String accountId) {
-        try {
-            RequestScopes.callAsChecked(accountId, region, () -> sqsJson.handle("SendMessage", request, region));
-        } catch (RuntimeException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);

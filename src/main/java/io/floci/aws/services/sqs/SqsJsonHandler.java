@@ -286,6 +286,14 @@ public class SqsJsonHandler {
     }
 
     private Response handleSendMessage(JsonNode request, String region) {
+        return Response.ok(sendMessage(request, region)).build();
+    }
+
+    /**
+     * Sends the message of the JSON protocol's {@code SendMessage} {@code request} and returns its answer, as a
+     * service sending one in process does; a request SQS refuses throws its {@link AwsException}.
+     */
+    public ObjectNode sendMessage(JsonNode request, String region) {
         String queueUrl = JsonNodes.asText(request.path("QueueUrl"), null);
         sqsService.requireQueue(queueUrl, region);
         if (hasListValues(request)) {
@@ -309,7 +317,7 @@ public class SqsJsonHandler {
                 messageGroupId, messageDeduplicationId, messageAttributes, systemAttributes(request),
                 sqsService.resolveCallerSenderId(queueUrl), region);
 
-        return Response.ok(sendMessageAnswer(objectMapper, msg)).build();
+        return sendMessageAnswer(objectMapper, msg);
     }
 
     /** What SQS answers a {@code SendMessage} that sent {@code message} with, as its JSON protocol names it. */

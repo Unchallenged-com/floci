@@ -139,7 +139,9 @@ Each delivery to a target whose `RoleArn` IAM holds opens a session of that role
 records, named by 32 hexadecimal digits, the same for every schedule with the role
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
 The calls Floci records are recorded as that session's: an ECS target's `RunTask`, and the `SendMessage` data event
-of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target. The other targets' calls are made as before
+of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target, with the request as sent; a `SendMessage` SQS
+refuses is recorded as failed, and the delivery fails as any refused request does (Retries and dead-letter queues).
+The other targets' calls are made as before
 and not recorded: Lambda's `Invoke`, SNS's `Publish` and EventBridge's `PutEvents` are data events Floci does not
 record, and neither are Step Functions' `StartExecution` and the Redshift Data API's calls. A target whose role IAM
 does not hold opens no session and is called as before, unrecorded.
