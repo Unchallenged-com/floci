@@ -611,8 +611,8 @@ minute; see [EventBridge CloudWatch Metrics](eventbridge.md#cloudwatch-metrics).
 Lambda publishes its invocation, error and dropped-event counts, and the records its destinations and
 dead-letter queues refused, under `AWS/Lambda` once a minute; see
 [Lambda CloudWatch metrics](lambda.md#cloudwatch-metrics).
-SNS publishes the notifications it moved, or failed to move, to subscription dead-letter queues under
-`AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
+SNS publishes the notifications it delivered or failed to deliver, and those it moved, or failed to move, to
+subscription dead-letter queues under `AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
 EventBridge Scheduler publishes its dead-letter queue deliveries under `AWS/Scheduler` once a minute; see
 [Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
 EventBridge Pipes publishes its pipes' execution metrics under `AWS/EventBridge/Pipes` once a minute; see

@@ -1,5 +1,6 @@
 package io.floci.aws.services.sns;
 
+import io.floci.aws.services.cloudwatch.metrics.EndedMinuteTicks;
 import io.floci.aws.testing.AwsTestClients;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -30,7 +31,7 @@ class SnsDeadLetterMetricsIntegrationTest {
     private static final String MISSING_QUEUE_ARN = "arn:aws:sqs:us-east-1:000000000000:sns-metrics-missing";
 
     @Inject
-    SnsDeadLetterMetrics metrics;
+    SnsMetrics metrics;
 
     @Test
     void deadLetterQueueOutcomesAreCountedOnTheTopic() {
@@ -71,7 +72,7 @@ class SnsDeadLetterMetricsIntegrationTest {
      * scheduler ran meanwhile has published its share already; the sums cover both.
      */
     private void publishTheEndedMinute() {
-        metrics.publish(Instant.now().plusSeconds(30));
+        metrics.publish(EndedMinuteTicks.next());
     }
 
     private static String queueArn(SqsClient sqs, String name) {
