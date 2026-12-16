@@ -5,6 +5,7 @@ import io.floci.aws.core.common.AwsException;
 import io.floci.aws.services.ecr.EcrService;
 import io.floci.aws.testing.ParallelLocks;
 import io.floci.aws.testutil.FreePorts;
+import io.floci.core.storage.InMemoryStorage;
 import io.vertx.core.Context;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
@@ -1220,7 +1221,7 @@ class EcrRegistryDataPlaneTest {
 
         Router router = Router.router(vertx);
         new EcrRegistryDataPlane(registryManager, ecrService, config, vertx,
-                new EcrRegistryTokens(config, null, null, registryManager)).register(router);
+                new EcrRegistryTokens(config, null, null, registryManager, new InMemoryStorage<>())).register(router);
         return vertx.createHttpServer().requestHandler(router)
                 .listen(0, "127.0.0.1")
                 .toCompletionStage().toCompletableFuture().get(2, TimeUnit.SECONDS);
