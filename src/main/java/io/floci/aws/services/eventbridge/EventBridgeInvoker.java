@@ -559,7 +559,7 @@ public class EventBridgeInvoker {
         }
         JsonNode node = extractNode(value, eventJson);
         if (node.isMissingNode() || node.isNull() || node.isContainer()) {
-            throw new AwsException("InvalidParameterException", "The HTTP parameter " + value
+            throw new AwsException("ValidationException", "The target parameter " + value
                     + " does not resolve to a string, number or boolean of the event.", 400);
         }
         return JsonNodes.asText(node);
