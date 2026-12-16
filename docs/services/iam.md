@@ -5044,6 +5044,10 @@ floci populates:
   over TLS, as CDK's `enforceSSL`
   writes one for a bucket, a queue or a topic, refuses every plain HTTP request while enforcement is
   on, as AWS refuses it; call Floci over HTTPS ([TLS](../configuration/tls.md)) to keep such a policy.
+  Behind a reverse proxy that terminates TLS and that Quarkus's proxy settings trust (those
+  [CloudTrail](cloudtrail.md#source-address) gives for the source address), it is the scheme the proxy
+  forwards in `X-Forwarded-Proto`, never one a client writes itself. The proxy must set that header to
+  the scheme its own client used, or every request it passes on is `false`.
 - `aws:referer`: the `Referer` header the client sent, when it sent one. The guide says "The aws:referer
   request context value is provided by the caller in an HTTP header" and "The Referer header is
   included in a web browser request when you select a link on a web page". A key whose entry names its
