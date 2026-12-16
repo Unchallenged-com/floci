@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -33,7 +34,12 @@ import java.util.function.Supplier;
  * operations to CloudTrail as management events"
  * (https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html). Which calls, and which are read-only, is
  * the vendored {@code aws/sns-cloudtrail-events.json} ({@link CloudTrailEventCatalog}). {@code Publish} and
- * {@code PublishBatch} are data events, which this does not record.
+ * {@code PublishBatch}, the data events of the {@code AWS::SNS::Topic} resource type, are recorded as data events
+ * ({@link CloudTrailService#emitDataEvent}) for the trails whose advanced selectors select the topic, as the guide's
+ * examples and records of 2026 show them: the request's members as for a management event, with
+ * {@code "message"}, {@code "subject"} and {@code "messageAttributes"} written
+ * {@code "HIDDEN_DUE_TO_SECURITY_REASONS"}, a batch entry's too; the answer's {@code messageId}, or a batch's
+ * {@code successful} and {@code failed} entries; and the topic in {@code resources}, a failed call's included.
  *
  * <p>A call is recorded under its own name, over either protocol Floci serves SNS on (Query, JSON), whether it
  * succeeds, fails or is refused:
@@ -72,6 +78,8 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
     /** What a record writes in place of the address an email subscription names. */
     private static final String REDACTED = "REDACTED";
     private static final String TOPIC_TYPE = "AWS::SNS::Topic";
+    /** The members a published message carries, which data events write {@link CloudTrailShapes#HIDDEN}. */
+    private static final List<String> MESSAGE_MEMBERS = List.of("message", "subject", "messageAttributes");
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -178,6 +186,10 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
     private void record(String action, String region, Read parameters, Read result, String errorCode,
                         String errorMessage) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
+        if (catalog.isDataEvent(action)) {
+            recordData(action, region, parameters, result, errorCode, errorMessage);
+            return;
+        }
         if (!catalog.isManagementEvent(action)) {
             return;
         }
@@ -201,6 +213,47 @@ public class SnsCloudTrailEvents implements ManagementEventSource {
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    private void recordData(String action, String region, Read parameters, Read result, String errorCode,
+                            String errorMessage) {
+        try {
+            CloudTrailShapes shapes = CloudTrailShapes.of(SERVICE);
+            ObjectNode requestParameters = parameters.from(shapes);
+            String topicArn = requestParameters == null ? null
+                    : JsonNodes.asText(requestParameters.path("topicArn"), null);
+            if (!AwsArnUtils.isArnFor(topicArn, SERVICE)) {
+                // A Publish to a phone number or a platform endpoint names no topic.
+                return;
+            }
+            hideMessage(requestParameters);
+            for (JsonNode entry : requestParameters.path("publishBatchRequestEntries")) {
+                if (entry instanceof ObjectNode message) {
+                    hideMessage(message);
+                }
+            }
+            ObjectNode answered = errorCode == null && result != null ? result.from(shapes) : null;
+            RoutingContext context = currentRequest.getCurrent();
+            HttpServerRequest request = context == null ? null : context.request();
+            String authorization = request == null ? null : request.getHeader("Authorization");
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
+                    accounts.extractAccessKeyId(authorization), requestParameters, answered, false,
+                    request == null ? null : RequestSourceAddress.of(request),
+                    request == null ? null : request.getHeader("User-Agent"), shapes.recordedErrorCode(errorCode),
+                    errorMessage, List.of(new CloudTrailService.DataEventResource(
+                            AwsArnUtils.accountOrDefault(topicArn, ""), TOPIC_TYPE, topicArn)), null));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    private static void hideMessage(ObjectNode message) {
+        for (String member : MESSAGE_MEMBERS) {
+            if (message.has(member)) {
+                message.put(member, CloudTrailShapes.HIDDEN);
+            }
         }
     }
 

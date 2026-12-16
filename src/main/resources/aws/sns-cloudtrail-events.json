@@ -47,6 +47,10 @@
     "UntagResource",
     "VerifySMSSandboxPhoneNumber"
   ],
+  "dataEvents": [
+    "Publish",
+    "PublishBatch"
+  ],
   "readOnlyActions": [
     "CheckIfPhoneNumberIsOptedOut",
     "GetDataProtectionPolicy",

@@ -53,6 +53,9 @@
     "UpdateFunctionEventInvokeConfig",
     "UpdateFunctionUrlConfig"
   ],
+  "dataEvents": [
+    "Invoke"
+  ],
   "readOnlyActions": [
     "GetAccountSettings",
     "GetAlias",

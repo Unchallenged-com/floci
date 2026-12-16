@@ -35,7 +35,7 @@ def build(subscribe: dict) -> dict:
                    check=cloudtrail.readable, subset=("Subscribe", "OptInPhoneNumber"))
 
 
-def test_only_the_management_events_are_vendored():
+def test_only_the_listed_operations_are_vendored():
     document = build(SUBSCRIBE)
     assert sorted(document["operations"]) == ["OptInPhoneNumber", "Subscribe"]
     assert "PublishInput" not in document["shapes"]
@@ -46,9 +46,9 @@ def test_a_phone_number_stays_sensitive():
     assert build(SUBSCRIBE)["shapes"]["PhoneNumber"] == {"type": "string", "sensitive": True}
 
 
-def test_the_data_events_are_not_listed():
-    assert "Publish" not in cloudtrail.OPERATIONS
-    assert "PublishBatch" not in cloudtrail.OPERATIONS
+def test_the_data_events_are_listed():
+    assert "Publish" in cloudtrail.OPERATIONS
+    assert "PublishBatch" in cloudtrail.OPERATIONS
 
 
 def test_a_member_renamed_on_the_wire_stops_the_generation():
