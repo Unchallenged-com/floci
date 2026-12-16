@@ -8,6 +8,7 @@ import io.floci.aws.services.eventbridgev2.model.RetainedEventV2;
 import io.floci.aws.services.eventbridgev2.model.SubscriberV2;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.stepfunctions.JsonataEvaluator;
 import io.floci.aws.testing.ManualClock;
@@ -66,7 +67,8 @@ class EventBridgeV2ReplayTest {
     void setUp() {
         SqsService sqsService = mock(SqsService.class);
         clock = new ManualClock(START);
-        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SnsService.class),
+        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SqsJsonHandler.class),
+                mock(SnsService.class),
                 mock(LambdaService.class), EventBridgeV2DeliveryFixture.config(), clock,
                 new JsonataEvaluator(MAPPER), EventBridgeV2DeliveryFixture.allowingRole(),
                 (duration, scope) -> {

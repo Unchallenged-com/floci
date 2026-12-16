@@ -3,8 +3,9 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3 data and management events, IAM and STS API calls
-and selected Secrets Manager management writes to the trail's destination bucket as gzipped JSON log files at the
+Floci emulates a CloudTrail trail's full life cycle and emits S3 data and management events, IAM and STS API calls,
+SQS control plane calls, Secrets Manager, KMS, CloudWatch Logs, Lambda and ECR API calls and some EC2 calls to the
+trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -260,22 +261,273 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
 - Not recorded yet: a refused or invalid `AssumeRoleWithSAML` or `AssumeRoleWithWebIdentity`, a successful
   `GetWebIdentityToken` (its refusals are recorded), and `GetDelegatedAccessToken`.
 
-## Management Write Coverage
+## SQS Coverage
 
-Successful Secrets Manager `PutSecretValue` and `UpdateSecret` API calls produce management
-records when a logging trail selects them. New trails include management events by default.
-Basic selectors honor `IncludeManagementEvents`, `ReadWriteType` (against each event's `readOnly`), and source exclusions.
-Advanced selectors evaluate `eventCategory`, `eventSource`, `eventName`, `readOnly`, `eventType`,
-and `userIdentity.arn`; unsupported fields do not match these records.
+The SQS calls CloudTrail records as management events are recorded, as the SQS Developer Guide
+[lists them](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html):
+`AddPermission`, `CancelMessageMoveTask`, `CreateQueue`, `DeleteQueue`, `ListMessageMoveTasks`, `PurgeQueue`,
+`RemovePermission`, `SetQueueAttributes`, `StartMessageMoveTask`, `TagQueue` and `UntagQueue`: one SQS ran, one SQS
+answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement refused. Each
+reaches the account's event history whether or not a trail records it.
 
-Records have `eventCategory: Management` and `managementEvent: true`; the Secrets Manager writes have `readOnly: false`.
-Sensitive secret values are omitted. Buffers and background S3 delivery retain the originating
-account, including when different accounts use the same trail name. Multi-region trails cover
-regions within their own partition.
+- `eventSource` is `sqs.amazonaws.com` and `awsRegion` the queue's Region.
+- `readOnly` is `true` for `ListMessageMoveTasks` only, the one of them AWS's service reference
+  ([`sqs.json`](https://servicereference.us-east-1.amazonaws.com/v1/sqs/sqs.json)) gives no Write, Permissions
+  management or Tagging access level, vendored in `sqs-cloudtrail-events.json` by `make cloudtrail-events-sync`.
+- `requestParameters` and `responseElements` hold the request's and the result's members, named with a lower first
+  letter as the guide's event example names them (`queueUrl`, `mD5OfMessageBody`), a map's keys as sent
+  (`"attributes": {"Policy": ...}`, `"tags": {"team": ...}`), typed as botocore's SQS model types them
+  (`sqs-cloudtrail-shapes.json`). `responseElements` is `{"queueUrl": ...}` for `CreateQueue`,
+  `{"taskHandle": ...}` for `StartMessageMoveTask`, and `null` for a call that answers nothing, for
+  `ListMessageMoveTasks` and for a failed call.
+- An error is recorded under its shape's name (`QueueDoesNotExist`), with SQS's message. A call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal
+  answers with.
+- `resources` names the queue a `CreateQueue` created, as
+  `[{"accountId": ..., "type": "AWS::SQS::Queue", "ARN": ...}]`, as a 2025 record of that call does. The other
+  records carry none: no record of them shows any.
 
-These writes also reach EventBridge's default bus in the request's account and region. See
-[Secrets Manager event delivery](secrets-manager.md#secret-write-events) for prerequisites,
-the secret-specific event pattern, and the limits of this coverage.
+Not recorded:
+
+- SQS data events (`SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, their batches,
+  `GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, `ListQueueTags`, `ListDeadLetterSourceQueues`), which AWS logs
+  only for a trail whose advanced event selectors select the `AWS::SQS::Queue` resource type.
+- A call made over SQS's Query protocol (`Action=CreateQueue` in a form body): botocore's SQS model no longer
+  carries that protocol's member names, so its request cannot be read as the model's members. A call IAM enforcement
+  refuses is recorded whichever protocol it uses.
+- A call another service makes for the caller, such as a Step Functions task or an API Gateway integration.
+
+## Secrets Manager Coverage
+
+Every Secrets Manager call is recorded as a management event, as CloudTrail
+["writes entries to your AWS CloudTrail log for all Secrets Manager operations"](https://docs.aws.amazon.com/secretsmanager/latest/userguide/cloudtrail_log_entries.html):
+one Secrets Manager ran, one it answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM
+enforcement refused.
+
+- `eventSource` is `secretsmanager.amazonaws.com` and `awsRegion` the request's Region.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`secretsmanager.json`](https://servicereference.us-east-1.amazonaws.com/v1/secretsmanager/secretsmanager.json))
+  gives no Write, Permissions management or Tagging access level: `BatchGetSecretValue`, `DescribeSecret`,
+  `GetRandomPassword`, `GetResourcePolicy`, `GetSecretValue`, `ListSecretVersionIds` and `ListSecrets`, vendored in
+  `secretsmanager-cloudtrail-events.json` by `make cloudtrail-events-sync`.
+- `requestParameters` and `responseElements` hold the request's and the result's members, named with a lower first
+  letter (`secretId`, `filters: [{"key": ..., "values": [...]}]`), typed as botocore's Secrets Manager model types
+  them (`"maxResults": 100`, `secretsmanager-cloudtrail-shapes.json`). The members the model marks sensitive are left
+  out, as the API Reference says of `SecretString` and `SecretBinary`: "the service does not include it in AWS
+  CloudTrail log entries". The secret's ARN is `arn`, as CloudTrail has written it since February 2024 (it was
+  `aRN` before). `responseElements` is `null` for a read-only call, for a call that answers nothing and for a failed
+  one.
+- `BatchGetSecretValue` is recorded as one `BatchGetSecretValue` event, not one `GetSecretValue` event per secret.
+- `resources` names the secret as `[{"accountId": ..., "type": "AWS::SecretsManager::Secret", "ARN": ...}]` when the
+  request names it by its full ARN, on `DeleteSecret`, `DescribeSecret`, `GetResourcePolicy`, `GetSecretValue` and
+  `PutSecretValue`, and on a `DescribeSecret` that failed with `ResourceNotFoundException`, as records of those calls
+  from July 2026 do. Every one of those records names the secret by its full ARN, so a call that names it by its name
+  carries none, nor does any other call (`CreateSecret`, `ListSecrets` and `BatchGetSecretValue` records carry none).
+- An error is recorded under its code (`ResourceNotFoundException`), with Secrets Manager's message. A call IAM
+  enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal
+  answers with.
+
+Its records reach EventBridge as every other record does ([EventBridge delivery](#eventbridge-delivery)).
+
+A call another service makes to Secrets Manager for the caller, such as an API Gateway integration or a Step Functions
+task, is recorded too, without the `invokedBy` that names that service on AWS. A timestamp in `responseElements`
+(`deletionDate`) is written in epoch seconds, as Secrets Manager answers it.
+
+Not recorded: the service events Secrets Manager logs for rotation, replication and version deletion
+(`RotationSucceeded`, `StartSecretVersionDelete`, ...).
+
+## KMS Coverage
+
+Every KMS call is recorded as a management event, as CloudTrail
+["logs all AWS KMS operations, including read-only operations, ... operations that manage KMS keys, ... and cryptographic operations"](https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html):
+one KMS ran, one it answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement
+refused. Each record follows the guide's examples of that operation (`ct-<operation>.html`).
+
+- `eventSource` is `kms.amazonaws.com`. `readOnly` is `true` for the reads AWS's service reference
+  ([`kms.json`](https://servicereference.us-east-1.amazonaws.com/v1/kms/kms.json)) gives no mutating access level and for
+  the [cryptographic operations](https://docs.aws.amazon.com/kms/latest/developerguide/kms-cryptography.html#cryptographic-operations)
+  (`Encrypt`, `Decrypt`, `ReEncrypt`, `GenerateDataKey*`, `Sign`, `Verify`, `GenerateMac`, `VerifyMac`,
+  `GenerateRandom`, `DeriveSharedSecret`), which the guide's examples record read-only
+  (`kms-cloudtrail-events.json`, `make cloudtrail-events-sync`).
+- `requestParameters` and `responseElements` hold the members with a lower first letter, typed as botocore's KMS
+  model types them (`kms-cloudtrail-shapes.json`), without plaintext and without any binary member ("The ciphertext in
+  the request and the plaintext in the response are omitted"), and a timestamp is written as the guide's examples write
+  one (`"creationDate": "Aug 10, 2022, 10:38:27 PM"`). A `Decrypt` record always carries the key it used as `keyId`
+  and its `encryptionAlgorithm`.
+- `responseElements` is `null` for a read-only call, the cryptographic operations included, and carries the key's ARN
+  as `keyId` for `CreateAlias`, `CreateGrant`, `DeleteAlias`, `DisableKey`, `EnableKey`, `EnableKeyRotation`,
+  `ImportKeyMaterial`, `TagResource`, `UntagResource`, `UpdateAlias` and `UpdatePrimaryRegion`, as KMS does "even when
+  the AWS KMS API operation doesn't return the key ARN". A `CreateGrant` record carries the grant's ID, not its token.
+- `resources` lists the keys the call used as `AWS::KMS::Key`: the source and then the destination key of a
+  `ReEncrypt`, the key then its alias for `CreateAlias`, the alias then its key for `UpdateAlias` and `DeleteAlias`,
+  the primary key (not the replica) for `ReplicateKey`, and none (`[]`) for a call that uses no key, such as
+  `ListAliases` or `GenerateRandom`.
+- An error is recorded under its `__type` (`NotFoundException`); a call IAM enforcement refuses as `AccessDenied`
+  with `"requestParameters": null` and the message its refusal answers with. A call
+  another service makes to KMS through its API for the caller is recorded too, without `invokedBy`.
+
+Not recorded: the `keyMaterialId` of a cryptographic operation's `additionalEventData`, the `CreateKey` entry a
+`ReplicateKey` request also results in, the `DeleteKey` and `RotateKey`
+events KMS logs when it deletes or rotates a key on its own (Floci does neither), and KMS calls other services make
+internally for their own encryption (S3, Secrets Manager).
+
+## CloudWatch Logs Coverage
+
+The CloudWatch Logs calls CloudTrail records are recorded as management events, as the CloudWatch Logs guide
+[lists them](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/logging_cw_api_calls_cwl.html) (`CreateLogGroup`,
+`DeleteLogGroup`, `PutRetentionPolicy`, `PutSubscriptionFilter`, `DeleteSubscriptionFilter`, `CreateExportTask`,
+`PutResourcePolicy`, `GetLogEvents`, `FilterLogEvents`, `StartQuery` and the rest): one CloudWatch Logs ran, one it
+answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement refused. A call the list
+leaves out, such as `PutLogEvents`, is not recorded.
+
+- `eventSource` is `logs.amazonaws.com`, and the record carries `"apiVersion": "20140328"`, as the guide's
+  `CreateExportTask` example does.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`logs.json`](https://servicereference.us-east-1.amazonaws.com/v1/logs/logs.json)) gives no mutating access level
+  (`logs-cloudtrail-events.json`, `make cloudtrail-events-sync`).
+- `requestParameters` and `responseElements` hold the members as botocore's model names and types them
+  (`logGroupName`, `"retentionInDays": 1`, `"taskId"`, `logs-cloudtrail-shapes.json`); `responseElements` is `null`
+  for a read-only call, for a call that answers nothing and for a failed one.
+- `resources` names the log group a `FilterLogEvents` names by `logGroupName`, as
+  `[{"accountId": ..., "type": "AWS::Logs::LogGroup", "ARN": ...}]` with the log group's ARN without `:*`, as a 2026
+  record of that call does. The other records carry none, as the 2024 to 2026 records of `CreateLogStream`,
+  `DeleteLogGroup` and `DeleteLogStream` do.
+- An error is recorded under its `__type` (`ResourceNotFoundException`); a call IAM enforcement refuses as `AccessDenied`
+  with `"requestParameters": null` and the message its refusal answers with. A call an
+  API Gateway integration makes is recorded too, without `invokedBy`.
+
+## EC2 Coverage
+
+"All Amazon EC2 API actions are logged as management events"
+([Amazon EC2 API Reference](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/using-cloudtrail.html)), but an EC2
+record writes a call's members in EC2's own schema rather than botocore's, which no published source carries. Floci
+records the EC2 calls a record shows, as it shows them, a record from 2024 or later first, then an AWS guide's example,
+then an older record (`ec2-cloudtrail-events.json`):
+
+- instances: `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `ModifyInstanceAttribute`,
+  `GetPasswordData`;
+- security groups: `CreateSecurityGroup`, `DeleteSecurityGroup`, `AuthorizeSecurityGroupIngress`,
+  `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress`, `RevokeSecurityGroupEgress`,
+  `ModifySecurityGroupRules`;
+- volumes and snapshots: `CreateVolume`, `DeleteVolume`, `AttachVolume`, `DetachVolume`, `CreateSnapshot`,
+  `CopySnapshot`, `DeleteSnapshot`, `ModifySnapshotAttribute`;
+- images and key pairs: `CreateImage`, `CopyImage`, `DeregisterImage`, `ModifyImageAttribute`, `CreateKeyPair`,
+  `ImportKeyPair`;
+- network ACLs and flow logs: `CreateNetworkAcl`, `DeleteNetworkAcl`, `CreateNetworkAclEntry`,
+  `ReplaceNetworkAclEntry`, `DeleteNetworkAclEntry`, `CreateFlowLogs`, `DeleteFlowLogs`.
+
+Other EC2 calls are not recorded yet.
+
+- `requestParameters` follow those records: a list is `{"items": [...]}` and an empty one `{}`
+  (`"instancesSet": {"items": [{"instanceId": ...}]}`, `"ipPermissions": {"items": [{"ipRanges": {"items": [{"cidrIp": ...}]}, "groups": {}}]}`),
+  tags are `"tagSpecificationSet": {"items": [{"resourceType": ..., "tags": [{"key": ..., "value": ...}]}]}`, and a
+  member is named and typed as its record shows it rather than as the request sends it (`CreateVolume`'s `zone` and its
+  `size` as text, `CreateSecurityGroup`'s `groupDescription`, a network ACL entry's `aclProtocol`). Defaults the records
+  show are written when the request leaves them out: `RunInstances`'s `blockDeviceMapping`, `disableApiStop`,
+  `disableApiTermination` and `monitoring`, `DeleteSnapshot`'s and `DetachVolume`'s `force`, `DeleteVolume`'s
+  `reportVolumeFailure`, `AttachVolume`'s `deleteOnTermination`, `CreateKeyPair`'s `keyType` (`rsa`) and `keyFormat`
+  (`pem`), and a network ACL entry's empty `icmpTypeCode` and `portRange`. `ModifyInstanceAttribute` writes user data as
+  `"<sensitiveDataRemoved>"` and `ModifySnapshotAttribute` names its attribute `CREATE_VOLUME_PERMISSION`.
+  `CreateFlowLogs`, `DeleteFlowLogs` and `ModifySecurityGroupRules` write their request and answer as their XML
+  (`{"DeleteFlowLogsRequest": {"FlowLogId": {"content": ..., "tag": 1}}}`). A member no record shows (a key pair,
+  security groups or an instance profile on `RunInstances`, another attribute on `ModifyInstanceAttribute`, a
+  snapshot's or a copied image's description, an ICMP type on a network ACL entry) is left out.
+- `responseElements` is the call's answer with its XML names (`instancesSet`, `securityGroupRuleSet`), lists in `items`,
+  the answer's `requestId`, a boolean result as `_return`, timestamps in epoch milliseconds and key material as
+  `"<sensitiveDataRemoved>"` (`ec2-cloudtrail-shapes.json`), and where a record shows otherwise, as it shows it:
+  `CreateVolume`'s `zone` and `size` and `CreateSnapshot`'s `volumeSize` as text, a network ACL's `isDefault` and its
+  entries' `aclProtocol`, and only the members their records show for `CreateVolume`, `CreateSnapshot`, `AttachVolume`
+  and `DetachVolume`; `null` for a read-only call (`GetPasswordData`) and a failed one.
+- An error is recorded as `Client.<code>` (`Client.InvalidNetworkAclID.NotFound`); a call IAM enforcement refuses as
+  `Client.UnauthorizedOperation` with EC2's message and its members, as AWS keeps them for a refused EC2 call.
+- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
+
+## Lambda Coverage
+
+"Lambda supports logging the following actions as management events in CloudTrail log files"
+([Lambda Developer Guide](https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html)). Floci records
+those calls (`lambda-cloudtrail-events.json`) under the name a record gives each: most carry the API version they are
+served under (`CreateFunction20150331`, `UpdateFunctionCode20150331v2`, `PublishLayerVersion20181031`), the newer ones
+their own (`CreateFunctionUrlConfig`). Floci also records the calls the guide leaves out that real logs record as
+management events: `GetAccountSettings20160819`, `GetEventSourceMapping20150331`, `GetFunctionCodeSigningConfig`,
+`GetFunctionEventInvokeConfig`, `ListAliases20150331`, `ListLayers20181031`, `ListTags20170331` and
+`ListVersionsByFunction20150331`. `GetLayerVersionPolicy` is not recorded: no record shows its event name, which the
+guide gives without a version where records of its neighbors carry one.
+
+- `requestParameters` are the call's members from its path, its query and its body, with a lower first letter and
+  typed as botocore's Lambda model types them (`"functionName"`, `"maxItems": 10000`). The members the model marks
+  sensitive are left out, as the guide says of `Environment` and `ZipFile`: `"code": {}`, `"environment": {}`.
+  `CreateFunction` and `UpdateFunctionConfiguration` always write `"environment": {}`. `UpdateFunctionCode` names the
+  function by its ARN, adds its `fullyQualifiedArn`, and writes `"dryRun": false` when the request leaves it out.
+- `responseElements` is the answer in the same form, with `"environment": {}` in a function's configuration; `null`
+  for a read-only call, a call that answers nothing (`DeleteFunction`, `RemovePermission`) and a failed one.
+  `PublishLayerVersion` carries `"additionalEventData": {"signatureStatus": "VALID"}`.
+- A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement refuses
+  is recorded as `AccessDenied` with `"requestParameters": null`.
+- No record carries `resources`, as the 2026 records of these calls made by a user show none. A `GetFunction`,
+  `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
+  when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
+- `Invoke` is a data event, not recorded here.
+
+## ECR Coverage
+
+"All Amazon ECR API actions are logged by CloudTrail"
+([Amazon ECR User Guide](https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html)).
+Floci records every ECR call it serves (`ecr-cloudtrail-events.json`) under the call's own name: repositories and
+their policies, images and layer uploads, lifecycle policies, scanning and replication settings, the registry's
+policy, pull through cache rules, creation templates, account settings, tags and `GetAuthorizationToken`.
+
+- `eventSource` is `ecr.amazonaws.com`, with no `apiVersion`, as in the guide's examples. `readOnly` is `true` for the
+  calls AWS's service reference ([`ecr.json`](https://servicereference.us-east-1.amazonaws.com/v1/ecr/ecr.json))
+  gives no mutating access level (`Describe*`, `List*`, `Get*`, `BatchGetImage`, `BatchCheckLayerAvailability`).
+- `requestParameters` and `responseElements` hold the members as botocore's ECR model names and types them, each with
+  a lower first letter (`"repositoryName"`, a tag's `"key"` and `"value"`, `ecr-cloudtrail-shapes.json`).
+  `UploadLayerPart` is recorded without the part's bytes (`layerPartBlob`), and a timestamp in the answer is written
+  to the second (`"createdAt": "2026-09-26T14:42:36Z"`).
+- `responseElements` is `null` for a read-only call, for a call that answers nothing (`TagResource`) and for a failed
+  one.
+- A failed call keeps its members, under its error's name (`RepositoryNotFoundException`); a call IAM enforcement
+  refuses is recorded as `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+- The repository and image calls name the repositories the request names in `resources`, by `ARN` and `accountId`
+  with no `type`, whether the call succeeds, fails or is refused: `CreateRepository`, `DeleteRepository`,
+  `DescribeRepositories`, the repository policy, tag and scanning configuration calls, `PutImageTagMutability`,
+  `PutImage`, the layer upload calls, `BatchGetImage`, `BatchDeleteImage`, `DescribeImages` and `ListImages`. The
+  lifecycle policy calls, `GetDownloadUrlForLayer`, `GetAuthorizationToken` and the registry level calls carry none.
+- The layer and image calls a Docker client makes through Floci's registry endpoint, and the service events of
+  lifecycle policies (`PolicyExecutionEvent`), are not recorded.
+
+## EventBridge delivery
+
+"CloudTrail sends the following types of events to the default EventBridge event bus", the first of them
+`AWS API Call via CloudTrail`, and "To record events with one of the CloudTrail `detail-type` values, you must enable
+a CloudTrail trail with logging"
+([EventBridge User Guide](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html)).
+Every record a logging trail selects, management or data event, is also put on the default bus once, however many
+trails select it:
+
+- `source` is `aws.<service>` for the record's `<service>.amazonaws.com` (`aws.lambda`, `aws.iam`), `detail-type`
+  follows the record's `eventType` (`AWS API Call via CloudTrail` for `AwsApiCall`), `account` and `region` are the
+  record's, `resources` is `[]`, and `detail` is the record, as the Amazon EBS User Guide's `detachVolume` example
+  (2024) shows one.
+- A global service's record is logged in US East (N. Virginia), so an IAM call reaches the default bus there, whatever
+  Region it was signed for.
+- A record over 256 KB is not sent: "CloudTrail does not send these events to CloudWatch Logs or EventBridge".
+- A rule in the default `ENABLED` state matches write management events and data events; a read-only management event
+  is matched only by a rule in the `ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS` state, on the default bus or on a
+  bus a rule forwards it to.
+- Delivery runs in the background on two workers with a bounded queue of 256 events, so a slow target never holds the
+  call. It is best effort: a full queue drops the event, and an emulator reset discards queued events and waits up to
+  30 seconds for active deliveries before storage is cleared.
+
+## Management events and selectors
+
+New trails include management events by default. Basic selectors honor `IncludeManagementEvents`, `ReadWriteType`
+(against each event's `readOnly`), and source exclusions. Advanced selectors evaluate `eventCategory`, `eventSource`,
+`eventName`, `readOnly`, `eventType`, and `userIdentity.arn`; unsupported fields do not match these records.
+
+Records have `eventCategory: Management` and `managementEvent: true`. Buffers and background S3 delivery retain the
+originating account, including when different accounts use the same trail name. Multi-region trails cover regions
+within their own partition.
 
 ## Event History
 
@@ -286,8 +538,9 @@ with a `NextToken` for the rest (as on AWS, the token is accepted only with the 
 `AccessKeyId`). Each event carries `CloudTrailEvent`, the full record as a trail delivers it.
 
 The history keeps 90 days and at most 10,000 events per account and region, in memory: it does not
-survive a restart, and an emulator reset empties it. Records name no resources, so `Resources` is empty and a `ResourceType` or
-`ResourceName` attribute matches nothing. Floci records no Insights events, so `EventCategory: insight`
+survive a restart, and an emulator reset empties it. `LookupEvents` does not read the resources a record names (the
+queue an SQS `CreateQueue` record names), so `Resources` is empty and a `ResourceType` or `ResourceName` attribute
+matches nothing. Floci records no Insights events, so `EventCategory: insight`
 returns an empty page; any other category is refused with `InvalidEventCategoryException`.
 
 ## Configuration

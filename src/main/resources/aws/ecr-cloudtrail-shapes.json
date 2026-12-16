@@ -1,0 +1,1638 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_ecr_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "BatchCheckLayerAvailability": "BatchCheckLayerAvailabilityRequest",
+    "BatchDeleteImage": "BatchDeleteImageRequest",
+    "BatchGetImage": "BatchGetImageRequest",
+    "BatchGetRepositoryScanningConfiguration": "BatchGetRepositoryScanningConfigurationRequest",
+    "CompleteLayerUpload": "CompleteLayerUploadRequest",
+    "CreatePullThroughCacheRule": "CreatePullThroughCacheRuleRequest",
+    "CreateRepository": "CreateRepositoryRequest",
+    "CreateRepositoryCreationTemplate": "CreateRepositoryCreationTemplateRequest",
+    "DeleteLifecyclePolicy": "DeleteLifecyclePolicyRequest",
+    "DeletePullThroughCacheRule": "DeletePullThroughCacheRuleRequest",
+    "DeleteRegistryPolicy": "DeleteRegistryPolicyRequest",
+    "DeleteRepository": "DeleteRepositoryRequest",
+    "DeleteRepositoryCreationTemplate": "DeleteRepositoryCreationTemplateRequest",
+    "DeleteRepositoryPolicy": "DeleteRepositoryPolicyRequest",
+    "DeregisterPullTimeUpdateExclusion": "DeregisterPullTimeUpdateExclusionRequest",
+    "DescribeImages": "DescribeImagesRequest",
+    "DescribePullThroughCacheRules": "DescribePullThroughCacheRulesRequest",
+    "DescribeRegistry": "DescribeRegistryRequest",
+    "DescribeRepositories": "DescribeRepositoriesRequest",
+    "DescribeRepositoryCreationTemplates": "DescribeRepositoryCreationTemplatesRequest",
+    "GetAccountSetting": "GetAccountSettingRequest",
+    "GetAuthorizationToken": "GetAuthorizationTokenRequest",
+    "GetDownloadUrlForLayer": "GetDownloadUrlForLayerRequest",
+    "GetLifecyclePolicy": "GetLifecyclePolicyRequest",
+    "GetRegistryPolicy": "GetRegistryPolicyRequest",
+    "GetRegistryScanningConfiguration": "GetRegistryScanningConfigurationRequest",
+    "GetRepositoryPolicy": "GetRepositoryPolicyRequest",
+    "InitiateLayerUpload": "InitiateLayerUploadRequest",
+    "ListImages": "ListImagesRequest",
+    "ListPullTimeUpdateExclusions": "ListPullTimeUpdateExclusionsRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "PutAccountSetting": "PutAccountSettingRequest",
+    "PutImage": "PutImageRequest",
+    "PutImageScanningConfiguration": "PutImageScanningConfigurationRequest",
+    "PutImageTagMutability": "PutImageTagMutabilityRequest",
+    "PutLifecyclePolicy": "PutLifecyclePolicyRequest",
+    "PutRegistryPolicy": "PutRegistryPolicyRequest",
+    "PutRegistryScanningConfiguration": "PutRegistryScanningConfigurationRequest",
+    "PutReplicationConfiguration": "PutReplicationConfigurationRequest",
+    "RegisterPullTimeUpdateExclusion": "RegisterPullTimeUpdateExclusionRequest",
+    "SetRepositoryPolicy": "SetRepositoryPolicyRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdatePullThroughCacheRule": "UpdatePullThroughCacheRuleRequest",
+    "UpdateRepositoryCreationTemplate": "UpdateRepositoryCreationTemplateRequest",
+    "UploadLayerPart": "UploadLayerPartRequest",
+    "ValidatePullThroughCacheRule": "ValidatePullThroughCacheRuleRequest"
+  },
+  "results": {
+    "BatchCheckLayerAvailability": {
+      "shape": "BatchCheckLayerAvailabilityResponse",
+      "resultWrapper": null
+    },
+    "BatchDeleteImage": {
+      "shape": "BatchDeleteImageResponse",
+      "resultWrapper": null
+    },
+    "BatchGetImage": {
+      "shape": "BatchGetImageResponse",
+      "resultWrapper": null
+    },
+    "BatchGetRepositoryScanningConfiguration": {
+      "shape": "BatchGetRepositoryScanningConfigurationResponse",
+      "resultWrapper": null
+    },
+    "CompleteLayerUpload": {
+      "shape": "CompleteLayerUploadResponse",
+      "resultWrapper": null
+    },
+    "CreatePullThroughCacheRule": {
+      "shape": "CreatePullThroughCacheRuleResponse",
+      "resultWrapper": null
+    },
+    "CreateRepository": {
+      "shape": "CreateRepositoryResponse",
+      "resultWrapper": null
+    },
+    "CreateRepositoryCreationTemplate": {
+      "shape": "CreateRepositoryCreationTemplateResponse",
+      "resultWrapper": null
+    },
+    "DeleteLifecyclePolicy": {
+      "shape": "DeleteLifecyclePolicyResponse",
+      "resultWrapper": null
+    },
+    "DeletePullThroughCacheRule": {
+      "shape": "DeletePullThroughCacheRuleResponse",
+      "resultWrapper": null
+    },
+    "DeleteRegistryPolicy": {
+      "shape": "DeleteRegistryPolicyResponse",
+      "resultWrapper": null
+    },
+    "DeleteRepository": {
+      "shape": "DeleteRepositoryResponse",
+      "resultWrapper": null
+    },
+    "DeleteRepositoryCreationTemplate": {
+      "shape": "DeleteRepositoryCreationTemplateResponse",
+      "resultWrapper": null
+    },
+    "DeleteRepositoryPolicy": {
+      "shape": "DeleteRepositoryPolicyResponse",
+      "resultWrapper": null
+    },
+    "DeregisterPullTimeUpdateExclusion": {
+      "shape": "DeregisterPullTimeUpdateExclusionResponse",
+      "resultWrapper": null
+    },
+    "DescribeImages": {
+      "shape": "DescribeImagesResponse",
+      "resultWrapper": null
+    },
+    "DescribePullThroughCacheRules": {
+      "shape": "DescribePullThroughCacheRulesResponse",
+      "resultWrapper": null
+    },
+    "DescribeRegistry": {
+      "shape": "DescribeRegistryResponse",
+      "resultWrapper": null
+    },
+    "DescribeRepositories": {
+      "shape": "DescribeRepositoriesResponse",
+      "resultWrapper": null
+    },
+    "DescribeRepositoryCreationTemplates": {
+      "shape": "DescribeRepositoryCreationTemplatesResponse",
+      "resultWrapper": null
+    },
+    "GetAccountSetting": {
+      "shape": "GetAccountSettingResponse",
+      "resultWrapper": null
+    },
+    "GetAuthorizationToken": {
+      "shape": "GetAuthorizationTokenResponse",
+      "resultWrapper": null
+    },
+    "GetDownloadUrlForLayer": {
+      "shape": "GetDownloadUrlForLayerResponse",
+      "resultWrapper": null
+    },
+    "GetLifecyclePolicy": {
+      "shape": "GetLifecyclePolicyResponse",
+      "resultWrapper": null
+    },
+    "GetRegistryPolicy": {
+      "shape": "GetRegistryPolicyResponse",
+      "resultWrapper": null
+    },
+    "GetRegistryScanningConfiguration": {
+      "shape": "GetRegistryScanningConfigurationResponse",
+      "resultWrapper": null
+    },
+    "GetRepositoryPolicy": {
+      "shape": "GetRepositoryPolicyResponse",
+      "resultWrapper": null
+    },
+    "InitiateLayerUpload": {
+      "shape": "InitiateLayerUploadResponse",
+      "resultWrapper": null
+    },
+    "ListImages": {
+      "shape": "ListImagesResponse",
+      "resultWrapper": null
+    },
+    "ListPullTimeUpdateExclusions": {
+      "shape": "ListPullTimeUpdateExclusionsResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "PutAccountSetting": {
+      "shape": "PutAccountSettingResponse",
+      "resultWrapper": null
+    },
+    "PutImage": {
+      "shape": "PutImageResponse",
+      "resultWrapper": null
+    },
+    "PutImageScanningConfiguration": {
+      "shape": "PutImageScanningConfigurationResponse",
+      "resultWrapper": null
+    },
+    "PutImageTagMutability": {
+      "shape": "PutImageTagMutabilityResponse",
+      "resultWrapper": null
+    },
+    "PutLifecyclePolicy": {
+      "shape": "PutLifecyclePolicyResponse",
+      "resultWrapper": null
+    },
+    "PutRegistryPolicy": {
+      "shape": "PutRegistryPolicyResponse",
+      "resultWrapper": null
+    },
+    "PutRegistryScanningConfiguration": {
+      "shape": "PutRegistryScanningConfigurationResponse",
+      "resultWrapper": null
+    },
+    "PutReplicationConfiguration": {
+      "shape": "PutReplicationConfigurationResponse",
+      "resultWrapper": null
+    },
+    "RegisterPullTimeUpdateExclusion": {
+      "shape": "RegisterPullTimeUpdateExclusionResponse",
+      "resultWrapper": null
+    },
+    "SetRepositoryPolicy": {
+      "shape": "SetRepositoryPolicyResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    },
+    "UpdatePullThroughCacheRule": {
+      "shape": "UpdatePullThroughCacheRuleResponse",
+      "resultWrapper": null
+    },
+    "UpdateRepositoryCreationTemplate": {
+      "shape": "UpdateRepositoryCreationTemplateResponse",
+      "resultWrapper": null
+    },
+    "UploadLayerPart": {
+      "shape": "UploadLayerPartResponse",
+      "resultWrapper": null
+    },
+    "ValidatePullThroughCacheRule": {
+      "shape": "ValidatePullThroughCacheRuleResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccountSettingName": {
+      "type": "string"
+    },
+    "AccountSettingValue": {
+      "type": "string"
+    },
+    "Arn": {
+      "type": "string"
+    },
+    "AuthorizationData": {
+      "type": "structure",
+      "members": {
+        "authorizationToken": "Base64",
+        "expiresAt": "ExpirationTimestamp",
+        "proxyEndpoint": "ProxyEndpoint"
+      }
+    },
+    "AuthorizationDataList": {
+      "type": "list",
+      "member": "AuthorizationData"
+    },
+    "Base64": {
+      "type": "string"
+    },
+    "BatchCheckLayerAvailabilityRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "layerDigests": "BatchedOperationLayerDigestList"
+      }
+    },
+    "BatchCheckLayerAvailabilityResponse": {
+      "type": "structure",
+      "members": {
+        "layers": "LayerList",
+        "failures": "LayerFailureList"
+      }
+    },
+    "BatchDeleteImageRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageIds": "ImageIdentifierList"
+      }
+    },
+    "BatchDeleteImageResponse": {
+      "type": "structure",
+      "members": {
+        "imageIds": "ImageIdentifierList",
+        "failures": "ImageFailureList"
+      }
+    },
+    "BatchGetImageRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageIds": "ImageIdentifierList",
+        "acceptedMediaTypes": "MediaTypeList"
+      }
+    },
+    "BatchGetImageResponse": {
+      "type": "structure",
+      "members": {
+        "images": "ImageList",
+        "failures": "ImageFailureList"
+      }
+    },
+    "BatchGetRepositoryScanningConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "repositoryNames": "ScanningConfigurationRepositoryNameList"
+      }
+    },
+    "BatchGetRepositoryScanningConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "scanningConfigurations": "RepositoryScanningConfigurationList",
+        "failures": "RepositoryScanningConfigurationFailureList"
+      }
+    },
+    "BatchedOperationLayerDigest": {
+      "type": "string"
+    },
+    "BatchedOperationLayerDigestList": {
+      "type": "list",
+      "member": "BatchedOperationLayerDigest"
+    },
+    "CompleteLayerUploadRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "uploadId": "UploadId",
+        "layerDigests": "LayerDigestList"
+      }
+    },
+    "CompleteLayerUploadResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "uploadId": "UploadId",
+        "layerDigest": "LayerDigest"
+      }
+    },
+    "CreatePullThroughCacheRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "upstreamRegistryUrl": "Url",
+        "registryId": "RegistryId",
+        "upstreamRegistry": "UpstreamRegistry",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix"
+      }
+    },
+    "CreatePullThroughCacheRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "upstreamRegistryUrl": "Url",
+        "createdAt": "CreationTimestamp",
+        "registryId": "RegistryId",
+        "upstreamRegistry": "UpstreamRegistry",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix"
+      }
+    },
+    "CreateRepositoryCreationTemplateRequest": {
+      "type": "structure",
+      "members": {
+        "prefix": "Prefix",
+        "description": "RepositoryTemplateDescription",
+        "encryptionConfiguration": "EncryptionConfigurationForRepositoryCreationTemplate",
+        "resourceTags": "TagList",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters",
+        "repositoryPolicy": "RepositoryPolicyText",
+        "lifecyclePolicy": "LifecyclePolicyTextForRepositoryCreationTemplate",
+        "appliedFor": "RCTAppliedForList",
+        "customRoleArn": "CustomRoleArn"
+      }
+    },
+    "CreateRepositoryCreationTemplateResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryCreationTemplate": "RepositoryCreationTemplate"
+      }
+    },
+    "CreateRepositoryRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "tags": "TagList",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters",
+        "imageScanningConfiguration": "ImageScanningConfiguration",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "CreateRepositoryResponse": {
+      "type": "structure",
+      "members": {
+        "repository": "Repository"
+      }
+    },
+    "CreationTimestamp": {
+      "type": "timestamp"
+    },
+    "CredentialArn": {
+      "type": "string"
+    },
+    "CustomRoleArn": {
+      "type": "string"
+    },
+    "Date": {
+      "type": "timestamp"
+    },
+    "DeleteLifecyclePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName"
+      }
+    },
+    "DeleteLifecyclePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "lifecyclePolicyText": "LifecyclePolicyText",
+        "lastEvaluatedAt": "EvaluationTimestamp"
+      }
+    },
+    "DeletePullThroughCacheRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "registryId": "RegistryId"
+      }
+    },
+    "DeletePullThroughCacheRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "upstreamRegistryUrl": "Url",
+        "createdAt": "CreationTimestamp",
+        "registryId": "RegistryId",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix"
+      }
+    },
+    "DeleteRegistryPolicyRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteRegistryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "policyText": "RegistryPolicyText"
+      }
+    },
+    "DeleteReplication": {
+      "type": "structure",
+      "members": {
+        "enabled": "DeleteReplicationFlag"
+      }
+    },
+    "DeleteReplicationFlag": {
+      "type": "boolean"
+    },
+    "DeleteRepositoryCreationTemplateRequest": {
+      "type": "structure",
+      "members": {
+        "prefix": "Prefix"
+      }
+    },
+    "DeleteRepositoryCreationTemplateResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryCreationTemplate": "RepositoryCreationTemplate"
+      }
+    },
+    "DeleteRepositoryPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName"
+      }
+    },
+    "DeleteRepositoryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "policyText": "RepositoryPolicyText"
+      }
+    },
+    "DeleteRepositoryRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "force": "ForceFlag"
+      }
+    },
+    "DeleteRepositoryResponse": {
+      "type": "structure",
+      "members": {
+        "repository": "Repository"
+      }
+    },
+    "DeregisterPullTimeUpdateExclusionRequest": {
+      "type": "structure",
+      "members": {
+        "principalArn": "PrincipalArn"
+      }
+    },
+    "DeregisterPullTimeUpdateExclusionResponse": {
+      "type": "structure",
+      "members": {
+        "principalArn": "PrincipalArn"
+      }
+    },
+    "DescribeImagesFilter": {
+      "type": "structure",
+      "members": {
+        "tagStatus": "TagStatus",
+        "imageStatus": "ImageStatusFilter"
+      }
+    },
+    "DescribeImagesRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageIds": "ImageIdentifierList",
+        "nextToken": "NextToken",
+        "maxResults": "MaxResults",
+        "filter": "DescribeImagesFilter"
+      }
+    },
+    "DescribeImagesResponse": {
+      "type": "structure",
+      "members": {
+        "imageDetails": "ImageDetailList",
+        "nextToken": "NextToken"
+      }
+    },
+    "DescribePullThroughCacheRulesRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "ecrRepositoryPrefixes": "PullThroughCacheRuleRepositoryPrefixList",
+        "nextToken": "NextToken",
+        "maxResults": "MaxResults"
+      }
+    },
+    "DescribePullThroughCacheRulesResponse": {
+      "type": "structure",
+      "members": {
+        "pullThroughCacheRules": "PullThroughCacheRuleList",
+        "nextToken": "NextToken"
+      }
+    },
+    "DescribeRegistryRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeRegistryResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "replicationConfiguration": "ReplicationConfiguration"
+      }
+    },
+    "DescribeRepositoriesRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryNames": "RepositoryNameList",
+        "nextToken": "NextToken",
+        "maxResults": "MaxResults"
+      }
+    },
+    "DescribeRepositoriesResponse": {
+      "type": "structure",
+      "members": {
+        "repositories": "RepositoryList",
+        "nextToken": "NextToken"
+      }
+    },
+    "DescribeRepositoryCreationTemplatesRequest": {
+      "type": "structure",
+      "members": {
+        "prefixes": "PrefixList",
+        "nextToken": "NextToken",
+        "maxResults": "MaxResults"
+      }
+    },
+    "DescribeRepositoryCreationTemplatesResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryCreationTemplates": "RepositoryCreationTemplateList",
+        "nextToken": "NextToken"
+      }
+    },
+    "EncryptionConfiguration": {
+      "type": "structure",
+      "members": {
+        "encryptionType": "EncryptionType",
+        "kmsKey": "KmsKey"
+      }
+    },
+    "EncryptionConfigurationForRepositoryCreationTemplate": {
+      "type": "structure",
+      "members": {
+        "encryptionType": "EncryptionType",
+        "kmsKey": "KmsKeyForRepositoryCreationTemplate"
+      }
+    },
+    "EncryptionType": {
+      "type": "string"
+    },
+    "EvaluationTimestamp": {
+      "type": "timestamp"
+    },
+    "ExpirationTimestamp": {
+      "type": "timestamp"
+    },
+    "FindingSeverityCounts": {
+      "type": "map",
+      "value": "SeverityCount"
+    },
+    "ForceFlag": {
+      "type": "boolean"
+    },
+    "GetAccountSettingRequest": {
+      "type": "structure",
+      "members": {
+        "name": "AccountSettingName"
+      }
+    },
+    "GetAccountSettingResponse": {
+      "type": "structure",
+      "members": {
+        "name": "AccountSettingName",
+        "value": "AccountSettingName"
+      }
+    },
+    "GetAuthorizationTokenRegistryIdList": {
+      "type": "list",
+      "member": "RegistryId"
+    },
+    "GetAuthorizationTokenRequest": {
+      "type": "structure",
+      "members": {
+        "registryIds": "GetAuthorizationTokenRegistryIdList"
+      }
+    },
+    "GetAuthorizationTokenResponse": {
+      "type": "structure",
+      "members": {
+        "authorizationData": "AuthorizationDataList"
+      }
+    },
+    "GetDownloadUrlForLayerRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "layerDigest": "LayerDigest"
+      }
+    },
+    "GetDownloadUrlForLayerResponse": {
+      "type": "structure",
+      "members": {
+        "downloadUrl": "Url",
+        "layerDigest": "LayerDigest"
+      }
+    },
+    "GetLifecyclePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName"
+      }
+    },
+    "GetLifecyclePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "lifecyclePolicyText": "LifecyclePolicyText",
+        "lastEvaluatedAt": "EvaluationTimestamp"
+      }
+    },
+    "GetRegistryPolicyRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "GetRegistryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "policyText": "RegistryPolicyText"
+      }
+    },
+    "GetRegistryScanningConfigurationRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "GetRegistryScanningConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "scanningConfiguration": "RegistryScanningConfiguration"
+      }
+    },
+    "GetRepositoryPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName"
+      }
+    },
+    "GetRepositoryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "policyText": "RepositoryPolicyText"
+      }
+    },
+    "Image": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageId": "ImageIdentifier",
+        "imageManifest": "ImageManifest",
+        "imageManifestMediaType": "MediaType"
+      }
+    },
+    "ImageDetail": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageDigest": "ImageDigest",
+        "imageTags": "ImageTagList",
+        "imageSizeInBytes": "ImageSizeInBytes",
+        "imagePushedAt": "PushTimestamp",
+        "imageScanStatus": "ImageScanStatus",
+        "imageScanFindingsSummary": "ImageScanFindingsSummary",
+        "imageManifestMediaType": "MediaType",
+        "artifactMediaType": "MediaType",
+        "lastRecordedPullTime": "RecordedPullTimestamp",
+        "subjectManifestDigest": "ImageDigest",
+        "imageStatus": "ImageStatus",
+        "lastArchivedAt": "LastArchivedAtTimestamp",
+        "lastActivatedAt": "LastActivatedAtTimestamp"
+      }
+    },
+    "ImageDetailList": {
+      "type": "list",
+      "member": "ImageDetail"
+    },
+    "ImageDigest": {
+      "type": "string"
+    },
+    "ImageFailure": {
+      "type": "structure",
+      "members": {
+        "imageId": "ImageIdentifier",
+        "failureCode": "ImageFailureCode",
+        "failureReason": "ImageFailureReason"
+      }
+    },
+    "ImageFailureCode": {
+      "type": "string"
+    },
+    "ImageFailureList": {
+      "type": "list",
+      "member": "ImageFailure"
+    },
+    "ImageFailureReason": {
+      "type": "string"
+    },
+    "ImageIdentifier": {
+      "type": "structure",
+      "members": {
+        "imageDigest": "ImageDigest",
+        "imageTag": "ImageTag"
+      }
+    },
+    "ImageIdentifierList": {
+      "type": "list",
+      "member": "ImageIdentifier"
+    },
+    "ImageList": {
+      "type": "list",
+      "member": "Image"
+    },
+    "ImageManifest": {
+      "type": "string"
+    },
+    "ImageScanFindingsSummary": {
+      "type": "structure",
+      "members": {
+        "imageScanCompletedAt": "ScanTimestamp",
+        "vulnerabilitySourceUpdatedAt": "VulnerabilitySourceUpdateTimestamp",
+        "findingSeverityCounts": "FindingSeverityCounts"
+      }
+    },
+    "ImageScanStatus": {
+      "type": "structure",
+      "members": {
+        "status": "ScanStatus",
+        "description": "ScanStatusDescription"
+      }
+    },
+    "ImageScanningConfiguration": {
+      "type": "structure",
+      "members": {
+        "scanOnPush": "ScanOnPushFlag"
+      }
+    },
+    "ImageSizeInBytes": {
+      "type": "long"
+    },
+    "ImageStatus": {
+      "type": "string"
+    },
+    "ImageStatusFilter": {
+      "type": "string"
+    },
+    "ImageTag": {
+      "type": "string"
+    },
+    "ImageTagList": {
+      "type": "list",
+      "member": "ImageTag"
+    },
+    "ImageTagMutability": {
+      "type": "string"
+    },
+    "ImageTagMutabilityExclusionFilter": {
+      "type": "structure",
+      "members": {
+        "filterType": "ImageTagMutabilityExclusionFilterType",
+        "filter": "ImageTagMutabilityExclusionFilterValue"
+      }
+    },
+    "ImageTagMutabilityExclusionFilterType": {
+      "type": "string"
+    },
+    "ImageTagMutabilityExclusionFilterValue": {
+      "type": "string"
+    },
+    "ImageTagMutabilityExclusionFilters": {
+      "type": "list",
+      "member": "ImageTagMutabilityExclusionFilter"
+    },
+    "InitiateLayerUploadRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName"
+      }
+    },
+    "InitiateLayerUploadResponse": {
+      "type": "structure",
+      "members": {
+        "uploadId": "UploadId",
+        "partSize": "PartSize"
+      }
+    },
+    "IsPTCRuleValid": {
+      "type": "boolean"
+    },
+    "KmsKey": {
+      "type": "string"
+    },
+    "KmsKeyForRepositoryCreationTemplate": {
+      "type": "string"
+    },
+    "LastActivatedAtTimestamp": {
+      "type": "timestamp"
+    },
+    "LastArchivedAtTimestamp": {
+      "type": "timestamp"
+    },
+    "Layer": {
+      "type": "structure",
+      "members": {
+        "layerDigest": "LayerDigest",
+        "layerAvailability": "LayerAvailability",
+        "layerSize": "LayerSizeInBytes",
+        "mediaType": "MediaType"
+      }
+    },
+    "LayerAvailability": {
+      "type": "string"
+    },
+    "LayerDigest": {
+      "type": "string"
+    },
+    "LayerDigestList": {
+      "type": "list",
+      "member": "LayerDigest"
+    },
+    "LayerFailure": {
+      "type": "structure",
+      "members": {
+        "layerDigest": "BatchedOperationLayerDigest",
+        "failureCode": "LayerFailureCode",
+        "failureReason": "LayerFailureReason"
+      }
+    },
+    "LayerFailureCode": {
+      "type": "string"
+    },
+    "LayerFailureList": {
+      "type": "list",
+      "member": "LayerFailure"
+    },
+    "LayerFailureReason": {
+      "type": "string"
+    },
+    "LayerList": {
+      "type": "list",
+      "member": "Layer"
+    },
+    "LayerPartBlob": {
+      "type": "blob"
+    },
+    "LayerSizeInBytes": {
+      "type": "long"
+    },
+    "LifecyclePolicyText": {
+      "type": "string"
+    },
+    "LifecyclePolicyTextForRepositoryCreationTemplate": {
+      "type": "string"
+    },
+    "ListImagesFilter": {
+      "type": "structure",
+      "members": {
+        "tagStatus": "TagStatus",
+        "imageStatus": "ImageStatusFilter"
+      }
+    },
+    "ListImagesRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "nextToken": "NextToken",
+        "maxResults": "MaxResults",
+        "filter": "ListImagesFilter"
+      }
+    },
+    "ListImagesResponse": {
+      "type": "structure",
+      "members": {
+        "imageIds": "ImageIdentifierList",
+        "nextToken": "NextToken"
+      }
+    },
+    "ListPullTimeUpdateExclusionsRequest": {
+      "type": "structure",
+      "members": {
+        "maxResults": "MaxResults",
+        "nextToken": "NextToken"
+      }
+    },
+    "ListPullTimeUpdateExclusionsResponse": {
+      "type": "structure",
+      "members": {
+        "pullTimeUpdateExclusions": "PullTimeUpdateExclusionList",
+        "nextToken": "NextToken"
+      }
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "tags": "TagList"
+      }
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "MediaType": {
+      "type": "string"
+    },
+    "MediaTypeList": {
+      "type": "list",
+      "member": "MediaType"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "PTCValidateFailure": {
+      "type": "string"
+    },
+    "PartSize": {
+      "type": "long"
+    },
+    "Prefix": {
+      "type": "string"
+    },
+    "PrefixList": {
+      "type": "list",
+      "member": "Prefix"
+    },
+    "PrincipalArn": {
+      "type": "string"
+    },
+    "ProxyEndpoint": {
+      "type": "string"
+    },
+    "PullThroughCacheRule": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "upstreamRegistryUrl": "Url",
+        "createdAt": "CreationTimestamp",
+        "registryId": "RegistryId",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "upstreamRegistry": "UpstreamRegistry",
+        "updatedAt": "UpdatedTimestamp"
+      }
+    },
+    "PullThroughCacheRuleList": {
+      "type": "list",
+      "member": "PullThroughCacheRule"
+    },
+    "PullThroughCacheRuleRepositoryPrefix": {
+      "type": "string"
+    },
+    "PullThroughCacheRuleRepositoryPrefixList": {
+      "type": "list",
+      "member": "PullThroughCacheRuleRepositoryPrefix"
+    },
+    "PullTimeUpdateExclusionList": {
+      "type": "list",
+      "member": "PrincipalArn"
+    },
+    "PushTimestamp": {
+      "type": "timestamp"
+    },
+    "PutAccountSettingRequest": {
+      "type": "structure",
+      "members": {
+        "name": "AccountSettingName",
+        "value": "AccountSettingValue"
+      }
+    },
+    "PutAccountSettingResponse": {
+      "type": "structure",
+      "members": {
+        "name": "AccountSettingName",
+        "value": "AccountSettingValue"
+      }
+    },
+    "PutImageRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageManifest": "ImageManifest",
+        "imageManifestMediaType": "MediaType",
+        "imageTag": "ImageTag",
+        "imageDigest": "ImageDigest"
+      }
+    },
+    "PutImageResponse": {
+      "type": "structure",
+      "members": {
+        "image": "Image"
+      }
+    },
+    "PutImageScanningConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageScanningConfiguration": "ImageScanningConfiguration"
+      }
+    },
+    "PutImageScanningConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageScanningConfiguration": "ImageScanningConfiguration"
+      }
+    },
+    "PutImageTagMutabilityRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters"
+      }
+    },
+    "PutImageTagMutabilityResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters"
+      }
+    },
+    "PutLifecyclePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "lifecyclePolicyText": "LifecyclePolicyText"
+      }
+    },
+    "PutLifecyclePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "lifecyclePolicyText": "LifecyclePolicyText"
+      }
+    },
+    "PutRegistryPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "policyText": "RegistryPolicyText"
+      }
+    },
+    "PutRegistryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "policyText": "RegistryPolicyText"
+      }
+    },
+    "PutRegistryScanningConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "scanType": "ScanType",
+        "rules": "RegistryScanningRuleList"
+      }
+    },
+    "PutRegistryScanningConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "registryScanningConfiguration": "RegistryScanningConfiguration"
+      }
+    },
+    "PutReplicationConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "replicationConfiguration": "ReplicationConfiguration"
+      }
+    },
+    "PutReplicationConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "replicationConfiguration": "ReplicationConfiguration"
+      }
+    },
+    "RCTAppliedFor": {
+      "type": "string"
+    },
+    "RCTAppliedForList": {
+      "type": "list",
+      "member": "RCTAppliedFor"
+    },
+    "RecordedPullTimestamp": {
+      "type": "timestamp"
+    },
+    "Region": {
+      "type": "string"
+    },
+    "RegisterPullTimeUpdateExclusionRequest": {
+      "type": "structure",
+      "members": {
+        "principalArn": "PrincipalArn"
+      }
+    },
+    "RegisterPullTimeUpdateExclusionResponse": {
+      "type": "structure",
+      "members": {
+        "principalArn": "PrincipalArn",
+        "createdAt": "CreationTimestamp"
+      }
+    },
+    "RegistryId": {
+      "type": "string"
+    },
+    "RegistryPolicyText": {
+      "type": "string"
+    },
+    "RegistryScanningConfiguration": {
+      "type": "structure",
+      "members": {
+        "scanType": "ScanType",
+        "rules": "RegistryScanningRuleList"
+      }
+    },
+    "RegistryScanningRule": {
+      "type": "structure",
+      "members": {
+        "scanFrequency": "ScanFrequency",
+        "repositoryFilters": "ScanningRepositoryFilterList"
+      }
+    },
+    "RegistryScanningRuleList": {
+      "type": "list",
+      "member": "RegistryScanningRule"
+    },
+    "ReplicationConfiguration": {
+      "type": "structure",
+      "members": {
+        "rules": "ReplicationRuleList"
+      }
+    },
+    "ReplicationDestination": {
+      "type": "structure",
+      "members": {
+        "region": "Region",
+        "registryId": "RegistryId"
+      }
+    },
+    "ReplicationDestinationList": {
+      "type": "list",
+      "member": "ReplicationDestination"
+    },
+    "ReplicationRule": {
+      "type": "structure",
+      "members": {
+        "destinations": "ReplicationDestinationList",
+        "repositoryFilters": "RepositoryFilterList",
+        "deleteReplication": "DeleteReplication"
+      }
+    },
+    "ReplicationRuleList": {
+      "type": "list",
+      "member": "ReplicationRule"
+    },
+    "Repository": {
+      "type": "structure",
+      "members": {
+        "repositoryArn": "Arn",
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "repositoryUri": "Url",
+        "createdAt": "CreationTimestamp",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters",
+        "imageScanningConfiguration": "ImageScanningConfiguration",
+        "encryptionConfiguration": "EncryptionConfiguration"
+      }
+    },
+    "RepositoryCreationTemplate": {
+      "type": "structure",
+      "members": {
+        "prefix": "Prefix",
+        "description": "RepositoryTemplateDescription",
+        "encryptionConfiguration": "EncryptionConfigurationForRepositoryCreationTemplate",
+        "resourceTags": "TagList",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters",
+        "repositoryPolicy": "RepositoryPolicyText",
+        "lifecyclePolicy": "LifecyclePolicyTextForRepositoryCreationTemplate",
+        "appliedFor": "RCTAppliedForList",
+        "customRoleArn": "CustomRoleArn",
+        "createdAt": "Date",
+        "updatedAt": "Date"
+      }
+    },
+    "RepositoryCreationTemplateList": {
+      "type": "list",
+      "member": "RepositoryCreationTemplate"
+    },
+    "RepositoryFilter": {
+      "type": "structure",
+      "members": {
+        "filter": "RepositoryFilterValue",
+        "filterType": "RepositoryFilterType"
+      }
+    },
+    "RepositoryFilterList": {
+      "type": "list",
+      "member": "RepositoryFilter"
+    },
+    "RepositoryFilterType": {
+      "type": "string"
+    },
+    "RepositoryFilterValue": {
+      "type": "string"
+    },
+    "RepositoryList": {
+      "type": "list",
+      "member": "Repository"
+    },
+    "RepositoryName": {
+      "type": "string"
+    },
+    "RepositoryNameList": {
+      "type": "list",
+      "member": "RepositoryName"
+    },
+    "RepositoryPolicyText": {
+      "type": "string"
+    },
+    "RepositoryScanningConfiguration": {
+      "type": "structure",
+      "members": {
+        "repositoryArn": "Arn",
+        "repositoryName": "RepositoryName",
+        "scanOnPush": "ScanOnPushFlag",
+        "scanFrequency": "ScanFrequency",
+        "appliedScanFilters": "ScanningRepositoryFilterList"
+      }
+    },
+    "RepositoryScanningConfigurationFailure": {
+      "type": "structure",
+      "members": {
+        "repositoryName": "RepositoryName",
+        "failureCode": "ScanningConfigurationFailureCode",
+        "failureReason": "ScanningConfigurationFailureReason"
+      }
+    },
+    "RepositoryScanningConfigurationFailureList": {
+      "type": "list",
+      "member": "RepositoryScanningConfigurationFailure"
+    },
+    "RepositoryScanningConfigurationList": {
+      "type": "list",
+      "member": "RepositoryScanningConfiguration"
+    },
+    "RepositoryTemplateDescription": {
+      "type": "string"
+    },
+    "ScanFrequency": {
+      "type": "string"
+    },
+    "ScanOnPushFlag": {
+      "type": "boolean"
+    },
+    "ScanStatus": {
+      "type": "string"
+    },
+    "ScanStatusDescription": {
+      "type": "string"
+    },
+    "ScanTimestamp": {
+      "type": "timestamp"
+    },
+    "ScanType": {
+      "type": "string"
+    },
+    "ScanningConfigurationFailureCode": {
+      "type": "string"
+    },
+    "ScanningConfigurationFailureReason": {
+      "type": "string"
+    },
+    "ScanningConfigurationRepositoryNameList": {
+      "type": "list",
+      "member": "RepositoryName"
+    },
+    "ScanningRepositoryFilter": {
+      "type": "structure",
+      "members": {
+        "filter": "ScanningRepositoryFilterValue",
+        "filterType": "ScanningRepositoryFilterType"
+      }
+    },
+    "ScanningRepositoryFilterList": {
+      "type": "list",
+      "member": "ScanningRepositoryFilter"
+    },
+    "ScanningRepositoryFilterType": {
+      "type": "string"
+    },
+    "ScanningRepositoryFilterValue": {
+      "type": "string"
+    },
+    "SetRepositoryPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "policyText": "RepositoryPolicyText",
+        "force": "ForceFlag"
+      }
+    },
+    "SetRepositoryPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "policyText": "RepositoryPolicyText"
+      }
+    },
+    "SeverityCount": {
+      "type": "integer"
+    },
+    "Tag": {
+      "type": "structure",
+      "members": {
+        "Key": "TagKey",
+        "Value": "TagValue"
+      }
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagKeyList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "TagList": {
+      "type": "list",
+      "member": "Tag"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn",
+        "tags": "TagList"
+      }
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagStatus": {
+      "type": "string"
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "resourceArn": "Arn",
+        "tagKeys": "TagKeyList"
+      }
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdatePullThroughCacheRuleRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn"
+      }
+    },
+    "UpdatePullThroughCacheRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "registryId": "RegistryId",
+        "updatedAt": "UpdatedTimestamp",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix"
+      }
+    },
+    "UpdateRepositoryCreationTemplateRequest": {
+      "type": "structure",
+      "members": {
+        "prefix": "Prefix",
+        "description": "RepositoryTemplateDescription",
+        "encryptionConfiguration": "EncryptionConfigurationForRepositoryCreationTemplate",
+        "resourceTags": "TagList",
+        "imageTagMutability": "ImageTagMutability",
+        "imageTagMutabilityExclusionFilters": "ImageTagMutabilityExclusionFilters",
+        "repositoryPolicy": "RepositoryPolicyText",
+        "lifecyclePolicy": "LifecyclePolicyTextForRepositoryCreationTemplate",
+        "appliedFor": "RCTAppliedForList",
+        "customRoleArn": "CustomRoleArn"
+      }
+    },
+    "UpdateRepositoryCreationTemplateResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryCreationTemplate": "RepositoryCreationTemplate"
+      }
+    },
+    "UpdatedTimestamp": {
+      "type": "timestamp"
+    },
+    "UploadId": {
+      "type": "string"
+    },
+    "UploadLayerPartRequest": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "uploadId": "UploadId",
+        "partFirstByte": "PartSize",
+        "partLastByte": "PartSize",
+        "layerPartBlob": "LayerPartBlob"
+      }
+    },
+    "UploadLayerPartResponse": {
+      "type": "structure",
+      "members": {
+        "registryId": "RegistryId",
+        "repositoryName": "RepositoryName",
+        "uploadId": "UploadId",
+        "lastByteReceived": "PartSize"
+      }
+    },
+    "UpstreamRegistry": {
+      "type": "string"
+    },
+    "Url": {
+      "type": "string"
+    },
+    "ValidatePullThroughCacheRuleRequest": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "registryId": "RegistryId"
+      }
+    },
+    "ValidatePullThroughCacheRuleResponse": {
+      "type": "structure",
+      "members": {
+        "ecrRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "registryId": "RegistryId",
+        "upstreamRegistryUrl": "Url",
+        "credentialArn": "CredentialArn",
+        "customRoleArn": "CustomRoleArn",
+        "upstreamRoleArn": "CustomRoleArn",
+        "upstreamRepositoryPrefix": "PullThroughCacheRuleRepositoryPrefix",
+        "isValid": "IsPTCRuleValid",
+        "failure": "PTCValidateFailure"
+      }
+    },
+    "VulnerabilitySourceUpdateTimestamp": {
+      "type": "timestamp"
+    }
+  },
+  "errors": {
+    "BlockedByOrganizationPolicyException": "BlockedByOrganizationPolicyException",
+    "EmptyUploadException": "EmptyUploadException",
+    "ExclusionAlreadyExistsException": "ExclusionAlreadyExistsException",
+    "ExclusionNotFoundException": "ExclusionNotFoundException",
+    "ImageAlreadyExistsException": "ImageAlreadyExistsException",
+    "ImageArchivedException": "ImageArchivedException",
+    "ImageDigestDoesNotMatchException": "ImageDigestDoesNotMatchException",
+    "ImageNotFoundException": "ImageNotFoundException",
+    "ImageStorageClassUpdateNotSupportedException": "ImageStorageClassUpdateNotSupportedException",
+    "ImageTagAlreadyExistsException": "ImageTagAlreadyExistsException",
+    "InvalidLayerException": "InvalidLayerException",
+    "InvalidLayerPartException": "InvalidLayerPartException",
+    "InvalidParameterException": "InvalidParameterException",
+    "InvalidTagParameterException": "InvalidTagParameterException",
+    "KmsException": "KmsException",
+    "LayerAlreadyExistsException": "LayerAlreadyExistsException",
+    "LayerInaccessibleException": "LayerInaccessibleException",
+    "LayerPartTooSmallException": "LayerPartTooSmallException",
+    "LayersNotFoundException": "LayersNotFoundException",
+    "LifecyclePolicyNotFoundException": "LifecyclePolicyNotFoundException",
+    "LifecyclePolicyPreviewInProgressException": "LifecyclePolicyPreviewInProgressException",
+    "LifecyclePolicyPreviewNotFoundException": "LifecyclePolicyPreviewNotFoundException",
+    "LimitExceededException": "LimitExceededException",
+    "PullThroughCacheRuleAlreadyExistsException": "PullThroughCacheRuleAlreadyExistsException",
+    "PullThroughCacheRuleNotFoundException": "PullThroughCacheRuleNotFoundException",
+    "ReferencedImagesNotFoundException": "ReferencedImagesNotFoundException",
+    "RegistryPolicyNotFoundException": "RegistryPolicyNotFoundException",
+    "ReplicationBackfillInProgressException": "ReplicationBackfillInProgressException",
+    "ReplicationBackfillInvalidStatusException": "ReplicationBackfillInvalidStatusException",
+    "ReplicationBackfillNotFoundException": "ReplicationBackfillNotFoundException",
+    "RepositoryAlreadyExistsException": "RepositoryAlreadyExistsException",
+    "RepositoryNotEmptyException": "RepositoryNotEmptyException",
+    "RepositoryNotFoundException": "RepositoryNotFoundException",
+    "RepositoryPolicyNotFoundException": "RepositoryPolicyNotFoundException",
+    "ScanNotFoundException": "ScanNotFoundException",
+    "SecretNotFoundException": "SecretNotFoundException",
+    "ServerException": "ServerException",
+    "SigningConfigurationNotFoundException": "SigningConfigurationNotFoundException",
+    "TemplateAlreadyExistsException": "TemplateAlreadyExistsException",
+    "TemplateNotFoundException": "TemplateNotFoundException",
+    "TooManyTagsException": "TooManyTagsException",
+    "UnableToAccessSecretException": "UnableToAccessSecretException",
+    "UnableToDecryptSecretValueException": "UnableToDecryptSecretValueException",
+    "UnableToGetUpstreamImageException": "UnableToGetUpstreamImageException",
+    "UnableToGetUpstreamLayerException": "UnableToGetUpstreamLayerException",
+    "UnableToListUpstreamImageReferrersException": "UnableToListUpstreamImageReferrersException",
+    "UnsupportedImageTypeException": "UnsupportedImageTypeException",
+    "UnsupportedUpstreamRegistryException": "UnsupportedUpstreamRegistryException",
+    "UploadNotFoundException": "UploadNotFoundException",
+    "ValidationException": "ValidationException"
+  }
+}

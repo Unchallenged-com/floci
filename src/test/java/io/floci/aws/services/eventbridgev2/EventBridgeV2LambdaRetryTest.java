@@ -13,6 +13,7 @@ import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvokeResult;
 import io.floci.aws.services.secretsmanager.SecretsManagerService;
 import io.floci.aws.services.sns.SnsService;
+import io.floci.aws.services.sqs.SqsJsonHandler;
 import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.aws.services.stepfunctions.JsonataEvaluator;
@@ -112,7 +113,8 @@ class EventBridgeV2LambdaRetryTest {
         sqsService = mock(SqsService.class);
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         clock = new ManualClock(Instant.parse(INGESTED));
-        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SnsService.class), lambdaService,
+        EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SqsJsonHandler.class),
+                mock(SnsService.class), lambdaService,
                 config, clock, new JsonataEvaluator(MAPPER), role, (duration, scope) -> {
                     sleeping.incrementAndGet();
                     if (waitOnScope) {

@@ -68,6 +68,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private final RegionResolver regionResolver;
     private final IamService iamService;
     private final ObjectMapper mapper;
+    private final CloudTrailEventBridgeDelivery eventBridge;
 
     /** Per-trail pending record buffers: ephemeral, never persisted. */
     private final ConcurrentHashMap<PendingTrailKey, PendingRecordBuffer> pendingRecordsByTrail =
@@ -86,12 +87,13 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     @Inject
     public CloudTrailService(StorageFactory storageFactory, RegionResolver regionResolver,
-                             IamService iamService, ObjectMapper mapper) {
+                             IamService iamService, ObjectMapper mapper, CloudTrailEventBridgeDelivery eventBridge) {
         this.store = storageFactory.create("cloudtrail", "cloudtrail-trails.json",
                 new TypeReference<Map<String, CloudTrailEntry>>() {});
         this.regionResolver = regionResolver;
         this.iamService = iamService;
         this.mapper = mapper;
+        this.eventBridge = eventBridge;
     }
 
     // --- Control plane ---
@@ -514,14 +516,25 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * leader Region" (botocore's CloudTrail model, {@code IncludeGlobalServiceEvents}).
      * {@code userIdentity} is the caller as {@link #userIdentity} read it before the call ran, for a call
      * that can remove the key it was signed with; when null it is read from {@code accessKeyId} here.
-     * {@code additionalEventData} and {@code resources} are left out of the record when null.
+     * {@code additionalEventData}, {@code resources} and {@code apiVersion} are left out of the record when null.
      */
     public record ManagementEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                        ObjectNode requestParameters, ObjectNode responseElements,
                                        boolean readOnly, String sourceIp, String userAgent, String requestId,
                                        String errorCode, String errorMessage, boolean globalService,
                                        ObjectNode userIdentity, ObjectNode additionalEventData,
-                                       ArrayNode resources) {
+                                       ArrayNode resources, String apiVersion) {
+
+        /** A call whose record carries no {@code apiVersion}. */
+        public ManagementEventInput(String eventSource, String eventName, String region, String accessKeyId,
+                                    ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
+                                    String sourceIp, String userAgent, String requestId, String errorCode,
+                                    String errorMessage, boolean globalService, ObjectNode userIdentity,
+                                    ObjectNode additionalEventData, ArrayNode resources) {
+            this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly,
+                    sourceIp, userAgent, requestId, errorCode, errorMessage, globalService, userIdentity,
+                    additionalEventData, resources, null);
+        }
 
         /**
          * A call to a Regional service, read as its caller's when it is recorded, whose record carries no
@@ -532,7 +545,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                                     String sourceIp, String userAgent, String requestId, String errorCode,
                                     String errorMessage) {
             this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly,
-                    sourceIp, userAgent, requestId, errorCode, errorMessage, false, null, null, null);
+                    sourceIp, userAgent, requestId, errorCode, errorMessage, null);
+        }
+
+        /**
+         * A call to a Regional service, read as its caller's when it is recorded, whose record names
+         * {@code resources}.
+         */
+        public ManagementEventInput(String eventSource, String eventName, String region, String accessKeyId,
+                                    ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
+                                    String sourceIp, String userAgent, String requestId, String errorCode,
+                                    String errorMessage, ArrayNode resources) {
+            this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly,
+                    sourceIp, userAgent, requestId, errorCode, errorMessage, false, null, null, resources);
         }
 
         /** A successful write, from a caller whose address and agent are not known. */
@@ -545,7 +570,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     /**
      * Records one management call in the account's event history and returns the event only when
-     * a logging trail also selects it.
+     * a logging trail also selects it, putting it on EventBridge's default bus too
+     * ({@link CloudTrailEventBridgeDelivery}).
      */
     public Optional<ObjectNode> emitManagementEvent(ManagementEventInput in) {
         return emitManagementEvent(in, Instant.now(), null);
@@ -574,7 +600,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         return new ManagementEventInput(in.eventSource(), in.eventName(), in.region(), in.accessKeyId(),
                 in.requestParameters(), in.responseElements(), in.readOnly(), in.sourceIp(), in.userAgent(), requestId,
                 in.errorCode(), in.errorMessage(), in.globalService(), userIdentity, in.additionalEventData(),
-                in.resources());
+                in.resources(), in.apiVersion());
     }
 
     private Optional<ObjectNode> emitManagementEvent(ManagementEventInput in, Instant eventTime,
@@ -590,6 +616,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             record.put("awsRegion", region);
             record.put("recipientAccountId", regionResolver.getAccountId());
             record.put("eventType", "AwsApiCall");
+            if (in.apiVersion() != null) {
+                record.put("apiVersion", in.apiVersion());
+            }
             record.put("eventCategory", "Management");
             record.put("managementEvent", true);
             record.put("readOnly", in.readOnly());
@@ -632,6 +661,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             for (MatchedTrail trail : matched) {
                 append(new TrailKey(trail.region(), trail.trail().name(), region), record.deepCopy());
             }
+            eventBridge.deliver(record.deepCopy());
             return Optional.of(record);
         } catch (RuntimeException e) {
             LOG.warnv(e, "Failed to record CloudTrail management event {0}", in.eventName());
@@ -671,6 +701,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 return;
             }
             ObjectNode record = buildS3Record(in, region);
+            record.put("recipientAccountId", regionResolver.getAccountId());
             for (MatchedTrail mt : matched) {
                 ObjectNode copy = record.deepCopy();
                 copy.put("recipientAccountId", regionResolver.getAccountId());
@@ -682,6 +713,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                             in.eventName(), mt.trail().name());
                 }
             }
+            eventBridge.deliver(record.deepCopy());
         } catch (Exception e) {
             // Never let emission take down an S3 op.
             LOG.warnv(e, "Failed to emit CloudTrail event for {0} {1}/{2}",
