@@ -226,6 +226,11 @@ describes. Within one account either the policy or the caller's identity policie
 and an explicit `Deny` in either refuses it. A `QueueUrl` whose path names another account is a
 cross-account call: the queue's policy and the caller's identity policies both have to allow it.
 
+The queue policy never refuses the root user of the queue owner's account (its root key or a privileged session from
+`AssumeRoot`, such as one scoped by `SQSUnlockQueuePolicy`) `GetQueueUrl`, `GetQueueAttributes` and
+`SetQueueAttributes`, so that a policy denying everyone can still be read and removed; a service control policy and
+a session's task policy still can.
+
 A dead-letter queue redrive is checked as each action the Service Reference lists it as authorized by, on the queue
 the [developer guide's](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html)
 redrive permission steps group that action under ("Permissions for the DLQ (source queue)", "Permissions for

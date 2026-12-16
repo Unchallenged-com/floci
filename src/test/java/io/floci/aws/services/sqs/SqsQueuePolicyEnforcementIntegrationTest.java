@@ -3,6 +3,7 @@ package io.floci.aws.services.sqs;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
+import io.floci.aws.testing.OrganizationsFixture;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.floci.aws.testing.SqsTestQueue;
@@ -11,6 +12,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -40,12 +42,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class SqsQueuePolicyEnforcementIntegrationTest {
     private static final String OWNER = "000000000451";
     private static final String OTHER = "000000000452";
+    private static final String ORGANIZATION_MANAGEMENT = "000000000453";
     private static final String REGION = "us-east-1";
     private static final String SEND = """
             {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}
             """;
     private static final String READ_ONLY = """
             {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:GetQueueUrl","Resource":"*"}]}
+            """;
+    private static final String SQS_ADMIN = """
+            {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:*","Resource":"*"}]}
             """;
 
     @TestHTTPResource
@@ -57,9 +63,16 @@ class SqsQueuePolicyEnforcementIntegrationTest {
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
 
+    private final OrganizationsFixture organizations = new OrganizationsFixture();
+
     @BeforeAll
     static void configureRestAssured() {
         RestAssuredJsonUtils.configureAwsContentTypes();
+    }
+
+    @AfterEach
+    void removeTheOrganization() {
+        organizations.cleanup();
     }
 
     @Test
@@ -237,6 +250,36 @@ class SqsQueuePolicyEnforcementIntegrationTest {
         send(accessKey, queue).statusCode(403);
     }
 
+    /**
+     * The IAM User Guide lists "Edit or delete an Amazon SQS resource-based policy that denies all principals" among
+     * the tasks that require root user credentials, and names the calls the task makes: ListQueues, GetQueueUrl,
+     * GetQueueAttributes and SetQueueAttributes. The root of a member account whose organization enables service
+     * control policies is checked like any principal; the queue policy still refuses it every other call, and an
+     * administrator of the account all of them.
+     */
+    @Test
+    void theOwnersRootRemovesAQueuePolicyThatDeniesEveryone() {
+        String member = memberAccountUnderServiceControlPolicies();
+        SqsTestQueue queue = SqsTestQueue.create(sqsService, member, REGION, "sqs-policy-");
+        cleanup.register(queue::delete);
+        queue.setPolicy("""
+                {"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*",
+                 "Action":"sqs:*","Resource":"%s"}]}
+                """.formatted(queue.arn()));
+        String admin = user(member, SQS_ADMIN);
+
+        send(member, queue).statusCode(403);
+        getAttributes(admin, queue).statusCode(403);
+        setPolicy(admin, queue, "").statusCode(403);
+
+        ownerRequest(member, queue, member).statusCode(200).body(containsString(queue.url()));
+        getAttributes(member, queue).statusCode(200).body(containsString("Deny"));
+        setPolicy(member, queue, "").statusCode(200);
+
+        send(member, queue).statusCode(200);
+        send(admin, queue).statusCode(200);
+    }
+
     private ValidatableResponse ownerRequest(String accessKey, SqsTestQueue queue) {
         return ownerRequest(accessKey, queue, OWNER);
     }
@@ -270,6 +313,18 @@ class SqsQueuePolicyEnforcementIntegrationTest {
                 """.formatted(effect, principal, queueArn);
     }
 
+    /** A member account of an organization of {@code ORGANIZATION_MANAGEMENT} with service control policies on. */
+    private String memberAccountUnderServiceControlPolicies() {
+        organizations.request(ORGANIZATION_MANAGEMENT, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}")
+                .post("/").then().statusCode(200);
+        String rootId = organizations.request(ORGANIZATION_MANAGEMENT, "ListRoots", "{}")
+                .post("/").then().statusCode(200).extract().jsonPath().getString("Roots[0].Id");
+        // FullAWSAccess is attached to a new root, so enabling the type denies nothing on its own.
+        organizations.request(ORGANIZATION_MANAGEMENT, "EnablePolicyType", "{\"RootId\":\"" + rootId
+                + "\",\"PolicyType\":\"SERVICE_CONTROL_POLICY\"}").post("/").then().statusCode(200);
+        return organizations.createAccount(ORGANIZATION_MANAGEMENT, "queues@example.com", "queues");
+    }
+
     private SqsTestQueue queue() {
         SqsTestQueue queue = SqsTestQueue.create(sqsService, OWNER, REGION, "sqs-policy-");
         cleanup.register(queue::delete);
@@ -285,6 +340,23 @@ class SqsQueuePolicyEnforcementIntegrationTest {
         UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), authorization, name);
         EnforcementFixtures.putUserPolicy(baseUri.getPort(), authorization, name, "p", policy);
         return credentials.accessKeyId();
+    }
+
+    private ValidatableResponse getAttributes(String accessKey, SqsTestQueue queue) {
+        return given().port(baseUri.getPort()).header("Authorization", auth(accessKey, "sqs"))
+                .contentType("application/x-www-form-urlencoded")
+                .formParam("Action", "GetQueueAttributes").formParam("Version", "2012-11-05")
+                .formParam("QueueUrl", queue.url()).formParam("AttributeName.1", "All")
+                .post("/").then();
+    }
+
+    private ValidatableResponse setPolicy(String accessKey, SqsTestQueue queue, String policy) {
+        return given().port(baseUri.getPort()).header("Authorization", auth(accessKey, "sqs"))
+                .contentType("application/x-www-form-urlencoded")
+                .formParam("Action", "SetQueueAttributes").formParam("Version", "2012-11-05")
+                .formParam("QueueUrl", queue.url()).formParam("Attribute.1.Name", "Policy")
+                .formParam("Attribute.1.Value", policy)
+                .post("/").then();
     }
 
     private ValidatableResponse send(String accessKey, SqsTestQueue queue) {
