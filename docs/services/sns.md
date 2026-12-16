@@ -185,8 +185,9 @@ SNS: `{"store.city": "seattle"}` matches the rule above, a `store` object's own 
 beside a `store` array it counts as one more element, and it never changes the value of `store`
 itself.
 
-For SQS subscriptions, Floci retries a failed delivery up to three times total, with two immediate
-retries. If all attempts fail and the subscription has a `RedrivePolicy` containing a valid
+For SQS subscriptions, Floci retries a delivery that failed with a server-side or throttling error up
+to three times total, with two immediate retries. A client-side error, such as a queue that does not
+exist, is not retried, as AWS describes. If the delivery fails and the subscription has a `RedrivePolicy` containing a valid
 `deadLetterTargetArn` for an SQS queue, Floci sends the original notification to that queue. SNS
 `Publish` still returns its message ID after downstream delivery fails. This is a bounded local
 policy; it does not reproduce AWS delivery retry timing or scale.

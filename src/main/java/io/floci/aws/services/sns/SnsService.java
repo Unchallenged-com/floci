@@ -152,7 +152,10 @@ public class SnsService implements Resettable, ResourceProvider {
             "SNS:GetTopicAttributes", "SNS:SetTopicAttributes", "SNS:AddPermission",
             "SNS:RemovePermission", "SNS:DeleteTopic", "SNS:Subscribe",
             "SNS:ListSubscriptionsByTopic", "SNS:Publish");
-    /** Includes the original send and two immediate retries for local SQS fan-out. */
+    /**
+     * Includes the original send and two immediate retries for local SQS fan-out, after a server-side error; a
+     * client-side error is not retried.
+     */
     private static final int SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS = 3;
     private static final String SUBSCRIPTION_REDRIVE_POLICY = "RedrivePolicy";
     /** Default value of the {@code MaximumMessageSize} topic attribute, and the ceiling below
@@ -3179,7 +3182,9 @@ public class SnsService implements Resettable, ResourceProvider {
                                           Map<String, MessageAttributeValue> sqsAttributes,
                                           String region, boolean rawDelivery) {
         RuntimeException deliveryFailure = null;
-        for (int attempt = 1; attempt <= SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS; attempt++) {
+        int attempt = 0;
+        while (attempt < SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS) {
+            attempt++;
             try {
                 sqsService.sendMessage(queueUrl, body, null, messageGroupId,
                         messageDeduplicationId, sqsAttributes, null, ServicePrincipals.of("sns"), region);
@@ -3189,16 +3194,27 @@ public class SnsService implements Resettable, ResourceProvider {
                 return;
             } catch (RuntimeException e) {
                 deliveryFailure = e;
+                if (isClientError(e)) {
+                    break;
+                }
             }
         }
 
         metrics.failed(sub.getTopicArn());
         String failure = deliveryFailure == null ? "unknown failure" : deliveryFailure.getMessage();
-        String what = SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS + " attempts";
+        String what = attempt + (attempt == 1 ? " attempt" : " attempts");
         if (!sendToSubscriptionDeadLetterQueue(sub, body, messageId, messageGroupId, messageDeduplicationId,
                 sqsAttributes, region, what)) {
             LOG.warnv("SNS delivery to {0} failed after {1}: {2}", sub.getEndpoint(), what, failure);
         }
+    }
+
+    /**
+     * A refusal SNS does not retry: a client-side error such as a deleted queue or a policy that no longer lets
+     * SNS send. Throttling and server-side errors are retried.
+     */
+    private static boolean isClientError(RuntimeException e) {
+        return e instanceof AwsException refusal && refusal.getHttpStatus() < 500 && !refusal.isThrottling();
     }
 
     /**
