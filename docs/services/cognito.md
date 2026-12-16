@@ -445,7 +445,7 @@ which a pre token generation trigger leaves when it suppresses every scope.
 | AdminInitiateAuth | Starts an admin authentication flow for a user pool user. |
 | RespondToAuthChallenge | Responds to supported Cognito auth challenges, including TOTP setup and software-token MFA. |
 | AdminRespondToAuthChallenge | Responds to a challenge from `AdminInitiateAuth`, with the same challenges `RespondToAuthChallenge` supports. |
-| GetTokensFromRefreshToken | Issues new access and ID tokens from a refresh token. A client's `RefreshTokenRotation` setting is stored but not applied, so no new refresh token is issued. |
+| GetTokensFromRefreshToken | Issues new access and ID tokens from a refresh token, and a new refresh token when the client's `RefreshTokenRotation` is `ENABLED` (see [Refresh token rotation](#refresh-token-rotation)). |
 | RevokeToken | Revokes a refresh token. The client must have token revocation enabled and, when it has a secret, present it. Only refresh tokens can be revoked. |
 | AssociateSoftwareToken | Creates a TOTP secret for a user identified by an MFA setup session or access token. |
 | VerifySoftwareToken | Verifies the TOTP code and registers the user's authenticator. |
@@ -640,6 +640,27 @@ With the app client's `PreventUserExistenceErrors` set to `ENABLED`, password au
 an incorrect password. With `LEGACY`, or when the setting is omitted, an unknown username returns
 `UserNotFoundException`. See [AWS's user-existence error behavior](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pool-managing-errors.html).
 
+## Refresh Token Rotation
+
+An app client whose `RefreshTokenRotation` has `Feature` `ENABLED` rotates refresh tokens:
+
+- `GetTokensFromRefreshToken`, and the token endpoint's `refresh_token` grant, answer a new refresh
+  token with the new access and ID tokens. It belongs to the same session as the token it replaces:
+  the tokens minted from it keep the session's `origin_jti` and `auth_time`, revoking any refresh
+  token of the session revokes them all, and it expires when the session's first refresh token
+  does, since rotation does not extend the `RefreshTokenValidity` window.
+- The token it replaces stays valid for the client's `RetryGracePeriodSeconds` (0 when not set),
+  so that a client can retry. A retry within that period answers new tokens again, and the token
+  the first request returned is then invalid.
+- Any other token of the session, such as one rotated out earlier or one presented after its grace
+  period, fails with `RefreshTokenReuseException` (`Refresh token reuse detected`). The session's
+  current token stays valid.
+- `InitiateAuth` and `AdminInitiateAuth` refuse `REFRESH_TOKEN_AUTH` with
+  `UnsupportedOperationException` (`This API does not support refresh token rotation`).
+
+Once the client stops rotating, the session's current token refreshes without a new refresh token,
+and a token rotated out before fails with `NotAuthorizedException` (`Refresh Token has been revoked`).
+
 ## Custom Message Trigger
 
 `CustomMessage` requests include the `{####}` code placeholder, the `{##Click Here##}`
@@ -826,8 +847,9 @@ client-credentials flow:
   `iat`, as it does from `InitiateAuth` `REFRESH_TOKEN_AUTH` and `GetTokensFromRefreshToken`. A
   `scope` parameter is ignored. The answer has `access_token`,
   `expires_in`, `token_type`, and an `id_token` exactly when the original sign-in issued one. It
-  has no `refresh_token`: refresh token rotation is not implemented, whatever the client's
-  `RefreshTokenRotation` says. Errors are 400 without a `WWW-Authenticate` header, as on AWS:
+  has a `refresh_token` only when the client rotates refresh tokens, as `GetTokensFromRefreshToken`
+  does ([Refresh token rotation](#refresh-token-rotation)); a token that rotation invalidated is
+  `{"error":"invalid_grant"}`. Errors are 400 without a `WWW-Authenticate` header, as on AWS:
   - `{"error":"invalid_request"}` for a request without `grant_type`, as for every grant.
   - `{"error":"invalid_client"}` for a missing or unknown client, a malformed Basic header, Basic
     credentials of a public client with an empty secret, or, on a custom domain, a client of
