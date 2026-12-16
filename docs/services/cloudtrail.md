@@ -3,7 +3,7 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS and EventBridge data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS, EventBridge and Kinesis data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
 Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management, ECS, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, CloudFormation, AWS Config, IAM Identity Center, Identity Store, IAM Identity Center SCIM, Route 53, Route 53 Resolver, Amazon Bedrock, EventBridge, GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service configuration, EKS, ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, Application Auto Scaling and EC2 API calls, Organizations service events, and sign-in and IAM Identity Center token calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
@@ -49,15 +49,16 @@ the object prefix their record names (`arn:aws:s3:::bucket/` and the listing's p
 
 and `AWS::DynamoDB::Table` ARNs: `arn:aws:dynamodb` for every table, a table's ARN for that table, each with its
 stream; and `AWS::Lambda::Function` ARNs: `arn:aws:lambda` for every function, a function's ARN for that function
-only ("Lambda function ARNs are exact"). SQS, SNS and EventBridge data events need advanced event selectors.
+only ("Lambda function ARNs are exact"). SQS, SNS, EventBridge and Kinesis data events need advanced event selectors.
 
 Advanced event selectors for data events evaluate the fields the
 [`AdvancedFieldSelector`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html)
 reference lists for data events, against the values the event's record carries: `eventCategory` (`Data`),
 `eventSource` (`s3.amazonaws.com`, `sqs.amazonaws.com`, `dynamodb.amazonaws.com`, `lambda.amazonaws.com`,
-`sns.amazonaws.com`, `events.amazonaws.com`), `eventName`, `eventType` (`AwsApiCall`), `readOnly` (`true` or `false`),
+`sns.amazonaws.com`, `events.amazonaws.com`, `kinesis.amazonaws.com`), `eventName`, `eventType` (`AwsApiCall`), `readOnly` (`true` or `false`),
 `resources.type` (`AWS::S3::Object`, `AWS::SQS::Queue`, `AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`,
-`AWS::Lambda::Function`, `AWS::SNS::Topic`, `AWS::Events::EventBus`), `resources.ARN` and `userIdentity.arn`, with
+`AWS::Lambda::Function`, `AWS::SNS::Topic`, `AWS::Events::EventBus`, `AWS::Kinesis::Stream`,
+`AWS::Kinesis::StreamConsumer`), `resources.ARN` and `userIdentity.arn`, with
 every operator. A selector's `resources.ARN` is matched against the ARN of the resource of its `resources.type`: a
 DynamoDB Streams read names both its table and its stream, so an `AWS::DynamoDB::Table` selector selects it too. Floci
 has no console sessions, so `sessionCredentialFromConsole` is never `true`: `NotEquals true` matches every event,
@@ -1535,6 +1536,56 @@ the classic API" ([log entries](https://docs.aws.amazon.com/amazondynamodb/lates
 Not recorded:
 
 - `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
+
+## Kinesis Coverage
+
+"CloudTrail captures all API calls for Kinesis Data Streams as events"
+([Kinesis Data Streams Developer Guide](https://docs.aws.amazon.com/streams/latest/dev/logging-using-cloudtrail.html)).
+Floci records the management calls it serves (`kinesis-cloudtrail-events.json`): the guide's list and the calls 2026
+records show as management events beside it (`DescribeStreamSummary`, `ListShards`, `TagResource`, `UntagResource`,
+`ListTagsForResource`, `UpdateMaxRecordSize`): one Kinesis ran, one it answered with an error, and, with
+`floci.services.iam.enforcement-enabled`, one IAM enforcement refused. `GetRecords`, `GetShardIterator`, `PutRecord`,
+`PutRecords` and `SubscribeToShard`, which those records write as data events, are recorded as data events, below.
+
+- `eventSource` is `kinesis.amazonaws.com`, without `apiVersion`; `readOnly` is `true` for the calls AWS's service
+  reference ([`kinesis.json`](https://servicereference.us-east-1.amazonaws.com/v1/kinesis/kinesis.json)) gives no
+  mutating access level.
+- `requestParameters` and `responseElements` hold the members as botocore's model names and types them
+  (`"streamName"`, `"shardCount": 1`, `kinesis-cloudtrail-shapes.json`). A timestamp is written with a comma after the
+  year in both, as records write `ListShards`'s `"shardFilter": {"timestamp": "Sep 19, 2026, 10:25:04 AM"}` and
+  `RegisterStreamConsumer`'s `"consumerCreationTimestamp"`. `responseElements` is `null` for a read-only call, for a
+  call that answers nothing (`CreateStream`, `AddTagsToStream`) and for a failed one.
+- `resources` names the stream or the consumer the request names: by its ARN, with its `accountId`, as
+  `AWS::Kinesis::Stream` or `AWS::Kinesis::StreamConsumer`; a consumer named by its stream's ARN and its name as
+  `<stream ARN>/consumer/<name>`. A stream named by `StreamName` is written as 2026 records write it, the name in the
+  account's place and no `accountId`: `{"type": "AWS::Kinesis::Stream", "ARN":
+  "arn:aws:kinesis:us-east-1:my-stream:stream/null"}`. `ListStreams` carries none.
+- An error is recorded under its `__type` (`ResourceNotFoundException`) with the request's members; a call IAM
+  enforcement refuses as `AccessDenied` with `"requestParameters": null`, the stream or consumer named in `resources`
+  when the request is JSON or CBOR, as the AWS SDK for Java sends it.
+
+The data events are recorded for a trail whose advanced event selectors select their stream or consumer ("You can use
+only advanced event selectors" for `AWS::Kinesis::Stream` and `AWS::Kinesis::StreamConsumer`,
+[data events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html)),
+with `"eventCategory": "Data"` and `"managementEvent": false`, and never reach the event history. As 2026 records write
+them:
+
+- `readOnly` is `true`, `PutRecord` and `PutRecords` included, and `responseElements` is `null`.
+- `PutRecord` and `PutRecords` record neither the records' data nor their keys: only `streamARN`, the ARN of the
+  stream the request names by its name or its ARN, and `dryRun` when sent. For a stream that is not there, that ARN is
+  `arn:aws:kinesis:us-east-1:null:stream/null`. `GetRecords`, `GetShardIterator` and `SubscribeToShard` record their
+  members as a management event does (`"shardIterator"`, `"limit": 10`, `"startingPosition": {"type":
+  "TRIM_HORIZON"}`).
+- `resources` names what the request names, as for a management event, then the stream it resolves to when that is
+  not the same ARN: a `PutRecords` naming `my-stream` by its name names
+  `arn:aws:kinesis:us-east-1:my-stream:stream/null`, without `accountId`, then the stream's ARN, with it; one naming a
+  stream that is not there, `arn:aws:kinesis:us-east-1:null:stream/null` in its place, without `accountId`. A
+  `GetRecords` that sends its iterator alone names the iterator's stream as one named by its name: no record shows
+  such a call answered, only refused, where it is named so.
+- A dry run is recorded with `DryRunOperationException` and its message, an error under its `__type`.
+- A data call IAM enforcement refuses is recorded as `AccessDenied` with the refusal's message,
+  `"requestParameters": null` and what the request names alone in `resources`, unresolved, as 2026 records of refused
+  `PutRecord`, `PutRecords`, `GetRecords`, `GetShardIterator` and `SubscribeToShard` calls write them.
 
 ## EventBridge delivery
 

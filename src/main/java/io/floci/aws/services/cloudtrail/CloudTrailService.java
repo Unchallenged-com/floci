@@ -915,7 +915,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     /**
      * One resource a data event acts on, as its record's {@code resources} element names it:
-     * {@code {"accountId", "type", "ARN"}}.
+     * {@code {"accountId", "type", "ARN"}}, without {@code accountId} when it is null, as Kinesis records name a
+     * stream by its name.
      */
     public record DataEventResource(String accountId, String type, String arn) {
     }

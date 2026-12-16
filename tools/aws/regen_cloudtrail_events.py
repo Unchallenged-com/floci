@@ -48,6 +48,14 @@ carries, so it stays in SERVICES below, as the guide lists them:
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
   but it is still referring to the same public API action". Its data event is `Invoke`, of the
   `AWS::Lambda::Function` resource type.
+- Kinesis Data Streams (https://docs.aws.amazon.com/streams/latest/dev/logging-using-cloudtrail.html):
+  "CloudTrail captures all API calls for Kinesis Data Streams as events", and the guide lists the
+  actions it logs. Records of 2026 write GetRecords, GetShardIterator, PutRecord, PutRecords and
+  SubscribeToShard as data events (`"eventCategory": "Data"`), and as management events the guide's
+  others and DescribeStreamSummary, ListShards, the resource policy and generic tag calls,
+  UpdateMaxRecordSize, DescribeLimits and DescribeAccountSettings, which it leaves out. The file lists
+  the management and data events Floci serves, which regen_kinesis_cloudtrail_shapes.py vendors the
+  shapes of. Those records show every data event read-only, PutRecord and PutRecords included.
 - Organizations (https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html):
   "All AWS Organizations actions are logged by CloudTrail", so every call; the file lists the ones Floci
   serves, which regen_organizations_cloudtrail_shapes.py vendors the shapes of.
@@ -581,6 +589,27 @@ SERVICES: dict[str, Service] = {
         read_only_anchors={"GetRestApi": True, "GetApi": True, "GetAccount": True, "CreateRestApi": False,
                            "DeleteApi": False},
         route_models=("apigateway", "apigatewayv2"),
+    ),
+    "kinesis": Service(
+        guide="https://docs.aws.amazon.com/streams/latest/dev/logging-using-cloudtrail.html",
+        # The management events Floci serves: the guide's list without its data events, with those 2026
+        # records show as management events although the guide leaves them out.
+        management_events=(
+            "AddTagsToStream", "CreateStream", "DecreaseStreamRetentionPeriod", "DeleteStream",
+            "DeregisterStreamConsumer", "DescribeStream", "DescribeStreamConsumer", "DescribeStreamSummary",
+            "DisableEnhancedMonitoring", "EnableEnhancedMonitoring", "IncreaseStreamRetentionPeriod", "ListShards",
+            "ListStreamConsumers", "ListStreams", "ListTagsForResource", "ListTagsForStream", "MergeShards",
+            "RegisterStreamConsumer", "RemoveTagsFromStream", "SplitShard", "StartStreamEncryption",
+            "StopStreamEncryption", "TagResource", "UntagResource", "UpdateMaxRecordSize", "UpdateShardCount",
+            "UpdateStreamMode",
+        ),
+        read_only_anchors={"DescribeStreamSummary": True, "ListStreams": True, "DeleteStream": False,
+                           "GetRecords": True},
+        # The data events records of 2026 write (`"eventCategory": "Data"`).
+        data_events=("GetRecords", "GetShardIterator", "PutRecord", "PutRecords", "SubscribeToShard"),
+        # Records of 2026 show PutRecord and PutRecords with "readOnly": true, a call that succeeded, failed or
+        # was refused alike, although the reference gives them the Write access level.
+        read_only_operations=("PutRecord", "PutRecords"),
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",

@@ -1,6 +1,7 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.AwsErrorResponse;
+import io.floci.aws.core.common.CborErrorResponses;
 import io.floci.aws.core.common.XmlParser;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.ws.rs.core.Response;
@@ -40,8 +41,8 @@ public interface CloudTrailEventSource {
 
     /**
      * As {@link #refused(String, String, String, RoutingContext, Response, Map)}, for a service whose record
-     * of a refusal names what the request names: {@code jsonBody} is a JSON request's body, null for a
-     * request that is not one or carries none.
+     * of a refusal names what the request names: {@code jsonBody} is a JSON or CBOR request's body, null
+     * for a request that is neither or carries none.
      */
     default CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
                                                            RoutingContext routingContext, Response refusal,
@@ -68,8 +69,8 @@ public interface CloudTrailEventSource {
     String REFUSED = "AccessDenied";
 
     /**
-     * The message {@code refusal} answers with: a JSON error's {@code message} ({@code Message} in Lambda's), or a
-     * Query or XML error's {@code Message}; null for one that carries neither, such as a CBOR one.
+     * The message {@code refusal} answers with: a JSON or CBOR error's {@code message} ({@code Message} in Lambda's),
+     * or a Query or XML error's {@code Message}; null for one that carries neither.
      */
     default String refusalMessage(Response refusal) {
         if (refusal == null) {
@@ -80,6 +81,9 @@ public interface CloudTrailEventSource {
         }
         if (refusal.getEntity() instanceof Map<?, ?> error && error.get("Message") instanceof String message) {
             return message;
+        }
+        if (refusal.getEntity() instanceof byte[] cbor) {
+            return CborErrorResponses.messageOf(cbor);
         }
         return refusal.getEntity() instanceof String xml ? XmlParser.extractFirst(xml, "Message", null) : null;
     }

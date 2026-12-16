@@ -2500,10 +2500,14 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         ctx.abortWith(refusal);
     }
 
-    /** The body of a JSON request, read for the record of its refusal; null for any other request. */
+    /**
+     * The body of a JSON or CBOR request, read for the record of its refusal; null for any other request. A CBOR
+     * request carries the members a JSON one does, as the AWS SDK for Java sends Kinesis calls by default.
+     */
     private static JsonNode jsonBody(ContainerRequestContext ctx) {
         MediaType mediaType = ResteasyRequests.mediaType(ctx);
-        return mediaType != null && mediaType.getSubtype().contains("json") ? PassedRoles.jsonBody(ctx) : null;
+        return mediaType != null && (mediaType.getSubtype().contains("json") || ResteasyRequests.isCbor(mediaType))
+                ? PassedRoles.jsonBody(ctx) : null;
     }
 
     /**

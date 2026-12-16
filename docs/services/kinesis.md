@@ -194,6 +194,12 @@ aws kinesis subscribe-to-shard \
   --starting-position Type=TRIM_HORIZON
 ```
 
+## CloudTrail
+
+Kinesis's management calls, the ones IAM enforcement refuses included, are recorded in CloudTrail, and its data
+calls as data events for the trails whose advanced event selectors select them
+([CloudTrail, Kinesis Coverage](cloudtrail.md#kinesis-coverage)).
+
 ## Examples
 
 ```bash
