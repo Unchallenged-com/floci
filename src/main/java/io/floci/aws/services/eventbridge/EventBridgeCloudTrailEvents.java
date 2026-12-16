@@ -1,8 +1,11 @@
 package io.floci.aws.services.eventbridge;
 
 import io.floci.aws.core.common.AccountResolver;
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.JsonNodes;
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -22,6 +25,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -30,7 +35,16 @@ import java.util.function.Supplier;
  * (https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html). Which
  * those are, and which are read-only, is the vendored {@code aws/events-cloudtrail-events.json}
  * ({@link CloudTrailEventCatalog}): every other operation of botocore's model, and AWS's Service
- * Reference's access level. {@code PutEvents} and {@code PutPartnerEvents}, data events, are not recorded.
+ * Reference's access level.
+ *
+ * <p>{@code PutEvents}, the data event of the {@code AWS::Events::EventBus} resource type, is recorded as a data
+ * event ({@link CloudTrailService#emitDataEvent}) for the trails whose advanced selectors select a bus it puts events
+ * on, as the guide's example and records of 2026 show it: one record for each call, its entries as the model names
+ * them, each {@code detail} written {@code "HIDDEN_DUE_TO_SECURITY_REASONS"} ("The detail field in event entries is
+ * redacted in CloudTrail data event logs to protect sensitive data"), the answer's {@code failedEntryCount} and
+ * entries, a failed entry's error code included, and each bus the entries name once in {@code resources}, as
+ * {@code {"type", "ARN"}} without an account. Only an answered call is recorded: no record of 2024 on shows a
+ * {@code PutEvents} that failed as a whole. {@code PutPartnerEvents}, which Floci does not serve, is not recorded.
  *
  * <p>A call is recorded whether it succeeds, fails, or is refused by IAM enforcement, a trail or not,
  * since event history keeps every management event. The record follows that page's {@code PutRule}
@@ -62,16 +76,21 @@ public class EventBridgeCloudTrailEvents implements CloudTrailEventSource {
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC));
 
+    private static final String BUS_TYPE = "AWS::Events::EventBus";
+
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
+    private final RegionResolver regions;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
 
     @Inject
     public EventBridgeCloudTrailEvents(CloudTrailService cloudTrail, AccountResolver accounts,
-                                       CurrentVertxRequest currentRequest, ObjectMapper mapper) {
+                                       RegionResolver regions, CurrentVertxRequest currentRequest,
+                                       ObjectMapper mapper) {
         this.cloudTrail = cloudTrail;
         this.accounts = accounts;
+        this.regions = regions;
         this.currentRequest = currentRequest;
         this.mapper = mapper;
     }
@@ -93,6 +112,13 @@ public class EventBridgeCloudTrailEvents implements CloudTrailEventSource {
     private void record(String action, JsonNode request, String region, String authorization, Response response,
                         AwsException error) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
+        if (catalog.isDataEvent(action)) {
+            if (error == null && response != null && response.getStatus() < 400
+                    && !(response.getEntity() instanceof AwsErrorResponse)) {
+                recordData(action, request, region, authorization, response);
+            }
+            return;
+        }
         if (!catalog.isManagementEvent(action)) {
             return;
         }
@@ -116,6 +142,46 @@ public class EventBridgeCloudTrailEvents implements CloudTrailEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    private void recordData(String action, JsonNode request, String region, String authorization,
+                            Response response) {
+        try {
+            CloudTrailShapes shapes = CloudTrailShapes.of(SERVICE);
+            ObjectNode requestParameters = shapes.requestParameters(action, request, STYLE);
+            Set<String> buses = new LinkedHashSet<>();
+            for (JsonNode entry : request.path("Entries")) {
+                buses.add(busArn(JsonNodes.asText(entry.path("EventBusName"), "default"), region));
+            }
+            if (requestParameters != null) {
+                for (JsonNode entry : requestParameters.path("entries")) {
+                    if (entry instanceof ObjectNode recorded && recorded.has("detail")) {
+                        recorded.put("detail", CloudTrailShapes.HIDDEN);
+                    }
+                }
+            }
+            ObjectNode result = response.getEntity() == null ? null
+                    : shapes.result(action, mapper.valueToTree(response.getEntity()), STYLE);
+            HttpServerRequest current = currentRequest.getCurrent() == null ? null
+                    : currentRequest.getCurrent().request();
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
+                    accounts.extractAccessKeyId(authorization), requestParameters, result, false,
+                    current == null ? null : RequestSourceAddress.of(current),
+                    current == null ? null : current.getHeader("User-Agent"), null, null,
+                    buses.stream().map(arn -> new CloudTrailService.DataEventResource(null, BUS_TYPE, arn)).toList(),
+                    API_VERSION));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
+        }
+    }
+
+    /** The ARN of the bus an entry names by its name or its ARN, in the caller's account and {@code region}. */
+    private String busArn(String bus, String region) {
+        if (AwsArnUtils.isArnFor(bus, SERVICE)) {
+            return bus;
+        }
+        return AwsArnUtils.Arn.of(SERVICE, region, regions.getAccountId(), "event-bus/" + bus).toString();
     }
 
     @Override

@@ -3,7 +3,7 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS and EventBridge data events, S3 management events, IAM and STS API calls, SQS and DynamoDB control plane calls,
 Secrets Manager, KMS, CloudWatch Logs, Lambda, Organizations, Account Management, ECS, CloudWatch, Systems Manager, EC2 Instance Connect, SNS, RDS, CloudFormation, AWS Config, IAM Identity Center, Identity Store, IAM Identity Center SCIM, Route 53, Route 53 Resolver, Amazon Bedrock, EventBridge, GuardDuty, AWS Backup, Elastic Load Balancing, OpenSearch Service configuration, EKS, ECR, Step Functions, EventBridge Scheduler, API Gateway, Auto Scaling, Application Auto Scaling and EC2 API calls, Organizations service events, and sign-in and IAM Identity Center token calls to the trail's destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
@@ -48,17 +48,20 @@ the object prefix their record names (`arn:aws:s3:::bucket/` and the listing's p
 `resources.ARN` `StartsWith` `arn:aws:s3:::bucket/` captures them.
 
 and `AWS::DynamoDB::Table` ARNs: `arn:aws:dynamodb` for every table, a table's ARN for that table, each with its
-stream. SQS data events need advanced event selectors.
+stream; and `AWS::Lambda::Function` ARNs: `arn:aws:lambda` for every function, a function's ARN for that function
+only ("Lambda function ARNs are exact"). SQS, SNS and EventBridge data events need advanced event selectors.
 
 Advanced event selectors for data events evaluate the fields the
 [`AdvancedFieldSelector`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html)
 reference lists for data events, against the values the event's record carries: `eventCategory` (`Data`),
-`eventSource` (`s3.amazonaws.com`, `sqs.amazonaws.com`, `dynamodb.amazonaws.com`), `eventName`, `eventType`
-(`AwsApiCall`), `readOnly` (`true` or `false`), `resources.type` (`AWS::S3::Object`, `AWS::SQS::Queue`,
-`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`), `resources.ARN` and `userIdentity.arn`, with every operator. A
-selector's `resources.ARN` is matched against the ARN of the resource of its `resources.type`: a DynamoDB Streams
-read names both its table and its stream, so an `AWS::DynamoDB::Table` selector selects it too. Floci has no console sessions, so
-`sessionCredentialFromConsole` is never `true`: `NotEquals true` matches every event, `Equals true` none.
+`eventSource` (`s3.amazonaws.com`, `sqs.amazonaws.com`, `dynamodb.amazonaws.com`, `lambda.amazonaws.com`,
+`sns.amazonaws.com`, `events.amazonaws.com`), `eventName`, `eventType` (`AwsApiCall`), `readOnly` (`true` or `false`),
+`resources.type` (`AWS::S3::Object`, `AWS::SQS::Queue`, `AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`,
+`AWS::Lambda::Function`, `AWS::SNS::Topic`, `AWS::Events::EventBus`), `resources.ARN` and `userIdentity.arn`, with
+every operator. A selector's `resources.ARN` is matched against the ARN of the resource of its `resources.type`: a
+DynamoDB Streams read names both its table and its stream, so an `AWS::DynamoDB::Table` selector selects it too. Floci
+has no console sessions, so `sessionCredentialFromConsole` is never `true`: `NotEquals true` matches every event,
+`Equals true` none.
 
 ## Source address
 
@@ -725,7 +728,13 @@ guide gives without a version where records of its neighbors carry one.
 - No record carries `resources`, as the 2026 records of these calls made by a user show none. A `GetFunction`,
   `GetFunctionCodeSigningConfig` or `GetFunctionConfiguration` names the function (`"type": "function"`) only
   when a service makes it with the function's ARN, such as AWS Resource Explorer; such calls are not emulated.
-- `Invoke` is a data event, not recorded here.
+- `Invoke`, a data event, is recorded for a trail whose selectors select the function, as 2026 records show it:
+  `requestParameters` the function's ARN followed by the qualifier the call names (`"functionName"`), the
+  `invocationType` when the call sends one, and its `qualifier`, never the payload; `"responseElements": null`;
+  `additionalEventData` the version that ran (`"functionVersion": "...:function:name:$LATEST"`, an alias's version),
+  with `"customerEniId": ""` for a synchronous invocation; and the unqualified function in `resources`. A call Lambda
+  refuses or fails is not recorded, and neither is the `InvokeExecution` record AWS writes for an asynchronous
+  invocation: no record of 2024 on shows the former but for a payload that is not JSON, which Floci accepts.
 
 ## Organizations Coverage
 
@@ -953,7 +962,7 @@ Not recorded: `OpenTunnel`, the connection an EC2 Instance Connect Endpoint logs
 "AWS SNS logs the following SNS control plane operations to CloudTrail as management events"
 ([SNS Developer Guide](https://docs.aws.amazon.com/sns/latest/dg/logging-using-cloudtrail.html)). Floci records those
 calls (`sns-cloudtrail-events.json`) under their own names, whether they are made over the Query protocol or JSON.
-`Publish` and `PublishBatch` are data events and are not recorded here.
+`Publish` and `PublishBatch`, data events, are recorded for a trail whose advanced selectors select the topic.
 
 - `eventSource` is `sns.amazonaws.com`. `requestParameters` are the request's members with a lower first letter, typed
   as botocore's SNS model types them (`"name": "alerts"`, `"returnSubscriptionArn": true`), read from a Query form or a
@@ -967,6 +976,10 @@ calls (`sns-cloudtrail-events.json`) under their own names, whether they are mad
   `[{"accountId": ..., "type": "AWS::SNS::Topic", "ARN": ...}]`, as a 2026 record of that call does. The other
   records carry none, a successful `GetTopicAttributes` included, as 2024 and 2025 records of `GetTopicAttributes`,
   `CreateTopic`, `Subscribe` and `ListTopics` do.
+- A `Publish` or `PublishBatch` record follows the guide's examples and 2026 records: the request's members, with
+  `message`, `subject` and `messageAttributes` written `"HIDDEN_DUE_TO_SECURITY_REASONS"`, a batch entry's too; the
+  answer's `messageId`, or a batch's `successful` and `failed` entries; and the topic in `resources`, a failed call's
+  included. A publish to a phone number or an endpoint names no topic and is not recorded.
 - "When you aren't logged in to Amazon Web Services (unauthenticated mode), CloudTrail does not log the
   `ConfirmSubscription` or `Unsubscribe` actions": following a confirmation or unsubscribe link without credentials
   leaves no record.
@@ -1189,8 +1202,8 @@ is not recorded.
 every other operation of botocore's EventBridge model is recorded as a management event (`PutRule`, `PutTargets`,
 `DisableRule`, `DeleteRule`, `PutPermission`, `CreateConnection`, `DeleteEventBus` and the rest,
 `events-cloudtrail-events.json`): one EventBridge ran, one it answered with an error, and, with
-`floci.services.iam.enforcement-enabled`, one IAM enforcement refused. `PutEvents` and `PutPartnerEvents`, data events,
-are not recorded.
+`floci.services.iam.enforcement-enabled`, one IAM enforcement refused. `PutEvents`, a data event, is recorded for a
+trail whose advanced selectors select a bus it puts events on; `PutPartnerEvents`, which Floci does not serve, is not.
 
 - `eventSource` is `events.amazonaws.com`, and the record carries `"apiVersion": "2015-10-07"`, as the guide's
   `PutRule` example does.
@@ -1206,7 +1219,11 @@ are not recorded.
 - An error is recorded under its `__type` (`ResourceNotFoundException`); a call IAM enforcement refuses as
   `AccessDenied` with `"requestParameters": null`, the message its refusal answers with and no `apiVersion`. A call an
   API Gateway integration makes is recorded too, without `invokedBy`.
-- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
+- No management event record carries `resources`, as none of the records of these calls from 2024 on shows any.
+- A `PutEvents` record follows the guide's example and 2026 records: one record for each call, its entries with each
+  `detail` written `"HIDDEN_DUE_TO_SECURITY_REASONS"`, the answer's `failedEntryCount` and entries (a failed entry's
+  `errorCode` included, without a top-level error), and each bus the entries name once in `resources`, as
+  `{"type": "AWS::Events::EventBus", "ARN": ...}` without `accountId`. A call that fails as a whole is not recorded.
 - An EventBridge record a logging trail selects reaches the default bus as any other
   ([EventBridge delivery](#eventbridge-delivery)), as `aws.events`; that delivery is not a call, so it records nothing.
 

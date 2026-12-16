@@ -1,7 +1,9 @@
 package io.floci.aws.services.lambda;
 
 import io.floci.aws.core.common.AccountResolver;
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
+import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
@@ -12,6 +14,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.iam.IamActionRegistry;
+import io.floci.aws.services.lambda.model.InvocationType;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -33,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -69,6 +73,16 @@ import java.util.Set;
  *   {@code AccessDenied} with {@code "requestParameters": null}, as 2024 records of refused
  *   AddPermission, CreateFunction and UpdateFunctionCode calls show.</li>
  * </ul>
+ *
+ * <p>{@code Invoke}, the guide's data event of the {@code AWS::Lambda::Function} resource type, is recorded as a data
+ * event ({@link CloudTrailService#emitDataEvent}) for the trails whose selectors select the function, as records of
+ * 2026 show it: {@code requestParameters} the function's ARN, followed by the qualifier the call names, the
+ * invocation type when the call names one and its {@code Qualifier}, and never the payload;
+ * {@code "responseElements": null}; {@code additionalEventData} the version that ran, as
+ * {@code functionVersion} ({@code ...:function:name:$LATEST}, an alias's version), with
+ * {@code "customerEniId": ""} for a synchronous invocation; and the unqualified function in {@code resources}. A
+ * call Lambda refuses or fails is not recorded: no record of 2024 on shows one but a payload that is not JSON, which
+ * Floci does not refuse.
  */
 @Provider
 @Priority(Priorities.USER + 100)
@@ -86,6 +100,8 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
     /** How a record writes a call's answer: a timestamp with a comma after the year. */
     private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
             CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA);
+
+    private static final String FUNCTION_TYPE = "AWS::Lambda::Function";
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -119,6 +135,12 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
         }
         try {
             String operation = IamActionRegistry.routedOperation(SERVICE, request);
+            if (CloudTrailEventCatalog.of(SERVICE).isDataEvent(operation)) {
+                // The payload is never recorded, so the body is left unread.
+                request.setProperty(CALL, new Call(operation, IamActionRegistry.pathLabels(SERVICE, request),
+                        request.getUriInfo().getQueryParameters(), null));
+                return;
+            }
             if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)) {
                 return;
             }
@@ -135,6 +157,10 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
         if (!(request.getProperty(CALL) instanceof Call call)) {
+            return;
+        }
+        if (CloudTrailEventCatalog.of(SERVICE).isDataEvent(call.operation())) {
+            recordInvoke(call, request, response);
             return;
         }
         try {
@@ -169,6 +195,57 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
                     accounts.extractAccessKeyId(authorization), parameters, result, catalog.isReadOnly(operation),
                     sourceIp(context), userAgent(context), null, errorCode, errorMessage, false, null, additional,
                     null));
+        } catch (RuntimeException e) {
+            // The call is answered either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
+        }
+    }
+
+    /**
+     * Records the {@code Invoke} {@code response} answered, naming the function the call's path names and the
+     * version the answer's {@code X-Amz-Executed-Version} says ran.
+     */
+    private void recordInvoke(Call call, ContainerRequestContext request, ContainerResponseContext response) {
+        if (response.getStatus() >= 400) {
+            return;
+        }
+        try {
+            String authorization = request.getHeaderString(HttpHeaders.AUTHORIZATION);
+            String region = regions.resolveRegionFromAuth(authorization);
+            String reference = call.labels().get("FunctionName");
+            String queryQualifier = call.query().getFirst("Qualifier");
+            LambdaArnUtils.ResolvedFunctionRef named = LambdaArnUtils.resolve(reference);
+            String functionRegion = named.region() != null ? named.region() : region;
+            String functionArn = new AwsArnUtils.Arn(AwsRegions.partitionFor(functionRegion), "lambda", functionRegion,
+                    named.account() != null ? named.account() : regions.getAccountId(),
+                    "function:" + named.name()).toString();
+            String qualifier = queryQualifier != null ? queryQualifier : named.qualifier();
+            String invocationType = request.getHeaderString("X-Amz-Invocation-Type");
+
+            ObjectNode parameters = mapper.createObjectNode()
+                    .put("functionName", qualifier == null ? functionArn : functionArn + ":" + qualifier);
+            if (invocationType != null) {
+                parameters.put("invocationType", invocationType);
+            }
+            if (queryQualifier != null) {
+                parameters.put("qualifier", queryQualifier);
+            }
+            ObjectNode additional = mapper.createObjectNode();
+            if (InvocationType.parse(invocationType) == InvocationType.RequestResponse) {
+                additional.put("customerEniId", "");
+            }
+            Object executed = response.getHeaders().getFirst("X-Amz-Executed-Version");
+            if (executed != null) {
+                additional.put("functionVersion", functionArn + ":" + executed);
+            }
+            RoutingContext context = currentRequest.getCurrent();
+            cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, call.operation(), region,
+                    accounts.extractAccessKeyId(authorization), parameters, null, false, sourceIp(context),
+                    userAgent(context), null, null,
+                    List.of(new CloudTrailService.DataEventResource(
+                            AwsArnUtils.accountOrDefault(functionArn, regions.getAccountId()), FUNCTION_TYPE,
+                            functionArn)),
+                    null, additional.isEmpty() ? null : additional));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());

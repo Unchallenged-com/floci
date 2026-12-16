@@ -36,6 +36,8 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - EventBridge (https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html):
   "All Amazon EventBridge API operations except PutEvents and PutPartnerEvents are control plane
   operations", so every other operation of botocore's EventBridge model (`events/2015-10-07/`).
+  `PutEvents` is the data event of the `AWS::Events::EventBus` resource type; Floci serves no
+  `PutPartnerEvents`.
 - Elastic Load Balancing (https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/cloudtrail-logs.html):
   "Elastic Load Balancing logs control plane operations as management events", listed by the API reference,
   so every operation of botocore's `elbv2` model (API version 2015-12-01). The file is named after the IAM
@@ -44,7 +46,8 @@ carries, so it stays in SERVICES below, as the guide lists them:
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
   which the file carries as `eventNames`: "the `eventName` might include date and version information,
-  but it is still referring to the same public API action".
+  but it is still referring to the same public API action". Its data event is `Invoke`, of the
+  `AWS::Lambda::Function` resource type.
 - Organizations (https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html):
   "All AWS Organizations actions are logged by CloudTrail", so every call; the file lists the ones Floci
   serves, which regen_organizations_cloudtrail_shapes.py vendors the shapes of.
@@ -418,6 +421,7 @@ SERVICES: dict[str, Service] = {
             "UpdateEndpoint", "UpdateEventBus",
         ),
         read_only_anchors={"DescribeRule": True, "ListRules": True, "DeleteRule": False},
+        data_events=("PutEvents",),
     ),
     "backup": Service(
         guide="https://docs.aws.amazon.com/aws-backup/latest/devguide/logging-using-cloudtrail.html",
@@ -723,6 +727,9 @@ SERVICES: dict[str, Service] = {
             "UpdateFunctionCode": "UpdateFunctionCode20150331v2",
             "UpdateFunctionConfiguration": "UpdateFunctionConfiguration20150331v2",
         },
+        data_events=("Invoke",),
+        # Invoke is authorized as lambda:InvokeFunction.
+        reference_actions={"Invoke": ("InvokeFunction",)},
     ),
     "organizations": Service(
         guide="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudtrail-integration.html",
@@ -996,6 +1003,9 @@ SERVICES: dict[str, Service] = {
             "VerifySMSSandboxPhoneNumber",
         ),
         read_only_anchors={"ListTopics": True, "DeleteTopic": False},
+        data_events=("Publish", "PublishBatch"),
+        # PublishBatch is authorized as sns:Publish.
+        reference_actions={"PublishBatch": ("Publish",)},
     ),
 }
 

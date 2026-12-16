@@ -927,13 +927,23 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/logging-using-cloudtrail.html).
      * {@code requestParameters} and {@code responseElements} are written as the service records them, a JSON
      * null when null; {@code sourceIp}, {@code userAgent}, {@code errorCode}, {@code errorMessage} and
-     * {@code apiVersion} are left out of the record when null. {@code resources} are the resources the call
-     * acts on, which a trail's selectors are matched against.
+     * {@code apiVersion} are left out of the record when null, and so is {@code additionalEventData}.
+     * {@code resources} are the resources the call acts on, which a trail's selectors are matched against; one
+     * without an {@code accountId} is written without it, as EventBridge's {@code PutEvents} records name their bus.
      */
     public record DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                  ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
                                  String sourceIp, String userAgent, String errorCode, String errorMessage,
-                                 List<DataEventResource> resources, String apiVersion) {
+                                 List<DataEventResource> resources, String apiVersion,
+                                 ObjectNode additionalEventData) {
+
+        public DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
+                              ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
+                              String sourceIp, String userAgent, String errorCode, String errorMessage,
+                              List<DataEventResource> resources, String apiVersion) {
+            this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly, sourceIp,
+                    userAgent, errorCode, errorMessage, resources, apiVersion, null);
+        }
     }
 
     /**
@@ -1003,13 +1013,19 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                 ? mapper.nullNode() : in.requestParameters().deepCopy());
         record.set("responseElements", in.responseElements() == null
                 ? mapper.nullNode() : in.responseElements().deepCopy());
+        if (in.additionalEventData() != null) {
+            record.set("additionalEventData", in.additionalEventData().deepCopy());
+        }
         record.put("requestID", UUID.randomUUID().toString());
         record.put("eventID", UUID.randomUUID().toString());
         record.put("readOnly", in.readOnly());
         ArrayNode resources = record.putArray("resources");
         for (DataEventResource resource : in.resources()) {
-            resources.addObject().put("accountId", resource.accountId()).put("type", resource.type())
-                    .put("ARN", resource.arn());
+            ObjectNode named = resources.addObject();
+            if (resource.accountId() != null) {
+                named.put("accountId", resource.accountId());
+            }
+            named.put("type", resource.type()).put("ARN", resource.arn());
         }
         record.put("eventType", "AwsApiCall");
         if (in.apiVersion() != null) {
@@ -1460,6 +1476,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     private static final Pattern BARE_DYNAMODB_ARN = Pattern.compile("arn:" + AwsArnUtils.PARTITION_REGEX + ":dynamodb");
+    private static final Pattern BARE_LAMBDA_ARN = Pattern.compile("arn:" + AwsArnUtils.PARTITION_REGEX + ":lambda");
 
     /**
      * Whether a basic selector's data resource of {@code type} and value {@code configured} selects
@@ -1469,7 +1486,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * and one table by its ARN, and a table's stream with it: "If you specify AWS::DynamoDB::Table as a resource
      * type, it will log both DynamoDB table and DynamoDB streams events by default"
      * (https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html), whose
-     * records name the table too.
+     * records name the table too. An {@code AWS::Lambda::Function} one selects every function by the prefix
+     * {@code arn:aws:lambda} ("To log data events for all Lambda functions in your AWS account, specify the prefix as
+     * arn:aws:lambda") and one function by its exact ARN ("Lambda function ARNs are exact", DataResource).
      */
     private static boolean matchesDataResource(String type, String configured, DataEventResource resource) {
         if ("AWS::S3::Object".equals(type)
@@ -1483,6 +1502,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if ("AWS::DynamoDB::Table".equals(type) && type.equals(resource.type())) {
             return configured != null
                     && (BARE_DYNAMODB_ARN.matcher(configured).matches() || configured.equals(resource.arn()));
+        }
+        if ("AWS::Lambda::Function".equals(type) && type.equals(resource.type())) {
+            return configured != null
+                    && (BARE_LAMBDA_ARN.matcher(configured).matches() || configured.equals(resource.arn()));
         }
         return false;
     }
