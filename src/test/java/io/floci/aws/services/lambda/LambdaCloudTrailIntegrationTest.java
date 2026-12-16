@@ -24,6 +24,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.lambda.model.FunctionUrlAuthType;
 import software.amazon.awssdk.services.lambda.model.LambdaException;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -38,6 +39,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,6 +54,7 @@ class LambdaCloudTrailIntegrationTest {
 
     private static final Region REGION = Region.US_EAST_1;
     private static final String SECRET = "do-not-log-" + UUID.randomUUID();
+    private static final String COMMA_TIMESTAMP = "[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} [AP]M";
 
     @TestHTTPResource("/")
     static URI baseUri;
@@ -184,6 +187,49 @@ class LambdaCloudTrailIntegrationTest {
             JsonNode esm = only(records, "GetEventSourceMapping20150331");
             assertThat(esm.path("errorCode").asString(null), notNullValue());
             assertThat(esm.path("requestParameters").path("uUID").asString(), equalTo(mapping));
+        }
+    }
+
+    /**
+     * An event source mapping's {@code lastModified}, a timestamp Lambda answers in epoch seconds, is written with a
+     * comma after the year, as the 2026 records of eventVersion 1.11 write it in CreateEventSourceMapping,
+     * UpdateEventSourceMapping and DeleteEventSourceMapping ({@code "lastModified": "Sep 15, 2026, 2:09:01 PM"}),
+     * while a function's {@code lastModified}, which Lambda answers as text, is written as Lambda answers it.
+     */
+    @Test
+    void anEventSourceMappingsLastModifiedIsWrittenWithACommaAfterTheYear() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambda-logs-" + suffix;
+        startTrail(account, "ct-lambda-" + suffix, logs);
+        String name = "ct-esm-fn-" + suffix;
+        String queue = "ct-esm-queue-" + suffix;
+        byte[] archive = LambdaCodeFixtures.nodeJsZip("exports.handler = async () => 'ok';");
+        String role = AwsArnUtils.Arn.global(AwsRegions.partitionFor(REGION.id()), "iam", account, "role/ct")
+                .toString();
+
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), account, REGION, baseUri);
+             SqsClient sqs = AwsTestClients.create(SqsClient.builder(), account, REGION, baseUri)) {
+            String queueUrl = sqs.createQueue(request -> request.queueName(queue)).queueUrl();
+            cleanup.register(() -> sqs.deleteQueue(request -> request.queueUrl(queueUrl)));
+            String queueArn = AwsArnUtils.Arn.of("sqs", REGION.id(), account, queue).toString();
+            String functionModified = lambda.createFunction(request -> request.functionName(name)
+                    .runtime("nodejs22.x").handler("index.handler").role(role)
+                    .code(code -> code.zipFile(SdkBytes.fromByteArray(archive)))).lastModified();
+            cleanup.register(() -> lambda.deleteFunction(request -> request.functionName(name)));
+            String mapping = lambda.createEventSourceMapping(request -> request.functionName(name)
+                    .eventSourceArn(queueArn).enabled(false).batchSize(5)).uuid();
+            lambda.updateEventSourceMapping(request -> request.uuid(mapping).batchSize(6));
+            lambda.deleteEventSourceMapping(request -> request.uuid(mapping));
+
+            List<JsonNode> records = lambdaRecords(account, logs);
+            for (String eventName : List.of("CreateEventSourceMapping20150331", "UpdateEventSourceMapping20150331",
+                    "DeleteEventSourceMapping20150331")) {
+                assertThat(eventName, only(records, eventName).path("responseElements").path("lastModified")
+                        .asString(), matchesPattern(COMMA_TIMESTAMP));
+            }
+            assertThat(only(records, "CreateFunction20150331").path("responseElements").path("lastModified")
+                    .asString(), equalTo(functionModified));
         }
     }
 

@@ -716,7 +716,10 @@ guide gives without a version where records of its neighbors carry one.
   function by its ARN, adds its `fullyQualifiedArn`, and writes `"dryRun": false` when the request leaves it out.
 - `responseElements` is the answer in the same form, with `"environment": {}` in a function's configuration; `null`
   for a read-only call, a call that answers nothing (`DeleteFunction`, `RemovePermission`) and a failed one.
-  `PublishLayerVersion` carries `"additionalEventData": {"signatureStatus": "VALID"}`.
+  `PublishLayerVersion` carries `"additionalEventData": {"signatureStatus": "VALID"}`. A member the model types as a
+  timestamp, which Lambda answers in epoch seconds, is written with a comma after the year, as 2026 records write an
+  event source mapping's `"lastModified": "Sep 15, 2026, 2:09:01 PM"`; the dates Lambda answers as text (a function's
+  `lastModified`, a layer version's `createdDate`, a function URL's `creationTime`) are written as answered.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`); a call IAM enforcement refuses
   is recorded as `AccessDenied` with `"requestParameters": null`.
 - No record carries `resources`, as the 2026 records of these calls made by a user show none. A `GetFunction`,
