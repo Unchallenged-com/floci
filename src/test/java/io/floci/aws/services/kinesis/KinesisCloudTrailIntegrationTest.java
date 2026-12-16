@@ -18,9 +18,9 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.kinesis.KinesisClient;
+import software.amazon.awssdk.services.kinesis.model.KinesisException;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -169,7 +169,7 @@ class KinesisCloudTrailIntegrationTest {
     }
 
     @Test
-    void aRefusedCallSentInCborNamesItsStreamAsAJsonOneDoes() throws IOException {
+    void aRefusedCallSentInCborIsRecordedAsAJsonOneIs() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-kinesis-logs-" + suffix;
@@ -179,14 +179,16 @@ class KinesisCloudTrailIntegrationTest {
         String stream = "ct-stream-" + suffix;
 
         // The AWS SDK for Java sends Kinesis calls in CBOR by default.
+        KinesisException answer;
         try (KinesisClient kinesis = AwsTestClients.create(KinesisClient.builder(), credentials.accessKeyId(),
                 credentials.secretAccessKey(), Region.US_EAST_1)) {
-            assertThrows(SdkException.class, () -> kinesis.addTagsToStream(request -> request.streamName(stream)
-                    .tags(Map.of("Team", "ops"))));
+            answer = assertThrows(KinesisException.class, () -> kinesis.addTagsToStream(request -> request
+                    .streamName(stream).tags(Map.of("Team", "ops"))));
         }
 
         JsonNode refused = only(kinesisRecords(account, logs), "AddTagsToStream", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("errorMessage").asString(), equalTo(answer.awsErrorDetails().errorMessage()));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("resources").toString(), equalTo("[{\"type\":\"AWS::Kinesis::Stream\",\"ARN\":"
                 + "\"arn:aws:kinesis:" + REGION + ":" + stream + ":stream/null\"}]"));

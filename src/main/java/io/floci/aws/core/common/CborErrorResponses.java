@@ -3,6 +3,8 @@ package io.floci.aws.core.common;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Handler;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
@@ -57,6 +59,20 @@ public final class CborErrorResponses {
             return response.type(mediaType).entity(body).build();
         } catch (Exception ex) {
             return Response.status(e.getHttpStatus()).build();
+        }
+    }
+
+    /**
+     * The message of a CBOR error {@link #of} wrote, {@code message} or {@code Message}; null for a body that
+     * carries neither or is not CBOR.
+     */
+    public static String messageOf(byte[] body) {
+        try {
+            JsonNode error = CBOR_MAPPER.readTree(body);
+            JsonNode message = error.has("message") ? error.get("message") : error.path("Message");
+            return message.isString() ? message.asString() : null;
+        } catch (JacksonException e) {
+            return null;
         }
     }
 
