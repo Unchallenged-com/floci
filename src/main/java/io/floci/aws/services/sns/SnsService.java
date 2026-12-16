@@ -213,6 +213,7 @@ public class SnsService implements Resettable, ResourceProvider {
     private final SnsMessageSigner messageSigner;
     private final Map<String, Instant> fifoDeduplicationCache = new ConcurrentHashMap<>();
     private final RetryScheduler retryScheduler;
+    private final SnsDeadLetterMetrics deadLetterMetrics;
     // HTTP and HTTPS retries waiting on the scheduler, bounded so a failing endpoint cannot pile them up.
     private final Set<PendingRetry> pendingRetries = ConcurrentHashMap.newKeySet();
     // Bumped by reset: a delivery started before it is dropped instead of posted, retried or dead-lettered.
@@ -223,7 +224,8 @@ public class SnsService implements Resettable, ResourceProvider {
     public SnsService(StorageFactory storageFactory, EmulatorConfig config,
                       RegionResolver regionResolver, SqsService sqsService,
                       LambdaService lambdaService, FirehoseService firehoseService,
-                      ObjectMapper objectMapper, SnsMessageSigner messageSigner) {
+                      ObjectMapper objectMapper, SnsMessageSigner messageSigner,
+                      SnsDeadLetterMetrics deadLetterMetrics) {
         this(
                 storageFactory.create("sns", "sns-topics.json",
                         new TypeReference<Map<String, Topic>>() {
@@ -254,7 +256,8 @@ public class SnsService implements Resettable, ResourceProvider {
                 objectMapper,
                 messageSigner,
                 ContainerCaBundle.sslContext(config).orElse(null),
-                RetryScheduler.daemon()
+                RetryScheduler.daemon(),
+                deadLetterMetrics
         );
     }
 
@@ -312,6 +315,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.httpClient = null;
         this.messageSigner = SnsMessageSigner.inMemory(baseUrl);
         this.retryScheduler = RetryScheduler.daemon();
+        this.deadLetterMetrics = SnsDeadLetterMetrics.disabled();
     }
 
     SnsService(StorageBackend<String, Topic> topicStore,
@@ -378,7 +382,8 @@ public class SnsService implements Resettable, ResourceProvider {
                String baseUrl, ObjectMapper objectMapper, SnsMessageSigner messageSigner) {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, smsSandboxStore, regionResolver, sqsService, lambdaService,
-                firehoseService, baseUrl, objectMapper, messageSigner, null, RetryScheduler.daemon());
+                firehoseService, baseUrl, objectMapper, messageSigner, null, RetryScheduler.daemon(),
+                SnsDeadLetterMetrics.disabled());
     }
 
     /** Package-private constructor for testing with a scheduler that need not wait out real retry delays. */
@@ -394,7 +399,8 @@ public class SnsService implements Resettable, ResourceProvider {
                RetryScheduler retryScheduler) {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, new InMemoryStorage<>(), regionResolver, sqsService, lambdaService,
-                firehoseService, baseUrl, objectMapper, messageSigner, null, retryScheduler);
+                firehoseService, baseUrl, objectMapper, messageSigner, null, retryScheduler,
+                SnsDeadLetterMetrics.disabled());
     }
 
     private SnsService(StorageBackend<String, Topic> topicStore,
@@ -407,7 +413,8 @@ public class SnsService implements Resettable, ResourceProvider {
                        RegionResolver regionResolver, SqsService sqsService,
                        LambdaService lambdaService, FirehoseService firehoseService,
                        String baseUrl, ObjectMapper objectMapper, SnsMessageSigner messageSigner,
-                       SSLContext sslContext, RetryScheduler retryScheduler) {
+                       SSLContext sslContext, RetryScheduler retryScheduler,
+                       SnsDeadLetterMetrics deadLetterMetrics) {
         this.topicStore = topicStore;
         this.subscriptionStore = subscriptionStore;
         this.platformAppStore = platformAppStore;
@@ -424,6 +431,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.httpClient = deliveryClient(sslContext);
         this.messageSigner = messageSigner;
         this.retryScheduler = retryScheduler;
+        this.deadLetterMetrics = deadLetterMetrics;
     }
 
     // The client HTTP and HTTPS subscriptions are posted to. Pin to HTTP/1.1 like AWS SNS: the default
@@ -3188,8 +3196,10 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     /**
-     * Sends a notification SNS gave up delivering to the subscription's RedrivePolicy dead-letter queue.
-     * False when the subscription has none or the queue refused it too, both of which are logged.
+     * Sends a notification SNS gave up delivering to the subscription's RedrivePolicy dead-letter queue, and counts
+     * it in the topic's {@code NumberOfNotificationsRedrivenToDlq} or, when the queue refuses it,
+     * {@code NumberOfNotificationsFailedToRedriveToDlq} metric. False when the subscription has none or the queue
+     * refused it too, both of which are logged.
      */
     private boolean sendToSubscriptionDeadLetterQueue(Subscription sub, String body, String messageId,
                                                       String messageGroupId, String messageDeduplicationId,
@@ -3219,10 +3229,12 @@ public class SnsService implements Resettable, ResourceProvider {
             sqsService.sendMessage(sqsArnToUrl(deadLetterTargetArn), body, null,
                     deadLetterGroupId, deadLetterDeduplicationId, sqsAttributes, null,
                     ServicePrincipals.of("sns"), deadLetterRegion);
+            deadLetterMetrics.redriven(sub.getTopicArn());
             LOG.warnv("SNS delivery to {0} failed after {1}; sent notification to subscription DLQ {2}",
                     sub.getEndpoint(), what, deadLetterTargetArn);
             return true;
         } catch (RuntimeException deadLetterFailure) {
+            deadLetterMetrics.failedToRedrive(sub.getTopicArn());
             LOG.warnv("SNS delivery to {0} and subscription DLQ {1} failed: {2}",
                     sub.getEndpoint(), deadLetterTargetArn, deadLetterFailure.getMessage());
             return false;
