@@ -39,8 +39,8 @@ public interface ManagementEventSource {
 
     /**
      * As {@link #refused(String, String, String, RoutingContext, Response, Map)}, for a service whose record
-     * of a refusal names what the request names: {@code jsonBody} is a JSON request's body, null for a
-     * request that is not one or carries none.
+     * of a refusal names what the request names: {@code jsonBody} is a JSON or CBOR request's body, null
+     * for a request that is neither or carries none.
      */
     default CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
                                                            RoutingContext routingContext, Response refusal,

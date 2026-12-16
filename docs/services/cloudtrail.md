@@ -392,7 +392,7 @@ records show as management events beside it (`DescribeStreamSummary`, `ListShard
   "arn:aws:kinesis:us-east-1:my-stream:stream/null"}`. `ListStreams` carries none.
 - An error is recorded under its `__type` (`ResourceNotFoundException`) with the request's members; a call IAM
   enforcement refuses as `AccessDenied` with `"requestParameters": null`, the stream or consumer named in `resources`
-  when the request is JSON.
+  when the request is JSON or CBOR, as the AWS SDK for Java sends it.
 
 ## EventBridge delivery
 
