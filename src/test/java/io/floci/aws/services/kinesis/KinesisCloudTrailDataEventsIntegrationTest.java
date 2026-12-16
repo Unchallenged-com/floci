@@ -5,6 +5,7 @@ import io.floci.aws.testing.AwsTestClients;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
@@ -234,6 +235,60 @@ class KinesisCloudTrailDataEventsIntegrationTest {
         assertThat(subscribed.path("resources").toString(), equalTo("""
                 [{"accountId":"%s","type":"AWS::Kinesis::StreamConsumer","ARN":"%s"}]"""
                 .formatted(account, consumerArn)));
+    }
+
+    @Test
+    void aDataCallIamEnforcementRefusesIsRecordedWithoutItsParametersButWithWhatItNames() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-kdr-logs-" + suffix;
+        String stream = "ct-kdr-" + suffix;
+        String streamArn = createStream(stream);
+        String shard = kinesis.listShards(request -> request.streamName(stream)).shards().getFirst().shardId();
+        String iterator = kinesis.getShardIterator(request -> request.streamName(stream).shardId(shard)
+                .shardIteratorType(ShardIteratorType.TRIM_HORIZON)).shardIterator();
+        startTrail("ct-kdr-" + suffix, logs, STREAMS);
+        UserCredentials user = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), auth(account, "iam"),
+                "ct-kdr-user-" + suffix);
+
+        KinesisException byArn;
+        KinesisException byName;
+        KinesisException read;
+        try (KinesisClient refused = AwsTestClients.create(KinesisClient.builder(), user.accessKeyId(),
+                user.secretAccessKey(), Region.US_EAST_1, baseUri)) {
+            byArn = assertThrows(KinesisException.class, () -> refused.putRecord(request -> request
+                    .streamARN(streamArn).data(data("denied")).partitionKey("key")));
+            byName = assertThrows(KinesisException.class, () -> refused.putRecord(request -> request
+                    .streamName(stream).data(data("denied")).partitionKey("key")));
+            read = assertThrows(KinesisException.class, () -> refused.getRecords(request -> request
+                    .shardIterator(iterator).limit(1)));
+        }
+
+        // As records of 2026 of refused PutRecord and GetRecords calls: AccessDenied and the refusal's message,
+        // no members, and only what the request names, a read by its iterator the iterator's stream by its name.
+        List<JsonNode> records = named(kinesisRecords(logs), "PutRecord");
+        assertThat(records, hasSize(2));
+        JsonNode putByArn = records.stream().filter(record -> record.path("resources").path(0).has("accountId"))
+                .findFirst().orElseThrow();
+        assertThat(putByArn.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(putByArn.path("errorMessage").asString(), equalTo(byArn.awsErrorDetails().errorMessage()));
+        assertThat(putByArn.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(putByArn.path("requestParameters").isNull(), equalTo(true));
+        assertThat(putByArn.path("responseElements").isNull(), equalTo(true));
+        assertThat(putByArn.path("userIdentity").path("accessKeyId").asString(), equalTo(user.accessKeyId()));
+        assertThat(putByArn.path("resources").toString(), equalTo("""
+                [{"accountId":"%s","type":"AWS::Kinesis::Stream","ARN":"%s"}]""".formatted(account, streamArn)));
+        JsonNode putByName = records.stream().filter(record -> record != putByArn).findFirst().orElseThrow();
+        assertThat(putByName.path("errorMessage").asString(), equalTo(byName.awsErrorDetails().errorMessage()));
+        assertThat(putByName.path("resources").toString(), equalTo("""
+                [{"type":"AWS::Kinesis::Stream","ARN":"arn:aws:kinesis:%s:%s:stream/null"}]"""
+                .formatted(REGION, stream)));
+        JsonNode refusedRead = only(kinesisRecords(logs), "GetRecords", true);
+        assertThat(refusedRead.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refusedRead.path("errorMessage").asString(), equalTo(read.awsErrorDetails().errorMessage()));
+        assertThat(refusedRead.path("requestParameters").isNull(), equalTo(true));
+        assertThat(refusedRead.path("resources").toString(), equalTo("""
+                [{"type":"AWS::Kinesis::Stream","ARN":"arn:aws:kinesis:%s:%s:stream/null"}]"""
+                .formatted(REGION, stream)));
     }
 
     private static SdkBytes data(String text) {
