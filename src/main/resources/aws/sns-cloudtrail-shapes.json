@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_sns_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.18 (installed package)"
+    "botocore": "botocore 1.44.22 (installed package)"
   },
   "operations": {
     "AddPermission": "AddPermissionInput",
@@ -32,6 +32,8 @@
     "ListTagsForResource": "ListTagsForResourceRequest",
     "ListTopics": "ListTopicsInput",
     "OptInPhoneNumber": "OptInPhoneNumberInput",
+    "Publish": "PublishInput",
+    "PublishBatch": "PublishBatchInput",
     "PutDataProtectionPolicy": "PutDataProtectionPolicyInput",
     "RemovePermission": "RemovePermissionInput",
     "SetEndpointAttributes": "SetEndpointAttributesInput",
@@ -142,6 +144,14 @@
       "shape": "OptInPhoneNumberResponse",
       "resultWrapper": "OptInPhoneNumberResult"
     },
+    "Publish": {
+      "shape": "PublishResponse",
+      "resultWrapper": "PublishResult"
+    },
+    "PublishBatch": {
+      "shape": "PublishBatchResponse",
+      "resultWrapper": "PublishBatchResult"
+    },
     "SetSMSAttributes": {
       "shape": "SetSMSAttributesResponse",
       "resultWrapper": "SetSMSAttributesResult"
@@ -179,6 +189,22 @@
     },
     "AmazonResourceName": {
       "type": "string"
+    },
+    "BatchResultErrorEntry": {
+      "type": "structure",
+      "members": {
+        "Id": "String",
+        "Code": "String",
+        "Message": "String",
+        "SenderFault": "boolean"
+      }
+    },
+    "BatchResultErrorEntryList": {
+      "type": "list",
+      "member": "BatchResultErrorEntry"
+    },
+    "Binary": {
+      "type": "blob"
     },
     "CheckIfPhoneNumberIsOptedOutInput": {
       "type": "structure",
@@ -530,6 +556,18 @@
     "MaxItemsListOriginationNumbers": {
       "type": "integer"
     },
+    "MessageAttributeMap": {
+      "type": "map",
+      "value": "MessageAttributeValue"
+    },
+    "MessageAttributeValue": {
+      "type": "structure",
+      "members": {
+        "DataType": "String",
+        "StringValue": "String",
+        "BinaryValue": "Binary"
+      }
+    },
     "NumberCapability": {
       "type": "string"
     },
@@ -582,6 +620,69 @@
       "members": {
         "PlatformApplicationArn": "String",
         "Attributes": "MapStringToString"
+      }
+    },
+    "PublishBatchInput": {
+      "type": "structure",
+      "members": {
+        "TopicArn": "topicARN",
+        "PublishBatchRequestEntries": "PublishBatchRequestEntryList"
+      }
+    },
+    "PublishBatchRequestEntry": {
+      "type": "structure",
+      "members": {
+        "Id": "String",
+        "Message": "message",
+        "Subject": "subject",
+        "MessageStructure": "messageStructure",
+        "MessageAttributes": "MessageAttributeMap",
+        "MessageDeduplicationId": "String",
+        "MessageGroupId": "String"
+      }
+    },
+    "PublishBatchRequestEntryList": {
+      "type": "list",
+      "member": "PublishBatchRequestEntry"
+    },
+    "PublishBatchResponse": {
+      "type": "structure",
+      "members": {
+        "Successful": "PublishBatchResultEntryList",
+        "Failed": "BatchResultErrorEntryList"
+      }
+    },
+    "PublishBatchResultEntry": {
+      "type": "structure",
+      "members": {
+        "Id": "String",
+        "MessageId": "messageId",
+        "SequenceNumber": "String"
+      }
+    },
+    "PublishBatchResultEntryList": {
+      "type": "list",
+      "member": "PublishBatchResultEntry"
+    },
+    "PublishInput": {
+      "type": "structure",
+      "members": {
+        "TopicArn": "topicARN",
+        "TargetArn": "String",
+        "PhoneNumber": "PhoneNumber",
+        "Message": "message",
+        "Subject": "subject",
+        "MessageStructure": "messageStructure",
+        "MessageAttributes": "MessageAttributeMap",
+        "MessageDeduplicationId": "String",
+        "MessageGroupId": "String"
+      }
+    },
+    "PublishResponse": {
+      "type": "structure",
+      "members": {
+        "MessageId": "messageId",
+        "SequenceNumber": "String"
       }
     },
     "PutDataProtectionPolicyInput": {
@@ -796,6 +897,15 @@
     "label": {
       "type": "string"
     },
+    "message": {
+      "type": "string"
+    },
+    "messageId": {
+      "type": "string"
+    },
+    "messageStructure": {
+      "type": "string"
+    },
     "nextToken": {
       "type": "string"
     },
@@ -803,6 +913,9 @@
       "type": "string"
     },
     "string": {
+      "type": "string"
+    },
+    "subject": {
       "type": "string"
     },
     "subscriptionARN": {
