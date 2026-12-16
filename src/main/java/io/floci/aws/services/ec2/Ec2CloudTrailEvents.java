@@ -6,9 +6,9 @@ import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -51,7 +51,7 @@ import java.util.regex.Pattern;
  * {@code requestParameters} rather than guessed.
  */
 @ApplicationScoped
-public class Ec2CloudTrailEvents implements ManagementEventSource {
+public class Ec2CloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(Ec2CloudTrailEvents.class);
     private static final String SERVICE = "ec2";
