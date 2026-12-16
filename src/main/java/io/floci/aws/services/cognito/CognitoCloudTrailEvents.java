@@ -7,9 +7,9 @@ import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
+import io.floci.aws.services.cloudtrail.CloudTrailEventSource;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
-import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.floci.aws.services.cognito.model.CognitoUser;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -70,7 +70,7 @@ import java.util.function.Supplier;
  * {@code AwsServiceEvent}s.
  */
 @ApplicationScoped
-public class CognitoCloudTrailEvents implements ManagementEventSource {
+public class CognitoCloudTrailEvents implements CloudTrailEventSource {
 
     private static final Logger LOG = Logger.getLogger(CognitoCloudTrailEvents.class);
     private static final String SERVICE = "cognito-idp";
