@@ -83,7 +83,7 @@ class AsyncInvokeDestinationRouterTest {
         when(lambdaService.findEventInvokeConfig(any())).thenReturn(Optional.empty());
 
         router = new AsyncInvokeDestinationRouter(instanceOf(lambdaService), instanceOf(eventBridgeService),
-                instanceOf(sqsService), instanceOf(snsService), LambdaDeliveryMetrics.disabled(), MAPPER, config);
+                instanceOf(sqsService), instanceOf(snsService), LambdaMetrics.disabled(), MAPPER, config);
 
         fn = new LambdaFunction();
         fn.setFunctionName("bank-pawnshop");
@@ -376,7 +376,7 @@ class AsyncInvokeDestinationRouterTest {
                 "DestinationConfig", Map.of("OnSuccess", Map.of("Destination", BUS_ARN))));
         AsyncInvokeDestinationRouter realRouter = new AsyncInvokeDestinationRouter(
                 instanceOf(realService), instanceOf(eventBridgeService), instanceOf(sqsService),
-                instanceOf(snsService), LambdaDeliveryMetrics.disabled(), MAPPER, config);
+                instanceOf(snsService), LambdaMetrics.disabled(), MAPPER, config);
 
         realRouter.route(version, request(), success("{}"), 0, "prod");
         realRouter.route(version, request(), success("{}"), 0, "other");

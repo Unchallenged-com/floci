@@ -275,7 +275,7 @@ names. Four of AWS's five destination kinds are supported, routed by the service
 event bus, an SQS queue, an SNS topic, and another Lambda function. A function with no destination configured
 is unaffected, and delivery never changes what the caller sees: the invoke still answers `202` immediately, and
 a destination that rejects the record is logged and counted in the function's `DestinationDeliveryFailures`
-metric (see [Delivery failure metrics](#delivery-failure-metrics)) rather than reported back.
+metric (see [CloudWatch metrics](#cloudwatch-metrics)) rather than reported back.
 
 Every destination receives the same invocation record AWS sends:
 
@@ -323,24 +323,31 @@ Two limits are worth knowing:
   that fans back to the function, or a bus rule targeting it, each start a fresh chain at zero.
   Avoid configuring one until this is closed.
 
-### Delivery failure metrics
+### CloudWatch metrics
 
-A record that its destination or dead-letter queue refuses (a queue, topic, bus or function that does not exist,
-a FIFO queue, a message over the queue's size limit) is counted in the `AWS/Lambda` CloudWatch namespace, under the
-function's account and Region, as the Lambda Developer Guide describes:
+Lambda counts, in the `AWS/Lambda` CloudWatch namespace and under the function's account and Region, what the
+Lambda Developer Guide describes:
 
 | Metric | Counts |
 |---|---|
+| `Invocations` | A run of the function's code, synchronous, asynchronous or from an event source mapping, whether it succeeded or ended in a function error |
+| `Errors` | A run that ended in a function error: an exception the handler threw, a timeout, a runtime that could not start |
+| `AsyncEventsDropped` | An asynchronous event Lambda stopped retrying without a successful run (retries exhausted, maximum event age reached, reserved concurrency of 0), counted whether or not its dead-letter queue or `OnFailure` destination then takes it |
 | `DeadLetterErrors` | An asynchronous invocation's event that its `DeadLetterConfig` queue or topic refused |
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
 
-Each failure is one sample of `1`, unit `Count`, on the `FunctionName` dimension, and the counts of a minute are
-published just after it ends, stamped with that minute, so `Sum` is the number of failures. A minute without
-failures publishes nothing. Alarms, `GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no
-`PutMetricData`. Publication stops when the CloudWatch Metrics service is disabled. A destination of a kind Floci
-does not deliver to (an S3 bucket for an asynchronous invocation) is dropped with a warning and not counted.
+A queue, topic, bus or function that does not exist, a FIFO queue, or a message over the queue's size limit
+refuses a record. A throttled invoke, and an invoke refused before the function runs (a function that does not
+exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
-Not published: Lambda's other metrics, and these two on the `Resource` and `ExecutedVersion` dimensions or across
+Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension, so `Sum` is the number of events.
+`Invocations` and `Errors` are stamped with the minute the run started, the others with the minute they happened;
+a minute's counts are published just after it ends, and a minute without any publishes nothing. Alarms,
+`GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no `PutMetricData`. Publication stops when
+the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an
+asynchronous invocation) is dropped with a warning and not counted.
+
+Not published: Lambda's other metrics, and these on the `Resource` and `ExecutedVersion` dimensions or across
 all functions.
 
 ### Durable Functions
@@ -1605,7 +1612,7 @@ aws lambda update-function-code \
 
 Connect Lambda to SQS, Kinesis, or DynamoDB Streams. Self-managed Apache Kafka event source mappings are accepted, validated, persisted, and returned on the wire, but Floci does not run an active Kafka consumer poller:
 
-For DynamoDB Streams mappings, Floci retries failed batches with exponential backoff, honors `MaximumRetryAttempts` and `MaximumRecordAgeInSeconds`, and sends discarded batches to configured SQS, SNS, or S3 `DestinationConfig.OnFailure` destinations. With `BisectBatchOnFunctionError`, a batch that fails with a function error is split in half and retried, narrowing it down to the failing record, which then follows the normal retry and record age rules. Splits do not count as retry attempts, and only function errors split: throttles do not, and a partial batch response retries from the reported record. If the OnFailure destination refuses a discarded batch, Floci logs the failure, counts it in the function's `DestinationDeliveryFailures` metric (see [Delivery failure metrics](#delivery-failure-metrics)), drops the batch and advances past it. Whatever `FLOCI_SERVICES_DYNAMODB_STREAM_RETENTION_ENABLED` says, a mapping never delivers a stream record more than 24 hours old, as on AWS, where the stream has dropped it by then. Such records at the head of a batch are skipped without an OnFailure record, when a batch is first read and when its retry is due, and the records after them follow as a new batch with fresh retries. With the defaults (`-1` or unset), a record that keeps failing holds its shard back until it is 24 hours old, plus at most one retry backoff.
+For DynamoDB Streams mappings, Floci retries failed batches with exponential backoff, honors `MaximumRetryAttempts` and `MaximumRecordAgeInSeconds`, and sends discarded batches to configured SQS, SNS, or S3 `DestinationConfig.OnFailure` destinations. With `BisectBatchOnFunctionError`, a batch that fails with a function error is split in half and retried, narrowing it down to the failing record, which then follows the normal retry and record age rules. Splits do not count as retry attempts, and only function errors split: throttles do not, and a partial batch response retries from the reported record. If the OnFailure destination refuses a discarded batch, Floci logs the failure, counts it in the function's `DestinationDeliveryFailures` metric (see [CloudWatch metrics](#cloudwatch-metrics)), drops the batch and advances past it. Whatever `FLOCI_SERVICES_DYNAMODB_STREAM_RETENTION_ENABLED` says, a mapping never delivers a stream record more than 24 hours old, as on AWS, where the stream has dropped it by then. Such records at the head of a batch are skipped without an OnFailure record, when a batch is first read and when its retry is due, and the records after them follow as a new batch with fresh retries. With the defaults (`-1` or unset), a record that keeps failing holds its shard back until it is 24 hours old, plus at most one retry backoff.
 
 For Kinesis mappings, a function error leaves the shard checkpoint in place and the same batch is retried with exponential backoff. With `FunctionResponseTypes: ["ReportBatchItemFailures"]`, a partial batch response moves the checkpoint up to the lowest reported record and retries from there, and a malformed response retries the whole batch. Each of these retries counts toward `MaximumRetryAttempts`; when a partial batch response moves the checkpoint forward, the attempts count again from the new checkpoint, as they do for DynamoDB Streams. When the attempts run out, or a failed batch is older than `MaximumRecordAgeInSeconds`, Floci discards the batch: it sends one invocation record with a `KinesisBatchInfo` block to the SQS, SNS, or S3 `DestinationConfig.OnFailure` destination, if one is set, moves the checkpoint past the batch and goes on with the next records of the shard. If the destination refuses the record, Floci logs the failure, counts it in the function's `DestinationDeliveryFailures` metric, and discards the batch all the same. With the defaults (`-1` or unset) a failing batch is retried until it succeeds. A throttle leaves the checkpoint in place, without a backoff and without using an attempt, until the batch is older than `MaximumRecordAgeInSeconds`: then it is discarded the same way, with an `approximateInvokeCount` of the invocations that ran. The record age is checked only when an invoke fails or is throttled, so records are not dropped before their first invoke. With `BisectBatchOnFunctionError`, a batch that fails with a function error is split in half and retried, as for DynamoDB Streams, narrowing it down to the failing record, which then follows the normal retry and record age rules. Splits do not count as retry attempts, and a batch already older than `MaximumRecordAgeInSeconds` is discarded rather than split. `FunctionResponseTypes` can be set or cleared on an existing mapping with `UpdateEventSourceMapping`.
 

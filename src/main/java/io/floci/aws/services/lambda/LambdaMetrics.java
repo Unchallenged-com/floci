@@ -14,49 +14,59 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code AWS/Lambda} metrics of records Lambda could not deliver: {@code DeadLetterErrors} when an
- * asynchronous invocation's dead-letter queue or topic refuses the event, and
+ * The {@code AWS/Lambda} metrics Floci publishes: {@code Invocations} for each run of a function's code and
+ * {@code Errors} for one that ended in a function error, both stamped with the minute the run started;
+ * {@code AsyncEventsDropped} when Lambda stops retrying an asynchronous event that never ran successfully;
+ * {@code DeadLetterErrors} when an asynchronous invocation's dead-letter queue or topic refuses the event, and
  * {@code DestinationDeliveryFailures} when an asynchronous invocation's destination, or a stream event source
- * mapping's {@code OnFailure} destination, refuses its record. Each failure counts 1 on the function's
+ * mapping's {@code OnFailure} destination, refuses its record. Each counts 1 on the function's
  * {@code FunctionName}, under the function's account and Region, and the shared minute publisher sends a
  * minute's counts once it ends, as Lambda sends its metrics every minute.
  */
 @ApplicationScoped
-public class LambdaDeliveryMetrics {
+public class LambdaMetrics {
 
     static final String NAMESPACE = "AWS/Lambda";
     static final String DEAD_LETTER_ERRORS = "DeadLetterErrors";
     static final String DESTINATION_DELIVERY_FAILURES = "DestinationDeliveryFailures";
+    static final String INVOCATIONS = "Invocations";
+    static final String ERRORS = "Errors";
+    static final String ASYNC_EVENTS_DROPPED = "AsyncEventsDropped";
 
     private record Scope(String accountId, String region) {
     }
 
-    private record Counter(String metricName, String functionName) {
+    /** A metric of one function in the minute starting at {@code minuteSeconds}, in seconds since the epoch. */
+    private record Counter(String metricName, String functionName, long minuteSeconds) {
     }
 
     private record Batch(Scope scope, Map<Counter, Long> counts) {
     }
 
     private final boolean enabled;
+    private final Clock clock;
     private final MinuteMetricsPublisher<Batch> publisher;
     /** The counts since the last publication, by account and Region; guarded by this. */
     private Map<Scope, Map<Counter, Long>> counts = new HashMap<>();
 
     @Inject
-    public LambdaDeliveryMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
+    public LambdaMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
         this(cloudWatch, config.services().lambda().enabled() && config.services().cloudwatchmetrics().enabled(),
                 config.services().cloudwatchmetrics().maxStoredDatapoints());
     }
 
-    LambdaDeliveryMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
+    LambdaMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
         this.enabled = enabled;
+        this.clock = Clock.systemUTC();
         this.publisher = new MinuteMetricsPublisher<>(cloudWatch, NAMESPACE, enabled, maxStoredDatapoints) {
             @Override
             protected List<Batch> collectTargets(Instant now) {
@@ -68,7 +78,7 @@ public class LambdaDeliveryMetrics {
                 List<MetricDatum> datums = new ArrayList<>();
                 batch.counts().forEach((counter, count) -> {
                     MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count,
-                            List.of(new Dimension("FunctionName", counter.functionName())), timestampSeconds);
+                            List.of(new Dimension("FunctionName", counter.functionName())), counter.minuteSeconds());
                     datum.setSampleCount(count);
                     datum.setSum(count);
                     datum.setMinimum(1);
@@ -103,8 +113,8 @@ public class LambdaDeliveryMetrics {
     }
 
     /** Counts nothing: for a collaborator built without CDI. */
-    static LambdaDeliveryMetrics disabled() {
-        return new LambdaDeliveryMetrics(null, false, 0);
+    static LambdaMetrics disabled() {
+        return new LambdaMetrics(null, false, 0);
     }
 
     void onStart(@Observes StartupEvent ignored) {
@@ -120,18 +130,54 @@ public class LambdaDeliveryMetrics {
         publisher.publish(now);
     }
 
+    /**
+     * Starts a run of the function's code. Lambda stamps its {@code Invocations} and {@code Errors} with the
+     * invocation's start, not its end, so the run reads the time now, from the clock every other count uses.
+     */
+    Invocation invocationStarted(String functionArn) {
+        return new Invocation(functionArn, clock.instant());
+    }
+
+    /** A run of a function's code, counted once it ends. */
+    final class Invocation {
+
+        private final String functionArn;
+        private final Instant startedAt;
+
+        private Invocation(String functionArn, Instant startedAt) {
+            this.functionArn = functionArn;
+            this.startedAt = startedAt;
+        }
+
+        /** Counts the run, and in {@code Errors} too when {@code error} says it ended in a function error. */
+        void ended(boolean error) {
+            count(INVOCATIONS, functionArn, startedAt);
+            if (error) {
+                count(ERRORS, functionArn, startedAt);
+            }
+        }
+    }
+
+    /** An asynchronous event Lambda stopped retrying without running the function successfully. */
+    void asyncEventDropped(String functionArn) {
+        count(ASYNC_EVENTS_DROPPED, functionArn, clock.instant());
+    }
+
     /** A dead-letter queue or topic that did not take an asynchronous invocation's event. */
     void deadLetterError(String functionArn) {
-        count(DEAD_LETTER_ERRORS, functionArn);
+        count(DEAD_LETTER_ERRORS, functionArn, clock.instant());
     }
 
     /** A destination that did not take an invocation record. */
     void destinationDeliveryFailure(String functionArn) {
-        count(DESTINATION_DELIVERY_FAILURES, functionArn);
+        count(DESTINATION_DELIVERY_FAILURES, functionArn, clock.instant());
     }
 
-    /** Counts 1 on the function {@code arn:aws:lambda:<region>:<account>:function:<name>[:<qualifier>]} names. */
-    private void count(String metricName, String functionArn) {
+    /**
+     * Counts 1 on the function {@code arn:aws:lambda:<region>:<account>:function:<name>[:<qualifier>]} names, in
+     * the minute of {@code at}.
+     */
+    private void count(String metricName, String functionArn, Instant at) {
         if (!enabled || !AwsArnUtils.isArnFor(functionArn, "lambda")) {
             return;
         }
@@ -140,7 +186,8 @@ public class LambdaDeliveryMetrics {
         if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
             return;
         }
-        Counter counter = new Counter(metricName, resource[1]);
+        Counter counter = new Counter(metricName, resource[1],
+                at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
         synchronized (this) {
             counts.computeIfAbsent(new Scope(arn.accountId(), arn.region()), ignored -> new HashMap<>())
                     .merge(counter, 1L, Long::sum);

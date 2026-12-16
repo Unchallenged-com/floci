@@ -598,8 +598,9 @@ delivers metrics to the Firehose delivery stream a metric stream names.
 SQS publishes its queue metrics under `AWS/SQS` once a minute; see
 [SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics). EMR publishes its cluster metrics under
 `AWS/ElasticMapReduce` every five minutes; see [EMR CloudWatch metrics](emr.md#cloudwatch-metrics).
-Lambda publishes the records its destinations and dead-letter queues refused under `AWS/Lambda` once a
-minute; see [Lambda delivery failure metrics](lambda.md#delivery-failure-metrics).
+Lambda publishes its invocation, error and dropped-event counts, and the records its destinations and
+dead-letter queues refused, under `AWS/Lambda` once a minute; see
+[Lambda CloudWatch metrics](lambda.md#cloudwatch-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite

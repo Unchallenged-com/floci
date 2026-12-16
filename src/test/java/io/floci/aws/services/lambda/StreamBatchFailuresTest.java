@@ -64,7 +64,7 @@ class StreamBatchFailuresTest {
         snsService = mock(SnsService.class);
         s3Service = mock(S3Service.class);
         failures = new StreamBatchFailures(sqsService, snsService, s3Service,
-                LambdaDeliveryMetrics.disabled(), MAPPER, config);
+                LambdaMetrics.disabled(), MAPPER, config);
     }
 
     @Test
