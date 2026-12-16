@@ -653,6 +653,30 @@ class CloudTrailS3CoverageIntegrationTest {
         assertThat(records.get(6).path("resources").get(1).path("ARN").asString(), equalTo(bucketArn + "/data/a.txt"));
     }
 
+    /**
+     * "CloudTrail still logs partial TLS details if expected information is missing or empty" (CloudTrail record
+     * contents, {@code tlsDetails}): S3's record of a request sent over plain HTTP carries only the host it named in
+     * {@code tlsDetails}, and no {@code CipherSuite} in {@code additionalEventData}. The tests call over plain HTTP.
+     */
+    @Test
+    void aPlainHttpRequestsRecordCarriesItsHostAndNoTls() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String bucket = "ct-s3-plain-http-" + suffix;
+        given().when().put("/" + bucket).then().statusCode(200);
+        removeBucketAfterTest(bucket);
+        String logs = startTrail(suffix, bucket);
+        given().filter(SIGNED).body("plain").when().put("/" + bucket + "/a.txt").then().statusCode(200);
+        given().filter(SIGNED).when().get("/" + bucket + "/a.txt").then().statusCode(200);
+
+        List<JsonNode> records = records(logs, bucket);
+        assertThat(names(records), contains("PutObject", "GetObject"));
+        for (JsonNode record : records) {
+            String host = record.path("requestParameters").path("Host").asString();
+            assertThat(record.path("tlsDetails"), equalTo(json("{\"clientProvidedHostHeader\":\"" + host + "\"}")));
+            assertThat(record.path("additionalEventData").has("CipherSuite"), equalTo(false));
+        }
+    }
+
     @Test
     void recordsCarryTheTimesStatusAndExtendedRequestIdOfTheCall() throws IOException {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -697,7 +721,7 @@ class CloudTrailS3CoverageIntegrationTest {
         }
         assertThat(records.get(7).path("errorCode").asString(), equalTo("NoSuchBucketPolicy"));
         assertThat(String.join(",", records.get(0).path("additionalEventData").propertyNames()),
-                equalTo("SignatureVersion,CipherSuite,objectSize,bytesTransferredIn,SSEApplied,startTime,"
+                equalTo("SignatureVersion,objectSize,bytesTransferredIn,SSEApplied,startTime,"
                         + "AuthenticationMethod,endTime,x-amz-id-2,turnAroundTime,httpStatusCode,bytesTransferredOut"));
     }
 
@@ -808,7 +832,7 @@ class CloudTrailS3CoverageIntegrationTest {
             }
         }
         assertThat(String.join(",", records.get(4).path("additionalEventData").propertyNames()),
-                equalTo("SignatureVersion,aclRequired,CipherSuite,bytesTransferredIn,startTime,AuthenticationMethod,"
+                equalTo("SignatureVersion,aclRequired,bytesTransferredIn,startTime,AuthenticationMethod,"
                         + "endTime,x-amz-id-2,httpStatusCode,bytesTransferredOut"));
     }
 

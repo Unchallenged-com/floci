@@ -1814,13 +1814,22 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.put("managementEvent", false);
         record.put("eventCategory", "Data");
 
+        // "CloudTrail still logs partial TLS details if expected information is missing or empty" (CloudTrail
+        // record contents, tlsDetails): a request sent over plain HTTP has no TLS version or cipher suite.
         ObjectNode tls = mapper.createObjectNode();
-        tls.put("tlsVersion", "TLSv1.3");
-        tls.put("cipherSuite", "TLS_AES_128_GCM_SHA256");
+        if (overTls(in.exchange())) {
+            tls.put("tlsVersion", "TLSv1.3");
+            tls.put("cipherSuite", "TLS_AES_128_GCM_SHA256");
+        }
         tls.put("clientProvidedHostHeader", s3Host);
         record.set("tlsDetails", tls);
 
         return record;
+    }
+
+    /** Whether the request of {@code exchange} was sent over TLS: one without an exchange is Floci's own, which is. */
+    private static boolean overTls(S3RequestTrace.Exchange exchange) {
+        return exchange == null || exchange.secure();
     }
 
     /** The {@code userIdentity} a record names the caller signing with {@code accessKeyId} by, as IAM holds it now. */
@@ -1833,7 +1842,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * {@code AuthenticationMethod} of the request's {@code authentication}, neither for an unauthenticated request,
      * and with the request's exchange, when it started and ended in epoch milliseconds, the {@code x-amz-id-2} and
      * HTTP status it was answered with, and for the events whose records carry it, the {@code turnAroundTime}
-     * between the two times. Without an exchange, as for a write Floci makes itself, those are left out.
+     * between the two times. Without an exchange, as for a write Floci makes itself, those are left out. The
+     * {@code CipherSuite} is left out of a request sent over plain HTTP.
      *
      * A successful call's record carries the {@code details} of its object.
      *
@@ -1852,7 +1862,9 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         if (recorded.aclRequired()) {
             addl.put("aclRequired", "Yes");
         }
-        addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
+        if (overTls(exchange)) {
+            addl.put("CipherSuite", "TLS_AES_128_GCM_SHA256");
+        }
         if (recorded.objectSize() != null) {
             addl.put("objectSize", recorded.objectSize());
         }

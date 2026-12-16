@@ -302,6 +302,10 @@ Every S3 record, data or management event, also carries what records captured fr
   `RestoreObject`), the multipart upload calls, the listings, `HeadBucket`, `ListBuckets`, and the bucket tagging,
   CORS, website, ownership controls, replication and lifecycle calls that S3's records show with one; on failure,
   `CompleteMultipartUpload`, `GetObjectAttributes`, `GetBucketLifecycle` and `GetBucketOwnershipControls` alone.
+- A request sent over plain HTTP carries only `clientProvidedHostHeader` in `tlsDetails`, and no `CipherSuite` in
+  `additionalEventData`, as S3's records of such requests do ("CloudTrail still logs partial TLS details if expected
+  information is missing or empty"). Behind a proxy that terminates TLS, the request was sent over TLS when Quarkus
+  trusts the proxy and it forwards `X-Forwarded-Proto: https`.
 - A successful call's `additionalEventData` also carries, as S3's records do:
   - `objectSize`, the size of the object the call read or wrote (the whole object's, for a ranged read; the part's,
     for `UploadPart` and `UploadPartCopy`): `GetObject`, `HeadObject`, `PutObject`, `CopyObject`,
