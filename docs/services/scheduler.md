@@ -83,7 +83,7 @@ and the `Input` of a universal (`aws-sdk`) target is only checked when the
 schedule is invoked.
 
 Universal targets (`arn:aws:scheduler:::aws-sdk:<service>:<action>`) deliver `sns:publish`,
-`sqs:sendMessage`, `redshiftdata:executeStatement` and `redshiftdata:batchExecuteStatement`; any
+`sqs:sendMessage`, `ecs:runTask`, `redshiftdata:executeStatement` and `redshiftdata:batchExecuteStatement`; any
 other action fails when the schedule fires. The Redshift Data targets take the Data API request
 as `Input` (PascalCase) and run the SQL against a provisioned cluster (`ClusterIdentifier`) or a
 Serverless workgroup (`WorkgroupName`), as the target's role: without `SecretArn`, on a workgroup or on a
@@ -94,7 +94,10 @@ with the target role ARN as `principal`. Delivery succeeds once the Data API acc
 a SQL error is recorded on the statement and does not trigger Scheduler retries, while a request
 the Data API rejects (an unknown cluster, a malformed request) is retried like any failed
 delivery. When `redshift` or `redshift-data` is disabled the target fails with
-`ServiceNotAvailableException`.
+`ServiceNotAvailableException`. The `ecs:runTask` target takes the RunTask request as `Input`, in
+PascalCase (`Cluster`, `TaskDefinition`, `StartedBy`), and runs the task as ECS's `RunTask` runs it, with
+only what the request gives: its task is `startedBy` what `StartedBy` says, or nothing. A request ECS refuses
+(an unknown cluster or task definition) is retried like any failed delivery.
 
 ### Retries and dead-letter queues
 
@@ -129,11 +132,12 @@ target is encoded as a JSON string field.
 Each delivery to a target whose `RoleArn` IAM holds opens a session of that role, by an `AssumeRole` CloudTrail
 records, named by 32 hexadecimal digits, the same for every schedule with the role
 ([CloudTrail, Calls a service makes with a role it assumes](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)).
-The calls Floci records are recorded as that session's: an ECS target's `RunTask`, and the `SendMessage` data event
-of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target. The other targets' calls are made as before
-and not recorded: Lambda's `Invoke`, SNS's `Publish` and EventBridge's `PutEvents` are data events Floci does not
-record, and neither are Step Functions' `StartExecution` and the Redshift Data API's calls. A target whose role IAM
-does not hold opens no session and is called as before, unrecorded.
+The calls Floci records are recorded as that session's: the `RunTask` of an ECS target and of an `aws-sdk:ecs:runTask`
+universal target, and the `SendMessage` data event of an SQS target and of an `aws-sdk:sqs:sendMessage` universal
+target. The other targets' calls are made as before and not recorded: Lambda's `Invoke`, SNS's `Publish` and
+EventBridge's `PutEvents` are data events Floci does not record, and neither are Step Functions' `StartExecution` and
+the Redshift Data API's calls. A target whose role IAM does not hold opens no session and is called as before,
+unrecorded.
 
 ## CloudFormation
 
