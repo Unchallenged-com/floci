@@ -209,6 +209,7 @@ final class CognitoAuthFlowHandler {
                 yield authenticateWithPassword(pool, client, authParameters, clientMetadata, true);
             }
             case "REFRESH_TOKEN_AUTH", "REFRESH_TOKEN" -> {
+                requireNoRefreshTokenRotation(client);
                 if (refreshGated(client)) {
                     requireFlowEnabled(client, authFlow, "ALLOW_REFRESH_TOKEN_AUTH");
                 }
@@ -263,6 +264,7 @@ final class CognitoAuthFlowHandler {
                 yield authenticateWithPassword(pool, client, authParameters, clientMetadata, true);
             }
             case "REFRESH_TOKEN_AUTH", "REFRESH_TOKEN" -> {
+                requireNoRefreshTokenRotation(client);
                 if (refreshGated(client)) {
                     requireAdminFlowEnabled(client, "ALLOW_REFRESH_TOKEN_AUTH");
                 }
@@ -327,6 +329,18 @@ final class CognitoAuthFlowHandler {
      */
     private static boolean refreshGated(UserPoolClient client) {
         return enabledAuthFlows(client).stream().anyMatch(flow -> flow.startsWith("ALLOW_"));
+    }
+
+    /**
+     * AWS: "You can't authenticate with {@code REFRESH_TOKEN_AUTH} in app clients with refresh token
+     * rotation enabled" (amazon-cognito-user-pools-using-the-refresh-token.html), refused before the
+     * client's {@code ExplicitAuthFlows}, which such a client cannot list it in.
+     */
+    private static void requireNoRefreshTokenRotation(UserPoolClient client) {
+        if (CognitoService.isRefreshTokenRotationEnabled(client)) {
+            throw new AwsException("UnsupportedOperationException",
+                    "This API does not support refresh token rotation", 400);
+        }
     }
 
     private static AwsException unsupportedAuthFlow(String authFlow) {
@@ -826,6 +840,8 @@ final class CognitoAuthFlowHandler {
             }
             throw ae;
         }
+        // A client that rotated this session's tokens before refuses the ones it rotated out.
+        service.rotateRefreshToken(pool, client, refreshToken, parts);
         CognitoService.ClaimsOverride override = firePreTokenGeneration(pool, client, user,
                 clientMetadata, "TokenGeneration_RefreshTokens", scopes);
         Map<String, Object> result = new HashMap<>();
