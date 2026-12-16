@@ -80,6 +80,7 @@ public class AsyncInvokeDestinationRouter {
     private final Instance<EventBridgeService> eventBridgeService;
     private final Instance<SqsService> sqsService;
     private final Instance<SnsService> snsService;
+    private final LambdaDeliveryMetrics metrics;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
 
@@ -88,12 +89,14 @@ public class AsyncInvokeDestinationRouter {
                                         Instance<EventBridgeService> eventBridgeService,
                                         Instance<SqsService> sqsService,
                                         Instance<SnsService> snsService,
+                                        LambdaDeliveryMetrics metrics,
                                         ObjectMapper objectMapper,
                                         EmulatorConfig config) {
         this.lambdaService = lambdaService;
         this.eventBridgeService = eventBridgeService;
         this.sqsService = sqsService;
         this.snsService = snsService;
+        this.metrics = metrics;
         this.objectMapper = objectMapper;
         this.baseUrl = config.baseUrl();
     }
@@ -104,8 +107,9 @@ public class AsyncInvokeDestinationRouter {
      * that configuration names no destination for this side.
      *
      * <p>Never throws. The caller answered the invoke with 202 long before the function
-     * finished, so a destination that rejects the record has nowhere left to be reported and is
-     * logged instead.
+     * finished, so a destination that rejects the record has nowhere left to be reported: it is
+     * logged and counted in the function's {@code DestinationDeliveryFailures} or
+     * {@code DeadLetterErrors} metric, as Lambda does.
      *
      * @param chainDepth how many destination deliveries led to this invocation. The delivery runs
      *                   one hop further along, so a chain that leads back into Lambda, through a
@@ -152,6 +156,7 @@ public class AsyncInvokeDestinationRouter {
             deliver(arn, fn, buildRecord(fn, requestPayload, result, failed, approximateInvokeCount),
                     failed, chainDepth);
         } catch (Exception e) {
+            metrics.destinationDeliveryFailure(fn.getFunctionArn());
             LOG.warnv("Failed to deliver the Lambda {0} destination record for {1} to {2}: {3}",
                     side(failed), fn.getFunctionArn(), arn, e.getMessage());
         }
@@ -199,6 +204,7 @@ public class AsyncInvokeDestinationRouter {
                 LOG.debugv("Lambda DeadLetterConfig delivered to {0}", arn);
             }
         } catch (Exception e) {
+            metrics.deadLetterError(fn.getFunctionArn());
             LOG.warnv("Failed to deliver the Lambda DeadLetterConfig for {0} to {1}: {2}",
                     fn.getFunctionArn(), arn, e.getMessage());
         }

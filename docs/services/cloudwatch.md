@@ -608,6 +608,8 @@ SQS publishes its queue metrics under `AWS/SQS` once a minute; see
 `AWS/ElasticMapReduce` every five minutes; see [EMR CloudWatch metrics](emr.md#cloudwatch-metrics).
 EventBridge publishes the counts of its rule matches and target deliveries under `AWS/Events` once a
 minute; see [EventBridge CloudWatch Metrics](eventbridge.md#cloudwatch-metrics).
+Lambda publishes the records its destinations and dead-letter queues refused under `AWS/Lambda` once a
+minute; see [Lambda delivery failure metrics](lambda.md#delivery-failure-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
@@ -621,7 +623,7 @@ whole: about 500 bytes of JSON each in `cwmetrics.json`. Services that publish t
 fill it without a `PutMetricData` call: an active SQS queue adds 8 to 11 datapoints a minute.
 
 Floci therefore keeps at most 100,000 datapoints per account in each namespace it publishes
-itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce` and `AWS/Events`
+itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events` and `AWS/Lambda`
 (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
 Once a minute, an account holding more than that in one of those namespaces loses its oldest
 datapoints there, by datapoint timestamp and whichever metrics they belong to, until nine tenths

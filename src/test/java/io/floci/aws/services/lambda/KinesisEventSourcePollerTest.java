@@ -128,7 +128,8 @@ class KinesisEventSourcePollerTest {
 
         poller = new KinesisEventSourcePoller(mock(Vertx.class), kinesisService, executorService,
                 new LambdaTargetResolver(functionStore, aliasStore), esmStore, config, MAPPER,
-                new PipesFilterMatcher(MAPPER), new StreamBatchFailures(sqsService, snsService, s3Service, MAPPER, config),
+                new PipesFilterMatcher(MAPPER), new StreamBatchFailures(sqsService, snsService, s3Service,
+                        LambdaDeliveryMetrics.disabled(), MAPPER, config),
                 clock::get);
     }
 
