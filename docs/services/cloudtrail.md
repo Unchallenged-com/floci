@@ -397,9 +397,23 @@ guide gives without a version where records of its neighbors carry one.
   `requestParameters` the function's ARN followed by the qualifier the call names (`"functionName"`), the
   `invocationType` when the call sends one, and its `qualifier`, never the payload; `"responseElements": null`;
   `additionalEventData` the version that ran (`"functionVersion": "...:function:name:$LATEST"`, an alias's version),
-  with `"customerEniId": ""` for a synchronous invocation; and the unqualified function in `resources`. A call Lambda
-  refuses or fails is not recorded, and neither is the `InvokeExecution` record AWS writes for an asynchronous
-  invocation: no record of 2024 on shows the former but for a payload that is not JSON, which Floci accepts.
+  with `"customerEniId": ""` for a synchronous invocation; the unqualified function in `resources`; and the request
+  ID the call was answered with. A call Lambda refuses or fails is not recorded: no record of 2024 on shows one but
+  for a payload that is not JSON, which Floci accepts.
+- The invocations Lambda makes itself are recorded as Lambda's, as 2026 records show them: `"userIdentity":
+  {"type": "AWSService", "invokedBy": "lambda.amazonaws.com"}`, `lambda.amazonaws.com` for `sourceIPAddress` and
+  `userAgent`, no `tlsDetails`, a `sharedEventID`, and in `requestParameters` the source of the invocation
+  (`sourceArn`), `"logType": "None"`, `"contentType": "application/json"` and the account (`sourceAccount`).
+  `additionalEventData` carries the version that ran, and `"customerEniId": ""` when the function ran.
+  - Each attempt to run an asynchronous invocation, retries included, is an `InvokeExecution` with the request ID
+    of the `Invoke` that queued it, naming the function as that call named it, alias or version included, in
+    `functionName` and `sourceArn` both. An attempt that finds the function's reserved concurrency in use is
+    recorded without `customerEniId`, as each of the throttled attempts of 2026 records is.
+  - Each batch an SQS event source mapping delivers is an `Invoke` of type `RequestResponse`, its `sourceArn` the
+    mapping's ARN and its `functionName` the function the mapping names.
+  - Not recorded, as no record of 2024 on shows them: the `Invoke` of a Kinesis or DynamoDB Streams mapping, a
+    mapping's throttled `Invoke`, an event a reserved concurrency of zero turns away, and an attempt of an
+    event whose alias was deleted after it was queued.
 
 ## DynamoDB Coverage
 

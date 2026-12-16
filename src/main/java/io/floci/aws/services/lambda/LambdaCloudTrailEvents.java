@@ -7,6 +7,7 @@ import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -14,7 +15,9 @@ import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.floci.aws.services.iam.IamActionRegistry;
+import io.floci.aws.services.lambda.model.EventSourceMapping;
 import io.floci.aws.services.lambda.model.InvocationType;
+import io.floci.aws.services.lambda.model.LambdaFunction;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -79,7 +82,21 @@ import java.util.Set;
  * {@code functionVersion} ({@code ...:function:name:$LATEST}, an alias's version), with
  * {@code "customerEniId": ""} for a synchronous invocation; and the unqualified function in {@code resources}. A
  * call Lambda refuses or fails is not recorded: no record of 2024 on shows one but a payload that is not JSON, which
- * Floci does not refuse.
+ * Floci does not refuse. The record carries the request ID the call was answered with.
+ *
+ * <p>Lambda records the invocations it makes itself as its own ({@code "type": "AWSService", "invokedBy":
+ * "lambda.amazonaws.com"}), as records of 2026 show them, each naming the source of the invocation in
+ * {@code sourceArn}, with {@code "logType": "None"}, {@code "contentType": "application/json"} and the account in
+ * {@code sourceAccount}:
+ * <ul>
+ *   <li>{@link #recordInvokeExecution}: each attempt to run an asynchronous invocation is an {@code InvokeExecution}
+ *   under the request ID of the {@code Invoke} that queued it, naming the function as that call named it, in
+ *   {@code functionName} and {@code sourceArn} both.</li>
+ *   <li>{@link #recordMappingInvoke}: each batch an event source mapping delivers is an {@code Invoke} of type
+ *   {@code RequestResponse} whose {@code sourceArn} is the mapping's ARN.</li>
+ * </ul>
+ * Their {@code additionalEventData} carries {@code "customerEniId": ""} when the function ran, which an attempt
+ * that found the function's concurrency in use did not.
  */
 @Provider
 @Priority(Priorities.USER + 100)
@@ -96,6 +113,7 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
     private static final Set<String> ENVIRONMENT_REQUESTS = Set.of("CreateFunction", "UpdateFunctionConfiguration");
 
     private static final String FUNCTION_TYPE = "AWS::Lambda::Function";
+    private static final String REQUEST_ID = "X-Amz-Request-Id";
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -233,17 +251,70 @@ public class LambdaCloudTrailEvents implements ContainerRequestFilter, Container
                 additional.put("functionVersion", functionArn + ":" + executed);
             }
             RoutingContext context = currentRequest.getCurrent();
+            Object requestId = response.getHeaders().getFirst(REQUEST_ID);
             cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, call.operation(), region,
                     accounts.extractAccessKeyId(authorization), parameters, null, false, sourceIp(context),
-                    userAgent(context), null, null,
-                    List.of(new CloudTrailService.DataEventResource(
-                            AwsArnUtils.accountOrDefault(functionArn, regions.getAccountId()), FUNCTION_TYPE,
-                            functionArn)),
-                    null, additional.isEmpty() ? null : additional));
+                    userAgent(context), null, null, List.of(function(functionArn)), null,
+                    additional.isEmpty() ? null : additional, requestId == null ? null : requestId.toString(), null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
         }
+    }
+
+    /**
+     * Records one attempt to run the asynchronous invocation the {@code Invoke} answered with {@code requestId}
+     * queued, of the version {@code fn} of the function, named as the call named it ({@code invokedQualifier}).
+     * {@code ran} is false for an attempt that found the function's concurrency in use.
+     */
+    public void recordInvokeExecution(LambdaFunction fn, String invokedQualifier, String requestId, boolean ran) {
+        String functionArn = unqualifiedArn(fn);
+        String invoked = invokedQualifier == null ? functionArn : functionArn + ":" + invokedQualifier;
+        ObjectNode parameters = mapper.createObjectNode().put("functionName", invoked).put("sourceArn", invoked);
+        recordInvocation(fn, functionArn, "InvokeExecution", parameters, requestId, ran);
+    }
+
+    /** Records the {@code Invoke} with which the event source mapping {@code esm} delivered a batch to {@code fn}. */
+    public void recordMappingInvoke(EventSourceMapping esm, LambdaFunction fn) {
+        String functionArn = unqualifiedArn(fn);
+        ObjectNode parameters = mapper.createObjectNode()
+                .put("functionName", esm.getFunctionArn() != null ? esm.getFunctionArn() : functionArn)
+                .put("invocationType", InvocationType.RequestResponse.name())
+                .put("sourceArn", LambdaArnUtils.eventSourceMappingArn(esm.getRegion(), esm.getAccountId(),
+                        esm.getUuid()));
+        recordInvocation(fn, functionArn, "Invoke", parameters, null, true);
+    }
+
+    private void recordInvocation(LambdaFunction fn, String functionArn, String eventName, ObjectNode parameters,
+                                  String requestId, boolean ran) {
+        try {
+            AwsArnUtils.Arn arn = AwsArnUtils.parse(functionArn);
+            parameters.put("logType", "None").put("contentType", "application/json")
+                    .put("sourceAccount", arn.accountId());
+            ObjectNode additional = mapper.createObjectNode();
+            if (ran) {
+                additional.put("customerEniId", "");
+            }
+            additional.put("functionVersion", functionArn + ":" + fn.getVersion());
+            RequestScopes.runAs(arn.accountId(), arn.region(), () -> cloudTrail.emitDataEvent(
+                    CloudTrailService.DataEventInput.byService(EVENT_SOURCE, EVENT_SOURCE, eventName, arn.region(),
+                            parameters, false, List.of(function(functionArn)), additional, requestId)));
+        } catch (RuntimeException e) {
+            // The invocation runs either way; a record that could not be written is logged, not raised.
+            LOG.warnv(e, "Failed to record CloudTrail call {0} of {1}", eventName, functionArn);
+        }
+    }
+
+    /** The function a version or an alias belongs to, by its ARN without a qualifier. */
+    private static String unqualifiedArn(LambdaFunction fn) {
+        LambdaArnUtils.ResolvedFunctionRef named = LambdaArnUtils.resolve(fn.getFunctionArn());
+        return new AwsArnUtils.Arn(AwsRegions.partitionFor(named.region()), "lambda", named.region(),
+                named.account(), "function:" + named.name()).toString();
+    }
+
+    private CloudTrailService.DataEventResource function(String functionArn) {
+        return new CloudTrailService.DataEventResource(
+                AwsArnUtils.accountOrDefault(functionArn, regions.getAccountId()), FUNCTION_TYPE, functionArn);
     }
 
     @Override
