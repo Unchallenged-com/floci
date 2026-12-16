@@ -151,7 +151,8 @@ class DynamoDbStreamsEventSourcePollerTest {
     }
 
     private StreamBatchFailures batchFailures() {
-        return new StreamBatchFailures(sqsService, snsService, s3Service, OBJECT_MAPPER, config);
+        return new StreamBatchFailures(sqsService, snsService, s3Service, LambdaDeliveryMetrics.disabled(),
+                OBJECT_MAPPER, config);
     }
 
     /**
