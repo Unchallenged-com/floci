@@ -21,18 +21,23 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code AWS/Scheduler} metrics of schedules with a dead-letter queue: {@code InvocationsSentToDeadLetterCount}
+ * The {@code AWS/Scheduler} metrics Floci publishes: {@code TargetErrorCount} for a call to a schedule's target that
+ * returned an error, {@code InvocationDroppedCount} for an invocation Scheduler stopped attempting once the
+ * schedule's retry policy was exhausted, and, for schedules with a dead-letter queue,
+ * {@code InvocationsSentToDeadLetterCount}
  * for an invocation sent to the queue, {@code InvocationsFailedToBeSentToDeadLetterCount} for one the queue did not
  * take, and {@code InvocationsFailedToBeSentToDeadLetterCount_<error code>} beside it when the queue refused it with
  * an error code. Each counts 1 on the schedule's {@code ScheduleGroup} and on no dimension, the account's metrics,
  * under the schedule's account and Region; the shared minute publisher sends a minute's counts once it ends.
  */
 @ApplicationScoped
-public class SchedulerDeadLetterMetrics {
+public class SchedulerMetrics {
 
     static final String NAMESPACE = "AWS/Scheduler";
     static final String SENT = "InvocationsSentToDeadLetterCount";
     static final String FAILED = "InvocationsFailedToBeSentToDeadLetterCount";
+    static final String TARGET_ERROR = "TargetErrorCount";
+    static final String DROPPED = "InvocationDroppedCount";
     private static final String DEFAULT_GROUP = "default";
 
     private record Scope(String accountId, String region) {
@@ -50,12 +55,12 @@ public class SchedulerDeadLetterMetrics {
     private Map<Scope, Map<Counter, Long>> counts = new HashMap<>();
 
     @Inject
-    public SchedulerDeadLetterMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
+    public SchedulerMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
         this(cloudWatch, config.services().scheduler().enabled() && config.services().cloudwatchmetrics().enabled(),
                 config.services().cloudwatchmetrics().maxStoredDatapoints());
     }
 
-    SchedulerDeadLetterMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
+    SchedulerMetrics(CloudWatchMetricsService cloudWatch, boolean enabled, int maxStoredDatapoints) {
         this.enabled = enabled;
         this.publisher = new MinuteMetricsPublisher<>(cloudWatch, NAMESPACE, enabled, maxStoredDatapoints) {
             @Override
@@ -103,8 +108,8 @@ public class SchedulerDeadLetterMetrics {
     }
 
     /** Counts nothing: for a dispatcher built without CDI. */
-    static SchedulerDeadLetterMetrics disabled() {
-        return new SchedulerDeadLetterMetrics(null, false, 0);
+    static SchedulerMetrics disabled() {
+        return new SchedulerMetrics(null, false, 0);
     }
 
     void onStart(@Observes StartupEvent ignored) {
@@ -118,6 +123,16 @@ public class SchedulerDeadLetterMetrics {
     /** Publishes the counts of the minute that ended before {@code now}. */
     void publish(Instant now) {
         publisher.publish(now);
+    }
+
+    /** A call to the target of the schedule {@code scheduleArn} that returned an error. */
+    void targetError(String scheduleArn, String groupName) {
+        count(scheduleArn, groupName, TARGET_ERROR);
+    }
+
+    /** An invocation of the schedule {@code scheduleArn} no longer attempted: its retry policy is exhausted. */
+    void dropped(String scheduleArn, String groupName) {
+        count(scheduleArn, groupName, DROPPED);
     }
 
     /** An invocation of the schedule {@code scheduleArn} sent to its dead-letter queue. */

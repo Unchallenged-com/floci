@@ -606,14 +606,8 @@ delivers metrics to the Firehose delivery stream a metric stream names.
 SQS publishes its queue metrics under `AWS/SQS` once a minute; see
 [SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics). EMR publishes its cluster metrics under
 `AWS/ElasticMapReduce` every five minutes; see [EMR CloudWatch metrics](emr.md#cloudwatch-metrics).
-EventBridge publishes the counts of its rule matches and target deliveries under `AWS/Events` once a
-minute; see [EventBridge CloudWatch Metrics](eventbridge.md#cloudwatch-metrics).
-Lambda publishes its invocation, error and dropped-event counts, and the records its destinations and
-dead-letter queues refused, under `AWS/Lambda` once a minute; see
-[Lambda CloudWatch metrics](lambda.md#cloudwatch-metrics).
-SNS publishes the notifications it delivered or failed to deliver, and those it moved, or failed to move, to
-subscription dead-letter queues under `AWS/SNS` once a minute; see [SNS delivery retries](sns.md#http-and-https-delivery-retries).
-EventBridge Scheduler publishes its dead-letter queue deliveries under `AWS/Scheduler` once a minute; see
+EventBridge Scheduler publishes its target errors, dropped invocations and dead-letter queue deliveries under
+`AWS/Scheduler` once a minute; see
 [Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
 EventBridge Pipes publishes its pipes' execution metrics under `AWS/EventBridge/Pipes` once a minute; see
 [Pipes CloudWatch Metrics](pipes.md#cloudwatch-metrics).

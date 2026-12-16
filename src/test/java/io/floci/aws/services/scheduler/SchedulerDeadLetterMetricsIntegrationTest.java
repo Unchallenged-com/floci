@@ -1,6 +1,7 @@
 package io.floci.aws.services.scheduler;
 
 import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.services.cloudwatch.metrics.EndedMinuteTicks;
 import io.floci.aws.services.scheduler.model.DeadLetterConfig;
 import io.floci.aws.services.scheduler.model.RetryPolicy;
 import io.floci.aws.services.scheduler.model.Schedule;
@@ -50,7 +51,7 @@ class SchedulerDeadLetterMetricsIntegrationTest {
     SqsService sqsService;
 
     @Inject
-    SchedulerDeadLetterMetrics metrics;
+    SchedulerMetrics metrics;
 
     @Inject
     EmulatorConfig config;
@@ -108,7 +109,7 @@ class SchedulerDeadLetterMetricsIntegrationTest {
      * scheduler ran meanwhile has published its share already; the sums cover both.
      */
     private void publishTheEndedMinute() {
-        metrics.publish(Instant.now().plusSeconds(30));
+        metrics.publish(EndedMinuteTicks.next());
     }
 
     private static double sum(CloudWatchClient cloudWatch, String metricName, List<Dimension> dimensions) {

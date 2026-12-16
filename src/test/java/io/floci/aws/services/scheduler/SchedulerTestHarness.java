@@ -47,7 +47,7 @@ final class SchedulerTestHarness {
     private final SchedulerService schedulerService;
     private final ScheduleInvoker scheduleInvoker;
     private final SqsService sqsService;
-    private final SchedulerDeadLetterMetrics deadLetterMetrics;
+    private final SchedulerMetrics metrics;
     private final EmulatorConfig config;
     private final List<String> scheduleNames = new ArrayList<>();
     private final List<ScheduleDispatcher> dispatchers = new ArrayList<>();
@@ -56,16 +56,16 @@ final class SchedulerTestHarness {
 
     SchedulerTestHarness(SchedulerService schedulerService, ScheduleInvoker scheduleInvoker,
                          SqsService sqsService, EmulatorConfig config) {
-        this(schedulerService, scheduleInvoker, sqsService, SchedulerDeadLetterMetrics.disabled(), config);
+        this(schedulerService, scheduleInvoker, sqsService, SchedulerMetrics.disabled(), config);
     }
 
-    /** Its dispatchers count their dead-letter deliveries in {@code deadLetterMetrics}. */
+    /** Its dispatchers count their invocations and dead-letter deliveries in {@code metrics}. */
     SchedulerTestHarness(SchedulerService schedulerService, ScheduleInvoker scheduleInvoker,
-                         SqsService sqsService, SchedulerDeadLetterMetrics deadLetterMetrics, EmulatorConfig config) {
+                         SqsService sqsService, SchedulerMetrics metrics, EmulatorConfig config) {
         this.schedulerService = schedulerService;
         this.scheduleInvoker = scheduleInvoker;
         this.sqsService = sqsService;
-        this.deadLetterMetrics = deadLetterMetrics;
+        this.metrics = metrics;
         this.config = config;
     }
 
@@ -131,7 +131,7 @@ final class SchedulerTestHarness {
     /** A dispatcher that sees only the named schedule of {@code groupName} (the default group when null). */
     ScheduleDispatcher dispatcherFor(String scheduleName, String groupName) {
         return track(new ScheduleDispatcher(scopedTo(scheduleName, groupName), scheduleInvoker, sqsService,
-                deadLetterMetrics, config, new RegionResolver(config)));
+                metrics, config, new RegionResolver(config)));
     }
 
     /**
@@ -139,6 +139,11 @@ final class SchedulerTestHarness {
      * a 5xx error before it reaches the target, so the occurrence is retried.
      */
     ScheduleDispatcher dispatcherFor(String scheduleName, int failures) {
+        return dispatcherFor(schedulerService.getSchedule(scheduleName, null, REGION), failures);
+    }
+
+    /** As {@link #dispatcherFor(String, int)}, for a schedule of any group. */
+    ScheduleDispatcher dispatcherFor(Schedule schedule, int failures) {
         ScheduleInvoker failingInvoker = mock(ScheduleInvoker.class);
         AtomicInteger failuresLeft = new AtomicInteger(failures);
         when(failingInvoker.materializeRequest(any(), any(), any(), anyInt())).thenAnswer(call ->
@@ -151,12 +156,15 @@ final class SchedulerTestHarness {
             return scheduleInvoker.invoke(call.getArgument(0), call.getArgument(1),
                     call.getArgument(2), call.getArgument(3));
         });
-        return track(new ScheduleDispatcher(scopedTo(scheduleName, null), failingInvoker, sqsService,
-                deadLetterMetrics, config, new RegionResolver(config)));
+        return track(new ScheduleDispatcher(scopedTo(schedule), failingInvoker, sqsService, metrics,
+                config, new RegionResolver(config)));
     }
 
     private SchedulerService scopedTo(String scheduleName, String groupName) {
-        Schedule schedule = schedulerService.getSchedule(scheduleName, groupName, REGION);
+        return scopedTo(schedulerService.getSchedule(scheduleName, groupName, REGION));
+    }
+
+    private static SchedulerService scopedTo(Schedule schedule) {
         SchedulerService scopedSchedulerService = mock(SchedulerService.class);
         when(scopedSchedulerService.listAllSchedules()).thenReturn(List.of(schedule));
         return scopedSchedulerService;
@@ -164,7 +172,7 @@ final class SchedulerTestHarness {
 
     /** A dispatcher over every schedule the service holds. */
     ScheduleDispatcher unscopedDispatcher() {
-        return track(new ScheduleDispatcher(schedulerService, scheduleInvoker, sqsService, deadLetterMetrics,
+        return track(new ScheduleDispatcher(schedulerService, scheduleInvoker, sqsService, metrics,
                 config, new RegionResolver(config)));
     }
 
