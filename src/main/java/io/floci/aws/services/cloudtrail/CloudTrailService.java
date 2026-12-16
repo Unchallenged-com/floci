@@ -689,7 +689,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     /**
      * One resource a data event acts on, as its record's {@code resources} element names it:
-     * {@code {"accountId", "type", "ARN"}}.
+     * {@code {"accountId", "type", "ARN"}}, without {@code accountId} when it is null, as Kinesis records name a
+     * stream by its name.
      */
     public record DataEventResource(String accountId, String type, String arn) {
     }
@@ -775,8 +776,11 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         record.put("readOnly", in.readOnly());
         ArrayNode resources = record.putArray("resources");
         for (DataEventResource resource : in.resources()) {
-            resources.addObject().put("accountId", resource.accountId()).put("type", resource.type())
-                    .put("ARN", resource.arn());
+            ObjectNode named = resources.addObject();
+            if (resource.accountId() != null) {
+                named.put("accountId", resource.accountId());
+            }
+            named.put("type", resource.type()).put("ARN", resource.arn());
         }
         record.put("eventType", "AwsApiCall");
         if (in.apiVersion() != null) {

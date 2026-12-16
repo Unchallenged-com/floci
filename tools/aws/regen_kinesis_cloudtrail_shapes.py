@@ -7,8 +7,8 @@ CloudTrail records Kinesis Data Streams' API calls, and `KinesisCloudTrailEvents
 input shape, its result shape, every shape they reach with its type and the `sensitive` flag, and every
 error Kinesis models, from the code it answers with to its shape's name.
 
-Only the management events Floci serves are recorded (`regen_cloudtrail_events.py`), so only those
-operations' shapes are vendored (`OPERATIONS`).
+Only the management and data events Floci serves are recorded (`regen_cloudtrail_events.py`), so only
+those operations' shapes are vendored (`OPERATIONS`).
 
 Kinesis's model is a JSON one. Beside the shape a member names, a deprecation says nothing of how a
 record names, types or redacts it, nor does `contextParam`, which only routes the request to an
@@ -33,7 +33,8 @@ from request_shapes import REPO_ROOT
 OUTPUT = REPO_ROOT / "src/main/resources/aws/kinesis-cloudtrail-shapes.json"
 MODEL = Path("kinesis/2013-12-02")
 
-# The Kinesis management events Floci serves (KinesisJsonHandler), whose shapes are vendored.
+# The Kinesis management events, then the data events, Floci serves (KinesisJsonHandler), whose shapes are
+# vendored.
 OPERATIONS = (
     "AddTagsToStream", "CreateStream", "DecreaseStreamRetentionPeriod", "DeleteStream",
     "DeregisterStreamConsumer", "DescribeStream", "DescribeStreamConsumer", "DescribeStreamSummary",
@@ -42,6 +43,7 @@ OPERATIONS = (
     "RegisterStreamConsumer", "RemoveTagsFromStream", "SplitShard", "StartStreamEncryption",
     "StopStreamEncryption", "TagResource", "UntagResource", "UpdateMaxRecordSize", "UpdateShardCount",
     "UpdateStreamMode",
+    "GetRecords", "GetShardIterator", "PutRecord", "PutRecords", "SubscribeToShard",
 )
 
 MEMBER_TRAITS = {"shape", "documentation", "deprecated", "deprecatedMessage", "contextParam"}

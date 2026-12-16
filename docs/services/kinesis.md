@@ -193,8 +193,9 @@ aws kinesis subscribe-to-shard \
 
 ## CloudTrail
 
-Kinesis's management calls, the ones IAM enforcement refuses included, are recorded in CloudTrail; its data calls
-are not ([CloudTrail, Kinesis Coverage](cloudtrail.md#kinesis-coverage)).
+Kinesis's management calls, the ones IAM enforcement refuses included, are recorded in CloudTrail, and its data
+calls as data events for the trails whose advanced event selectors select them
+([CloudTrail, Kinesis Coverage](cloudtrail.md#kinesis-coverage)).
 
 ## Examples
 
