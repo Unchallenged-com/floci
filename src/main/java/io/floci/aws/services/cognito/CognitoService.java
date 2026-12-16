@@ -6520,11 +6520,6 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     }
 
     /**
-     * Verifies the Cognito access-token contract before any self-service operation uses its claims.
-     * The pool's persisted public key is the trust anchor; claims are never trusted before the
-     * signature, issuer, client, token-use, and lifetime checks succeed.
-     */
-    /**
      * The user {@code accessToken} names, when its signature and issuer verify, whether it is still valid or
      * not; empty for any other token and for a user no longer in its pool. Read for a CloudTrail record.
      */
@@ -6567,6 +6562,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         }
     }
 
+    /**
+     * Verifies the Cognito access-token contract before any self-service operation uses its claims.
+     * The pool's persisted public key is the trust anchor; claims are never trusted before the
+     * signature, issuer, client, token-use, and lifetime checks succeed.
+     */
     VerifiedAccessToken verifyAccessToken(String token) {
         try {
             VerifiedJwt verified = verifyJwtSignatureAndIssuer(token);
