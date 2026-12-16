@@ -270,7 +270,7 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
         String date = AMZ_DATE.format(clock.instant());
         long expires = LAYER_URL_VALIDITY.toSeconds();
         return blobUrl + "?X-Amz-Date=" + date + "&X-Amz-Expires=" + expires + "&X-Amz-Signature="
-                + HexFormat.of().formatHex(sign(layerUrlPayload(uri.getRawAuthority(), uri.getRawPath(), date,
+                + HexFormat.of().formatHex(sign(layerUrlPayload(uri.getRawAuthority(), uri.getPath(), date,
                 expires)));
     }
 
@@ -298,10 +298,25 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
         } catch (DateTimeParseException | IllegalArgumentException e) {
             return LayerUrlCheck.MISMATCHED;
         }
-        if (!MessageDigest.isEqual(presented, sign(layerUrlPayload(host, path, date, seconds)))) {
+        if (!MessageDigest.isEqual(presented, sign(layerUrlPayload(host, decodedPath(path), date, seconds)))) {
             return LayerUrlCheck.MISMATCHED;
         }
         return clock.instant().isBefore(signedAt.plusSeconds(seconds)) ? LayerUrlCheck.VALID : LayerUrlCheck.EXPIRED;
+    }
+
+    /**
+     * {@code path} with its escapes decoded, so a layer URL is signed and checked on the same characters whether a
+     * client sends a digest's colon as is or as {@code %3A}.
+     */
+    private static String decodedPath(String path) {
+        if (path == null || !path.startsWith("/")) {
+            return path;
+        }
+        try {
+            return URI.create("http://localhost" + path).getPath();
+        } catch (IllegalArgumentException e) {
+            return path;
+        }
     }
 
     private static String layerUrlPayload(String host, String path, String date, long expires) {
