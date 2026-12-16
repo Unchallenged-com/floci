@@ -4,9 +4,12 @@ import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.acm.AcmService;
 import io.floci.aws.services.cognito.model.RefreshTokenRotation;
 import io.floci.aws.services.cognito.model.UserPool;
+import io.floci.aws.testing.ParallelLocks;
 import io.floci.core.storage.InMemoryStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import java.time.Clock;
 import java.util.List;
@@ -20,6 +23,7 @@ import static org.mockito.Mockito.mock;
  * Where each session's rotated refresh tokens stand is kept only while it can still matter: the entries
  * of a pool go with it, and a session's with its revocation, after which none of its tokens refreshes.
  */
+@ResourceLock(value = ParallelLocks.PORTS, mode = ResourceAccessMode.READ)
 class CognitoRefreshTokenRotationStateTest {
 
     private static final String PASSWORD = "Rotation-Passw0rd!";
