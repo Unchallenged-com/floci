@@ -35,6 +35,7 @@ import io.floci.aws.services.cognito.model.CognitoUser;
 import io.floci.aws.services.cognito.model.EmailMfaSettings;
 import io.floci.aws.services.cognito.model.IdentityProvider;
 import io.floci.aws.services.cognito.model.ManagedLoginBranding;
+import io.floci.aws.services.cognito.model.RefreshTokenRotation;
 import io.floci.aws.services.cognito.model.ResourceServer;
 import io.floci.aws.services.cognito.model.ResourceServerScope;
 import io.floci.aws.services.cognito.model.RevokedTokenInfo;
@@ -80,6 +81,7 @@ import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
@@ -98,6 +100,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -166,6 +169,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * never starts with it either, so a token minted before the field existed is never read as one with it.
      */
     private static final String REFRESH_TOKEN_AUTH_TIME_FIELD = "auth_time=";
+    /**
+     * Starts the last field of a refresh token that rotation issued, unique to it. No other field
+     * starts with it, so a token issued at sign-in, which has none, is read as it always was.
+     */
+    private static final String REFRESH_TOKEN_ROTATION_FIELD = "rotation=";
 
     private static final String IDENTITIES_ATTRIBUTE = "identities";
 
@@ -209,6 +217,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     private final StorageBackend<String, CognitoGroup> groupStore;
     private final StorageBackend<String, RevokedTokenInfo> revokedTokenStore;
     private final StorageBackend<String, CognitoAuthEvent> authEventStore;
+    private final StorageBackend<String, RefreshTokenRotation> refreshTokenRotationStore;
     private final AtomicLong authEventSequence = new AtomicLong();
     private final Clock clock;
     private final SignedMarkers listUsersTokens = new SignedMarkers();
@@ -224,6 +233,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
     private final boolean enforceTokenValidityLimits;
     private final Object[] userLocks = newUserLockStripes();
     private final Object[] poolLocks = newUserLockStripes();
+    private final Object[] refreshTokenRotationLocks = newUserLockStripes();
     // Reserve names per account through registration callbacks, without blocking their admin requests.
     private final Set<String> userCreatesInFlight = ConcurrentHashMap.newKeySet();
 
@@ -278,6 +288,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                         new TypeReference<Map<String, RevokedTokenInfo>>() {}),
                 storageFactory.create("cognito", "cognito-auth-events.json",
                         new TypeReference<Map<String, CognitoAuthEvent>>() {}),
+                storageFactory.create("cognito", "cognito-refresh-token-rotations.json",
+                        new TypeReference<Map<String, RefreshTokenRotation>>() {}),
                 trimTrailingSlash(emulatorConfig.effectiveBaseUrl()),
                 emulatorConfig.services().cloudfront().domainSuffix().orElse(null),
                 regionResolver,
@@ -436,8 +448,35 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             Clock clock,
             boolean enforceTokenValidityLimits,
             CustomSenderCodeEncryptor customSenderCodeEncryptor) {
+        this(poolStore, clientStore, resourceServerStore, domainStore, identityProviderStore, userStore,
+                groupStore, revokedTokenStore, authEventStore, new InMemoryStorage<>(), baseUrl,
+                cloudFrontDomainSuffix, regionResolver, lambdaService, acmService, verificationCodeService,
+                messageDispatcher, certificateManager, clock, enforceTokenValidityLimits, customSenderCodeEncryptor);
+    }
+
+    /** As above, with the store of where each session's rotated refresh tokens stand. */
+    CognitoService(StorageBackend<String, UserPool> poolStore,
+            StorageBackend<String, UserPoolClient> clientStore,
+            StorageBackend<String, ResourceServer> resourceServerStore,
+            StorageBackend<String, UserPoolDomain> domainStore,
+            StorageBackend<String, IdentityProvider> identityProviderStore,
+            StorageBackend<String, CognitoUser> userStore,
+            StorageBackend<String, CognitoGroup> groupStore,
+            StorageBackend<String, RevokedTokenInfo> revokedTokenStore,
+            StorageBackend<String, CognitoAuthEvent> authEventStore,
+            StorageBackend<String, RefreshTokenRotation> refreshTokenRotationStore,
+            String baseUrl,
+            String cloudFrontDomainSuffix,
+            RegionResolver regionResolver, LambdaService lambdaService, AcmService acmService,
+            VerificationCodeService verificationCodeService,
+            CognitoMessageDispatcher messageDispatcher,
+            TlsCertificateManager certificateManager,
+            Clock clock,
+            boolean enforceTokenValidityLimits,
+            CustomSenderCodeEncryptor customSenderCodeEncryptor) {
         this.poolStore = poolStore;
         this.authEventStore = authEventStore;
+        this.refreshTokenRotationStore = refreshTokenRotationStore;
         this.clock = clock;
         this.clientStore = clientStore;
         this.resourceServerStore = resourceServerStore;
@@ -1530,32 +1569,45 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                                                List<String> writeAttributes, Map<String, Object> refreshTokenRotation,
                                                Boolean enableTokenRevocation, Integer authSessionValidity) {
         validateAuthSessionValidity(authSessionValidity);
-        UserPoolClient client = addressedUserPoolClient(userPoolId, clientId);
-        UserPoolClient settings = requestedClientSettings(clientName != null ? clientName : client.getClientName(),
-                Boolean.TRUE.equals(allowedOAuthFlowsUserPoolClient), allowedOAuthFlows, allowedOAuthScopes,
-                analyticsConfiguration, callbackURLs, defaultRedirectURI, explicitAuthFlows, accessTokenValidity,
-                idTokenValidity, logoutURLs, preventUserExistenceErrors, readAttributes, refreshTokenValidity,
-                supportedIdentityProviders, tokenValidityUnits, writeAttributes, refreshTokenRotation,
-                enableTokenRevocation, authSessionValidity);
-        copyUserPoolClientSettings(settings, client);
+        synchronized (poolLock(userPoolId)) {
+            UserPoolClient stored = addressedUserPoolClient(userPoolId, clientId);
+            UserPoolClient settings = requestedClientSettings(
+                    clientName != null ? clientName : stored.getClientName(),
+                    Boolean.TRUE.equals(allowedOAuthFlowsUserPoolClient), allowedOAuthFlows, allowedOAuthScopes,
+                    analyticsConfiguration, callbackURLs, defaultRedirectURI, explicitAuthFlows, accessTokenValidity,
+                    idTokenValidity, logoutURLs, preventUserExistenceErrors, readAttributes, refreshTokenValidity,
+                    supportedIdentityProviders, tokenValidityUnits, writeAttributes, refreshTokenRotation,
+                    enableTokenRevocation, authSessionValidity);
+            UserPoolClient client = copyOf(stored);
+            copyUserPoolClientSettings(settings, client);
 
-        client.setLastModifiedDate(System.currentTimeMillis() / 1000L);
-        clientStore.put(clientId, client);
-        LOG.infov("Updated User Pool Client: {0} for pool {1}", clientId, userPoolId);
-        return client;
+            client.setLastModifiedDate(System.currentTimeMillis() / 1000L);
+            clientStore.put(clientId, client);
+            LOG.infov("Updated User Pool Client: {0} for pool {1}", clientId, userPoolId);
+            return client;
+        }
+    }
+
+    /**
+     * A deep copy of a stored client, for a change that stores the copy: a put that cannot be saved then
+     * leaves the stored client as it was. Callers hold the pool lock across the read, the change and the
+     * put, so two changes to one client cannot each start from the same old copy and drop the other's.
+     */
+    private static UserPoolClient copyOf(UserPoolClient client) {
+        return MAPPER.convertValue(client, UserPoolClient.class);
     }
 
     /**
      * A copy of the settings {@link #updateUserPoolClient} can change, for a caller that puts them
      * back with {@link #restoreUserPoolClientSettings}: the rollback of a CloudFormation update that
-     * changed the client in place. A deep copy, since an update mutates the stored client.
+     * changed the client in place. A deep copy, so nothing done to it reaches the stored client.
      */
     public UserPoolClient userPoolClientSettings(String userPoolId, String clientId) {
         UserPoolClient settings = new UserPoolClient();
         settings.setUserPoolId(userPoolId);
         settings.setClientId(clientId);
         copyUserPoolClientSettings(describeUserPoolClient(userPoolId, clientId), settings);
-        return MAPPER.convertValue(settings, UserPoolClient.class);
+        return copyOf(settings);
     }
 
     /**
@@ -1564,11 +1616,13 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      * The client's id, secrets and branding stay as they are now.
      */
     public UserPoolClient restoreUserPoolClientSettings(UserPoolClient settings) {
-        UserPoolClient client = describeUserPoolClient(settings.getUserPoolId(), settings.getClientId());
-        UserPoolClient restored = MAPPER.convertValue(client, UserPoolClient.class);
-        copyUserPoolClientSettings(MAPPER.convertValue(settings, UserPoolClient.class), restored);
-        restored.setLastModifiedDate(System.currentTimeMillis() / 1000L);
-        clientStore.put(restored.getClientId(), restored);
+        UserPoolClient restored;
+        synchronized (poolLock(settings.getUserPoolId())) {
+            restored = copyOf(describeUserPoolClient(settings.getUserPoolId(), settings.getClientId()));
+            copyUserPoolClientSettings(copyOf(settings), restored);
+            restored.setLastModifiedDate(System.currentTimeMillis() / 1000L);
+            clientStore.put(restored.getClientId(), restored);
+        }
         LOG.infov("Restored User Pool Client settings: {0} for pool {1}", restored.getClientId(),
                 restored.getUserPoolId());
         return restored;
@@ -1614,6 +1668,8 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         );
         validateTokenValidityLimits(accessTokenValidity, idTokenValidity, normalizedRefreshTokenValidity,
                 copiedTokenValidityUnits);
+        List<String> normalizedExplicitAuthFlows = normalizeStringList(explicitAuthFlows);
+        validateRefreshTokenRotationFlows(refreshTokenRotation, normalizedExplicitAuthFlows);
 
         UserPoolClient settings = new UserPoolClient();
         settings.setClientName(clientName);
@@ -1623,7 +1679,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         settings.setAnalyticsConfiguration(copyObjectMap(analyticsConfiguration));
         settings.setCallbackURLs(normalizedCallbackUrls);
         settings.setDefaultRedirectURI(normalizedDefaultRedirectUri);
-        settings.setExplicitAuthFlows(normalizeStringList(explicitAuthFlows));
+        settings.setExplicitAuthFlows(normalizedExplicitAuthFlows);
         settings.setAccessTokenValidity(accessTokenValidity);
         settings.setIdTokenValidity(idTokenValidity);
         if (authSessionValidity != null) {
@@ -1641,6 +1697,21 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         settings.setRefreshTokenRotation(copyObjectMap(refreshTokenRotation));
         settings.setEnableTokenRevocation(enableTokenRevocation != null ? enableTokenRevocation : Boolean.TRUE);
         return settings;
+    }
+
+    /**
+     * AWS: "Refresh token rotation isn't compatible with the authentication flow {@code REFRESH_TOKEN_AUTH}. To
+     * implement refresh token rotation, you must disable this authentication flow in your app client"
+     * (amazon-cognito-user-pools-using-the-refresh-token.html). A real user pool refuses a client that lists it
+     * with rotation enabled, and accepts one that lists no flows at all.
+     */
+    private static void validateRefreshTokenRotationFlows(Map<String, Object> refreshTokenRotation,
+                                                          List<String> explicitAuthFlows) {
+        if (refreshTokenRotation != null && "ENABLED".equals(refreshTokenRotation.get("Feature"))
+                && explicitAuthFlows != null && explicitAuthFlows.contains("ALLOW_REFRESH_TOKEN_AUTH")) {
+            throw new AwsException("InvalidParameterException", "ALLOW_REFRESH_TOKEN_AUTH is not a permitted "
+                    + "ExplicitAuthFlow when refresh token rotation is enabled.", 400);
+        }
     }
 
     /** The name and every field {@link #updateUserPoolClient} sets. */
@@ -3472,22 +3543,24 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
         collectAssetsLengthError(errors, assets);
         throwBrandingValidationErrors(errors);
 
-        UserPoolClient client = describeUserPoolClient(userPoolId, clientId);
         validateBrandingSource(useCognitoProvidedValues, settings);
-        if (client.getManagedLoginBranding() != null) {
-            throw new AwsException("ManagedLoginBrandingExistsException",
-                    "A ManagedLoginBranding already exists for client " + clientId, 400);
-        }
+        synchronized (poolLock(userPoolId)) {
+            UserPoolClient client = copyOf(describeUserPoolClient(userPoolId, clientId));
+            if (client.getManagedLoginBranding() != null) {
+                throw new AwsException("ManagedLoginBrandingExistsException",
+                        "A ManagedLoginBranding already exists for client " + clientId, 400);
+            }
 
-        ManagedLoginBranding branding = new ManagedLoginBranding();
-        branding.setManagedLoginBrandingId(UUID.randomUUID().toString());
-        branding.setUserPoolId(userPoolId);
-        branding.setUseCognitoProvidedValues(Boolean.TRUE.equals(useCognitoProvidedValues));
-        branding.setSettings(settings);
-        branding.setAssets(assets);
-        client.setManagedLoginBranding(branding);
-        clientStore.put(clientId, client);
-        return branding;
+            ManagedLoginBranding branding = new ManagedLoginBranding();
+            branding.setManagedLoginBrandingId(UUID.randomUUID().toString());
+            branding.setUserPoolId(userPoolId);
+            branding.setUseCognitoProvidedValues(Boolean.TRUE.equals(useCognitoProvidedValues));
+            branding.setSettings(settings);
+            branding.setAssets(assets);
+            client.setManagedLoginBranding(branding);
+            clientStore.put(clientId, client);
+            return branding;
+        }
     }
 
     public ManagedLoginBranding describeManagedLoginBranding(String userPoolId, String brandingId) {
@@ -3524,21 +3597,23 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
 
         describeManagedLoginBranding(userPoolId, brandingId);
         validateBrandingSource(useCognitoProvidedValues, settings);
-        UserPoolClient client = findBrandingClient(userPoolId, brandingId);
-        ManagedLoginBranding branding = client.getManagedLoginBranding();
+        synchronized (poolLock(userPoolId)) {
+            UserPoolClient client = copyOf(findBrandingClient(userPoolId, brandingId));
+            ManagedLoginBranding branding = client.getManagedLoginBranding();
 
-        if (useCognitoProvidedValues != null) {
-            branding.setUseCognitoProvidedValues(useCognitoProvidedValues);
+            if (useCognitoProvidedValues != null) {
+                branding.setUseCognitoProvidedValues(useCognitoProvidedValues);
+            }
+            if (settings != null) {
+                branding.setSettings(settings);
+            }
+            if (assets != null) {
+                branding.setAssets(assets);
+            }
+            branding.setLastModifiedDate(System.currentTimeMillis() / 1000L);
+            clientStore.put(client.getClientId(), client);
+            return branding;
         }
-        if (settings != null) {
-            branding.setSettings(settings);
-        }
-        if (assets != null) {
-            branding.setAssets(assets);
-        }
-        branding.setLastModifiedDate(System.currentTimeMillis() / 1000L);
-        clientStore.put(client.getClientId(), client);
-        return branding;
     }
 
     /**
@@ -3622,9 +3697,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
 
     public void deleteManagedLoginBranding(String userPoolId, String brandingId) {
         describeManagedLoginBranding(userPoolId, brandingId);
-        UserPoolClient client = findBrandingClient(userPoolId, brandingId);
-        client.setManagedLoginBranding(null);
-        clientStore.put(client.getClientId(), client);
+        synchronized (poolLock(userPoolId)) {
+            UserPoolClient client = copyOf(findBrandingClient(userPoolId, brandingId));
+            client.setManagedLoginBranding(null);
+            clientStore.put(client.getClientId(), client);
+        }
     }
 
     private UserPoolClient findBrandingClient(String userPoolId, String brandingId) {
@@ -5390,14 +5467,91 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
 
         UserPool pool = describeUserPool(poolId);
         CognitoUser user = adminGetUser(poolId, username);
+        String rotatedRefreshToken = rotateRefreshToken(pool, client, refreshToken, parts);
         ClaimsOverride override = authFlowHandler.preTokenGenerationForRefresh(pool, client, user, scopes,
                 clientMetadata);
 
         // Use refresh token UUID as origin_jti for derived tokens
+        Map<String, Object> authentication = accessAndIdTokens(user, pool, client, override, refreshTokenUuid,
+                scopes, refreshTokenAuthTime(parts, issuedAt));
+        if (rotatedRefreshToken != null) {
+            authentication.put("RefreshToken", rotatedRefreshToken);
+        }
         Map<String, Object> result = new HashMap<>();
-        result.put("AuthenticationResult", accessAndIdTokens(user, pool, client, override, refreshTokenUuid,
-                scopes, refreshTokenAuthTime(parts, issuedAt)));
+        result.put("AuthenticationResult", authentication);
         return result;
+    }
+
+    /**
+     * Applies the client's refresh token rotation to a refresh token that passed every other check, and
+     * answers the token that replaces it, or null when the client does not rotate. AWS: with rotation,
+     * "each successful request in all forms of token refresh returns a new ID, access, and refresh token",
+     * the original refresh token "is invalidated after the request is complete and after an optional grace
+     * period", and "the new refresh token is valid for the remaining duration of the original refresh token"
+     * (amazon-cognito-user-pools-using-the-refresh-token.html). The new token keeps the original's session,
+     * so it is revoked with it, and its issue and sign-in times, so it expires with it.
+     *
+     * <p>As a real user pool answers: a token rotated out is refused with {@code RefreshTokenReuseException}
+     * once its grace period is over, the session's current token staying valid; only the token rotated out
+     * last has a grace period, which a retry does not extend, and a retry within it displaces the token the
+     * first request returned. Once the client stops rotating, its current token refreshes without rotation,
+     * and a token rotated out before is refused as revoked.
+     */
+    String rotateRefreshToken(UserPool pool, UserPoolClient client, String refreshToken, String[] parts) {
+        boolean rotating = isRefreshTokenRotationEnabled(client);
+        String key = refreshTokenRotationKey(pool.getId(), parts[4]);
+        String presented = sha256Hex(refreshToken);
+        synchronized (refreshTokenRotationLocks[Math.floorMod(key.hashCode(), USER_LOCK_STRIPES)]) {
+            RefreshTokenRotation state = refreshTokenRotationStore.get(key).orElse(null);
+            boolean current = state == null || presented.equals(state.getCurrentTokenHash());
+            if (!rotating) {
+                if (!current) {
+                    throw new AwsException("NotAuthorizedException", "Refresh Token has been revoked", 400);
+                }
+                return null;
+            }
+            long now = clock.millis();
+            boolean retry = !current && presented.equals(state.getPreviousTokenHash())
+                    && now < state.getPreviousValidUntil();
+            if (!current && !retry) {
+                throw new AwsException("RefreshTokenReuseException", "Refresh token reuse detected", 400);
+            }
+            String rotated = buildRefreshToken(pool, parts[1], parts[2], Long.parseLong(parts[3]), parts[4],
+                    refreshTokenScopes(parts), refreshTokenAuthTime(parts, Long.parseLong(parts[3])),
+                    UUID.randomUUID().toString());
+            RefreshTokenRotation next = retry
+                    ? new RefreshTokenRotation(sha256Hex(rotated), state.getPreviousTokenHash(),
+                            state.getPreviousValidUntil())
+                    : new RefreshTokenRotation(sha256Hex(rotated), presented,
+                            now + refreshTokenRetryGracePeriodSeconds(client) * 1000L);
+            refreshTokenRotationStore.put(key, next);
+            return rotated;
+        }
+    }
+
+    /** True when the app client's {@code RefreshTokenRotation} has {@code Feature} {@code ENABLED}. */
+    static boolean isRefreshTokenRotationEnabled(UserPoolClient client) {
+        Map<String, Object> rotation = client.getRefreshTokenRotation();
+        return rotation != null && "ENABLED".equals(rotation.get("Feature"));
+    }
+
+    /** {@code RetryGracePeriodSeconds}, which AWS answers as 0 when the client did not set it. */
+    private static long refreshTokenRetryGracePeriodSeconds(UserPoolClient client) {
+        Object grace = client.getRefreshTokenRotation().get("RetryGracePeriodSeconds");
+        return grace instanceof Number seconds ? seconds.longValue() : 0L;
+    }
+
+    private static String refreshTokenRotationKey(String poolId, String familyId) {
+        return poolId + ":" + familyId;
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
     }
 
     /**
@@ -6549,6 +6703,15 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
      */
     String buildRefreshToken(UserPool pool, String username, String clientId, long issuedAt, String originJti,
                              List<String> grantedScopes, long authTime) {
+        return buildRefreshToken(pool, username, clientId, issuedAt, originJti, grantedScopes, authTime, null);
+    }
+
+    /**
+     * As above, for a token that rotation issues in place of another of the same session: {@code rotation},
+     * unique to each, is its last field, so that no two tokens of the session are alike.
+     */
+    private String buildRefreshToken(UserPool pool, String username, String clientId, long issuedAt,
+                                     String originJti, List<String> grantedScopes, long authTime, String rotation) {
         if (ensureRefreshTokenSecret(pool)) {
             poolStore.put(pool.getId(), pool);
         }
@@ -6557,6 +6720,9 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
                 + "|" + REFRESH_TOKEN_AUTH_TIME_FIELD + authTime;
         if (grantedScopes != null) {
             raw += "|" + REFRESH_TOKEN_SCOPE_FIELD + Base64Url.encode(String.join(" ", grantedScopes));
+        }
+        if (rotation != null) {
+            raw += "|" + REFRESH_TOKEN_ROTATION_FIELD + rotation;
         }
         String signature = hmacSha256(refreshTokenSecretBytes(pool), raw);
         return Base64.getEncoder().withoutPadding()
@@ -6586,7 +6752,11 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             String payload = raw.substring(0, signatureAt);
             String[] parts = payload.split("\\|", -1);
             int end = parts.length;
-            boolean hasScopes = parts[end - 1].startsWith(REFRESH_TOKEN_SCOPE_FIELD);
+            if (parts[end - 1].startsWith(REFRESH_TOKEN_ROTATION_FIELD)) {
+                end--;
+            }
+            int scopesAt = end - 1;
+            boolean hasScopes = end > 0 && parts[scopesAt].startsWith(REFRESH_TOKEN_SCOPE_FIELD);
             if (hasScopes) {
                 end--;
             }
@@ -6613,7 +6783,7 @@ public class CognitoService implements ResourceProvider, StoredResourceArns {
             System.arraycopy(parts, usernameEnd, fields, 2, 3);
             fields[5] = hasAuthTime ? parts[end].substring(REFRESH_TOKEN_AUTH_TIME_FIELD.length()) : "";
             if (hasScopes) {
-                fields[6] = Base64Url.decode(parts[parts.length - 1].substring(REFRESH_TOKEN_SCOPE_FIELD.length()));
+                fields[6] = Base64Url.decode(parts[scopesAt].substring(REFRESH_TOKEN_SCOPE_FIELD.length()));
             }
             return fields;
         } catch (Exception ignored) { }
