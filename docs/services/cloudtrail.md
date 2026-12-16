@@ -3,8 +3,10 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3 data events, IAM API calls, SQS control plane calls,
-Secrets Manager, KMS, CloudWatch Logs and Lambda API calls and some EC2 calls to the trail's destination bucket as gzipped JSON log files at the
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, IAM API calls, SQS
+control plane calls, Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some
+EC2 calls to the trail's
+destination bucket as gzipped JSON log files at the
 AWS-shaped key path:
 
 ```
@@ -33,13 +35,27 @@ ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_Cloud
 | `ListTags` | Returns the tags for one or more trails, identified by ARN |
 <!-- floci:actions:end -->
 
-Selector matching honors `ReadWriteType` (`All`, `ReadOnly`, `WriteOnly`)
-and `AWS::S3::Object` data resource ARNs in any of these forms:
+Basic event selectors honor `ReadWriteType` (`All`, `ReadOnly`, `WriteOnly`) and the data resource types
+[`DataResource`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_DataResource.html) allows that Floci
+records: `AWS::S3::Object` ARNs in any of these forms:
 
 - `arn:aws:s3:::` — every bucket
 - `arn:aws:s3:::bucket/` — every key in the bucket
 - `arn:aws:s3:::bucket/prefix` — keys with the given prefix
 - `arn:aws:s3:::bucket/prefix/key` — exact key match
+
+and `AWS::DynamoDB::Table` ARNs: `arn:aws:dynamodb` for every table, a table's ARN for that table, each with its
+stream. SQS data events need advanced event selectors.
+
+Advanced event selectors for data events evaluate the fields the
+[`AdvancedFieldSelector`](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_AdvancedFieldSelector.html)
+reference lists for data events, against the values the event's record carries: `eventCategory` (`Data`),
+`eventSource` (`s3.amazonaws.com`, `sqs.amazonaws.com`, `dynamodb.amazonaws.com`), `eventName`, `eventType`
+(`AwsApiCall`), `readOnly` (`true` or `false`), `resources.type` (`AWS::S3::Object`, `AWS::SQS::Queue`,
+`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`), `resources.ARN` and `userIdentity.arn`, with every operator. A
+selector's `resources.ARN` is matched against the ARN of the resource of its `resources.type`: a DynamoDB Streams
+read names both its table and its stream, so an `AWS::DynamoDB::Table` selector selects it too. Floci has no console sessions, so
+`sessionCredentialFromConsole` is never `true`: `NotEquals true` matches every event, `Equals true` none.
 
 ## Source address
 
@@ -185,11 +201,21 @@ reaches the account's event history whether or not a trail records it.
   `[{"accountId": ..., "type": "AWS::SQS::Queue", "ARN": ...}]`, as a 2025 record of that call does. The other
   records carry none: no record of them shows any.
 
+The guide's data events (`SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, their batches,
+`GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, `ListQueueTags`, `ListDeadLetterSourceQueues`) are recorded for a
+trail whose advanced event selectors select them, with `"eventCategory": "Data"` and `"managementEvent": false`, and
+never reach the event history:
+
+- `readOnly` is the service reference's access level, as for a management event (`ReceiveMessage` is read-only).
+- A message's body is `"HIDDEN_DUE_TO_SECURITY_REASONS"` and its `messageAttributes` `{}`, a batch entry's too; a
+  `ReceiveMessage`'s `messageAttributeNames` are each `"HIDDEN_DUE_TO_SECURITY_REASONS"`.
+- `responseElements` is the result as for a management event: `null` for a read-only call and a call that answers
+  nothing, a batch's `successful` and `failed` entries otherwise. A batch whose entries fail records no `errorCode`.
+- `resources` names the queue, `ListQueues` every queue of the account (`arn:aws:sqs:<region>:<account>:*`).
+
 Not recorded:
 
-- SQS data events (`SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, their batches,
-  `GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, `ListQueueTags`, `ListDeadLetterSourceQueues`), which AWS logs
-  only for a trail whose advanced event selectors select the `AWS::SQS::Queue` resource type.
+- A data event IAM enforcement refuses.
 - A call made over SQS's Query protocol (`Action=CreateQueue` in a form body): botocore's SQS model no longer
   carries that protocol's member names, so its request cannot be read as the model's members. A call IAM enforcement
   refuses is recorded whichever protocol it uses.
@@ -393,6 +419,64 @@ records show as management events beside it (`DescribeStreamSummary`, `ListShard
 - An error is recorded under its `__type` (`ResourceNotFoundException`) with the request's members; a call IAM
   enforcement refuses as `AccessDenied` with `"requestParameters": null`, the stream or consumer named in `resources`
   when the request is JSON or CBOR, as the AWS SDK for Java sends it.
+
+## DynamoDB Coverage
+
+"CloudTrail captures all API calls for DynamoDB as events", and "The following API actions are logged by default as
+events in CloudTrail files"
+([DynamoDB Developer Guide](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/logging-using-cloudtrail.html)),
+followed by the DynamoDB list (`CreateTable`, `UpdateTable`, `DeleteTable`, `CreateBackup`, `DeleteBackup`,
+`RestoreTableFromBackup`, `RestoreTableToPointInTime`, `UpdateTimeToLive`, `TagResource`, the global table calls, the
+`Describe*` and `List*` calls) and the DynamoDB Streams one (`DescribeStream`, `ListStreams`). Floci records those
+calls, and the other calls it serves that the guide's data plane list leaves out (`UpdateContinuousBackups`,
+`ExportTableToPointInTime`, `DescribeExport`, `ListExports`, `ImportTable`, `DescribeImport`, `ListImports`,
+`PutResourcePolicy`, `GetResourcePolicy`, `DeleteResourcePolicy`, the Kinesis streaming destination and contributor
+insights calls, `DescribeEndpoints`), made over DynamoDB's JSON protocol (`dynamodb-cloudtrail-events.json`): one
+DynamoDB ran, one it answered with an error, and, with `floci.services.iam.enforcement-enabled`, one IAM enforcement
+refused. The list's reserved capacity, Application Auto Scaling and DAX calls are not DynamoDB API calls. The item
+calls, PartiQL, transactions and the Streams reads (`GetRecords`, `GetShardIterator`) are data events, recorded below.
+
+- `eventSource` is `dynamodb.amazonaws.com`, a Streams call's too, and the record carries `"apiVersion": "2012-08-10"`,
+  as the guide's [log entries](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/understanding-ddb-log-entries.html)
+  do.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`dynamodb.json`](https://servicereference.us-east-1.amazonaws.com/v1/dynamodb/dynamodb.json)) gives no mutating
+  access level (`make cloudtrail-events-sync`).
+- `requestParameters` and `responseElements` hold the members as botocore's DynamoDB and DynamoDB Streams models name
+  and type them (`"tableName"`, `"tableDescription"`, `dynamodb-cloudtrail-shapes.json`,
+  `dynamodbstreams-cloudtrail-shapes.json`), timestamps in an answer written as the guide's `UpdateTable` entry writes
+  them (`"creationDateTime": "May 3, 2015 11:34:14 PM"`); `responseElements` is `null` for a read-only call, for a call
+  that answers nothing and for a failed one.
+- `resources` names the table a `DescribeTable` names by its name, as
+  `[{"accountId": ..., "type": "AWS::DynamoDB::Table", "ARN": ...}]`, as 2026 records of that call do. The other
+  records carry none, as a 2026 `ListTables` record does; no record from 2024 on shows one on the others.
+- An error is recorded under its shape's name (`ResourceNotFoundException`); a call IAM enforcement refuses as
+  `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+
+The guide's data events are recorded for a trail whose selectors select their table or stream, with
+`"eventCategory": "Data"` and `"managementEvent": false`, and never reach the event history. "Non key attribute values
+will be redacted in the CloudTrail logs of actions using the PartiQL API, and will not appear in logs of actions using
+the classic API" ([log entries](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/understanding-ddb-log-entries.html)):
+
+- `responseElements` is always `null`.
+- An item call records its `key`, each key value as a plain string in the table's key order
+  (`"key": {"pk": "a", "sk": "1.25"}`, a number in its shortest form), a written item as the names of its attributes
+  (`"items": ["pk", "sk", "secret"]`), and its other members as for a management event, `ReturnValues` as
+  `returnValue`. `expressionAttributeValues` and the legacy members that carry values (`Expected`,
+  `AttributeUpdates`, `KeyConditions`, `QueryFilter`, `ScanFilter`, `ExclusiveStartKey`) are left out. A `Query`
+  records the partition key value its key condition names, in `key`.
+- A batch or a transaction records its items as one `requestItems` list, each with its `operation` (`Put`,
+  `Delete`, `Update`, `ConditionCheck`, `Get`) and `tableName`; a `BatchGetItem` each table's `keys`.
+- A PartiQL call records its statements only, each value not compared with or given to a key attribute written
+  `***(Redacted)`; a `BatchExecuteStatement` also its `returnConsumedCapacity` (`NONE` by default). PartiQL calls are
+  never read-only, a `SELECT` included.
+- `resources` names every table the call acts on; a Streams read names the table and its stream
+  (`AWS::DynamoDB::Table`, `AWS::DynamoDB::Stream`).
+
+Not recorded:
+
+- `SearchVectors`: no entry or record shows what its record keeps of the vector it is given.
+- A data event IAM enforcement refuses.
 
 ## EventBridge delivery
 
