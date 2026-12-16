@@ -7,6 +7,7 @@ import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.services.eventbridge.model.ApiDestination;
 import io.floci.aws.services.eventbridge.model.Connection;
+import io.floci.aws.services.eventbridge.model.HttpParameters;
 import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.sns.SnsService;
@@ -46,6 +47,22 @@ class EventBridgeInvokerApiDestinationTest {
     private static final String REGION = "us-east-1";
     private static final String DESTINATION_ARN = "arn:aws:events:us-east-1:000000000000:api-destination/tls/1";
     private static final String CONNECTION_ARN = "arn:aws:events:us-east-1:000000000000:connection/tls/1";
+
+    /**
+     * A JSON path that names no string, number or boolean of the event is refused as the other targets' dynamic
+     * parameters and upstream's Redshift Data target are: a {@code ValidationException}, which the dispatcher
+     * dead-letters as {@code INVALID_PARAMETER}.
+     */
+    @Test
+    void resolveHttpParameters_pathNamingNoValue_throwsValidationException() {
+        HttpParameters parameters = new HttpParameters();
+        parameters.setQueryStringParameters(Map.of("id", "$.detail.missing"));
+        AwsException e = assertThrows(AwsException.class, () -> invoker("https://localhost:1", Optional.empty())
+                .resolveHttpParameters(parameters, "{\"detail\":{}}"));
+        assertEquals("ValidationException", e.getErrorCode());
+        assertEquals("The target parameter $.detail.missing does not resolve to a string, number or boolean of the"
+                + " event.", e.getMessage());
+    }
 
     @Test
     void substitutePathParameters_replacesWildcardsInOrder() {
