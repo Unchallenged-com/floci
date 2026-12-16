@@ -64,6 +64,7 @@ public class SqsEventSourcePoller implements Resettable {
     private final String baseUrl;
     private final ObjectMapper objectMapper;
     private final PipesFilterMatcher filterMatcher;
+    private final LambdaCloudTrailEvents cloudTrailEvents;
     private final ConcurrentHashMap<String, Long> timerIds = new ConcurrentHashMap<>();
     // Tracks ESMs with an in-flight poll to prevent concurrent deliveries of the same message
     private final ConcurrentHashMap<String, Boolean> activePolls = new ConcurrentHashMap<>();
@@ -84,7 +85,8 @@ public class SqsEventSourcePoller implements Resettable {
                                 LambdaTargetResolver targetResolver,
                                 EsmStore esmStore, EmulatorConfig config,
                                 ObjectMapper objectMapper,
-                                PipesFilterMatcher filterMatcher) {
+                                PipesFilterMatcher filterMatcher,
+                                LambdaCloudTrailEvents cloudTrailEvents) {
         this.vertx = vertx;
         this.sqsService = sqsService;
         this.executorService = executorService;
@@ -95,6 +97,7 @@ public class SqsEventSourcePoller implements Resettable {
         this.baseUrl = config.effectiveBaseUrl();
         this.objectMapper = objectMapper;
         this.filterMatcher = filterMatcher;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
     public void startPersistedPollers() {
@@ -296,6 +299,7 @@ public class SqsEventSourcePoller implements Resettable {
                     }
                     throw e;
                 }
+                cloudTrailEvents.recordMappingInvoke(esm, fn);
 
                 if (result.getFunctionError() == null) {
                     // Only the delivered (matched) messages are subject to delete/return here; filtered-out
