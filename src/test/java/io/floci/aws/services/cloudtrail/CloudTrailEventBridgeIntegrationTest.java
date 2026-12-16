@@ -103,6 +103,45 @@ class CloudTrailEventBridgeIntegrationTest {
         }
     }
 
+    /**
+     * "To record events with one of the CloudTrail {@code detail-type} values, you must enable a CloudTrail trail with
+     * logging" (EventBridge User Guide, AWS service events delivered via AWS CloudTrail): with no trail, or a trail
+     * that is not logging, a call reaches no rule, whatever its state.
+     */
+    @Test
+    void aCallReachesNoRuleWithoutALoggingTrail() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Region region = Region.US_EAST_1;
+        try (SqsClient sqs = AwsTestClients.create(SqsClient.builder(), account, region);
+             EventBridgeClient events = AwsTestClients.create(EventBridgeClient.builder(), account, region);
+             IamClient iam = AwsTestClients.create(IamClient.builder(), account, region)) {
+            String writes = queue(sqs, "ct-nolog-" + suffix);
+            String all = queue(sqs, "ct-nolog-all-" + suffix);
+            rule(events, sqs, "ct-nolog-" + suffix, "aws.iam", RuleState.ENABLED, writes);
+            rule(events, sqs, "ct-nolog-all-" + suffix, "aws.iam",
+                    RuleState.ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS, all);
+
+            iam.createUser(request -> request.userName("ct-untrailed-" + suffix));
+            assertThat(receive(sqs, writes, 0, 2), hasSize(0));
+            assertThat(receive(sqs, all, 0, 1), hasSize(0));
+
+            String trail = "ct-" + suffix;
+            startTrail(account, region, trail);
+            cloudTrail(account, region, "StopLogging", "{\"Name\":\"" + trail + "\"}");
+            iam.createUser(request -> request.userName("ct-stopped-" + suffix));
+            assertThat(receive(sqs, writes, 0, 2), hasSize(0));
+            assertThat(receive(sqs, all, 0, 1), hasSize(0));
+
+            cloudTrail(account, region, "StartLogging", "{\"Name\":\"" + trail + "\"}");
+            iam.createUser(request -> request.userName("ct-logged-" + suffix));
+            List<JsonNode> delivered = receive(sqs, writes, 1, 5);
+            assertThat(delivered, hasSize(1));
+            assertThat(delivered.getFirst().path("detail").path("requestParameters").path("userName").asString(),
+                    equalTo("ct-logged-" + suffix));
+        }
+    }
+
     @Test
     void aGlobalServicesCallReachesTheBusOfTheRegionItIsRecordedIn() throws IOException {
         String account = account();
