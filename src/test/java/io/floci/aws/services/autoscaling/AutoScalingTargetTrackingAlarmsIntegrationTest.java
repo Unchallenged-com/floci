@@ -157,6 +157,35 @@ class AutoScalingTargetTrackingAlarmsIntegrationTest {
     }
 
     @Test
+    void deletingThePolicyLeavesTheAlarmsOfTheSameNamedPolicyOnAnotherGroupOrInAnotherRegion() {
+        String otherGroup = group + "-other";
+        createGroup(scaling, otherGroup, "us-east-1a");
+        try (AutoScalingClient westScaling = AwsTestClients.create(AutoScalingClient.builder(), ACCOUNT,
+                Region.US_WEST_2);
+             CloudWatchClient westCloudWatch = AwsTestClients.create(CloudWatchClient.builder(), ACCOUNT,
+                     Region.US_WEST_2)) {
+            createGroup(westScaling, group, "us-west-2a");
+            try {
+                PutScalingPolicyResponse policy = putCpuPolicy(50.0);
+                PutScalingPolicyResponse otherGroupPolicy = putCpuPolicy(scaling, otherGroup);
+                PutScalingPolicyResponse westPolicy = putCpuPolicy(westScaling, group);
+
+                scaling.deletePolicy(request -> request.autoScalingGroupName(group).policyName("cpu"));
+
+                assertThat(cloudWatch.describeAlarms(request -> request.alarmNames(names(policy))).metricAlarms(),
+                        empty());
+                assertThat(cloudWatch.describeAlarms(request -> request.alarmNames(names(otherGroupPolicy)))
+                        .metricAlarms(), hasSize(2));
+                assertThat(westCloudWatch.describeAlarms(request -> request.alarmNames(names(westPolicy)))
+                        .metricAlarms(), hasSize(2));
+            } finally {
+                deleteGroup(westScaling, group);
+                deleteGroup(scaling, otherGroup);
+            }
+        }
+    }
+
+    @Test
     void deletingTheGroupDeletesItsPolicysAlarms() {
         PutScalingPolicyResponse policy = putCpuPolicy(50.0);
         assertThat(cloudWatch.describeAlarms(request -> request.alarmNames(names(policy))).metricAlarms(),
@@ -165,6 +194,27 @@ class AutoScalingTargetTrackingAlarmsIntegrationTest {
         scaling.deleteAutoScalingGroup(request -> request.autoScalingGroupName(group).forceDelete(true));
 
         assertThat(cloudWatch.describeAlarms(request -> request.alarmNames(names(policy))).metricAlarms(), empty());
+    }
+
+    private static void createGroup(AutoScalingClient client, String name, String zone) {
+        client.createLaunchConfiguration(request -> request.launchConfigurationName(name)
+                .imageId("ami-12345678").instanceType("t3.micro"));
+        client.createAutoScalingGroup(request -> request.autoScalingGroupName(name)
+                .launchConfigurationName(name).minSize(0).maxSize(1).desiredCapacity(0)
+                .availabilityZones(zone));
+    }
+
+    private static void deleteGroup(AutoScalingClient client, String name) {
+        client.deleteAutoScalingGroup(request -> request.autoScalingGroupName(name).forceDelete(true));
+        client.deleteLaunchConfiguration(request -> request.launchConfigurationName(name));
+    }
+
+    private static PutScalingPolicyResponse putCpuPolicy(AutoScalingClient client, String name) {
+        return client.putScalingPolicy(request -> request.autoScalingGroupName(name).policyName("cpu")
+                .policyType("TargetTrackingScaling")
+                .targetTrackingConfiguration(configuration -> configuration.targetValue(50.0)
+                        .predefinedMetricSpecification(metric -> metric
+                                .predefinedMetricType(MetricType.ASG_AVERAGE_CPU_UTILIZATION))));
     }
 
     private PutScalingPolicyResponse putCpuPolicy(double target) {
