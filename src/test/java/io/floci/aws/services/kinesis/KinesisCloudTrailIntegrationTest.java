@@ -1,6 +1,7 @@
 package io.floci.aws.services.kinesis;
 
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.testing.AwsTestClients;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.EnforcementFixtures;
@@ -17,11 +18,15 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.kinesis.KinesisClient;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
@@ -30,6 +35,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Kinesis Data Streams' management calls reach a trail's log files as the records of 2026 write them
@@ -157,6 +163,30 @@ class KinesisCloudTrailIntegrationTest {
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("requestParameters").isNull(), equalTo(true));
+        assertThat(refused.path("resources").toString(), equalTo("[{\"type\":\"AWS::Kinesis::Stream\",\"ARN\":"
+                + "\"arn:aws:kinesis:" + REGION + ":" + stream + ":stream/null\"}]"));
+    }
+
+    @Test
+    void aRefusedCallSentInCborNamesItsStreamAsAJsonOneDoes() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-kinesis-logs-" + suffix;
+        startTrail(account, "ct-kinesis-" + suffix, logs);
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                auth(account, "iam"), "ct-user-" + suffix);
+        String stream = "ct-stream-" + suffix;
+
+        // The AWS SDK for Java sends Kinesis calls in CBOR by default.
+        try (KinesisClient kinesis = AwsTestClients.create(KinesisClient.builder(), credentials.accessKeyId(),
+                credentials.secretAccessKey(), Region.US_EAST_1)) {
+            assertThrows(SdkException.class, () -> kinesis.addTagsToStream(request -> request.streamName(stream)
+                    .tags(Map.of("Team", "ops"))));
+        }
+
+        JsonNode refused = only(kinesisRecords(account, logs), "AddTagsToStream", true);
+        assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("resources").toString(), equalTo("[{\"type\":\"AWS::Kinesis::Stream\",\"ARN\":"
                 + "\"arn:aws:kinesis:" + REGION + ":" + stream + ":stream/null\"}]"));
