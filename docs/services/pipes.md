@@ -303,3 +303,33 @@ target input.
   own text with no quotes added, so a serialized object reaches an event bus as that object. A
   placeholder inside a larger template renders a string with quotes where the template gives none:
   `{"id": <$.messageId>}` renders as `{"id": "m1"}`.
+
+## CloudWatch Metrics
+
+Pipes publish the `AWS/EventBridge/Pipes` metrics the
+[EventBridge User Guide](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-monitoring.html)
+lists for a pipe's executions, on the `PipeName` dimension alone, in the pipe's account and Region. An
+execution is a batch of events the pipe sends on to its enrichment or target, after its filter: an SQS
+receive, a Kinesis read, a Kafka batch, or each attempt at a DynamoDB stream batch. Each execution counts
+one sample of:
+
+- `EventCount` (unit `None`), its number of events, and `Duration` (`Milliseconds`).
+- `ExecutionFailed` and `ExecutionPartiallyFailed` (`None`), 1 or 0. An execution fails when its
+  enrichment fails or every target invocation fails, and partially fails when some of its target
+  invocations fail and others do not (a target that Floci invokes once per event).
+- With an enrichment, `EnrichmentStageDuration` (`Milliseconds`) and `EnrichmentStageFailed` (`None`).
+- Unless its enrichment failed, `TargetStageSkipped` (`Count`, as the user guide gives it): 1 when the
+  enrichment answered nothing, so no target was invoked.
+- When it invoked its target, `TargetStageDuration` (`Milliseconds`), `TargetStageFailed` and
+  `TargetStagePartiallyFailed` (`None`).
+
+An execution that did not fail counts 0, as AWS reports 0 when no execution failed. The samples of a
+minute are published as one statistic set just after it ends, and a minute without executions
+publishes nothing. Publication stops when the CloudWatch Metrics service is disabled. Records a
+DynamoDB stream source sends to its dead-letter queue unread, past `MaximumRecordAgeInSeconds`, make no
+execution.
+
+Not published: `Invocations`, `Concurrency` and `ExecutionThrottled`, which the user guide gives the
+`AwsAccountId` dimension without saying how it combines with `PipeName`; `EventSize`, which it does not
+say is measured per event or per batch; and `ExecutionTimeout`, as Floci does not end executions at
+AWS's five-minute limit.

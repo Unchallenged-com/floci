@@ -9,6 +9,8 @@ import io.floci.aws.core.common.kafka.KafkaOffsetDto;
 import io.floci.aws.core.common.kafka.KafkaRecordDto;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
+import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsService;
+import io.floci.aws.services.cloudwatch.metrics.model.MetricDatum;
 import io.floci.aws.services.dynamodb.backend.DynamoDbStreamReader;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.kinesis.model.KinesisRecord;
@@ -36,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -111,7 +114,8 @@ class PipesPollerTest {
 
     private PipesPoller pollerOver(DynamoDbStreamReader streamReader, RegionResolver regionResolver) {
         return new PipesPoller(vertx, sqsService, kinesisService, streamReader,
-                kafkaConsumerManager, targetInvoker, new PipesFilterMatcher(MAPPER), MAPPER, config, regionResolver);
+                kafkaConsumerManager, targetInvoker, new PipesFilterMatcher(MAPPER), PipesMetrics.disabled(), MAPPER,
+                config, regionResolver);
     }
 
     /**
@@ -396,6 +400,33 @@ class PipesPollerTest {
         assertTrue(delivered.isArray(), "Lambda target must receive the batch array shape");
         assertEquals(1, delivered.size());
         assertEquals("S1", delivered.get(0).path("systemId").asString());
+    }
+
+    @Test
+    void pollSqs_anEmptyEnrichmentAnswerSkipsTheTargetStageInThePipeMetrics() throws Exception {
+        CloudWatchMetricsService cloudWatch = mock(CloudWatchMetricsService.class);
+        PipesMetrics metrics = new PipesMetrics(cloudWatch, true, 0, System::nanoTime);
+        PipesPoller metered = new PipesPoller(vertx, sqsService, kinesisService, streams, kafkaConsumerManager,
+                targetInvoker, new PipesFilterMatcher(MAPPER), metrics, MAPPER, config,
+                new RegionResolver("us-east-1", "000000000000"));
+        Pipe pipe = enrichedSqsPipe("arn:aws:sqs:us-east-1:000000000000:tgt");
+        pipe.setArn("arn:aws:pipes:us-east-1:000000000000:pipe/enrich-sqs");
+        when(targetInvoker.applyEnrichment(eq(pipe), anyString(), eq("us-east-1"))).thenReturn(null);
+
+        metered.pollSqs(pipe, "us-east-1");
+        metrics.publish(Instant.now().plusSeconds(30));
+
+        ArgumentCaptor<List<MetricDatum>> datums = ArgumentCaptor.captor();
+        verify(cloudWatch).putVendedMetricData(eq("000000000000"), eq("AWS/EventBridge/Pipes"), datums.capture(),
+                eq("us-east-1"), any());
+        Map<String, MetricDatum> byName = new HashMap<>();
+        datums.getValue().forEach(datum -> byName.put(datum.getMetricName(), datum));
+        assertEquals(1.0, byName.get("TargetStageSkipped").getSum());
+        assertEquals("Count", byName.get("TargetStageSkipped").getUnit());
+        assertEquals(0.0, byName.get("EnrichmentStageFailed").getSum());
+        assertEquals(0.0, byName.get("ExecutionFailed").getSum());
+        assertFalse(byName.containsKey("TargetStageFailed"), "the target stage did not run");
+        verify(targetInvoker, never()).invoke(any(), anyString(), anyString());
     }
 
     @Test
