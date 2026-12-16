@@ -142,11 +142,18 @@ public class AutoScalingService implements PassedRoleLookup {
 
     private final ElbV2Service elbV2Service;
     private final ElbClassicService elbClassicService;
+    private final TargetTrackingAlarms targetTrackingAlarms;
 
     @Inject
-    public AutoScalingService(ElbV2Service elbV2Service, ElbClassicService elbClassicService) {
+    public AutoScalingService(ElbV2Service elbV2Service, ElbClassicService elbClassicService,
+                              TargetTrackingAlarms targetTrackingAlarms) {
         this.elbV2Service = elbV2Service;
         this.elbClassicService = elbClassicService;
+        this.targetTrackingAlarms = targetTrackingAlarms;
+    }
+
+    AutoScalingService(ElbV2Service elbV2Service, ElbClassicService elbClassicService) {
+        this(elbV2Service, elbClassicService, null);
     }
 
     AutoScalingService() {
@@ -686,8 +693,16 @@ public class AutoScalingService implements PassedRoleLookup {
         hooks.entrySet().removeIf(e -> e.getKey().startsWith(region + "::")
                 && name.equals(e.getValue().getAutoScalingGroupName()));
         synchronized (groupItemsLock) {
-            policies.entrySet().removeIf(e -> region.equals(e.getValue().getRegion())
-                    && name.equals(e.getValue().getAutoScalingGroupName()));
+            // "deleting the group deletes the policies, the underlying alarm actions, and any alarm that no longer
+            // has an associated action" (API_DeleteAutoScalingGroup).
+            policies.entrySet().removeIf(e -> {
+                boolean deleted = region.equals(e.getValue().getRegion())
+                        && name.equals(e.getValue().getAutoScalingGroupName());
+                if (deleted) {
+                    deleteAlarms(e.getValue());
+                }
+                return deleted;
+            });
             scheduledActions.entrySet().removeIf(e -> region.equals(e.getValue().getRegion())
                     && name.equals(e.getValue().getAutoScalingGroupName()));
         }
@@ -2025,17 +2040,45 @@ public class AutoScalingService implements PassedRoleLookup {
             policy.setEstimatedInstanceWarmup(estimatedInstanceWarmup);
             policy.setTargetTrackingConfiguration(targetTrackingConfiguration);
             policy.setRegion(region);
+            // An update replaces the alarms a target tracking policy owns; another type of policy owns none.
+            deleteAlarms(policy);
+            policy.setAlarms(targetTrackingAlarms != null && "TargetTrackingScaling".equals(policy.getPolicyType())
+                    && targetTrackingConfiguration != null
+                    ? targetTrackingAlarms.create(policy, region) : new ArrayList<>());
             policies.put(key, policy);
             return policy;
         }
     }
 
+    /**
+     * Deletes the policy {@code policyNameOrArn} names: by ARN, or by name on the group {@code asgName}
+     * (https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_DeletePolicy.html), in {@code region}.
+     */
     public void deletePolicy(String region, String asgName, String policyNameOrArn) {
         synchronized (groupItemsLock) {
             policies.entrySet().removeIf(e -> {
                 ScalingPolicy p = e.getValue();
-                return p.getPolicyName().equals(policyNameOrArn) || p.getPolicyArn().equals(policyNameOrArn);
+                if (!region.equals(p.getRegion())) {
+                    return false;
+                }
+                boolean deleted = p.getPolicyArn().equals(policyNameOrArn)
+                        || (p.getPolicyName().equals(policyNameOrArn)
+                        && (asgName == null || asgName.equals(p.getAutoScalingGroupName())));
+                if (deleted) {
+                    deleteAlarms(p);
+                }
+                return deleted;
             });
+        }
+    }
+
+    /**
+     * "Deleting a target tracking scaling policy also deletes any associated CloudWatch alarms"
+     * (https://docs.aws.amazon.com/autoscaling/ec2/userguide/deleting-scaling-policy.html).
+     */
+    private void deleteAlarms(ScalingPolicy policy) {
+        if (targetTrackingAlarms != null && !policy.getAlarms().isEmpty()) {
+            targetTrackingAlarms.delete(policy, policy.getRegion());
         }
     }
 

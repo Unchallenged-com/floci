@@ -214,9 +214,16 @@ imply an atomic transaction spanning Auto Scaling and EC2 after a process crash.
 
 | Operation | Notes |
 |---|---|
-| `PutScalingPolicy` | Creates or updates a policy: `SimpleScaling` fields or `TargetTrackingScaling` with predefined metric, target value, and estimated warmup; answers `PolicyARN` and an empty `Alarms` list, since Floci creates no CloudWatch alarm for a policy |
-| `DescribePolicies` | Lists policies filtered by group or policy name, including stored target tracking configuration |
-| `DeletePolicy` | Removes a scaling policy |
+| `PutScalingPolicy` | Creates or updates a policy: `SimpleScaling` fields or `TargetTrackingScaling` with predefined metric, target value, and estimated warmup; answers `PolicyARN` and the policy's `Alarms`: a target tracking policy's two CloudWatch alarms, an empty list for any other policy |
+| `DescribePolicies` | Lists policies filtered by group or policy name, including stored target tracking configuration and the policy's `Alarms` |
+| `DeletePolicy` | Removes the scaling policy named by ARN, or by name on the group `AutoScalingGroupName` names, in the request's region, and a target tracking policy's alarms with it |
+
+A target tracking policy creates two CloudWatch alarms, as AWS does: `TargetTracking-<group>-AlarmHigh-<id>`, above the
+target value, and `TargetTracking-<group>-AlarmLow-<id>`, below it. They watch the policy's metric (a predefined
+`ASGAverage*` metric is the group's EC2 metric under the `AutoScalingGroupName` dimension) and name the policy as
+their action. Updating the policy replaces them; deleting the policy or its group deletes them. AWS documents neither
+the alarms' period nor their evaluation periods: Floci gives them Application Auto Scaling's, one minute, three for
+the high alarm and fifteen for the low one. Nothing scales the group when they fire.
 
 ### Scheduled Actions
 

@@ -20,6 +20,7 @@ public class ScalingPolicy {
     private String metricAggregationType;
     private Integer estimatedInstanceWarmup;
     private TargetTrackingConfiguration targetTrackingConfiguration;
+    private List<Alarm> alarms = new ArrayList<>();
     private String region;
 
     public ScalingPolicy() {}
@@ -54,8 +55,32 @@ public class ScalingPolicy {
     public TargetTrackingConfiguration getTargetTrackingConfiguration() { return targetTrackingConfiguration; }
     public void setTargetTrackingConfiguration(TargetTrackingConfiguration v) { this.targetTrackingConfiguration = v; }
 
+    /** The CloudWatch alarms Auto Scaling created for the policy, a target tracking policy's high and low. */
+    public List<Alarm> getAlarms() { return alarms; }
+    public void setAlarms(List<Alarm> v) { this.alarms = v == null ? new ArrayList<>() : v; }
+
     public String getRegion() { return region; }
     public void setRegion(String v) { this.region = v; }
+
+    /** A CloudWatch alarm a policy owns, by its name and ARN. */
+    @RegisterForReflection
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Alarm {
+        private String alarmName;
+        private String alarmArn;
+
+        public Alarm() {}
+
+        public Alarm(String alarmName, String alarmArn) {
+            this.alarmName = alarmName;
+            this.alarmArn = alarmArn;
+        }
+
+        public String getAlarmName() { return alarmName; }
+        public void setAlarmName(String v) { this.alarmName = v; }
+        public String getAlarmArn() { return alarmArn; }
+        public void setAlarmArn(String v) { this.alarmArn = v; }
+    }
 
     @RegisterForReflection
     @JsonIgnoreProperties(ignoreUnknown = true)

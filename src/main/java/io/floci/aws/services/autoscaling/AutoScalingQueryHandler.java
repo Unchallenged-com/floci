@@ -1160,15 +1160,26 @@ public class AutoScalingQueryHandler {
                 intParam(p, "Cooldown", 300),
                 nullableIntParam(p, "EstimatedInstanceWarmup"),
                 parseTargetTrackingConfiguration(p));
-        return ok(new XmlBuilder()
+        XmlBuilder xml = new XmlBuilder()
                 .start("PutScalingPolicyResponse", NS)
                   .start("PutScalingPolicyResult")
-                    .elem("PolicyARN", policy.getPolicyArn())
-                    // Floci creates no CloudWatch alarm for a policy, so the list it answers is empty.
-                    .start("Alarms").end("Alarms")
-                  .end("PutScalingPolicyResult")
+                    .elem("PolicyARN", policy.getPolicyArn());
+        appendAlarmsXml(xml, policy);
+        return ok(xml.end("PutScalingPolicyResult")
                   .raw(AwsQueryResponse.responseMetadata())
                 .end("PutScalingPolicyResponse").build());
+    }
+
+    /** The policy's {@code Alarms}, an empty list for a policy without one. */
+    private static void appendAlarmsXml(XmlBuilder xml, ScalingPolicy policy) {
+        xml.start("Alarms");
+        for (ScalingPolicy.Alarm alarm : policy.getAlarms()) {
+            xml.start("member")
+               .elem("AlarmName", alarm.getAlarmName())
+               .elem("AlarmARN", alarm.getAlarmArn())
+               .end("member");
+        }
+        xml.end("Alarms");
     }
 
     private Response handleDeletePolicy(MultivaluedMap<String, String> p, String region) {
@@ -1199,6 +1210,7 @@ public class AutoScalingQueryHandler {
             if (policy.getEstimatedInstanceWarmup() != null) {
                 xml.elem("EstimatedInstanceWarmup", String.valueOf(policy.getEstimatedInstanceWarmup()));
             }
+            appendAlarmsXml(xml, policy);
             appendTargetTrackingConfigurationXml(xml, policy.getTargetTrackingConfiguration());
             xml.end("member");
         }
