@@ -87,6 +87,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -1668,7 +1669,7 @@ public class DynamoDbService {
         final JsonNode normalizedItem = DynamoDbNumberUtils.normalizeNumbersInItem(item);
         DynamoDbItemSize.validateSize(normalizedItem);
         String itemKey = buildItemKey(table, normalizedItem);
-        validateIndexKeyTypes(table, normalizedItem, false);
+        validateIndexKeyTypes(table, normalizedItem, IndexKeyWrite.PUT);
 
         return withItemLock(storageKey, itemKey, () -> {
             if (singleItemWrite) {
@@ -1943,6 +1944,10 @@ public class DynamoDbService {
                     expressionAttrValues).ifPresent(DynamoDbService::requireUpdateStatementWithinSizeLimit);
         }
 
+        if (updateExpression != null) {
+            requireKnownIndexKeyTypes(table, updateExpression, expressionAttrNames, expressionAttrValues);
+        }
+
         return withItemLock(storageKey, itemKey, () -> {
             if (singleItemWrite) {
                 transactionConflicts.rejectSingleItemWrite(scopedItemsKey(storageKey), itemKey);
@@ -2061,9 +2066,20 @@ public class DynamoDbService {
             requireItemNestingWithinLimit(item);
 
             // AWS validates index key values against the item the update produces.
-            validateIndexKeyTypes(table, item, true);
+            validateIndexKeyTypes(table, item, updateExpression != null
+                    ? IndexKeyWrite.UPDATE_EXPRESSION : IndexKeyWrite.ATTRIBUTE_UPDATES);
 
             requireUpdatedItemWithinSizeLimit(item);
+
+            // AWS stores nothing for an update that only removes from a key with no item.
+            boolean storesNothing = existing == null
+                    && (updateExpression != null || (attributeUpdates != null && attributeUpdates.isObject()
+                            && !attributeUpdates.isEmpty()))
+                    && item.size() == key.size();
+            if (storesNothing) {
+                return new UpdateResult(null, existing, touchedOf(touchedPaths, existing, item, updateExpression,
+                        expressionAttrNames));
+            }
 
             if (stagedItems == null) {
                 pointInTimeRecovery.recordItem(regionResolver.getAccountId(), storageKey, table, itemKey, existing);
@@ -2094,14 +2110,20 @@ public class DynamoDbService {
                 streamEvent.run();
             }
 
-            List<TouchedPath> touched = new ArrayList<>();
-            for (String path : touchedPaths) {
-                List<Object> tokens = pathTokens(path, updateExpression, expressionAttrNames);
-                touched.add(new TouchedPath(tokens,
-                        existing == null ? null : valueAtTokens(existing, tokens), valueAtTokens(item, tokens)));
-            }
-            return new UpdateResult(item, existing, touched);
+            return new UpdateResult(item, existing, touchedOf(touchedPaths, existing, item, updateExpression,
+                    expressionAttrNames));
         });
+    }
+
+    private List<TouchedPath> touchedOf(List<String> touchedPaths, JsonNode existing, JsonNode item,
+                                        String updateExpression, JsonNode expressionAttrNames) {
+        List<TouchedPath> touched = new ArrayList<>();
+        for (String path : touchedPaths) {
+            List<Object> tokens = pathTokens(path, updateExpression, expressionAttrNames);
+            touched.add(new TouchedPath(tokens,
+                    existing == null ? null : valueAtTokens(existing, tokens), valueAtTokens(item, tokens)));
+        }
+        return touched;
     }
 
     private List<Object> pathTokens(String path, String updateExpression, JsonNode expressionAttrNames) {
@@ -2486,7 +2508,7 @@ public class DynamoDbService {
                     JsonNode normalizedItem = DynamoDbNumberUtils.normalizeNumbersInItem(item);
                     DynamoDbItemSize.validateSize(normalizedItem);
                     itemKey = buildItemKey(table, normalizedItem, KeySurface.BATCH_WRITE);
-                    validateIndexKeyTypes(table, normalizedItem, false);
+                    validateIndexKeyTypes(table, normalizedItem, IndexKeyWrite.PUT);
                 } else if (writeRequest.hasNonNull("DeleteRequest")) {
                     JsonNode key = writeRequest.get("DeleteRequest").get("Key");
                     if (key == null) {
@@ -2625,6 +2647,7 @@ public class DynamoDbService {
                                         Map<String, DynamoDbWriteCapacity.Cost> replayCapacity) {}
 
     private AppliedTransactWrite applyTransactWrite(List<JsonNode> transactItems, String region) {
+        requireKnownTransactIndexKeyTypes(transactItems, region);
         // Acquire every participant's item lock in a deterministic (storageKey, itemKey)
         // order before evaluating conditions or applying writes. Total-ordered acquisition
         // prevents deadlock across concurrent transactions; re-entrant locks let the inner
@@ -2890,6 +2913,24 @@ public class DynamoDbService {
         }
     }
 
+    // ExecuteTransaction has no member stage of its own, and these come before every condition.
+    private void requireKnownTransactIndexKeyTypes(List<JsonNode> transactItems, String region) {
+        for (int i = 0; i < transactItems.size(); i++) {
+            JsonNode update = transactItems.get(i).get("Update");
+            if (update == null || !update.has("UpdateExpression")) {
+                continue;
+            }
+            TableDefinition table = requireActiveTable(
+                    regionKey(region, canonicalTableName(region, JsonNodes.asText(update.path("TableName")))));
+            try {
+                requireKnownIndexKeyTypes(table, JsonNodes.asText(update.get("UpdateExpression")),
+                        update.get("ExpressionAttributeNames"), update.get("ExpressionAttributeValues"));
+            } catch (KeySchemaMismatchException e) {
+                throw cancelledByMember(transactItems.size(), i, e.getMessage());
+            }
+        }
+    }
+
     private static JsonNode transactTarget(JsonNode transactItem) {
         return transactItem.has("Put") ? transactItem.get("Put")
                 : transactItem.has("Update") ? transactItem.get("Update")
@@ -2921,12 +2962,14 @@ public class DynamoDbService {
         }
         buildItemKey(table, key, isPut ? KeySurface.ITEM_BODY : KeySurface.KEY_ARGUMENT);
         if (isPut) {
-            validateIndexKeyTypes(table, key, false);
+            validateIndexKeyTypes(table, key, IndexKeyWrite.PUT);
         } else if (transactItem.has("Update") && target.has("UpdateExpression")) {
             JsonNode names = target.get("ExpressionAttributeNames");
             DynamoDbItemSize.updateStatementSize(JsonNodes.asText(target.get("UpdateExpression")),
                     path -> parsePath(path, names), target.get("ExpressionAttributeValues"))
                     .ifPresent(DynamoDbService::requireUpdateStatementWithinSizeLimit);
+            requireKnownIndexKeyTypes(table, JsonNodes.asText(target.get("UpdateExpression")), names,
+                    target.get("ExpressionAttributeValues"));
         }
     }
 
@@ -3017,7 +3060,7 @@ public class DynamoDbService {
         if (newPk != null) {
             validateAttributeValueShape(newPk);
         }
-        if (origPk != null && newPk != null && !attributeValuesEqual(origPk, newPk)) {
+        if (origPk != null && (newPk == null || !attributeValuesEqual(origPk, newPk))) {
             throw new AwsException("ValidationException",
                     "One or more parameter values were invalid: Cannot update attribute " + pkName
                     + ". This attribute is part of the key", 400);
@@ -3029,7 +3072,7 @@ public class DynamoDbService {
             if (newSk != null) {
                 validateAttributeValueShape(newSk);
             }
-            if (origSk != null && newSk != null && !attributeValuesEqual(origSk, newSk)) {
+            if (origSk != null && (newSk == null || !attributeValuesEqual(origSk, newSk))) {
                 throw new AwsException("ValidationException",
                         "One or more parameter values were invalid: Cannot update attribute " + skName
                         + ". This attribute is part of the key", 400);
@@ -3055,7 +3098,7 @@ public class DynamoDbService {
             JsonNode normalizedItem = DynamoDbNumberUtils.normalizeNumbersInItem(item);
             DynamoDbItemSize.validateSize(normalizedItem);
             buildItemKey(table, normalizedItem);
-            validateIndexKeyTypes(table, normalizedItem, false);
+            validateIndexKeyTypes(table, normalizedItem, IndexKeyWrite.PUT);
             requireItemNestingWithinLimit(normalizedItem);
         } else if (transactItem.has("Delete")) {
             JsonNode del = transactItem.get("Delete");
@@ -3092,7 +3135,7 @@ public class DynamoDbService {
             }
             validateKeyNotModified(table, key, item);
             requireItemNestingWithinLimit(item);
-            validateIndexKeyTypes(table, item, true);
+            validateIndexKeyTypes(table, item, IndexKeyWrite.UPDATE_EXPRESSION);
             requireUpdatedItemWithinSizeLimit(item);
         }
     }
@@ -5605,21 +5648,79 @@ public class DynamoDbService {
 
     // AWS validates GSI/LSI key attribute values on every write that produces the item,
     // but only when the attribute is present — sparse indexes allow it to be absent.
-    private void validateIndexKeyTypes(TableDefinition table, JsonNode item, boolean isUpdate) {
+    private enum IndexKeyWrite {
+        PUT, ATTRIBUTE_UPDATES, UPDATE_EXPRESSION;
+
+        boolean isUpdate() {
+            return this != PUT;
+        }
+    }
+
+    private void validateIndexKeyTypes(TableDefinition table, JsonNode item, IndexKeyWrite write) {
+        forEachSecondaryIndexKeySchema(table, (indexName, keySchema) ->
+                validateIndexKeySchema(table, item, indexName, keySchema, write));
+        IndexKeyWrite vectorWrite = write == IndexKeyWrite.UPDATE_EXPRESSION ? IndexKeyWrite.ATTRIBUTE_UPDATES : write;
+        for (VectorIndex vectorIndex : table.getVectorIndexes()) {
+            validateVectorIndexWrite(table, item, vectorIndex, vectorWrite);
+        }
+    }
+
+    private void requireKnownIndexKeyTypes(TableDefinition table, String updateExpression, JsonNode names,
+                                           JsonNode values) {
+        if (updateExpression.isEmpty()) {
+            return;
+        }
+        List<DynamoDbUpdateExpressionSyntax.KnownAssignment> known =
+                DynamoDbUpdateExpressionSyntax.knownAssignments(updateExpression, names, values);
+        if (known.isEmpty()) {
+            return;
+        }
+        forEachSecondaryIndexKeySchema(table, (indexName, keySchema) ->
+                requireKnownKeyTypes(table, known, indexName, keySchema));
+    }
+
+    private static void forEachSecondaryIndexKeySchema(TableDefinition table,
+                                                       BiConsumer<String, List<KeySchemaElement>> check) {
         if (table.getGlobalSecondaryIndexes() != null) {
             for (GlobalSecondaryIndex gsi : table.getGlobalSecondaryIndexes()) {
                 if (!gsi.inAllocation()) {
-                    validateIndexKeySchema(table, item, gsi.getIndexName(), gsi.getKeySchema(), isUpdate);
+                    check.accept(gsi.getIndexName(), gsi.getKeySchema());
                 }
             }
         }
         if (table.getLocalSecondaryIndexes() != null) {
             for (LocalSecondaryIndex lsi : table.getLocalSecondaryIndexes()) {
-                validateIndexKeySchema(table, item, lsi.getIndexName(), lsi.getKeySchema(), isUpdate);
+                check.accept(lsi.getIndexName(), lsi.getKeySchema());
             }
         }
-        for (VectorIndex vectorIndex : table.getVectorIndexes()) {
-            validateVectorIndexWrite(table, item, vectorIndex, isUpdate);
+    }
+
+    private void requireKnownKeyTypes(TableDefinition table,
+                                      List<DynamoDbUpdateExpressionSyntax.KnownAssignment> known,
+                                      String indexName, List<KeySchemaElement> keySchema) {
+        if (keySchema == null) {
+            return;
+        }
+        for (KeySchemaElement element : keySchema) {
+            String attrName = element.getAttributeName();
+            String expectedType = table.attributeType(attrName);
+            // A table key refuses any update as part of the key, whatever its type.
+            if (expectedType == null || attrName.equals(table.getPartitionKeyName())
+                    || attrName.equals(table.getSortKeyName())) {
+                continue;
+            }
+            for (DynamoDbUpdateExpressionSyntax.KnownAssignment assignment : known) {
+                if (!assignment.attribute().equals(attrName)) {
+                    continue;
+                }
+                if (!expectedType.equals(assignment.type())) {
+                    throw DynamoDbKeyValueErrors.indexKeyTypeMismatch(attrName, expectedType,
+                            assignment.reportedType(), indexName);
+                }
+                if (assignment.value() != null) {
+                    requireNonEmptyIndexKeyValue(assignment.value(), indexName, attrName, true);
+                }
+            }
         }
     }
 
@@ -5627,7 +5728,7 @@ public class DynamoDbService {
     // schema, the HASH attribute it partitions on. An item carrying neither is written and
     // left out of the index; one carrying a vector of the wrong shape is refused.
     private void validateVectorIndexWrite(TableDefinition table, JsonNode item,
-                                          VectorIndex index, boolean isUpdate) {
+                                          VectorIndex index, IndexKeyWrite write) {
         JsonNode vector = item.get(index.getVectorAttributeName());
         if (vector != null) {
             validateVectorAttribute(vector, index);
@@ -5635,7 +5736,7 @@ public class DynamoDbService {
         String hashAttribute = index.getHashAttributeName();
         if (hashAttribute != null) {
             validateIndexKeySchema(table, item, index.getIndexName(),
-                    List.of(new KeySchemaElement(hashAttribute, "HASH")), isUpdate);
+                    List.of(new KeySchemaElement(hashAttribute, "HASH")), write);
         }
     }
 
@@ -5673,7 +5774,7 @@ public class DynamoDbService {
 
     private void validateIndexKeySchema(TableDefinition table, JsonNode item,
                                         String indexName, List<KeySchemaElement> keySchema,
-                                        boolean isUpdate) {
+                                        IndexKeyWrite write) {
         if (keySchema == null) {
             return;
         }
@@ -5686,14 +5787,21 @@ public class DynamoDbService {
             validateAttributeValueShape(attr);
             String expectedType = table.attributeType(attrName);
             if (expectedType != null && !attr.has(expectedType)) {
+                if (write == IndexKeyWrite.UPDATE_EXPRESSION) {
+                    throw DynamoDbKeyValueErrors.indexKeyUnsupportedType();
+                }
                 throw DynamoDbKeyValueErrors.indexKeyTypeMismatch(attrName, expectedType,
                         attr.propertyNames().iterator().next(), indexName);
             }
-            if (attr.has("S") && JsonNodes.asText(attr.get("S")).isEmpty()) {
-                throw emptyIndexKeyValue("S", indexName, attrName, isUpdate);
-            }
-            if (attr.has("B") && JsonNodes.asText(attr.get("B")).isEmpty()) {
-                throw emptyIndexKeyValue("B", indexName, attrName, isUpdate);
+            requireNonEmptyIndexKeyValue(attr, indexName, attrName, write.isUpdate());
+        }
+    }
+
+    private static void requireNonEmptyIndexKeyValue(JsonNode value, String indexName, String attrName,
+                                                     boolean isUpdate) {
+        for (String type : List.of("S", "B")) {
+            if (value.has(type) && JsonNodes.asText(value.get(type)).isEmpty()) {
+                throw emptyIndexKeyValue(type, indexName, attrName, isUpdate);
             }
         }
     }

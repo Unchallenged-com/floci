@@ -8,6 +8,7 @@ import io.floci.aws.core.common.JacksonExceptions;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.ServiceRegistry;
 import io.floci.aws.core.common.SsrfProtection;
@@ -29,6 +30,7 @@ import io.floci.aws.services.eventbridge.model.Target;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Service;
 import io.floci.aws.services.firehose.FirehoseService;
 import io.floci.aws.services.firehose.model.Record;
+import io.floci.aws.services.iam.IamPolicyEvaluator.Decision;
 import io.floci.aws.services.iam.ServiceRoleSessions;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.lambda.LambdaService;
@@ -112,6 +114,7 @@ public class EventBridgeInvoker {
     private final CloudWatchLogsTargetInvoker logsTargetInvoker;
     private final ApiGatewayTargetInvoker apiGatewayTargetInvoker;
     private final SqsCloudTrailEvents sqsCloudTrailEvents;
+    private final ServiceCallAuthorizer serviceCallAuthorizer;
     private final ServiceRegistry serviceRegistry;
     private final RegionResolver regionResolver;
     private final ObjectMapper objectMapper;
@@ -130,13 +133,14 @@ public class EventBridgeInvoker {
                               EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
                               EcsCloudTrailEvents ecsCloudTrailEvents, SqsCloudTrailEvents sqsCloudTrailEvents,
                               CloudWatchLogsTargetInvoker logsTargetInvoker,
-                              ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
+                              ApiGatewayTargetInvoker apiGatewayTargetInvoker,
+                              ServiceCallAuthorizer serviceCallAuthorizer) {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, kinesisService, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config,
                 apiDestinationClient(ContainerCaBundle.sslContext(config).orElse(null)), appSyncTargetInvoker,
                 eventBridgeV2Service, serviceRoleSessions, ecsCloudTrailEvents, sqsCloudTrailEvents, logsTargetInvoker,
-                apiGatewayTargetInvoker);
+                apiGatewayTargetInvoker, serviceCallAuthorizer);
     }
 
     public EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -149,7 +153,7 @@ public class EventBridgeInvoker {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config, appSyncTargetInvoker, null, null, null, null,
-                null, null);
+                null, null, null);
     }
 
     private static HttpClient apiDestinationClient(SSLContext sslContext) {
@@ -207,7 +211,7 @@ public class EventBridgeInvoker {
         this(lambdaService, sqsService, snsService, batchService, firehoseService, null, eventBridgeService,
                 ecsService, ecsJsonHandler, stepFunctionsService, redshiftDataService, redshiftTargetAuthorizer,
                 serviceRegistry, regionResolver, objectMapper, config, httpClient, appSyncTargetInvoker, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     private EventBridgeInvoker(LambdaService lambdaService, SqsService sqsService, SnsService snsService,
@@ -220,7 +224,8 @@ public class EventBridgeInvoker {
                                EventBridgeV2Service eventBridgeV2Service, ServiceRoleSessions serviceRoleSessions,
                                EcsCloudTrailEvents ecsCloudTrailEvents, SqsCloudTrailEvents sqsCloudTrailEvents,
                                CloudWatchLogsTargetInvoker logsTargetInvoker,
-                               ApiGatewayTargetInvoker apiGatewayTargetInvoker) {
+                               ApiGatewayTargetInvoker apiGatewayTargetInvoker,
+                               ServiceCallAuthorizer serviceCallAuthorizer) {
         this.lambdaService = lambdaService;
         this.sqsService = sqsService;
         this.snsService = snsService;
@@ -241,6 +246,7 @@ public class EventBridgeInvoker {
         this.logsTargetInvoker = logsTargetInvoker;
         this.apiGatewayTargetInvoker = apiGatewayTargetInvoker;
         this.sqsCloudTrailEvents = sqsCloudTrailEvents;
+        this.serviceCallAuthorizer = serviceCallAuthorizer;
         this.serviceRegistry = serviceRegistry;
         this.regionResolver = regionResolver;
         this.objectMapper = objectMapper;
@@ -305,15 +311,18 @@ public class EventBridgeInvoker {
 
         try {
             if (AwsArnUtils.isArnFor(arn, "lambda")) {
+                authorizeAsEventBridge(target, "lambda:InvokeFunction", ruleArn);
                 lambdaService.invokeArn(arn, payload.getBytes(), InvocationType.Event);
                 LOG.debugv("EventBridge delivered to Lambda: {0}", arn);
             } else if (AwsArnUtils.isArnFor(arn, "sqs")) {
+                authorizeAsEventBridge(target, "sqs:SendMessage", ruleArn);
                 String queueUrl = AwsArnUtils.arnToQueueUrl(arn, baseUrl);
                 String messageGroupId = target.getSqsParameters() != null
                         ? resolveDynamicParameter(target.getSqsParameters().getMessageGroupId(), eventJson) : null;
                 deliverToSqs(target, queueUrl, payload, messageGroupId, region);
                 LOG.debugv("EventBridge delivered to SQS: {0}", arn);
             } else if (AwsArnUtils.isArnFor(arn, "sns")) {
+                authorizeAsEventBridge(target, "sns:Publish", ruleArn);
                 String topicRegion = AwsArnUtils.regionOrDefault(arn, region);
                 snsService.publish(arn, null, payload, "EventBridge", topicRegion);
                 LOG.debugv("EventBridge delivered to SNS: {0}", arn);
@@ -495,6 +504,25 @@ public class EventBridgeInvoker {
             }
         } catch (JacksonException e) {
             throw new UncheckedIOException(JacksonExceptions.asIOException(e));
+        }
+    }
+
+    /**
+     * A Lambda function, SNS topic or SQS queue target without a role is reached as EventBridge itself, so the
+     * target's resource policy has to allow {@code events.amazonaws.com}: "If no execution role is configured,
+     * EventBridge uses resource-based policies on the target resource" (EventBridge User Guide, "Using resource-based
+     * policies for Amazon EventBridge"). The rule is the source a policy's {@code aws:SourceArn} names. A refusal is
+     * an {@code AccessDeniedException}, which the dispatcher dead-letters as {@code NO_PERMISSIONS}.
+     */
+    private void authorizeAsEventBridge(Target target, String action, String ruleArn) {
+        if (serviceCallAuthorizer == null || (target.getRoleArn() != null && !target.getRoleArn().isBlank())) {
+            return;
+        }
+        String sourceAccount = AwsArnUtils.isArn(ruleArn) ? AwsArnUtils.parse(ruleArn).accountId() : null;
+        if (serviceCallAuthorizer.authorize("events", action, target.getArn(), ruleArn, sourceAccount)
+                != Decision.ALLOW) {
+            throw new AwsException("AccessDeniedException", EVENTS_PRINCIPAL + " is not authorized to perform "
+                    + action + " on " + target.getArn() + ".", 403);
         }
     }
 

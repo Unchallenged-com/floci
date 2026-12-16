@@ -580,9 +580,29 @@ service is already used by" the namespace's ARN); or one a Cloud Map service cre
 holds, refused with Cloud Map's "Service already exists.", which ECS passes on. The Cloud Map
 services are created when `CreateService` or `UpdateService` sets the configuration, in the
 namespace it joins then, so a configuration whose namespace Cloud Map does not hold at that point
-gets none. Floci registers
-no task in them and does not route the `clientAliases`: a task reaches another service's tasks
-through `serviceRegistries` and DNS, not through Service Connect's names.
+gets none.
+
+In Docker mode each running task of the service is an instance of the Cloud Map service of each of
+its endpoints, registered when the task starts and deregistered when it stops, as ECS registers its
+tasks. The instance has the task's id and ECS's attributes (as measured on AWS):
+`AWS_INSTANCE_IPV4`, `AWS_INSTANCE_PORT`, `AvailabilityZone`, `AvailabilityZoneId`, and
+`DeploymentId`, the ARN of the task set of the deployment that started the task
+(`task-set/<cluster>/<service>/<deployment id>`). The port is the `containerPort` of the port mapping
+the endpoint's `portName` names, where on AWS the task's Service Connect proxy listens; Floci runs
+no proxy on the serving side, so the application answers there itself. The address is chosen as for
+`serviceRegistries`: an awsvpc task's container address, and for a bridge-mode task its host and the
+host port the `containerPort` is published on, or, when Floci itself runs in Docker and reaches the
+task on its network, the container's address and the `containerPort` (for `serviceRegistries` too). `DiscoverInstances` finds them. A client
+configuration's Cloud Map service gets no instances, as on AWS. An `UpdateService` or a rollback
+that changes the endpoints or the service registries registers the running tasks again, in the
+ones then in place: each instance is registered anew before the task leaves a Cloud Map service it
+no longer belongs in, so an unchanged one keeps it throughout. A rollback registers only the restored
+deployment's tasks again, not those of the failed deployment still draining. Deleting an endpoint's Cloud Map service, by `UpdateService`, a rollback or
+`DeleteService`, first deregisters the instances ECS registered for its tasks, since AWS deletes it
+while the tasks still run.
+
+Floci does not route the `clientAliases` yet: a task reaches another service's tasks through
+`serviceRegistries` and DNS, or through `DiscoverInstances`, not through Service Connect's names.
 
 With persistent storage, services survive a restart but their tasks do not: task state is
 held in memory. The service scheduler starts at boot, so within a few seconds of startup every
@@ -1031,6 +1051,18 @@ that cluster too, which `UpdateService` acts on. A task definition ECS does not 
 resource type in the Service Authorization Reference (`ListClusters`, `ListServices`, `DescribeTaskDefinition`,
 `DeregisterTaskDefinition`, the account settings) is checked on `*`. The roles a request passes are checked as
 `iam:PassRole` and the tags it sets as `ecs:TagResource`.
+
+A request is checked with `ecs:cluster`, "the ARN for the Amazon ECS cluster", for each action the Service
+Authorization Reference lists with the key, on the action or on its resource type, whose request names its cluster
+in `cluster` (`RunTask`, `StartTask`, `ListTasks`, `DescribeTasks`, `StopTask`, `ListServices`, `CreateService`,
+`UpdateService`, `DeleteService`, `ExecuteCommand`, and the task set, container instance, attribute and task
+protection actions): a cluster given by name is the caller's cluster of that name in the request's Region, an ARN is
+taken as it is, and a request leaving `cluster` out names the `default` cluster where the API reference says "If you
+do not specify a cluster, the default cluster is assumed". So a policy scoping `ecs:RunTask` with
+`"ArnEquals": {"ecs:cluster": "arn:aws:ecs:us-east-1:123456789012:cluster/default"}`, as the developer guide's
+examples do, allows a `RunTask` naming no cluster or naming `default`. An action whose request names its cluster
+only inside another resource's ARN (`DescribeServiceDeployments`, `DescribeServiceRevisions`, the daemon actions, and
+the Express service actions but `CreateExpressGatewayService`) is checked without the key.
 
 Every ECS call, the ones IAM enforcement refuses included, is recorded in CloudTrail as a management event
 ([CloudTrail, ECS Coverage](cloudtrail.md#ecs-coverage)).

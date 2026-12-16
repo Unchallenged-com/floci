@@ -131,12 +131,18 @@ instead, the one `arnKeyResources` gives in the request resources table's spelli
 as that table reads it: the type of the action's namespace whose ARN ends in the variable the member fills in the
 action's own resources, or in all of its namespace's for an action whose own fill none from it
 (`arn_key_resources`). A key whose member is a format of members, where a vendored page gives its type, gives the
-format's first place the ARN of the resource of the ID it holds (Bedrock's guardrail, ahead of its version).
+format's first place the ARN of the resource of the ID it holds (Bedrock's guardrail, ahead of its version). Where
+botocore documents such a member as naming its service's default of that type when a request leaves it out ("If you
+do not specify a cluster, the default cluster is assumed"), the resource gives the member that type in `defaults`, so
+a request leaving it out gives the key the default's ARN. A key `NAMED_ARN_KEYS` grants is read from the request also
+for an action that takes it on a resource type alone, whose ARN the request's member fills (CreateService's
+`service`).
 
 The two gates split along the sources:
 
-- `--check` is offline and needs the pinned botocore: `members`, `memberShapes`, `memberTypes` and `protocols` must be
-  exactly what botocore and the vendored sources give for `actions`, and `keyTypes` must give each key of `actions`.
+- `--check` is offline and needs the pinned botocore: `members`, `memberShapes`, `memberTypes`, `protocols` and
+  `arnKeyResources` must be exactly what botocore and the vendored sources give for `actions`, and `keyTypes` must
+  give each key of `actions`.
 - `--verify` is online and needs the pinned botocore too, since the name reading decides which keys an action's
   request carries: `actions` and `keyTypes` must be exactly what the reference gives, and each vendored source must
   still say what its page does.
@@ -173,7 +179,7 @@ import fetch_s3tables_conditions
 import fetch_sts_source_identity
 from regen_dynamodb_condition_keys import member_paths
 from regen_iam_no_auth_operations import served_unsigned
-from regen_iam_request_resources import USED_TO_RE, _lead
+from regen_iam_request_resources import USED_TO_RE, _lead, defaulted_members
 from regen_iam_tag_on_create import _condition_keys, _resource_keys
 from regen_partitions import resolve_botocore_data
 from regen_query_services import latest_model_dir, load_model
@@ -506,6 +512,14 @@ VARIABLE_PROTOCOLS = ("json", "rest-json", "smithy-rpc-v2-cbor")
 # its page says of the string member it names that the key "supports only the Null operator to check the existence of
 # the API field. It doesn't evaluate the content of the buildspec."
 BOOLEAN_KEY_TYPES = frozenset({"Bool", "ArrayOfBool"})
+# The keys the reference types as an ARN that are read from the request also where the action takes them on a resource
+# type alone, whose ARN the request's member fills. Granted for ECS's `ecs:cluster`: its developer guide's table of
+# condition keys says "The context key is formatted "ecs:cluster":"cluster-arn" where cluster-arn is the ARN for the
+# Amazon ECS cluster", and the same guide scopes CreateService and UpdateService, which take the key on their `service`
+# alone, by `ecs:cluster`
+# (https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security_iam_service-with-iam.html,
+# https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security_iam_id-based-policy-examples.html).
+NAMED_ARN_KEYS = frozenset({"ecs:cluster"})
 
 
 def listed(types) -> bool:
@@ -541,6 +555,8 @@ def action_keys(namespace: str, reference: dict, models: dict[str, dict] | None 
                 if key not in vendored or key in own or key in service["stored"]}
         candidates = set(named_candidates(namespace, action, frozenset(types))) \
             | parameter_candidates(namespace, action, resource_keys)
+        candidates |= {key for key in _condition_keys(namespace, action, resource_keys) if key in NAMED_ARN_KEYS
+                       and key.startswith(f"{namespace}:") and (name, key) not in read_elsewhere()}
         for key in candidates:
             member = named_member(name, key, models or {}, listed(types.get(key.lower())))
             if member is not None and (not types.get(key.lower()) or not types[key.lower()] <= BOOLEAN_KEY_TYPES
@@ -1300,11 +1316,13 @@ def validate(document: dict) -> list[str]:
         problems.append("arnKeyResources is not the resource of a type and its fill, another service's type, or a type "
                         "and the place of its ID, each key read from one member is the ARN of")
     elif arn_resources.get("ecs:RunTask", {}).get("ecs:cluster") != {"type": "cluster",
-                                                                    "fill": {"ClusterName": "cluster"}} \
+                                                                    "fill": {"ClusterName": "cluster"},
+                                                                    "defaults": {"cluster": "cluster"}} \
             or arn_resources.get("secretsmanager:GetSecretValue", {}).get("secretsmanager:SecretId") != {
                 "type": "Secret", "fill": {"SecretId": "SecretId"}}:
         problems.append("ecs:RunTask's cluster and secretsmanager:GetSecretValue's SecretId do not give ecs:cluster "
-                        "and secretsmanager:SecretId the ARN of the cluster and of the secret they name")
+                        "and secretsmanager:SecretId the ARN of the cluster and of the secret they name, and the "
+                        "default cluster's where RunTask names none")
     elif arn_resources.get("ecs:CreateService", {}).get("ecs:namespace") != {"namespace": "servicediscovery",
                                                                             "type": "namespace"}:
         problems.append("ecs:CreateService does not give ecs:namespace the ARN of the Cloud Map namespace it names")
@@ -1489,7 +1507,8 @@ def _ending_in(formats: dict[str, str], variable: str) -> str | None:
     return types[0] if len(types) == 1 else None
 
 
-def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[str, list[str]]) -> dict:
+def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[str, list[str]],
+                      defaulted: Callable[[str], dict[str, str]] | None = None) -> dict:
     """The resource each key an action reads from one member of its request is the ARN of, where the Service Reference
     gives the key an ARN (`keyTypes` ARN or ArrayOfARN), as the request resources table spells a resource: `type`,
     `fill`, and the `arnOf` and `defaults` of the members filling its other variables (`arnKeyResources`). A member
@@ -1509,7 +1528,9 @@ def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[
     name or ARN). A page giving the type of a key whose member is a format of members gives it the format's first
     place, the member the page names, which holds the resource's ID or ARN (`bedrock:GuardrailIdentifier`, Converse's
     `{guardrailConfig.guardrailIdentifier}:{guardrailConfig.guardrailVersion}`, a guardrail's ID or ARN and its
-    version). A member the action's resources name two
+    version). Where `defaulted` gives, for the action, its member as naming the default of the resource's type when a
+    request leaves it out (`defaulted_members`: ECS's `cluster`, "If you do not specify a cluster, the default cluster
+    is assumed"), the resource maps the member to that type in `defaults`. A member the action's resources name two
     resources by, or name one by in a way this reading does not read, or another than a page gives, and a page's type
     whose ARN the request resources table gives otherwise or with more than one variable, fail the run rather than
     leaving its key no resource."""
@@ -1540,6 +1561,9 @@ def arn_key_resources(members: dict[str, dict[str, list[str]]], key_types: dict[
                 continue
             resource = _key_resource(action, key, paths[0], formats.get(namespace, {}),
                                      operations.get(action, {}).get("resources", []), filled.get(namespace, {}), page)
+            if resource is not None and defaulted is not None \
+                    and defaulted(action).get(paths[0]) == resource["type"]:
+                resource["defaults"] = {**resource.get("defaults", {}), paths[0]: resource["type"]}
             if resource is not None:
                 found.setdefault(action, {})[key] = resource
     return {action: dict(sorted(keys.items())) for action, keys in sorted(found.items())}
@@ -1636,6 +1660,19 @@ def _key_resource(action: str, key: str, member: str, formats: dict[str, str], r
     named = _ending_in(formats, variable)
     return {"type": named, "fill": {variable: member}} \
         if named is not None and _own_variables(formats[named]) == [variable] else None
+
+
+def documented_defaults(botocore_data: Path | None) -> Callable[[str], dict[str, str]]:
+    """For an action, each member of its request botocore documents as naming its service's default of a type when a
+    request leaves it out, with that type (`defaulted_members`)."""
+    data, _ = resolve_botocore_data(botocore_data)
+
+    @functools.cache
+    def defaulted(action: str) -> dict[str, str]:
+        namespace, operation = action.split(":", 1)
+        return defaulted_members(_models(data, namespace), operation)
+
+    return defaulted
 
 
 def _members(actions: dict[str, list[str]], botocore_data: Path | None,
@@ -1958,7 +1995,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.check and not problems:
             try:
                 sections, provenance = _members(document["actions"], args.botocore_data, document.get("keyTypes"))
-                sections["arnKeyResources"] = arn_key_resources(sections["members"], document.get("keyTypes", {}))
+                sections["arnKeyResources"] = arn_key_resources(sections["members"], document.get("keyTypes", {}),
+                                                                documented_defaults(args.botocore_data))
             except ValueError as e:
                 sections, provenance = {}, ""
                 problems.append(str(e))
@@ -1979,7 +2017,8 @@ def main(argv: list[str] | None = None) -> int:
 
     actions, key_types = _actions(args.source_dir, args.botocore_data)
     sections, provenance = _members(actions, args.botocore_data, key_types)
-    sections["arnKeyResources"] = arn_key_resources(sections["members"], key_types)
+    sections["arnKeyResources"] = arn_key_resources(sections["members"], key_types,
+                                                    documented_defaults(args.botocore_data))
     document = {"_source": {"generator": "tools/aws/regen_request_condition_keys.py", "reference": REFERENCE,
                             "botocore": provenance,
                             "note": "make request-condition-keys-check re-derives members, their shapes and the "

@@ -48,6 +48,7 @@ public class TargetDispatcher implements Resettable {
     private static final Set<String> RETRYABLE_ERROR_CODES = Set.of("THROTTLING", "ERROR_FROM_TARGET", "INTERNAL_ERROR");
 
     private final EventBridgeInvoker invoker;
+    private final TargetRoleAuthorizer roleAuthorizer;
     private final SqsService sqsService;
     private final EventBridgeMetrics metrics;
     private final String baseUrl;
@@ -58,9 +59,9 @@ public class TargetDispatcher implements Resettable {
     private final AtomicLong generation = new AtomicLong();
 
     @Inject
-    public TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EventBridgeMetrics metrics,
-                            EmulatorConfig config, Clock clock) {
-        this(invoker, sqsService, metrics, config.baseUrl(), clock,
+    public TargetDispatcher(EventBridgeInvoker invoker, TargetRoleAuthorizer roleAuthorizer, SqsService sqsService,
+                            EventBridgeMetrics metrics, EmulatorConfig config, Clock clock) {
+        this(invoker, roleAuthorizer, sqsService, metrics, config.baseUrl(), clock,
                 Executors.newSingleThreadScheduledExecutor(runnable -> {
                     Thread thread = new Thread(runnable, "eventbridge-target-retry");
                     thread.setDaemon(true);
@@ -70,12 +71,18 @@ public class TargetDispatcher implements Resettable {
 
     TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, String baseUrl, Clock clock,
                      ScheduledExecutorService executor) {
-        this(invoker, sqsService, EventBridgeMetrics.disabled(), baseUrl, clock, executor);
+        this(invoker, null, sqsService, EventBridgeMetrics.disabled(), baseUrl, clock, executor);
     }
 
     TargetDispatcher(EventBridgeInvoker invoker, SqsService sqsService, EventBridgeMetrics metrics, String baseUrl,
                      Clock clock, ScheduledExecutorService executor) {
+        this(invoker, null, sqsService, metrics, baseUrl, clock, executor);
+    }
+
+    TargetDispatcher(EventBridgeInvoker invoker, TargetRoleAuthorizer roleAuthorizer, SqsService sqsService,
+                     EventBridgeMetrics metrics, String baseUrl, Clock clock, ScheduledExecutorService executor) {
         this.invoker = invoker;
+        this.roleAuthorizer = roleAuthorizer;
         this.sqsService = sqsService;
         this.metrics = metrics;
         this.baseUrl = baseUrl;
@@ -192,6 +199,9 @@ public class TargetDispatcher implements Resettable {
 
     private void attempt(Delivery delivery, Target target, Instant now) {
         try {
+            if (roleAuthorizer != null) {
+                roleAuthorizer.authorize(target, delivery.ruleArn());
+            }
             invoker.invokeTarget(target, delivery.eventJson(), delivery.region(), delivery.ruleArn());
         } catch (Exception e) {
             handleFailure(delivery, target, now, e);

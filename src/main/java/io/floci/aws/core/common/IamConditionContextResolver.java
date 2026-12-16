@@ -1166,9 +1166,12 @@ public class IamConditionContextResolver {
                                 shape, spelling, false);
                     }
                     // A member naming the resource by a name or an id gives the key that resource's ARN, the one the
-                    // request is checked on: ECS's cluster of that name, the secret Secrets Manager finds by it.
+                    // request is checked on: ECS's cluster of that name, the secret Secrets Manager finds by it. A
+                    // member left out whose service then acts on its default of the type gives the default's ARN
+                    // ("If you do not specify a cluster, the default cluster is assumed").
                     RequestResourceMembers.Resource resource = RequestConditionKeys.arnResource(action, key);
-                    if (resource != null && given.stream().anyMatch(value -> !AwsArnUtils.isArn(value))) {
+                    if (resource != null && (given.stream().anyMatch(value -> !AwsArnUtils.isArn(value))
+                            || given.isEmpty() && resource.defaults().containsKey(member))) {
                         addConditions(conditions, key, resourceArns.apply(resource), true, null, null, false);
                     }
                     continue;
@@ -1298,6 +1301,43 @@ public class IamConditionContextResolver {
                                 region)),
                         idArns(region, accountId)),
                 requestConditionSpelling(namespace));
+    }
+
+    /**
+     * The keys a JSON request for {@code action} carries in its own members, read as the same request made directly
+     * is ({@link #requestMemberConditions}), for a call that is not an HTTP request of its own (a state machine's
+     * task), in the partition, Region and account given, {@code stored} giving the resources of the action's service
+     * and the default it uses for a member left out; null when it carries none, or its request is not sent as JSON.
+     * Members a direct request sends in its query string or path are not in such a body, and name nothing; another
+     * service's resource the request names by its name is not looked up there, and gives its key no value.
+     */
+    static Map<String, List<String>> requestConditionsOfBody(String action, JsonNode body, String partition,
+                                                              String region, String accountId,
+                                                              StoredResourceArns stored) {
+        String protocol = RequestConditionKeys.protocol(action);
+        if (body == null || !("json".equals(protocol) || "rest-json".equals(protocol))) {
+            return null;
+        }
+        Function<String, List<String>> values = member -> member.startsWith("?") || member.startsWith("/")
+                ? List.of() : memberValues(body, member, "boolean".equals(RequestConditionKeys.type(action, member)));
+        Function<String, Map<String, List<String>>> filled = member -> filledValues(body, member,
+                "boolean".equals(RequestConditionKeys.type(action, member)));
+        Function<RequestResourceMembers.Resource, List<String>> named = resource -> {
+            List<String> arns = RequestResources.resourceArns(action, resource, body, partition, region, accountId,
+                    stored);
+            if (!arns.isEmpty() || stored == null) {
+                return arns;
+            }
+            // A name is looked up in the account alone, which finds no default: a member left out names the one its
+            // service acts on, as it does for the same request made directly.
+            return resource.defaults().entrySet().stream()
+                    .filter(defaulted -> values.apply(defaulted.getKey()).isEmpty())
+                    .map(defaulted -> stored.findDefault(defaulted.getValue(), region))
+                    .flatMap(Optional::stream).distinct().toList();
+        };
+        return requestConditions(action, member -> formattedValues(action, member, values), filled, named,
+                new ValueArns((resource, value) -> Optional.empty(), (resource, id) -> RequestResources.idArn(
+                        resource.namespace(), resource.type(), id, partition, region, accountId)), null);
     }
 
     /**
@@ -1934,7 +1974,7 @@ public class IamConditionContextResolver {
         if (body == null || body.length == 0) {
             return null;
         }
-        Map<String, String> requested = XmlParser.extractPairs(
+        Map<String, String> requested = XmlTags.parse(
                 new String(body, StandardCharsets.UTF_8), "Tag", "Key", "Value");
         Map<String, List<String>> conditions = new LinkedHashMap<>();
         requested.forEach((key, value) -> conditions.put(REQUEST_TAG_PREFIX + key, List.of(value)));
@@ -2119,6 +2159,45 @@ public class IamConditionContextResolver {
                     ec2Service.get().heldResources(region, parts[0], List.of(parts[1])).get(parts[1]));
         }
         return result;
+    }
+
+    /**
+     * {@code contexts}, each once for every resource of its type the request makes that the caller's EC2 ARN
+     * {@code resource} with its id open ({@code volume/*}) stands for ({@link StoredResourceArns#made}), with the
+     * generated resource keys that resource will hold in place of the context's own ({@link #putResourceKeys}): a
+     * launch's root and data volumes, each with its own {@code ec2:Encrypted}, and the interface it makes, with its
+     * subnet. Two resources holding the same keys give one context. {@code contexts} as they are where the request
+     * makes none of the type.
+     */
+    public List<Map<String, List<String>>> withMadeResources(String scope, String action, String resource,
+                                                             String region, String accountId,
+                                                             Map<String, String> form,
+                                                             List<Map<String, List<String>>> contexts) {
+        if (!"ec2".equals(scope) || RequestResources.hasIndividualTargets(action) || !AwsArnUtils.isArn(resource)) {
+            return contexts;
+        }
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(resource);
+        String type = arn.resourceType();
+        if (!"ec2".equals(arn.service()) || type.isEmpty() || !"*".equals(arn.resourceAfterType())
+                || !region.equals(arn.region()) || !accountId.equals(arn.accountId())) {
+            return contexts;
+        }
+        Map<String, RequestResourceMembers.ResourceKey> keys = ec2ResourceKeys(type);
+        StoredResourceArns stored = keys.isEmpty() ? null : storedResourceArns("ec2");
+        List<Object> made = stored == null ? List.of() : stored.made(action, type, form, region);
+        if (made.isEmpty()) {
+            return contexts;
+        }
+        Set<Map<String, List<String>>> result = new LinkedHashSet<>();
+        for (Map<String, List<String>> context : contexts) {
+            for (Object each : made) {
+                Map<String, List<String>> held = context == null ? new LinkedHashMap<>() : new LinkedHashMap<>(context);
+                held.keySet().removeAll(keys.keySet());
+                putResourceKeys(held, region, type, each);
+                result.add(held);
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**
