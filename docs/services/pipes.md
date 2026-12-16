@@ -91,10 +91,17 @@ Floci emulates EventBridge Pipes with the following supported source and target 
 - Amazon DynamoDB streams
 - Kafka topics (MSK and self-managed via `smk://`)
 
-An SQS, Kinesis or DynamoDB stream source's `DeadLetterConfig` can name an SQS queue or an SNS topic
-(AWS accepts both on Kinesis and DynamoDB stream sources). What the message holds depends on the
-source: the failed records, except on a DynamoDB stream source (see
-[DynamoDB Streams Source](#dynamodb-streams-source)).
+A Kinesis or DynamoDB stream source's `DeadLetterConfig` can name an SQS queue or an SNS topic, as on
+AWS. What the message holds depends on the source: the failed records, except on a DynamoDB stream
+source (see [DynamoDB Streams Source](#dynamodb-streams-source)).
+
+An SQS source has no dead-letter queue of its own (`SqsQueueParameters` takes only `BatchSize` and
+`MaximumBatchingWindowInSeconds`). A message the pipe fails to deliver is not deleted: it becomes
+visible on the queue again once its visibility timeout ends, and the queue's own redrive policy moves
+it to the queue's dead-letter queue after `maxReceiveCount` receives, as
+[AWS describes](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-error-troubleshooting.html).
+A `DeadLetterConfig` sent in `SqsQueueParameters` is accepted and returned, and has no effect. Kafka
+sources have no dead-letter queue either, as on AWS.
 
 **Targets:**
 - Lambda functions
@@ -128,9 +135,9 @@ aws pipes create-pipe   --name sqs-to-redshift   --source "arn:aws:sqs:us-east-1
   `redshift-data:BatchExecuteStatement` and the action that authenticates the statement
   (`secretsmanager:GetSecretValue`, `redshift:GetClusterCredentials` or
   `redshift-serverless:GetCredentials`). A refusal fails the delivery: on a DynamoDB stream source the
-  batch is retried under the source's limits (see DynamoDB Streams Source), on an SQS or Kinesis source
-  the record goes to the pipe's dead-letter queue when it has one, and a Kafka record is delivered
-  again. The check does not cover `redshift:GetClusterCredentialsWithIAM`, which AWS also requires of a
+  batch is retried under the source's limits (see DynamoDB Streams Source), on a Kinesis source
+  the record goes to the pipe's dead-letter queue when it has one, an SQS message stays on its queue,
+  and a Kafka record is delivered again. The check does not cover `redshift:GetClusterCredentialsWithIAM`, which AWS also requires of a
   cluster target with neither `DbUser` nor `SecretManagerArn`.
 - The statements run as the pipe's role: on a Serverless workgroup without `SecretManagerArn`, or a
   cluster with neither `DbUser` nor `SecretManagerArn`, the database user is `IAMR:<role name>`. With
@@ -257,13 +264,13 @@ target input.
   fails the batch, and a retried batch runs through the enrichment again, so elements already
   delivered are delivered again.
 - **A Lambda enrichment `FunctionError` fails the batch**, so the source records are not silently
-  consumed. On an SQS source they go to the pipe's dead-letter queue, and where the pipe has none or
-  the queue refuses them, the messages become visible again. On a DynamoDB stream source the batch is
+  consumed. On an SQS source the messages become visible again once their visibility timeout ends,
+  under the queue's redrive policy. On a DynamoDB stream source the batch is
   retried, and goes to the dead-letter queue or is discarded under the source's limits (see
   [DynamoDB Streams Source](#dynamodb-streams-source)).
 - **A batch in flight when Floci stops is not finished.** A stop interrupts a running enrichment,
-  which counts as a function error: an SQS batch goes to the dead-letter queue where the queue still
-  takes it, and a DynamoDB stream batch counts it as one failed delivery under the source's limits;
+  which counts as a function error: an SQS batch stays on its queue, and a DynamoDB stream batch
+  counts it as one failed delivery under the source's limits;
   elements already delivered stay delivered. Nothing else of the batch is kept: a DynamoDB
   stream's progress is held in memory, so after a restart under persistent storage a `TRIM_HORIZON`
   pipe reads the stream's retained records again, enrichment included, and a `LATEST` pipe pins past
@@ -271,8 +278,8 @@ target input.
   once its visibility timeout ends. Under `memory` storage the sources go with the process.
 - **Non-Lambda enrichment types** (API destinations, API Gateway, Step Functions Express) are valid
   on AWS but not emulated; a pipe configured with one fails the batch rather than delivering the
-  unenriched payload: an SQS batch goes to the DLQ, and a DynamoDB stream batch is retried under the
-  source's limits.
+  unenriched payload: an SQS batch stays on its queue, and a DynamoDB stream batch is retried under
+  the source's limits.
 - **Kinesis and Kafka sources do not apply an enrichment.** They deliver filtered records straight to
   the target; an enrichment configured on those sources is not yet applied.
 
@@ -281,8 +288,8 @@ target input.
 - An event bus target's `EventBridgeEventBusParameters` `Source` and `DetailType`, written as a JSON
   path (`$.Source`), are read off the event the target receives, the enrichment's element where the
   pipe has an enrichment, before the `InputTemplate` renders. A value that is not wholly a JSON path
-  stays as written. A path that names nothing fails the delivery, which is retried or sent to the
-  dead-letter queue like any other failure.
+  stays as written. A path that names nothing fails the delivery, which is handled like any other
+  failure of the pipe's source.
 - An SQS queue target sends `SqsQueueParameters` `MessageGroupId` and `MessageDeduplicationId`. Each is
   a literal or a JSON path read off the event before the `InputTemplate` renders. A number becomes its
   text and an object becomes its compact JSON. A path that names nothing fails the delivery.

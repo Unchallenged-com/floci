@@ -5,6 +5,8 @@ import org.junit.jupiter.api.*;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
@@ -522,7 +524,7 @@ class PipesPollerIntegrationTest {
             .statusCode(200);
     }
 
-    // ──────────────────────────── DLQ Routing Tests ────────────────────────────
+    // ──────────────────────────── SQS Source Failure Tests ────────────────────────────
 
     @Test
     @Order(40)
@@ -552,7 +554,9 @@ class PipesPollerIntegrationTest {
 
     @Test
     @Order(42)
-    void createPipeWithDlqAndBadTarget() {
+    void createPipeWithSqsSourceDeadLetterConfigAndBadTarget() {
+        // PipeSourceSqsQueueParameters has no DeadLetterConfig member: an SQS source's failures follow the
+        // queue's own redrive policy, so the member is accepted and has no effect.
         given()
             .contentType("application/json")
             .body("""
@@ -584,7 +588,7 @@ class PipesPollerIntegrationTest {
             .contentType(SQS_CONTENT_TYPE)
             .formParam("Action", "SendMessage")
             .formParam("QueueUrl", "http://localhost:4566/000000000000/pipe-dlq-source")
-            .formParam("MessageBody", "should-end-up-in-dlq")
+            .formParam("MessageBody", "stays-on-the-source-queue")
         .when()
             .post("/")
         .then()
@@ -593,27 +597,20 @@ class PipesPollerIntegrationTest {
 
     @Test
     @Order(44)
-    void failedDeliveryRoutesToDlq() throws Exception {
-        String body = null;
-        for (int i = 0; i < 15; i++) {
+    void failedDeliveryLeavesTheMessageOnTheSourceQueue() throws Exception {
+        int inFlight = 0;
+        int deadLettered = 0;
+        for (int i = 0; i < 20 && inFlight == 0 && deadLettered == 0; i++) {
             Thread.sleep(500);
-            body = given()
-                .contentType(SQS_CONTENT_TYPE)
-                .formParam("Action", "ReceiveMessage")
-                .formParam("QueueUrl", "http://localhost:4566/000000000000/pipe-dlq-queue")
-                .formParam("MaxNumberOfMessages", "1")
-            .when()
-                .post("/")
-            .then()
-                .statusCode(200)
-                .extract().body().asString();
-
-            if (body.contains("should-end-up-in-dlq")) {
-                break;
-            }
+            inFlight = queueAttribute("pipe-dlq-source", "ApproximateNumberOfMessagesNotVisible");
+            deadLettered = queueAttribute("pipe-dlq-queue", "ApproximateNumberOfMessages");
         }
-        assertTrue(body.contains("should-end-up-in-dlq"),
-                "DLQ should contain the failed message but got: " + body);
+        // Give a delivery that raced the read the time to reach the pipe's DeadLetterConfig queue.
+        Thread.sleep(2000);
+        assertEquals(0, queueAttribute("pipe-dlq-queue", "ApproximateNumberOfMessages"),
+                "an SQS source's DeadLetterConfig must not receive failed messages");
+        assertEquals(1, queueAttribute("pipe-dlq-source", "ApproximateNumberOfMessagesNotVisible"),
+                "the failed message must stay on the source queue until its visibility timeout ends");
     }
 
     @Test
@@ -625,6 +622,22 @@ class PipesPollerIntegrationTest {
             .delete("/v1/pipes/dlq-pipe")
         .then()
             .statusCode(200);
+    }
+
+    private static int queueAttribute(String queueName, String attributeName) {
+        String body = given()
+            .contentType(SQS_CONTENT_TYPE)
+            .formParam("Action", "GetQueueAttributes")
+            .formParam("QueueUrl", "http://localhost:4566/000000000000/" + queueName)
+            .formParam("AttributeName.1", attributeName)
+        .when()
+            .post("/")
+        .then()
+            .statusCode(200)
+            .extract().body().asString();
+        Matcher value = Pattern.compile("<Value>(\\d+)</Value>").matcher(body);
+        assertTrue(value.find(), attributeName + " missing from " + body);
+        return Integer.parseInt(value.group(1));
     }
 
     // ──────────────────────────── Message Attributes Tests ────────────────────────────
