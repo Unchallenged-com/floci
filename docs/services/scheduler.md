@@ -139,6 +139,22 @@ ARN as `EventBusName`, and ECS `Cluster`, `Count`, `StartedBy` and
 capitalized and in alphabetical order. Non-JSON input of
 a universal target is encoded as a JSON string field.
 
+An exhausted occurrence sent to its dead-letter queue counts 1 in the
+`InvocationsSentToDeadLetterCount` CloudWatch metric. One the queue refuses, or
+whose `DeadLetterConfig.Arn` is skipped as above, counts 1 in
+`InvocationsFailedToBeSentToDeadLetterCount`; when the queue refused it with an
+error code, it also counts 1 in `InvocationsFailedToBeSentToDeadLetterCount_`
+followed by that code, such as
+`InvocationsFailedToBeSentToDeadLetterCount_AWS.SimpleQueueService.NonExistentQueue`
+for a queue that does not exist, as
+[AWS documents](https://docs.aws.amazon.com/scheduler/latest/UserGuide/monitoring-cloudwatch.html).
+They are published under `AWS/Scheduler`, in the schedule's account and Region,
+on the `ScheduleGroup` dimension and on no dimension (the account's metrics),
+unit `Count`. The counts of a minute are published just after it ends, so `Sum`
+is the number of invocations, and a minute without any publishes nothing.
+Publication stops when the CloudWatch Metrics service is disabled. EventBridge
+Scheduler's other metrics are not published.
+
 ## CloudFormation
 
 `AWS::Scheduler::Schedule` creates a real schedule. `Ref` returns its name and

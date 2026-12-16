@@ -51,7 +51,8 @@ class ScheduleDispatcherTest {
         invoker = mock(ScheduleInvoker.class);
         sqsService = mock(SqsService.class);
 
-        dispatcher = new ScheduleDispatcher(schedulerService, invoker, sqsService, config(),
+        dispatcher = new ScheduleDispatcher(schedulerService, invoker, sqsService,
+                SchedulerDeadLetterMetrics.disabled(), config(),
                 new RegionResolver("us-east-1", "000000000000"), time.scheduler(), time.clock());
     }
 
@@ -176,7 +177,7 @@ class ScheduleDispatcherTest {
         Schedule schedule = newSchedule("at1", "at(2026-04-21T09:17:54)", "ENABLED");
         when(schedulerService.listAllSchedules()).thenReturn(List.of(schedule));
         ScheduleDispatcher productionDispatcher = new ScheduleDispatcher(schedulerService, invoker, sqsService,
-                config(), new RegionResolver("us-east-1", "000000000000"));
+                SchedulerDeadLetterMetrics.disabled(), config(), new RegionResolver("us-east-1", "000000000000"));
 
         try {
             productionDispatcher.tick(Instant.parse("2026-04-21T09:18:00Z"));
