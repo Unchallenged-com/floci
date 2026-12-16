@@ -1,6 +1,7 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.AwsErrorResponse;
+import io.floci.aws.core.common.CborErrorResponses;
 import io.floci.aws.core.common.XmlParser;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.ws.rs.core.Response;
@@ -56,8 +57,8 @@ public interface ManagementEventSource {
     String REFUSED = "AccessDenied";
 
     /**
-     * The message {@code refusal} answers with: a JSON error's {@code message}, or a Query or XML error's
-     * {@code Message}; null for one that carries neither, such as a CBOR one.
+     * The message {@code refusal} answers with: a JSON or CBOR error's {@code message}, or a Query or XML
+     * error's {@code Message}; null for one that carries neither.
      */
     default String refusalMessage(Response refusal) {
         if (refusal == null) {
@@ -65,6 +66,9 @@ public interface ManagementEventSource {
         }
         if (refusal.getEntity() instanceof AwsErrorResponse error) {
             return error.message();
+        }
+        if (refusal.getEntity() instanceof byte[] cbor) {
+            return CborErrorResponses.messageOf(cbor);
         }
         return refusal.getEntity() instanceof String xml ? XmlParser.extractFirst(xml, "Message", null) : null;
     }
