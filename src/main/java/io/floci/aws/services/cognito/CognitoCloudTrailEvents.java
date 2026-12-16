@@ -58,7 +58,9 @@ import java.util.function.Supplier;
  *   specific to a user": {@code "additionalEventData": {"sub": ...}} names the user the request names, by its
  *   username and pool or app client, its access token, or a refresh token issued to its app client (an
  *   InitiateAuth's {@code REFRESH_TOKEN} included), when that user exists, failed calls included, as those records
- *   do; an AdminCreateUser's or a SignUp's is the user it creates.</li>
+ *   do; an AdminCreateUser's or a SignUp's is the user it creates. A RevokeToken's names it only when the call
+ *   succeeds on a live token, the current token of a session not revoked yet: none for a token that rotation
+ *   replaced, for one already revoked, or for a refused call.</li>
  *   <li>On an app client that rotates refresh tokens, a GetTokensFromRefreshToken retried within the grace
  *   period adds {@code "refreshTokenRotationRetry": "true"}, and one refused with
  *   {@code RefreshTokenReuseException} adds {@code "refreshTokenReuseDetected": "true"}.</li>
@@ -74,6 +76,7 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
     private static final String SERVICE = "cognito-idp";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final String REFRESH_TOKEN_REUSE = "RefreshTokenReuseException";
+    private static final String REVOKE_TOKEN = "RevokeToken";
     private static final DateTimeFormatter ISO_SECONDS =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
     /** How a Cognito record writes a call's members (the class's description). */
@@ -107,8 +110,9 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
             return call.get();
         }
         // The user is read before the call, which can delete it or end its tokens, and so is whether a refresh
-        // is a retry, which the call's rotation ends.
-        String sub = sub(request);
+        // is a retry, which the call's rotation ends, and whether a revoked token was still live.
+        String sub = !REVOKE_TOKEN.equals(action)
+                || cognito.isLiveRefreshToken(text(request, "Token"), text(request, "ClientId")) ? sub(request) : null;
         boolean retry = "GetTokensFromRefreshToken".equals(action)
                 && cognito.isRefreshTokenRotationRetry(text(request, "ClientId"), text(request, "RefreshToken"));
         Response response;
@@ -141,7 +145,8 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
             ObjectNode result = answer != null && !catalog.isReadOnly(action)
                     ? shapes.result(action, answer, STYLE) : null;
             // A user the call creates (AdminCreateUser, SignUp) exists only once it ran.
-            String sub = subBefore != null ? subBefore
+            String sub = REVOKE_TOKEN.equals(action) ? (errorCode == null ? subBefore : null)
+                    : subBefore != null ? subBefore
                     : answeredSub(answer) != null ? answeredSub(answer) : sub(request);
             ObjectNode additional = additionalEventData(sub, retry && errorCode == null && answer != null,
                     REFRESH_TOKEN_REUSE.equals(errorCode));
