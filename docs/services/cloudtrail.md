@@ -441,7 +441,9 @@ them:
   `GetRecords` that sends its iterator alone names the iterator's stream as one named by its name: no record shows
   such a call answered, only refused, where it is named so.
 - A dry run is recorded with `DryRunOperationException` and its message, an error under its `__type`.
-- A data call IAM enforcement refuses is not recorded.
+- A data call IAM enforcement refuses is recorded as `AccessDenied` with the refusal's message,
+  `"requestParameters": null` and what the request names alone in `resources`, unresolved, as 2026 records of refused
+  `PutRecord`, `PutRecords`, `GetRecords`, `GetShardIterator` and `SubscribeToShard` calls write them.
 
 ## DynamoDB Coverage
 

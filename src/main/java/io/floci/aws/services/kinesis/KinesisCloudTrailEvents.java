@@ -73,6 +73,8 @@ import java.util.function.Supplier;
  *   <li>{@code resources} names what the request names, as for a management event, a read by its iterator alone
  *   the iterator's stream as one named by its name; then, when that is not its ARN, the stream it resolves to,
  *   by its ARN with its {@code accountId}, or {@code arn:aws:kinesis:<region>:null:stream/null} with none.</li>
+ *   <li>A call IAM enforcement refuses is {@code AccessDenied} with {@code "requestParameters": null} and what
+ *   the request names alone in {@code resources} ({@link #refusedDataEvent}).</li>
  * </ul>
  */
 @ApplicationScoped
@@ -170,19 +172,7 @@ public class KinesisCloudTrailEvents implements CloudTrailEventSource {
                     requestParameters.set("dryRun", sent.get("dryRun"));
                 }
             }
-            List<CloudTrailService.DataEventResource> resources = new ArrayList<>();
-            ArrayNode named = resources(action, request, region);
-            if (named == null && "GetRecords".equals(action)) {
-                named = streamNamed(kinesis.streamNameOfIterator(JsonNodes.asText(request.path("ShardIterator"),
-                        null)), region);
-            }
-            if (named != null) {
-                for (JsonNode resource : named) {
-                    resources.add(new CloudTrailService.DataEventResource(
-                            JsonNodes.asText(resource.path("accountId"), null),
-                            JsonNodes.asText(resource.path("type")), JsonNodes.asText(resource.path("ARN"))));
-                }
-            }
+            List<CloudTrailService.DataEventResource> resources = dataResources(action, request, region);
             if (resolved != null && resources.stream().noneMatch(resource -> resolved.equals(resource.arn()))) {
                 resources.add(new CloudTrailService.DataEventResource(
                         resolved.equals(unresolved(region)) ? null : AwsArnUtils.accountOrDefault(resolved, ""),
@@ -200,6 +190,48 @@ public class KinesisCloudTrailEvents implements CloudTrailEventSource {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
         }
+    }
+
+    /**
+     * The record of a data call IAM enforcement refused with {@code refusal} before Kinesis ran it, with
+     * {@code "requestParameters": null} and the message the refusal answered with, and what {@code request}
+     * names in {@code resources}, unresolved, as the 2026 records of refused GetRecords, GetShardIterator,
+     * PutRecord, PutRecords and SubscribeToShard calls do; null for a call that is not a data event.
+     */
+    @Override
+    public CloudTrailService.DataEventInput refusedDataEvent(String operation, String accessKeyId, String region,
+                                                             RoutingContext routingContext, Response refusal,
+                                                             JsonNode request) {
+        if (!CloudTrailEventCatalog.of(SERVICE).isDataEvent(operation)) {
+            return null;
+        }
+        HttpServerRequest current = routingContext == null ? null : routingContext.request();
+        return new CloudTrailService.DataEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
+                CloudTrailEventCatalog.of(SERVICE).isReadOnly(operation),
+                current == null ? null : RequestSourceAddress.of(current),
+                current == null ? null : current.getHeader("User-Agent"), REFUSED, refusalMessage(refusal),
+                dataResources(operation, request, region), null);
+    }
+
+    /**
+     * What a data call names, as a management event names it, a read by its iterator alone the iterator's
+     * stream as one named by its name.
+     */
+    private List<CloudTrailService.DataEventResource> dataResources(String action, JsonNode request, String region) {
+        List<CloudTrailService.DataEventResource> resources = new ArrayList<>();
+        ArrayNode named = resources(action, request, region);
+        if (named == null && "GetRecords".equals(action) && request != null) {
+            named = streamNamed(kinesis.streamNameOfIterator(JsonNodes.asText(request.path("ShardIterator"), null)),
+                    region);
+        }
+        if (named != null) {
+            for (JsonNode resource : named) {
+                resources.add(new CloudTrailService.DataEventResource(
+                        JsonNodes.asText(resource.path("accountId"), null),
+                        JsonNodes.asText(resource.path("type")), JsonNodes.asText(resource.path("ARN"))));
+            }
+        }
+        return resources;
     }
 
     /**
