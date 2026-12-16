@@ -133,6 +133,15 @@ public class EcrService implements ResourceProvider, Resettable {
 
     private record LifecycleEvaluation(String policyText, Instant evaluatedAt) {}
 
+    /**
+     * What applying a policy does: the images it expires, each with why, and the images its rules marked, as the
+     * policy's service event records them.
+     */
+    private record LifecycleOutcome(Map<String, String> expired, List<EcrCloudTrailEvents.LifecycleImage> marked) {}
+
+    // Records the sweep's expiries; null where a test builds the service without CloudTrail.
+    private final EcrCloudTrailEvents cloudTrailEvents;
+
     /** The images a manifest list names, and the image an artifact names as its subject, null for none. */
     private record ManifestReferences(Set<String> listed, String subject) {}
 
@@ -140,7 +149,8 @@ public class EcrService implements ResourceProvider, Resettable {
     public EcrService(StorageFactory factory,
                       EcrRegistryManager registryManager,
                       EmulatorConfig config,
-                      RegionResolver regionResolver) {
+                      RegionResolver regionResolver,
+                      EcrCloudTrailEvents cloudTrailEvents) {
         this(factory.create("ecr", "repositories.json",
                         new TypeReference<Map<String, Repository>>() {}),
                 factory.create("ecr", "image-metadata.json",
@@ -151,7 +161,7 @@ public class EcrService implements ResourceProvider, Resettable {
                         new TypeReference<Map<String, RegistrySettings>>() {}),
                 factory.create("ecr", "repository-creation-templates.json",
                         new TypeReference<Map<String, RepositoryCreationTemplate>>() {}),
-                registryManager, config, regionResolver);
+                registryManager, config, regionResolver, cloudTrailEvents);
     }
 
     EcrService(StorageBackend<String, Repository> repoStore,
@@ -172,6 +182,20 @@ public class EcrService implements ResourceProvider, Resettable {
                EcrRegistryManager registryManager,
                EmulatorConfig config,
                RegionResolver regionResolver) {
+        this(repoStore, imageMetaStore, pullThroughCacheRuleStore, registrySettingsStore, templateStore,
+                registryManager, config, regionResolver, null);
+    }
+
+    private EcrService(StorageBackend<String, Repository> repoStore,
+                       StorageBackend<String, ImageMetadata> imageMetaStore,
+                       StorageBackend<String, PullThroughCacheRule> pullThroughCacheRuleStore,
+                       StorageBackend<String, RegistrySettings> registrySettingsStore,
+                       StorageBackend<String, RepositoryCreationTemplate> templateStore,
+                       EcrRegistryManager registryManager,
+                       EmulatorConfig config,
+                       RegionResolver regionResolver,
+                       EcrCloudTrailEvents cloudTrailEvents) {
+        this.cloudTrailEvents = cloudTrailEvents;
         this.repoStore = repoStore;
         this.imageMetaStore = imageMetaStore;
         this.pullThroughCacheRuleStore = pullThroughCacheRuleStore;
@@ -2192,11 +2216,22 @@ public class EcrService implements ResourceProvider, Resettable {
             }
             String internal = resolveRegistryRepoName(account, region, name, catalog);
             long writes = repositoryWriteCount(internal);
-            Map<String, String> expired = imagesToExpire(account, region, name, internal, policy, now);
-            if (!expired.isEmpty() && !expire(account, region, name, internal, expired, writes)) {
+            LifecycleOutcome outcome = imagesToExpire(account, region, name, internal, policy, now);
+            Set<String> deleted = outcome.expired().isEmpty() ? Set.of()
+                    : expire(account, region, name, internal, outcome.expired(), writes);
+            if (deleted == null) {
                 return;
             }
-            lifecycleEvaluations.put(key, new LifecycleEvaluation(text, now));
+            LifecycleEvaluation previous = lifecycleEvaluations.put(key, new LifecycleEvaluation(text, now));
+            if (!deleted.isEmpty() && cloudTrailEvents != null) {
+                // An image the policy expired is recorded once deleted; one a manifest list keeps, beside those.
+                List<EcrCloudTrailEvents.LifecycleImage> recorded = outcome.marked().stream()
+                        .filter(image -> !image.manifestLists().isEmpty() || deleted.contains(image.digest()))
+                        .toList();
+                cloudTrailEvents.recordPolicyExecution(account, region, name, policy, text,
+                        previous != null && previous.policyText().equals(text) ? previous.evaluatedAt() : null,
+                        recorded);
+            }
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -2211,11 +2246,11 @@ public class EcrService implements ResourceProvider, Resettable {
     }
 
     /**
-     * Deletes the expired manifests, subjects before the artifacts naming them, under the repository's write lock;
-     * false, deleting nothing, when the repository had a write since its images were read. A registry error stops the
-     * deletes, so no artifact goes while the image it names is still there.
+     * Deletes the expired manifests, subjects before the artifacts naming them, under the repository's write lock,
+     * answering those deleted; null, deleting nothing, when the repository had a write since its images were read. A
+     * registry error stops the deletes, so no artifact goes while the image it names is still there.
      */
-    private boolean expire(String account, String region, String name, String internal, Map<String, String> expired,
+    private Set<String> expire(String account, String region, String name, String internal, Map<String, String> expired,
                            long writesWhenRead) throws IOException, InterruptedException {
         RegistryHttpClient http = registryManager.httpClient();
         lockRepositoryWrites(internal);
@@ -2223,16 +2258,18 @@ public class EcrService implements ResourceProvider, Resettable {
             if (repositoryWriteCount(internal) != writesWhenRead) {
                 LOG.debugv("ECR repository {0}/{1}/{2} was written while its lifecycle policy was evaluated; the next "
                         + "sweep applies it", region, account, name);
-                return false;
+                return null;
             }
+            Set<String> deleted = new HashSet<>();
             for (Map.Entry<String, String> image : expired.entrySet()) {
                 if (http.deleteManifestStrict(internal, image.getKey())) {
+                    deleted.add(image.getKey());
                     removeImagePush(account, region, name, image.getKey());
                     LOG.infov("ECR lifecycle policy expired image {0} of repository {1}/{2}/{3} ({4})",
                             image.getKey(), region, account, name, image.getValue());
                 }
             }
-            return true;
+            return deleted;
         } finally {
             unlockRepositoryWrites(internal);
         }
@@ -2243,9 +2280,9 @@ public class EcrService implements ResourceProvider, Resettable {
      * tags and every other manifest untagged, with why. A digest a held manifest list names is kept until the list
      * goes. An artifact naming another image as its {@code subject} is selected by no rule while that image is held,
      * and expires once it is gone, whether the policy expires it now or it was deleted, as ECR expires reference
-     * artifacts.
+     * artifacts. The images the policy's rules marked are answered too, with the manifest lists holding those kept.
      */
-    private Map<String, String> imagesToExpire(String account, String region, String name, String internal,
+    private LifecycleOutcome imagesToExpire(String account, String region, String name, String internal,
                                                EcrLifecyclePolicy policy, Instant now)
             throws IOException, InterruptedException {
         RegistryHttpClient http = registryManager.httpClient();
@@ -2262,7 +2299,7 @@ public class EcrService implements ResourceProvider, Resettable {
 
         Map<String, ManifestReferences> known = manifestReferences.getOrDefault(internal, Map.of());
         Map<String, ManifestReferences> references = new HashMap<>();
-        Set<String> listed = new HashSet<>();
+        Map<String, List<String>> listedBy = new LinkedHashMap<>();
         Map<String, String> subjects = new LinkedHashMap<>();
         for (String digest : tagsByDigest.keySet()) {
             ManifestReferences read = known.get(digest);
@@ -2270,7 +2307,9 @@ public class EcrService implements ResourceProvider, Resettable {
                 read = readReferences(http, internal, digest);
             }
             references.put(digest, read);
-            listed.addAll(read.listed());
+            for (String child : read.listed()) {
+                listedBy.computeIfAbsent(child, ignored -> new ArrayList<>()).add(digest);
+            }
             if (read.subject() != null) {
                 subjects.put(digest, read.subject());
             }
@@ -2278,18 +2317,28 @@ public class EcrService implements ResourceProvider, Resettable {
         manifestReferences.put(internal, references);
 
         List<EcrLifecycleEvaluator.Image> images = new ArrayList<>();
+        Map<String, Instant> pushedAts = new HashMap<>();
         for (Map.Entry<String, List<String>> image : tagsByDigest.entrySet()) {
             String digest = image.getKey();
             String subject = subjects.get(digest);
             if (subject == null || !tagsByDigest.containsKey(subject)) {
                 Instant pushedAt = describeImagePush(account, region, name, digest).getPushedAt();
-                images.add(new EcrLifecycleEvaluator.Image(digest, image.getValue(),
-                        pushedAt != null ? pushedAt : now, listed.contains(digest)));
+                pushedAts.put(digest, pushedAt != null ? pushedAt : now);
+                images.add(new EcrLifecycleEvaluator.Image(digest, image.getValue(), pushedAts.get(digest),
+                        listedBy.containsKey(digest)));
             }
         }
+        EcrLifecycleEvaluator.Evaluation evaluation = EcrLifecycleEvaluator.evaluate(policy, images, now);
         Map<String, String> expired = new LinkedHashMap<>();
-        for (EcrLifecycleEvaluator.Expiry expiry : EcrLifecycleEvaluator.expiries(policy, images, now)) {
+        List<EcrCloudTrailEvents.LifecycleImage> marked = new ArrayList<>();
+        for (EcrLifecycleEvaluator.Expiry expiry : evaluation.expiries()) {
             expired.put(expiry.digest(), "rule " + expiry.rulePriority());
+            marked.add(new EcrCloudTrailEvents.LifecycleImage(expiry.digest(), tagsByDigest.get(expiry.digest()),
+                    pushedAts.get(expiry.digest()), expiry.rulePriority(), List.of()));
+        }
+        for (EcrLifecycleEvaluator.Expiry kept : evaluation.keptByManifestLists()) {
+            marked.add(new EcrCloudTrailEvents.LifecycleImage(kept.digest(), tagsByDigest.get(kept.digest()),
+                    pushedAts.get(kept.digest()), kept.rulePriority(), List.copyOf(listedBy.get(kept.digest()))));
         }
         boolean added = true;
         while (added) {
@@ -2303,7 +2352,7 @@ public class EcrService implements ResourceProvider, Resettable {
                 }
             }
         }
-        return expired;
+        return new LifecycleOutcome(expired, marked);
     }
 
     private static ManifestReferences readReferences(RegistryHttpClient http, String internal, String digest)
