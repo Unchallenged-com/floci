@@ -99,6 +99,12 @@ The remaining identity and credential-vending operations are absent and return
 OIDC tokens against a pool's configured providers, so an identity id from `GetId` cannot be
 exchanged for either yet.
 
+## CloudTrail
+
+`GetId` and `GetOpenIdTokenForDeveloperIdentity` are recorded as CloudTrail data events for the trails that select
+identity pools, with each login's token hidden ([CloudTrail, Cognito Identity Pools
+Coverage](cloudtrail.md#cognito-identity-pools-coverage)).
+
 ## Configuration
 
 | Variable | Default | Description |

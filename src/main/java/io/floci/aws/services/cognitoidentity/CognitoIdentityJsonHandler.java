@@ -31,14 +31,22 @@ public class CognitoIdentityJsonHandler {
 
     private final CognitoIdentityService cognitoIdentityService;
     private final ObjectMapper objectMapper;
+    private final CognitoIdentityCloudTrailEvents cloudTrailEvents;
 
     @Inject
-    public CognitoIdentityJsonHandler(CognitoIdentityService cognitoIdentityService, ObjectMapper objectMapper) {
+    public CognitoIdentityJsonHandler(CognitoIdentityService cognitoIdentityService, ObjectMapper objectMapper,
+                                      CognitoIdentityCloudTrailEvents cloudTrailEvents) {
         this.cognitoIdentityService = cognitoIdentityService;
         this.objectMapper = objectMapper;
+        this.cloudTrailEvents = cloudTrailEvents;
     }
 
+    /** Handles a call, and records it in CloudTrail ({@link CognitoIdentityCloudTrailEvents}). */
     public Response handle(String action, JsonNode request, String region) throws Exception {
+        return cloudTrailEvents.recorded(action, request, region, () -> handled(action, request, region));
+    }
+
+    private Response handled(String action, JsonNode request, String region) throws Exception {
         return switch (action) {
             case "CreateIdentityPool" -> Response.ok(
                     identityPoolNode(cognitoIdentityService.createIdentityPool(parsePool(request), region))).build();
