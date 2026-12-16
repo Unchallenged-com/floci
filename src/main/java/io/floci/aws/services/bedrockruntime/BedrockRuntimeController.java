@@ -76,7 +76,7 @@ public class BedrockRuntimeController {
     }
 
     /**
-     * Only the {@code cli} backend streams an answer; the others reject the request with 501 (see
+     * The {@code stub} and {@code cli} backends stream an answer; {@code proxy} rejects the request with 501 (see
      * {@link io.floci.aws.services.bedrockruntime.backend.BedrockBackend#invokeModelWithResponseStream}).
      */
     @POST
@@ -84,6 +84,10 @@ public class BedrockRuntimeController {
     @Path("/{modelId:.+}/invoke-with-response-stream")
     @Consumes(MediaType.WILDCARD)
     public Response invokeModelWithResponseStream(@PathParam("modelId") String modelId, byte[] body) {
+        if (modelId == null || modelId.isBlank()) {
+            throw new AwsException("ValidationException", "modelId is required.", 400);
+        }
+        // Bedrock InvokeModel bodies are model-specific opaque blobs; do not parse.
         Consumer<OutputStream> stream = service.buildInvokeModelWithResponseStreamResponse(modelId, body);
         LOG.debugv("Bedrock InvokeModelWithResponseStream: modelId={0}, bodyBytes={1}",
                 modelId, body == null ? 0 : body.length);
