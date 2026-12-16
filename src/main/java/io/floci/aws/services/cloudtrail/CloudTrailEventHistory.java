@@ -85,7 +85,7 @@ final class CloudTrailEventHistory {
             case "ReadOnly" -> JsonNodes.asText(record.path("readOnly"), null);
             case "Username" -> JsonNodes.asText(identity.path("userName"), null);
             case "AccessKeyId" -> JsonNodes.asText(identity.path("accessKeyId"), null);
-            // The recorded events name no resources, so a resource attribute matches none of them.
+            // The history does not read the resources a record names, so a resource attribute matches none of them.
             case "ResourceType", "ResourceName" -> null;
             default -> throw new IllegalArgumentException("Not a lookup attribute key: " + attribute.key());
         };

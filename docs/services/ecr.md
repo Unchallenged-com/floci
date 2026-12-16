@@ -188,6 +188,11 @@ and returns a scoped `nextToken` when more results remain. Registry settings and
 exclusions survive storage reloads together. Floci records this metadata without
 changing image pull-time tracking.
 
+## CloudTrail
+
+Every ECR call, the ones IAM enforcement refuses included, is recorded in CloudTrail as a management event
+([CloudTrail, ECR Coverage](cloudtrail.md#ecr-coverage)).
+
 ## Configuration
 
 | Variable | Default | Description |

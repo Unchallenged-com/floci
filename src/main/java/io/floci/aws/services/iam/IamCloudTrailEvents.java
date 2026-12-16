@@ -3,13 +3,13 @@ package io.floci.aws.services.iam;
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
-import io.floci.aws.core.common.AwsQueryServiceResolver;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -43,7 +43,7 @@ import java.util.Optional;
  * every management event.
  */
 @ApplicationScoped
-public class IamCloudTrailEvents {
+public class IamCloudTrailEvents implements ManagementEventSource {
 
     private static final String EVENT_SOURCE = ServicePrincipals.of("iam");
 
@@ -90,19 +90,23 @@ public class IamCloudTrailEvents {
                 requestContext.getRegion(), request(currentRequest.getCurrent()), result, answer));
     }
 
+    @Override
+    public String credentialScope() {
+        return "iam";
+    }
+
     /**
      * The record of a call IAM enforcement refused with {@code refusal} before IAM ran it, named after the
      * call the request names as the Query controller reads it ({@code Action}, else {@code Operation}) and
      * carrying the code, message and request ID the refusal answered with; null for a request that names none.
      */
-    public static CloudTrailService.ManagementEventInput denied(MultivaluedMap<String, String> params,
-                                                                String accessKeyId, String region,
-                                                                RoutingContext routingContext, Response refusal) {
-        String action = AwsQueryServiceResolver.action(params);
-        if (action == null || action.isBlank()) {
+    @Override
+    public CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
+                                                          RoutingContext routingContext, Response refusal) {
+        if (operation == null || operation.isBlank()) {
             return null;
         }
-        return event(action, null, accessKeyId, null, region, request(routingContext), null,
+        return event(operation, null, accessKeyId, null, region, request(routingContext), null,
                 Answer.of(refusal.getEntity() instanceof String xml ? xml : "", true));
     }
 

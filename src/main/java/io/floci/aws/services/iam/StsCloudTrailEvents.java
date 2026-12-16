@@ -4,7 +4,6 @@ import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
-import io.floci.aws.core.common.AwsQueryServiceResolver;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
@@ -14,6 +13,7 @@ import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.ManagementEventSource;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -76,7 +76,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * account for cross-account role assumptions".
  */
 @ApplicationScoped
-public class StsCloudTrailEvents {
+public class StsCloudTrailEvents implements ManagementEventSource {
 
     private static final Logger LOG = Logger.getLogger(StsCloudTrailEvents.class);
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
@@ -283,20 +283,24 @@ public class StsCloudTrailEvents {
         return Base64.getEncoder().encodeToString(plain.getBytes(StandardCharsets.UTF_8));
     }
 
+    @Override
+    public String credentialScope() {
+        return "sts";
+    }
+
     /**
      * The record of a call IAM enforcement refused with {@code refusal} before STS ran it, named after the
      * call the request names as the Query controller reads it ({@code Action}, else {@code Operation}), with
      * {@code "requestParameters": null} as AWS records an authorization refusal and the code, message and
      * request ID the refusal answered with; null for a request that names none.
      */
-    public static CloudTrailService.ManagementEventInput denied(MultivaluedMap<String, String> params,
-                                                                String accessKeyId, String region,
-                                                                RoutingContext routingContext, Response refusal) {
-        String action = AwsQueryServiceResolver.action(params);
-        if (action == null || action.isBlank()) {
+    @Override
+    public CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
+                                                          RoutingContext routingContext, Response refusal) {
+        if (operation == null || operation.isBlank()) {
             return null;
         }
-        return event(action, null, accessKeyId, null, region, request(routingContext), null,
+        return event(operation, null, accessKeyId, null, region, request(routingContext), null,
                 IamCloudTrailEvents.Answer.of(refusal.getEntity() instanceof String xml ? xml : "", true), null,
                 null);
     }
