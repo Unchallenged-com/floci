@@ -6,6 +6,7 @@ import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.RequestHost;
+import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.ecr.EcrService;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
@@ -70,8 +71,11 @@ public class EcrRegistryDataPlane {
      * made as, which a record of the request names as its caller.
      */
     public static final String REGISTRY_CALLER = "floci.ecr.registryCaller";
-    /** The challenge's service, as ECR's registry names it: {@code Basic realm="...",service="ecr.amazonaws.com"}. */
-    private static final String CHALLENGE_SERVICE = "ecr.amazonaws.com";
+    /**
+     * The challenge's service, as ECR's registry names it: {@code Basic realm="...",service="ecr.amazonaws.com"}, ECR's
+     * service principal.
+     */
+    private static final String CHALLENGE_SERVICE = ServicePrincipals.of("ecr");
     /** The body ECR's registry answers its challenge with, 15 bytes of {@code text/plain}. */
     private static final String NOT_AUTHORIZED = "Not Authorized\n";
     private static final String TOKEN_EXPIRED = "Your authorization token has expired. Reauthenticate and try again.";
