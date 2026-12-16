@@ -66,6 +66,7 @@ import io.floci.aws.services.ec2.model.Tag;
 import io.floci.aws.services.ec2.net.Cidr4;
 import io.floci.aws.services.ec2.net.VpcRoutes;
 import io.floci.aws.services.ecr.registry.EcrRegistryManager;
+import io.floci.aws.services.ecr.registry.EcrRegistryTokens;
 import io.floci.aws.services.eks.model.CertificateAuthority;
 import io.floci.aws.services.eks.model.Cluster;
 import io.floci.aws.services.eks.model.ClusterIdentity;
@@ -327,6 +328,12 @@ public class EksClusterManager
     /** Looked up on use, as {@link #ec2ServiceInstance} is, since the add-ons are read only then. */
     @Inject
     jakarta.enterprise.inject.Instance<EksAddonService> addonServiceInstance;
+    /**
+     * The credential a node's registry mirror presents while ECR registry authentication is on; looked up on use, as
+     * {@link #ec2ServiceInstance} is.
+     */
+    @Inject
+    jakarta.enterprise.inject.Instance<EcrRegistryTokens> ecrRegistryTokensInstance;
     /** Runs the route script in a server container's namespace; looked up on use, as {@link #ec2ServiceInstance} is. */
     @Inject
     // CDI's Instance shares its simple name with the imported EC2 model Instance.
@@ -3168,17 +3175,37 @@ public class EksClusterManager
      * repository hostname the cluster can pull from Floci: its own account and the default account, across every region
      * of the cluster's partition, plus the path-style {@code localhost:<port>} form, including {@code localhost.floci.io}
      * aliases when TLS registry URIs are enabled, to Floci's in-network data plane. The same two accounts' registry hosts
-     * as AWS names them are mirrored as well. Public registries and other accounts' are never matched.
+     * as AWS names them are mirrored as well. Public registries and other accounts' are never matched. With registry
+     * authentication on, the mirror endpoint gets the credential Floci's own pulls present
+     * ({@link #withMirrorCredential}), as an EKS node pulls from ECR with credentials of its own.
      */
     String registriesYaml(Cluster cluster) {
         if (!config.services().eks().ecrRegistryMirror() || !config.services().ecr().enabled()) {
             return null;
         }
         String region = regionResolver.regionOf(cluster.getArn());
-        String endpoint = "http://" + dockerHostResolver.resolve() + ":" + config.port();
+        String endpointHost = dockerHostResolver.resolve() + ":" + config.port();
+        String endpoint = "http://" + endpointHost;
         boolean tlsUri = config.services().ecr().tlsUri() && config.tls().enabled();
-        return buildRegistriesYaml(mirrorAccounts(resolveClusterAccountId(cluster), config.defaultAccountId()),
+        String yaml = buildRegistriesYaml(mirrorAccounts(resolveClusterAccountId(cluster), config.defaultAccountId()),
                 mirrorRegions(region), ecrRegistryManager.advertisedPort(), endpoint, tlsUri);
+        Optional<String> password = ecrRegistryTokensInstance == null || !ecrRegistryTokensInstance.isResolvable()
+                ? Optional.empty() : ecrRegistryTokensInstance.get().mirrorPassword();
+        return password.map(value -> withMirrorCredential(yaml, endpointHost, value)).orElse(yaml);
+    }
+
+    /**
+     * {@code yaml} with the credential a node's containerd presents to the mirror endpoint {@code endpointHost}: k3s
+     * takes a registry's credentials from a {@code configs} entry "for that specific registry hostname (including the
+     * port, if any)", the endpoint's in its example of a mirror with authentication, as a {@code username} and
+     * {@code password}.
+     */
+    static String withMirrorCredential(String yaml, String endpointHost, String password) {
+        return yaml + "configs:\n"
+                + "  \"" + endpointHost + "\":\n"
+                + "    auth:\n"
+                + "      username: \"" + EcrRegistryTokens.USER + "\"\n"
+                + "      password: \"" + password + "\"\n";
     }
 
     /**

@@ -6,7 +6,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 /**
  * The secrets behind registry authentication, base64url: the key registry tokens are signed with, and the password
  * Floci's own pulls of the images it runs present. Stored rather than held in memory, so that a token issued before a
- * restart is still valid for its 12 hours after it.
+ * restart is still valid for its 12 hours after it, and the credential an EKS node's registry mirror was given keeps
+ * working.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)

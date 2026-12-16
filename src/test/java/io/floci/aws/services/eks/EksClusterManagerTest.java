@@ -381,6 +381,20 @@ class EksClusterManagerTest {
     }
 
     @Test
+    void registriesYamlGivesTheMirrorEndpointAnAwsCredential() {
+        String yaml = EksClusterManager.withMirrorCredential(EksClusterManager.buildRegistriesYaml(
+                "111122223333", List.of("eu-central-1"), 4566, "http://floci:4566", false), "floci:4566", "secret");
+
+        assertTrue(yaml.endsWith("""
+                configs:
+                  "floci:4566":
+                    auth:
+                      username: "AWS"
+                      password: "secret"
+                """), yaml);
+    }
+
+    @Test
     void registriesYamlHasNoTlsAliasesWhenTlsUrisAreDisabled() {
         String yaml = EksClusterManager.buildRegistriesYaml(
                 "111122223333", List.of("eu-central-1"), 4566, "http://floci:4566", false);

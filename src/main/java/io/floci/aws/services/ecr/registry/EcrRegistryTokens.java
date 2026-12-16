@@ -59,7 +59,7 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
     /** "The authorization token is valid for 12 hours." */
     static final Duration VALIDITY = Duration.ofHours(12);
     /** The user name every token carries: "retrieve a base64-encoded authorization token containing the username AWS". */
-    static final String USER = "AWS";
+    public static final String USER = "AWS";
     private static final String VERSION = "1";
     private static final String HMAC = "HmacSHA256";
     /**
@@ -322,6 +322,14 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
         return null;
     }
 
+    /**
+     * The password an EKS node's registry mirror presents, Floci's own, while registry authentication is on: on AWS a
+     * node pulls with credentials of its own, and Floci's nodes have no IAM identity to get a token for.
+     */
+    public Optional<String> mirrorPassword() {
+        return enabled() ? Optional.of(flociPassword()) : Optional.empty();
+    }
+
     /** The password Floci's own pulls present, the same across restarts. */
     String flociPassword() {
         loadKeys();
@@ -329,7 +337,8 @@ public class EcrRegistryTokens implements RegistryCredentialSource {
     }
 
     /**
-     * Reads the stored keys, or makes them on first use and stores them: a token must stay valid across a restart.
+     * Reads the stored keys, or makes them on first use and stores them: a token, and the credential a node's mirror
+     * holds, must stay valid across a restart.
      */
     private void loadKeys() {
         if (key != null) {

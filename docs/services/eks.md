@@ -1369,6 +1369,11 @@ helm install my-app ./chart \
 containerd still tries AWS itself last, so an image Floci does not hold is looked for there,
 as it would be without the mirror.
 
+With [ECR registry authentication](ecr.md#registry-authentication) on, the `registries.yaml`
+also gives the mirror endpoint the credential Floci's own pulls present (a `configs` entry
+with `username` and `password`), so pods keep pulling through the mirror. A node pulls as
+Floci, not as an IAM identity of its own.
+
 Requirements and limits:
 
 - The k3s container must reach Floci's Docker-network address. Set the global

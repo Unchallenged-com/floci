@@ -124,7 +124,7 @@ Set `FLOCI_SERVICES_ECR_REGISTRY_AUTH_ENABLED=true` to make the registry authent
 - A token used on a registry of another Region answers `403`: regional tokens "cannot be used across regions".
 - A token is not a permission: IAM and repository policies are not evaluated for registry requests.
 
-Floci's own pulls of the images it runs (image-backed Lambda functions, ECS tasks, EMR Serverless custom images) present a credential Floci holds, so they keep working. Not covered yet with the setting on: the EKS nodes' registry mirror sends no credentials, so a node cannot pull from Floci's registry.
+Floci's own pulls of the images it runs (image-backed Lambda functions, ECS tasks, EMR Serverless custom images) present a credential Floci holds, so they keep working. An EKS node's registry mirror is given the same credential in its `registries.yaml` (`configs`, for the mirror endpoint), so a pod pulls its image through it as before.
 
 `GetDownloadUrlForLayer` answers a URL that needs no token, as AWS's pre-signed Amazon S3 URL needs none: Floci's layer address with `X-Amz-Date`, `X-Amz-Expires=3600` and `X-Amz-Signature`, valid for an hour, as the AWS CLI reference's example URL is. It admits a `GET` of that layer alone; a URL past its hour answers `403` `AccessDenied` (`Request has expired.`) and one used for another layer `403` `SignatureDoesNotMatch`, in Amazon S3's XML form.
 

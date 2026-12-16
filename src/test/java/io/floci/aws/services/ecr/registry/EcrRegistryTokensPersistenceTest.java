@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * A registry token outlives a restart, as a token AWS issued is valid for its 12 hours whatever happens to the
  * service: the keys it is signed with are stored through the ECR store, so a second {@link EcrRegistryTokens} over the
  * same files, as a restarted Floci builds it, takes the token the first issued, and the credential Floci's own pulls
- * present stays the same.
+ * present, which an EKS node's registry mirror holds, stays the same.
  */
 class EcrRegistryTokensPersistenceTest {
 
