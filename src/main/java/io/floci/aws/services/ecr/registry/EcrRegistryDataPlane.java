@@ -152,6 +152,13 @@ public class EcrRegistryDataPlane {
      * {@code 403}, as the troubleshooting page names it for "You have authenticated to a different region".
      */
     private boolean authenticated(RoutingContext context, RegistryRequest request) {
+        if (context.request().getHeader("Authorization") == null && context.request().method() == HttpMethod.GET) {
+            EcrRegistryTokens.LayerUrlCheck layerUrl = registryTokens.checkLayerUrl(
+                    RequestHost.of(context.request()), context.request().path(), context.request().query());
+            if (layerUrl != EcrRegistryTokens.LayerUrlCheck.NONE) {
+                return layerUrlAdmitted(context, layerUrl);
+            }
+        }
         EcrRegistryTokens.Check check = registryTokens.check(context.request().getHeader("Authorization"),
                 request.region());
         if (check instanceof EcrRegistryTokens.Valid valid) {
@@ -177,6 +184,27 @@ public class EcrRegistryDataPlane {
         } else {
             response.setStatusCode(400).end();
         }
+        return false;
+    }
+
+    /**
+     * Admits a {@code GET} of a layer by the URL {@code GetDownloadUrlForLayer} answered, which needs no token, as the
+     * pre-signed Amazon S3 URL AWS answers needs none, and is made by no caller; refuses one past its hour or not
+     * signed for the request's layer as Amazon S3 refuses such a pre-signed request: {@code 403} {@code AccessDenied}
+     * "Request has expired." and {@code 403} {@code SignatureDoesNotMatch}.
+     */
+    private static boolean layerUrlAdmitted(RoutingContext context, EcrRegistryTokens.LayerUrlCheck layerUrl) {
+        if (layerUrl == EcrRegistryTokens.LayerUrlCheck.VALID) {
+            return true;
+        }
+        boolean expired = layerUrl == EcrRegistryTokens.LayerUrlCheck.EXPIRED;
+        context.response().setStatusCode(403)
+                .putHeader("Content-Type", "application/xml")
+                .end("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>"
+                        + (expired ? "AccessDenied" : "SignatureDoesNotMatch") + "</Code><Message>"
+                        + (expired ? "Request has expired."
+                                : "The request signature we calculated does not match the signature you provided.")
+                        + "</Message></Error>");
         return false;
     }
 

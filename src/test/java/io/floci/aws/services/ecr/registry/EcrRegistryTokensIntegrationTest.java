@@ -66,6 +66,20 @@ class EcrRegistryTokensIntegrationTest {
     }
 
     @Test
+    void aLayerUrlPastItsHourIsRefusedAsAnExpiredPresignedRequest() {
+        URI url = URI.create(tokens.presignLayerUrl("http://localhost:" + RestAssured.port
+                + "/v2/000000000000/us-east-1/any-repository/blobs/sha256:" + "0".repeat(64)));
+        tokens.setClock(Clock.fixed(Instant.now().plus(Duration.ofHours(1)).plusSeconds(1), ZoneOffset.UTC));
+
+        Response response = given().urlEncodingEnabled(false).get(url.getRawPath() + "?" + url.getRawQuery());
+
+        assertEquals(403, response.statusCode());
+        assertEquals("application/xml", response.header("Content-Type"));
+        assertEquals("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AccessDenied</Code>"
+                + "<Message>Request has expired.</Message></Error>", response.asString());
+    }
+
+    @Test
     void aTokenStandsForTheCallerItWasIssuedToAsCloudTrailNamesIt() throws Exception {
         try (SignedIamUsers.User user = SignedIamUsers.createUser(endpoint(), "ecr-caller-")) {
             String token = tokenOf(user);
