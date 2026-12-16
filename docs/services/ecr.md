@@ -192,7 +192,11 @@ changing image pull-time tracking.
 ## CloudTrail
 
 Every ECR call, the ones IAM enforcement refuses included, is recorded in CloudTrail as a management event
-([CloudTrail, ECR Coverage](cloudtrail.md#ecr-coverage)).
+([CloudTrail, ECR Coverage](cloudtrail.md#ecr-coverage)). With registry authentication on, so are a Docker client's
+pushes and pulls through the registry, under the caller of its token
+([Pushes and pulls through the registry](cloudtrail.md#pushes-and-pulls-through-the-registry)), and the lifecycle
+sweep's expiries are recorded as `PolicyExecutionEvent` service events
+([Lifecycle policies](cloudtrail.md#lifecycle-policies)).
 
 ## Configuration
 

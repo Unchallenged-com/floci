@@ -659,6 +659,23 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     }
 
     /**
+     * Records an event {@code eventSource} emits on its own in the current account, outside any request: an
+     * {@code AwsServiceEvent} with {@code serviceEventDetails}, null request parameters and response elements and no
+     * {@code requestID}, whose {@code userIdentity} is the account and {@code invokedBy}, which is also its
+     * {@code sourceIPAddress} and {@code userAgent}, naming {@code resources} (none when null), as the ECR guide's
+     * lifecycle example and records of 2026 of its {@code PolicyExecutionEvent} show them
+     * (https://docs.aws.amazon.com/AmazonECR/latest/userguide/logging-using-cloudtrail.html).
+     */
+    public Optional<ObjectNode> emitServiceEvent(String eventSource, String eventName, String region,
+                                                 boolean readOnly, String invokedBy, ObjectNode serviceEventDetails,
+                                                 ArrayNode resources) {
+        ObjectNode identity = mapper.createObjectNode().put("accountId", regionResolver.getAccountId());
+        return emit(new ManagementEventInput(eventSource, eventName, region, null, null, null, readOnly, null,
+                null, null, null, null, false, identity, null, resources), "AwsServiceEvent",
+                serviceEventDetails, false, invokedBy, false, Instant.now(), null, null);
+    }
+
+    /**
      * Records one call two accounts log, as CloudTrail logs a role assumed from another account: "That operation is
      * logged in the calling account and the account where the AWS STS operation is performed" (IAM User Guide). The
      * caller's account records {@code in}; {@code otherAccount} records it with {@code otherIdentity} as its
