@@ -702,12 +702,23 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
      * {@code requestParameters} and {@code responseElements} are written as the service records them, a JSON
      * null when null; {@code sourceIp}, {@code userAgent}, {@code errorCode}, {@code errorMessage} and
      * {@code apiVersion} are left out of the record when null. {@code resources} are the resources the call
-     * acts on, which a trail's selectors are matched against.
+     * acts on, which a trail's selectors are matched against. {@code userIdentity}, when not null, is the caller
+     * as the service records it, for a call made without AWS credentials; when null it is read from
+     * {@code accessKeyId}.
      */
     public record DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
                                  ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
                                  String sourceIp, String userAgent, String errorCode, String errorMessage,
-                                 List<DataEventResource> resources, String apiVersion) {
+                                 List<DataEventResource> resources, String apiVersion, ObjectNode userIdentity) {
+
+        /** A call whose caller is read from {@code accessKeyId}. */
+        public DataEventInput(String eventSource, String eventName, String region, String accessKeyId,
+                              ObjectNode requestParameters, ObjectNode responseElements, boolean readOnly,
+                              String sourceIp, String userAgent, String errorCode, String errorMessage,
+                              List<DataEventResource> resources, String apiVersion) {
+            this(eventSource, eventName, region, accessKeyId, requestParameters, responseElements, readOnly, sourceIp,
+                    userAgent, errorCode, errorMessage, resources, apiVersion, null);
+        }
     }
 
     /**
@@ -721,7 +732,10 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         }
         try {
             String region = in.region() != null ? in.region() : regionResolver.getDefaultRegion();
-            Supplier<String> callerArn = memoized(() -> buildUserIdentity(in.accessKeyId()).path("arn").asText());
+            // A caller without AWS credentials has no ARN for a userIdentity.arn selector to match.
+            Supplier<String> callerArn = memoized(() -> in.userIdentity() != null
+                    ? JsonNodes.asText(in.userIdentity().path("arn"), null)
+                    : buildUserIdentity(in.accessKeyId()).path("arn").asText());
             List<DataEventFields> fields = in.resources().stream()
                     .map(resource -> new DataEventFields(in.eventSource(), in.eventName(), in.readOnly(),
                             resource.type(), resource.arn(), callerArn))
@@ -749,7 +763,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private ObjectNode buildDataRecord(DataEventInput in, String region) {
         ObjectNode record = mapper.createObjectNode();
         record.put("eventVersion", EVENT_VERSION);
-        record.set("userIdentity", buildUserIdentity(in.accessKeyId()));
+        record.set("userIdentity", in.userIdentity() != null
+                ? in.userIdentity().deepCopy() : buildUserIdentity(in.accessKeyId()));
         record.put("eventTime", DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
         record.put("eventSource", in.eventSource());
         record.put("eventName", in.eventName());

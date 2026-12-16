@@ -3,7 +3,8 @@
 **Protocol:** JSON 1.1 (`X-Amz-Target: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
-Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS and DynamoDB data events, IAM API calls, SQS
+Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB and Cognito identity pools data events,
+IAM API calls, SQS
 control plane calls, Secrets Manager, KMS, CloudWatch Logs and Lambda API calls, DynamoDB control plane calls and some
 EC2 calls to the trail's
 destination bucket as gzipped JSON log files at the
@@ -479,8 +480,26 @@ AWS's Service Reference does not publish.
 - `responseElements` is `null` for a read-only call, a call that answers nothing and a failed one. A failed call keeps
   its members, under its error's type (`UserNotFoundException`); a call IAM enforcement refuses is recorded as
   `AccessDenied` with `"requestParameters": null`. No record carries `resources`.
-- The managed login, hosted UI and OAuth endpoints, which Cognito logs as `AwsServiceEvent`s, and Amazon Cognito
-  identity pools are not recorded.
+- The managed login, hosted UI and OAuth endpoints, which Cognito logs as `AwsServiceEvent`s, are not recorded.
+
+## Cognito Identity Pools Coverage
+
+"Amazon Cognito logs the following Amazon Cognito Identity events to CloudTrail as data events":
+`GetCredentialsForIdentity`, `GetId`, `GetOpenIdToken`, `GetOpenIdTokenForDeveloperIdentity` and `UnlinkIdentity`,
+which a trail logs when an advanced event selector selects the `AWS::Cognito::IdentityPool` resource type
+([Amazon Cognito Developer Guide](https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html)).
+Floci records the two of them it serves, `GetId` and `GetOpenIdTokenForDeveloperIdentity`, as the guide's
+[examples](https://docs.aws.amazon.com/cognito/latest/developerguide/understanding-amazon-cognito-entries.html) write
+them, whether they succeed or fail:
+
+- A call made without AWS credentials (`GetId`) is recorded as `"userIdentity": {"type": "Unknown"}`.
+- `requestParameters` are the request's members with a lower first letter, each login's token written as
+  `HIDDEN_DUE_TO_SECURITY_REASONS`.
+- `responseElements` carry the `identityId` the call answered, not the token
+  `GetOpenIdTokenForDeveloperIdentity` answers, and are `null` for a failed call.
+- `resources` names the identity pool, and the record is `"readOnly": false`.
+
+The identity pools management calls, which the guide says Cognito logs as management events, are not recorded.
 
 ## EventBridge delivery
 
