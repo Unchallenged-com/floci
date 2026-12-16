@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Refresh token rotation, from the caller's side with the AWS SDK. With rotation enabled on the app
@@ -360,6 +361,43 @@ class CognitoRefreshTokenRotationIntegrationTest {
         assertNotEquals(original, next);
         refreshGrant(clientId, original).then().statusCode(400);
         assertNotNull(refresh(clientId, next).refreshToken(), "the grant's token is the current one");
+    }
+
+    @Test
+    void withoutRevocationOnlyTheIdTokenCarriesTheOriginUntilTheSessionRotates() throws Exception {
+        String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("no-revocation")
+                .explicitAuthFlows(ROTATION_FLOWS).enableTokenRevocation(false)
+                .refreshTokenRotation(RefreshTokenRotationType.builder().feature(FeatureType.ENABLED).build()))
+                .userPoolClient().clientId();
+        AuthenticationResultType signedIn = signIn(clientId);
+
+        assertTrue(claims(signedIn.accessToken()).path("origin_jti").isMissingNode(),
+                "the sign-in's access token carries no origin_jti");
+        String origin = claims(signedIn.idToken()).path("origin_jti").asString(null);
+        assertNotNull(origin, "the sign-in's ID token carries the session's origin_jti");
+
+        AuthenticationResultType rotated = refresh(clientId, signedIn.refreshToken());
+        assertEquals(origin, claims(rotated.accessToken()).path("origin_jti").asString(null));
+        assertEquals(origin, claims(rotated.idToken()).path("origin_jti").asString(null));
+
+        assertRefused("UnsupportedOperationException", "This feature is not enabled for this client",
+                () -> cognito.revokeToken(r -> r.clientId(clientId).token(rotated.refreshToken())));
+        assertEquals(USERNAME, cognito.getUser(r -> r.accessToken(rotated.accessToken())).username());
+    }
+
+    @Test
+    void withoutRevocationOrRotationNoTokenCarriesAnOrigin() throws Exception {
+        String clientId = cognito.createUserPoolClient(r -> r.userPoolId(poolId).clientName("no-revocation-plain")
+                .explicitAuthFlows(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH,
+                        ExplicitAuthFlowsType.ALLOW_REFRESH_TOKEN_AUTH)
+                .enableTokenRevocation(false)).userPoolClient().clientId();
+        AuthenticationResultType signedIn = signIn(clientId);
+        AuthenticationResultType refreshed = refresh(clientId, signedIn.refreshToken());
+
+        for (AuthenticationResultType result : List.of(signedIn, refreshed)) {
+            assertTrue(claims(result.accessToken()).path("origin_jti").isMissingNode());
+            assertTrue(claims(result.idToken()).path("origin_jti").isMissingNode());
+        }
     }
 
     private String rotatingClient(int graceSeconds) {
