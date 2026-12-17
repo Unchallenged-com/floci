@@ -460,6 +460,33 @@ delivery resumes, and defaults to `LAST_PROCESSED`.
   a replay started and accepted it 48 seconds after. Floci queues the whole replay when the subscriber starts, so a
   subscriber that has started has caught up.
 
+### Subscriber metrics
+
+Floci publishes a subscriber's `AWS/EventsV2` CloudWatch metrics, as the EventBridge User Guide describes them, on
+the `EventBus` and `Subscriber` dimensions, each the resource's name and generated ID (the last two segments of its
+ARN, `orders/abcd1234...`), in the subscriber's account and Region:
+
+| Metric | Unit | Counts |
+|---|---|---|
+| `FilterEvaluatedCount` | `Count` | An event evaluated against the subscriber's filters, live or replayed |
+| `FilterMatchedCount` | `Count` | An event that matched them |
+| `EventDeliveryAttempts` | `Count` | An event in a delivery attempt, so a batch of 10 counts 10; an attempt whose transformation failed counts too |
+| `TargetInvocations` | `Count` | A call made to the target; a call carries a whole batch |
+| `RetryInvocationAttempts` | `Count` | A retry, valued as its depth: the second attempt is 1, the third 2; `SampleCount` is the number of retries |
+| `EventsDelivered` | `Count` | An event of an attempt the target accepted |
+| `EventTransformationFailures` | `Count` | An event whose transformer, or universal target `Input`, could not be evaluated |
+| `IngestionToInvocationStartTime` | `Milliseconds` | For each event of a call, from its arrival on the bus to the call; not for a replayed event or an attempt that failed before calling the target |
+| `IngestionToInvocationEndTime` | `Milliseconds` | The same, to the end of the call |
+| `OnFailureDestinationDelivered` | `Count` | A record written to the dead-letter queue |
+| `OnFailureDestinationFailed` | `Count` | A record that could not be written to it |
+| `EventsDropped` | `Count` | An event that ran out of retries with no dead-letter queue |
+
+`EventsDelivered` is also published to the bus owner's account on the `EventBus` and `SubscriberAccount` dimensions.
+A call the target refused, because it does not exist or the subscriber's role may not make it, counts as a call. The samples of a minute are
+published just after it ends, and a minute without any publishes nothing; publication stops when the CloudWatch
+Metrics service is disabled. `EgressBytes`, `ApproximateBacklogAge`, `SubscriberLogRecordsDropped` and the
+`PublishEvents*` metrics of a bus are not published.
+
 ## Revoking a resource
 
 `RevokeResource` takes the ARN of an event source or of a subscriber and answers it back. A revoke cannot be

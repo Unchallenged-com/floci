@@ -611,6 +611,8 @@ EventBridge Scheduler publishes its target errors, dropped invocations and dead-
 [Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
 EventBridge Pipes publishes its pipes' execution metrics under `AWS/EventBridge/Pipes` once a minute; see
 [Pipes CloudWatch Metrics](pipes.md#cloudwatch-metrics).
+EventBridge V2 publishes its subscriber metrics under `AWS/EventsV2` once a minute; see
+[EventBridge V2 subscriber metrics](eventbridgev2.md#subscriber-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
@@ -624,8 +626,8 @@ whole: about 500 bytes of JSON each in `cwmetrics.json`. Services that publish t
 fill it without a `PutMetricData` call: an active SQS queue adds 8 to 11 datapoints a minute.
 
 Floci therefore keeps at most 100,000 datapoints per account in each namespace it publishes
-itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda`, `AWS/SNS`, `AWS/Scheduler`
-and `AWS/EventBridge/Pipes`
+itself, `AWS/SQS`, `AWS/Redshift`, `AWS/ElasticMapReduce`, `AWS/Events`, `AWS/Lambda`, `AWS/SNS`, `AWS/Scheduler`,
+`AWS/EventBridge/Pipes` and `AWS/EventsV2`
 (`FLOCI_SERVICES_CLOUDWATCHMETRICS_MAX_STORED_DATAPOINTS`).
 Once a minute, an account holding more than that in one of those namespaces loses its oldest
 datapoints there, by datapoint timestamp and whichever metrics they belong to, until nine tenths

@@ -121,18 +121,20 @@ public class EventBridgeV2Service implements Resettable {
     private final Object invocationsLock = new Object();
     private final WebhookDeduplication serviceEventDeduplication;
     private final DeduplicationWindow<EventIds, PutEventsResult> putEventsDeduplication;
+    private final EventBridgeV2Metrics metrics;
 
     @Inject
     public EventBridgeV2Service(StorageFactory storageFactory, RegionResolver regionResolver,
                                 EventBridgeV2Delivery delivery, EventBridgeV2EventSources eventSources,
-                                EmulatorConfig config) {
+                                EmulatorConfig config, EventBridgeV2Metrics metrics) {
         this(storageFactory.create("eventbridgev2", "eventbridgev2-buses.json",
                         new TypeReference<Map<String, EventBusV2>>() {}),
                 storageFactory.create("eventbridgev2", "eventbridgev2-subscribers.json",
                         new TypeReference<Map<String, SubscriberV2>>() {}),
                 storageFactory.create("eventbridgev2", "eventbridgev2-retained-events.json",
                         new TypeReference<Map<String, RetainedEventV2>>() {}, WriteProfile.APPEND_HEAVY),
-                regionResolver, delivery, eventSources, Clock.systemUTC(), config.services().eventbridgev2().enabled());
+                regionResolver, delivery, eventSources, Clock.systemUTC(), config.services().eventbridgev2().enabled(),
+                metrics);
     }
 
     EventBridgeV2Service(AccountAwareStorageBackend<EventBusV2> buses,
@@ -140,6 +142,15 @@ public class EventBridgeV2Service implements Resettable {
                          AccountAwareStorageBackend<RetainedEventV2> retained, RegionResolver regionResolver,
                          EventBridgeV2Delivery delivery, EventBridgeV2EventSources eventSources, Clock clock,
                          boolean enabled) {
+        this(buses, subscribers, retained, regionResolver, delivery, eventSources, clock, enabled,
+                EventBridgeV2Metrics.disabled());
+    }
+
+    EventBridgeV2Service(AccountAwareStorageBackend<EventBusV2> buses,
+                         AccountAwareStorageBackend<SubscriberV2> subscribers,
+                         AccountAwareStorageBackend<RetainedEventV2> retained, RegionResolver regionResolver,
+                         EventBridgeV2Delivery delivery, EventBridgeV2EventSources eventSources, Clock clock,
+                         boolean enabled, EventBridgeV2Metrics metrics) {
         this.buses = buses;
         this.subscribers = subscribers;
         this.retained = new RetainedEvents(retained);
@@ -150,6 +161,7 @@ public class EventBridgeV2Service implements Resettable {
         this.enabled = enabled;
         this.serviceEventDeduplication = new WebhookDeduplication(clock);
         this.putEventsDeduplication = new DeduplicationWindow<>(clock);
+        this.metrics = metrics;
     }
 
     /** Drops the deduplication keys past their window, which the buses and event sources hold. */
@@ -1344,7 +1356,7 @@ public class EventBridgeV2Service implements Resettable {
                                                       List<PublishedEvent> events) {
         Map<String, List<PublishedEvent>> blocks = new LinkedHashMap<>();
         for (PublishedEvent event : events) {
-            if (SubscriberFilters.matches(subscriber.getFilterConfiguration(), event)) {
+            if (matches(subscriber, event)) {
                 String sequenceNumber = JsonNodes.asText(event.systemMetadata().get("aws:SequenceNumber"));
                 blocks.computeIfAbsent(sequenceNumber.substring(0, sequenceNumber.length() - 3),
                         block -> new ArrayList<>()).add(event);
@@ -1373,11 +1385,17 @@ public class EventBridgeV2Service implements Resettable {
     private PublishedEvent accept(List<SubscriberV2> running,
                                   List<Map.Entry<SubscriberV2, PublishedEvent>> deliveries, PublishedEvent event) {
         for (SubscriberV2 subscriber : running) {
-            if (SubscriberFilters.matches(subscriber.getFilterConfiguration(), event)) {
+            if (matches(subscriber, event)) {
                 deliveries.add(Map.entry(subscriber, event));
             }
         }
         return event;
+    }
+
+    private boolean matches(SubscriberV2 subscriber, PublishedEvent event) {
+        boolean matched = SubscriberFilters.matches(subscriber.getFilterConfiguration(), event);
+        metrics.filterEvaluated(subscriber, matched);
+        return matched;
     }
 
     private OrderedQueue<BusDelivery> enqueue(EventBusV2 bus, String region,
