@@ -386,8 +386,9 @@ the organization, organizational units, accounts (`CreateAccount`, `LeaveOrganiz
   `"target": {"type": ..., "id": ...}`), and `responseElements` the answer in the same form
   (`"organizationalUnit"`, `"createAccountStatus"`), `null` for a read-only call and for a call that answers nothing
   (`CloseAccount`, `DeleteOrganization`). A member botocore's model marks sensitive (`email`, `accountName`, a
-  handshake's notes, party ID and resource value) is written `"****"`; a timestamp is written
-  `"Jul 17, 2025, 2:53:40 PM"`.
+  handshake's notes, party ID and resource value) is written `"****"`; a timestamp is written in ISO 8601 to the
+  second (`"requestedTimestamp": "2026-11-18T21:51:28Z"`), as the guide's eventVersion 1.11 `AcceptHandshake`
+  example writes it.
 - A failed call keeps its members and is recorded under its error's type (`OrganizationalUnitNotFoundException`) with its
   message; a call IAM enforcement refuses is recorded as `AccessDenied` with `"requestParameters": null`.
 - The service events Organizations logs on its own (`CreateAccountResult`, `CloseAccountResult`,
