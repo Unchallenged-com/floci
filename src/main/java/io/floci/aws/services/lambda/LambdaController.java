@@ -469,6 +469,11 @@ public class LambdaController {
             onFailure.put("Destination", esm.getDestinationConfig().getOnFailure().getDestination());
         }
 
+        if (esm.getMetrics() != null) {
+            ArrayNode metrics = node.putObject("MetricsConfig").putArray("Metrics");
+            esm.getMetrics().forEach(metrics::add);
+        }
+
         if (esm.getSelfManagedEventSource() != null) {
             node.set("SelfManagedEventSource", objectMapper.valueToTree(esm.getSelfManagedEventSource()));
         }
