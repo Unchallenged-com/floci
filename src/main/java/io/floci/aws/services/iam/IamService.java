@@ -54,6 +54,7 @@ import io.floci.aws.services.iam.model.VirtualMfaDevice;
 import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
 import io.quarkus.runtime.Startup;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -7491,6 +7492,7 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
      * @param tokenIssueTime the request's {@code aws:TokenIssueTime}: when the temporary credentials
      *                      the caller signed with were issued, or null for long-term credentials
      */
+    @RegisterForReflection
     public record CallerArns(String callerArn, String principalArn, String principalType,
                              String userId, String userName, boolean permissionsBoundary,
                              Map<String, String> principalTags, SessionMfa sessionMfa,
@@ -7528,6 +7530,7 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
          * when an API or CLI command is called with long-term credentials, such as user access key
          * pairs."
          */
+        @RegisterForReflection
         public record SessionMfa(boolean present, long authAgeSeconds) {
         }
 
