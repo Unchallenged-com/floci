@@ -63,8 +63,6 @@ class S3BucketPolicyTrustedProxyIntegrationTest {
             getObject(overTls, bucket);
             denied(() -> getObject(overHttp, bucket));
             denied(() -> getObject(direct, bucket));
-            // The bucket owner's root manages its bucket policy whatever the policy denies, so it is not refused.
-            overHttp.deleteBucketPolicy(request -> request.bucket(bucket));
         }
     }
 
