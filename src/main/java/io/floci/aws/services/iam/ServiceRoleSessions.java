@@ -94,6 +94,16 @@ public class ServiceRoleSessions {
         return open(service, roleArn, accountId, sessionName, region, null, client);
     }
 
+    /**
+     * As {@link #assume}, for a service whose {@code AssumeRole} asks for no duration, so that its record names
+     * none and the session lasts STS's default hour, as 2026 records of the AssumeRole SNS makes to write a topic's
+     * delivery status logs show it.
+     */
+    public Optional<Session> assumeForDefaultDuration(String service, String roleArn, String accountId,
+                                                      String sessionName, String region) {
+        return open(service, roleArn, accountId, sessionName, region, null, null);
+    }
+
     private Optional<Session> open(String service, String roleArn, String accountId, String sessionName,
                                    String recordedRegion, Integer recordedDurationSeconds,
                                    RequestScopes.OnBehalf.Client client) {

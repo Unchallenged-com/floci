@@ -184,6 +184,7 @@ call is recorded as that session's, made through the service:
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask`, an SQS target's `SendMessage` (a data event) |
 | EventBridge Pipes | the pipe's `RoleArn` | `pipes.amazonaws.com` | `poller-platform-customer-role-session` for the poller of an SQS source, assumed for 900 seconds for each probe of the source and for an hour by each of its five pollers; 32 hexadecimal digits for the target, one name for each pipe, opened anew for each delivery | the source queue's `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch` and `GetQueueAttributes`, an SQS target's `SendMessageBatch` (data events) ([Pipes, Calls in CloudTrail](pipes.md#calls-in-cloudtrail)) |
 | EventBridge Scheduler | a schedule target's `RoleArn` | none (below) | 32 hexadecimal digits, one name for each role, whatever the schedule, opened anew for each delivery, whatever the target | the `RunTask` of an ECS target and of an `aws-sdk:ecs:runTask` universal target; the `SendMessage` (a data event) of an SQS target and of an `aws-sdk:sqs:sendMessage` universal target |
+| SNS | a topic's `<ENDPOINT>SuccessFeedbackRoleArn` or `<ENDPOINT>FailureFeedbackRoleArn` | `sns.amazonaws.com` | `AWS-SNS`, opened anew for each delivery status log record | the `CreateLogGroup` and `CreateLogStream` of a [delivery status log](sns.md#delivery-status-logs) (`PutLogEvents` is not a management event) |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, and the `StopTask` of a `.sync` one it aborts; an `aws-sdk:ecs:*` task's call; an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
@@ -222,6 +223,12 @@ Pipes' `AssumeRole` of each session is recorded the same way, invoked by `pipes.
 Scheduler's `AssumeRole` of each session is recorded the same way, invoked by `scheduler.amazonaws.com`, without
 `durationSeconds`, as 2026 records of its deliveries write it; its credentials expire an hour later, STS's default.
 Scheduler also assumes a schedule's role when the schedule is created, which is not recorded.
+
+SNS's `AssumeRole` of a feedback role's session is recorded the same way, with `sns.amazonaws.com`, but its
+`requestParameters` are `roleArn` and `roleSessionName` alone, without `durationSeconds`, for a session of STS's
+default hour, as 2026 records of a topic's delivery status logging write it. A feedback role that does not trust SNS
+under IAM enforcement is not assumed and leaves no record, and a `CreateLogGroup` or `CreateLogStream` the role's
+policy refuses is not recorded.
 
 Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
 recorded.

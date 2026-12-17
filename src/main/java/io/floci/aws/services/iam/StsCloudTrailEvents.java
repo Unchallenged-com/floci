@@ -211,12 +211,13 @@ public class StsCloudTrailEvents implements CloudTrailEventSource {
      * Records the {@code AssumeRole} with which {@code service} opened {@code credentials}, a session named
      * {@code sessionName} of {@code roleArn} (whose ID is {@code roleId}) issued at {@code issuedAt} for
      * {@code durationSeconds}, in the role's account and {@code region}, as 2026 records of the AssumeRole an
-     * EventBridge rule makes for each delivery write it: {@code userIdentity} is the service alone
-     * ({@code "type": "AWSService"}, {@code invokedBy}), which is also the {@code sourceIPAddress} and the
-     * {@code userAgent}; {@code requestParameters} are the role, the session name and {@code durationSeconds};
-     * a null {@code durationSeconds} is a request that names none, such as EventBridge Scheduler's in 2026 records
-     * of its AssumeRole, whose session lasts STS's default hour ("By default, the value is set to 3600 seconds",
-     * AssumeRole API reference) and whose {@code requestParameters} have no {@code durationSeconds};
+     * EventBridge rule makes for each delivery, and of the one SNS makes to write delivery status logs, write it:
+     * {@code userIdentity} is the service alone ({@code "type": "AWSService"}, {@code invokedBy}), which is also the
+     * {@code sourceIPAddress} and the {@code userAgent}; {@code requestParameters} are the role, the session name and
+     * {@code durationSeconds}; a null {@code durationSeconds} is a request that names none, such as EventBridge
+     * Scheduler's and SNS's in 2026 records of their AssumeRole, whose session lasts STS's default hour ("By default,
+     * the value is set to 3600 seconds", AssumeRole API reference) and whose {@code requestParameters} have no
+     * {@code durationSeconds};
      * {@code responseElements} are the credentials, without their secret, the assumed role user and the token's
      * size; {@code additionalEventData} holds the {@code ExtendedRequestId} of a Regional endpoint alone; the role is
      * the record's {@code resources}; and the record carries a {@code sharedEventID}. The credentials' expiration is

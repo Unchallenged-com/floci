@@ -87,6 +87,15 @@ public class LogsCloudTrailEvents implements CloudTrailEventSource {
         return response;
     }
 
+    /**
+     * Records {@code action}, a call another service made in process with {@code request}, answered with
+     * {@code answer} or refused with {@code error}; within {@link io.floci.aws.core.common.RequestScopes#runOnBehalf}
+     * it is the call of the session the scope carries, invoked by the scope's service.
+     */
+    public void recordInProcess(String action, JsonNode request, String region, Object answer, AwsException error) {
+        record(action, request, region, null, error == null ? Response.ok(answer).build() : null, error);
+    }
+
     private void record(String action, JsonNode request, String region, String authorization, Response response,
                         AwsException error) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);

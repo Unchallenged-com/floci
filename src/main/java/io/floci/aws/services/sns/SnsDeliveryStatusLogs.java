@@ -8,7 +8,9 @@ import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudwatch.logs.CloudWatchLogsService;
+import io.floci.aws.services.cloudwatch.logs.LogsCloudTrailEvents;
 import io.floci.aws.services.iam.ServiceRoleAuthorizer;
+import io.floci.aws.services.iam.ServiceRoleSessions;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
@@ -36,6 +38,10 @@ import java.util.regex.Pattern;
  * stream when they are missing and puts the record, and a role that may not do so, or that does not trust SNS, gets
  * nothing written. The {@code sqs}, {@code lambda}, {@code firehose}, {@code http} and {@code https} protocols are
  * logged, {@code http} and {@code https} with the {@code HTTP} attributes.
+ *
+ * <p>Each write is made with a session of the role SNS assumes for it, named {@code AWS-SNS}, and CloudTrail records
+ * SNS's {@code AssumeRole} and the session's {@code CreateLogGroup} and {@code CreateLogStream}, invoked by SNS, as
+ * 2026 records of a topic's delivery status logging show them; {@code PutLogEvents} is not a management event.
  */
 @ApplicationScoped
 public class SnsDeliveryStatusLogs {
@@ -55,6 +61,9 @@ public class SnsDeliveryStatusLogs {
     private static final Pattern SAMPLE_RATE_ATTRIBUTE =
             Pattern.compile("(?:Application|HTTP|Firehose|Lambda|SQS)SuccessFeedbackSampleRate");
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,9}");
+    private static final String SNS = ServicePrincipals.of("sns");
+    /** The name of the session SNS writes delivery status logs with, as 2026 records name it. */
+    static final String SESSION_NAME = "AWS-SNS";
 
     /**
      * One delivery attempt of a published message, or of an HTTP subscription confirmation, to a subscription, and
@@ -69,22 +78,28 @@ public class SnsDeliveryStatusLogs {
     private final boolean enabled;
     private final CloudWatchLogsService logs;
     private final ServiceRoleAuthorizer roles;
+    private final ServiceRoleSessions sessions;
+    private final LogsCloudTrailEvents logsCloudTrailEvents;
     private final SecureRandom random = new SecureRandom();
 
     @Inject
-    public SnsDeliveryStatusLogs(EmulatorConfig config, CloudWatchLogsService logs, ServiceRoleAuthorizer roles) {
-        this(config.services().cloudwatchlogs().enabled(), logs, roles);
+    public SnsDeliveryStatusLogs(EmulatorConfig config, CloudWatchLogsService logs, ServiceRoleAuthorizer roles,
+                                 ServiceRoleSessions sessions, LogsCloudTrailEvents logsCloudTrailEvents) {
+        this(config.services().cloudwatchlogs().enabled(), logs, roles, sessions, logsCloudTrailEvents);
     }
 
-    SnsDeliveryStatusLogs(boolean enabled, CloudWatchLogsService logs, ServiceRoleAuthorizer roles) {
+    SnsDeliveryStatusLogs(boolean enabled, CloudWatchLogsService logs, ServiceRoleAuthorizer roles,
+                          ServiceRoleSessions sessions, LogsCloudTrailEvents logsCloudTrailEvents) {
         this.enabled = enabled;
         this.logs = logs;
         this.roles = roles;
+        this.sessions = sessions;
+        this.logsCloudTrailEvents = logsCloudTrailEvents;
     }
 
     /** Logs nothing: for a service built without CDI. */
     public static SnsDeliveryStatusLogs disabled() {
-        return new SnsDeliveryStatusLogs(false, null, null);
+        return new SnsDeliveryStatusLogs(false, null, null, null, null);
     }
 
     /** What the record of an HTTP or HTTPS delivery gives as the endpoint's answer: its status code's reason phrase. */
@@ -153,46 +168,74 @@ public class SnsDeliveryStatusLogs {
                 .toString();
         String streamArn = groupArn + ":log-stream:" + stream;
         String message = record(delivery).toString();
-        RequestScopes.runAs(topic.accountId(), topic.region(), () -> {
-            if (!logs.logGroupExists(group, topic.region())) {
-                if (refused(roleArn, delivery, "logs:CreateLogGroup", groupArn)) {
-                    return;
-                }
-                ignoreExisting(() -> logs.createLogGroup(group, null, null, topic.region()));
-            }
-            boolean streamExists = logs.describeLogStreams(group, stream, topic.region()).stream()
-                    .anyMatch(existing -> stream.equals(existing.getLogStreamName()));
-            if (!streamExists) {
-                if (refused(roleArn, delivery, "logs:CreateLogStream", streamArn)) {
-                    return;
-                }
-                ignoreExisting(() -> logs.createLogStream(group, stream, topic.region()));
-            }
-            if (refused(roleArn, delivery, "logs:PutLogEvents", streamArn)) {
-                return;
-            }
-            logs.putLogEvents(group, stream, List.of(Map.of("timestamp", Instant.now().toEpochMilli(),
-                    "message", message)), topic.region());
-        });
+        if (refused(roleArn, delivery, List.of())) {
+            return;
+        }
+        Optional<ServiceRoleSessions.Session> session = sessions == null ? Optional.empty()
+                : sessions.assumeForDefaultDuration(SNS, roleArn, topic.accountId(), SESSION_NAME, topic.region());
+        try {
+            RequestScopes.runOnBehalf(topic.accountId(), topic.region(),
+                    session.map(ServiceRoleSessions.Session::caller).orElse(null), () -> {
+                        if (!logs.logGroupExists(group, topic.region())) {
+                            if (refused(roleArn, delivery, "logs:CreateLogGroup", groupArn)) {
+                                return;
+                            }
+                            created(session.isPresent(), "CreateLogGroup", topic.region(),
+                                    JsonNodeFactory.instance.objectNode().put("logGroupName", group),
+                                    () -> logs.createLogGroup(group, null, null, topic.region()));
+                        }
+                        boolean streamExists = logs.describeLogStreams(group, stream, topic.region()).stream()
+                                .anyMatch(existing -> stream.equals(existing.getLogStreamName()));
+                        if (!streamExists) {
+                            if (refused(roleArn, delivery, "logs:CreateLogStream", streamArn)) {
+                                return;
+                            }
+                            created(session.isPresent(), "CreateLogStream", topic.region(),
+                                    JsonNodeFactory.instance.objectNode().put("logGroupName", group)
+                                            .put("logStreamName", stream),
+                                    () -> logs.createLogStream(group, stream, topic.region()));
+                        }
+                        if (refused(roleArn, delivery, "logs:PutLogEvents", streamArn)) {
+                            return;
+                        }
+                        logs.putLogEvents(group, stream, List.of(Map.of("timestamp", Instant.now().toEpochMilli(),
+                                "message", message)), topic.region());
+                    });
+        } finally {
+            session.ifPresent(sessions::close);
+        }
     }
 
-    private boolean refused(String roleArn, Delivery delivery, String action, String resourceArn) {
-        AwsArnUtils.Arn topic = AwsArnUtils.parse(delivery.topicArn());
-        Optional<String> refusal = roles.refusal(roleArn, topic.accountId(), ServicePrincipals.of("sns"),
-                delivery.topicArn(), List.of(new ServiceRoleAuthorizer.Permission(action, resourceArn)));
-        refusal.ifPresent(reason -> LOG.infov("Topic {0} logs no delivery status: {1}", delivery.topicArn(),
-                reason));
-        return refusal.isPresent();
-    }
-
-    private static void ignoreExisting(Runnable create) {
+    /**
+     * Runs {@code create}, the {@code action} SNS makes with {@code request}, and records it in CloudTrail when it is
+     * made with a session of the feedback role; a log group or stream another write created meanwhile is left as is,
+     * and its call is not recorded.
+     */
+    private void created(boolean recorded, String action, String region, ObjectNode request, Runnable create) {
         try {
             create.run();
         } catch (AwsException e) {
             if (!"ResourceAlreadyExistsException".equals(e.getErrorCode())) {
                 throw e;
             }
+            return;
         }
+        if (recorded && logsCloudTrailEvents != null) {
+            logsCloudTrailEvents.recordInProcess(action, request, region, null, null);
+        }
+    }
+
+    private boolean refused(String roleArn, Delivery delivery, String action, String resourceArn) {
+        return refused(roleArn, delivery, List.of(new ServiceRoleAuthorizer.Permission(action, resourceArn)));
+    }
+
+    /** Whether SNS may not use {@code roleArn}, or the role may not do what {@code permissions} name. */
+    private boolean refused(String roleArn, Delivery delivery, List<ServiceRoleAuthorizer.Permission> permissions) {
+        AwsArnUtils.Arn topic = AwsArnUtils.parse(delivery.topicArn());
+        Optional<String> refusal = roles.refusal(roleArn, topic.accountId(), SNS, delivery.topicArn(), permissions);
+        refusal.ifPresent(reason -> LOG.infov("Topic {0} logs no delivery status: {1}", delivery.topicArn(),
+                reason));
+        return refusal.isPresent();
     }
 
     private static ObjectNode record(Delivery delivery) {

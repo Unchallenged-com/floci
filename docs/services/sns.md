@@ -285,10 +285,12 @@ For `http` and `https`, every attempt the endpoint answers is logged, the `Subsc
 SNS writes the logs as the feedback role. Under IAM enforcement (`FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`),
 the role must trust `sns.amazonaws.com` and be allowed `logs:CreateLogGroup` and `logs:CreateLogStream` when the
 log group or stream is missing, and `logs:PutLogEvents`; otherwise nothing is written, and the delivery itself is
-not affected. Floci writes the record when the delivery ends, rather than after AWS's batching delay, into one log
-stream per log group, named with a UUID. An `http`/`https` attempt that gets no answer (connection refused,
-timeout) is not logged, a status code without a standard reason phrase gives an empty `providerResponse`, and
-platform application endpoints are not logged.
+not affected. Each record is written with a session of the role named `AWS-SNS`, and CloudTrail records SNS's
+`AssumeRole` of it and its `CreateLogGroup` and `CreateLogStream`, invoked by `sns.amazonaws.com`
+([CloudTrail](cloudtrail.md#calls-a-service-makes-with-a-role-it-assumes)). Floci writes the record when the delivery
+ends, rather than after AWS's batching delay, into one log stream per log group, named with a UUID. An `http`/`https`
+attempt that gets no answer (connection refused, timeout) is not logged, a status code without a standard reason
+phrase gives an empty `providerResponse`, and platform application endpoints are not logged.
 
 ## HTTP and HTTPS endpoint addresses
 
