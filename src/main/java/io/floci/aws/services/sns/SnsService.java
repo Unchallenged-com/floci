@@ -863,6 +863,7 @@ public class SnsService implements Resettable, ResourceProvider {
         if ("Policy".equals(attributeName)) {
             requireSnsPolicyActions(attributeValue);
         }
+        statusLogs.requireValidAttribute(topicArn, attributeName, attributeValue);
         topic.getAttributes().put(attributeName, attributeValue);
         topicStore.put(key, topic);
     }

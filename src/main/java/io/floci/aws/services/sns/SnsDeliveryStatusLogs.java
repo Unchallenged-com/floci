@@ -1,6 +1,7 @@
 package io.floci.aws.services.sns;
 
 import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.core.common.AwsArnShapes;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.Digests;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * A topic's delivery status logs. With a {@code <protocol>SuccessFeedbackRoleArn}, the share of successful
@@ -47,6 +49,11 @@ public class SnsDeliveryStatusLogs {
     private static final Map<String, String> ATTRIBUTE_PREFIXES = Map.of(
             "sqs", "SQS", "lambda", "Lambda", "firehose", "Firehose");
     private static final int FULL_SAMPLE = 100;
+    private static final Pattern ROLE_ATTRIBUTE =
+            Pattern.compile("(?:Application|HTTP|Firehose|Lambda|SQS)(?:Success|Failure)FeedbackRoleArn");
+    private static final Pattern SAMPLE_RATE_ATTRIBUTE =
+            Pattern.compile("(?:Application|HTTP|Firehose|Lambda|SQS)SuccessFeedbackSampleRate");
+    private static final Pattern DIGITS = Pattern.compile("[0-9]{1,9}");
 
     /** One delivery of a published message to a subscription, and the endpoint's answer. */
     record Delivery(String topicArn, String protocol, String destination, String redrivePolicy, String message,
@@ -195,5 +202,41 @@ public class SnsDeliveryStatusLogs {
         details.put("statusCode", delivery.statusCode());
         record.put("status", delivery.succeeded() ? "SUCCESS" : "FAILURE");
         return record;
+    }
+
+    /**
+     * Refuses a topic's delivery status attribute SNS cannot use, as SetTopicAttributes does on AWS: a
+     * {@code <ENDPOINT>SuccessFeedbackSampleRate} that is not an integer from 0 to 100, and a
+     * {@code <ENDPOINT>SuccessFeedbackRoleArn} or {@code <ENDPOINT>FailureFeedbackRoleArn} that is not an IAM role
+     * ARN or, under IAM enforcement, names a role of the topic's account that does not trust SNS. An empty role
+     * clears it. Any other attribute is left alone.
+     */
+    void requireValidAttribute(String topicArn, String name, String value) {
+        if (SAMPLE_RATE_ATTRIBUTE.matcher(name).matches() && !sampleRate(value)) {
+            String given = value == null || value.isEmpty() ? "" : value + " ";
+            throw new AwsException("InvalidParameter", "Invalid parameter: " + name + ": " + given
+                    + "value provided is not an integer between 0-100", 400);
+        }
+        if (ROLE_ATTRIBUTE.matcher(name).matches() && value != null && !value.isEmpty() && !role(topicArn, value)) {
+            throw new AwsException("InvalidParameter", "Invalid parameter: " + name + ": " + value
+                    + " is not a valid role to allow SNS to write to Cloudwatch Logs", 400);
+        }
+    }
+
+    private static boolean sampleRate(String value) {
+        return value != null && DIGITS.matcher(value).matches() && Integer.parseInt(value) <= FULL_SAMPLE;
+    }
+
+    private boolean role(String topicArn, String roleArn) {
+        if (!AwsArnUtils.isArn(roleArn) || AwsArnShapes.roleName(AwsArnUtils.parse(roleArn)).isEmpty()) {
+            return false;
+        }
+        if (roles == null) {
+            return true;
+        }
+        Optional<String> refusal = roles.refusal(roleArn, AwsArnUtils.parse(topicArn).accountId(),
+                ServicePrincipals.of("sns"), topicArn, List.of());
+        refusal.ifPresent(reason -> LOG.infov("Topic {0} refuses its delivery status role: {1}", topicArn, reason));
+        return refusal.isEmpty();
     }
 }

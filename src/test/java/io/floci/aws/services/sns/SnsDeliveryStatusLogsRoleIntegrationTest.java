@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.cloudwatchlogs.CloudWatchLogsClient;
 import software.amazon.awssdk.services.cloudwatchlogs.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.iam.IamClient;
 import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.InvalidParameterException;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 
@@ -22,11 +23,13 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Under IAM enforcement, SNS writes a topic's delivery status logs as its feedback role: a role that trusts SNS and
- * may create the log group and stream and put events gets the record, and a role that may not write, or that does
- * not trust SNS, gets none, while the delivery itself goes on.
+ * may create the log group and stream and put events gets the record, and a role that may not write, or that no
+ * longer trusts SNS, gets none, while the delivery itself goes on. SetTopicAttributes refuses a role that does not
+ * trust SNS.
  */
 @QuarkusTest
 @TestProfile(IamEnforcementProfile.class)
@@ -90,14 +93,32 @@ class SnsDeliveryStatusLogsRoleIntegrationTest {
     }
 
     @Test
-    void aRoleThatDoesNotTrustSnsWritesNothing() {
+    void aRoleThatNoLongerTrustsSnsWritesNothing() {
         String name = "status-role-untrusted-" + suffix();
-        String queueUrl = deliverTo(name, role(name, OTHER_TRUST, "Allow"));
+        String queueUrl = deliverTo(name, role(name, SNS_TRUST, "Allow"));
+        iam.updateAssumeRolePolicy(request -> request.roleName(name).policyDocument(OTHER_TRUST));
 
         sns.publish(request -> request.topicArn(topicArn(name)).message("not logged"));
 
         assertEquals(1, sqs.receiveMessage(request -> request.queueUrl(queueUrl)).messages().size());
         assertFalse(logGroupExists(group(name)));
+    }
+
+    @Test
+    void aRoleThatDoesNotTrustSnsIsRefused() {
+        String name = "status-role-refused-" + suffix();
+        String roleArn = role(name, OTHER_TRUST, "Allow");
+        String topicArn = sns.createTopic(request -> request.name(name)).topicArn();
+
+        InvalidParameterException refused = assertThrows(InvalidParameterException.class,
+                () -> sns.setTopicAttributes(request -> request.topicArn(topicArn)
+                        .attributeName("SQSSuccessFeedbackRoleArn").attributeValue(roleArn)));
+
+        assertEquals("Invalid parameter: SQSSuccessFeedbackRoleArn: " + roleArn
+                + " is not a valid role to allow SNS to write to Cloudwatch Logs",
+                refused.awsErrorDetails().errorMessage());
+        assertFalse(sns.getTopicAttributes(request -> request.topicArn(topicArn)).attributes()
+                .containsKey("SQSSuccessFeedbackRoleArn"));
     }
 
     /** A topic with an SQS subscription whose successful deliveries are logged as {@code roleArn}. */
