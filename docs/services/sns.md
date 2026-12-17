@@ -240,6 +240,37 @@ aws sns set-subscription-attributes --subscription-arn "$SUB_ARN" \
   --endpoint-url http://localhost:4566
 ```
 
+## Delivery status logs
+
+Floci writes a topic's delivery status logs to CloudWatch Logs for `sqs`, `lambda` and `firehose`
+subscriptions, as AWS describes:
+
+- With `<protocol>SuccessFeedbackRoleArn` set (`SQS`, `Lambda`, `Firehose`), a delivery the endpoint took is
+  logged to `sns/<region>/<account-id>/<topic-name>`, for the percentage of deliveries
+  `<protocol>SuccessFeedbackSampleRate` gives; every one when it is not set, none at `0`.
+- With `<protocol>FailureFeedbackRoleArn` set, every failed delivery is logged to
+  `sns/<region>/<account-id>/<topic-name>/Failure`.
+
+Each record is one JSON log event:
+
+```json
+{"notification":{"messageMD5Sum":"4c08a35e6422b740450b3dcc38b6b4a4","messageId":"11ba3db4-7745-52a6-b225-5e989aa4e230","topicArn":"arn:aws:sns:us-east-1:000000000000:orders","timestamp":"2026-09-22 20:57:05.689"},"delivery":{"deliveryId":"255acce6-b651-53ce-8e65-afca5bb0242b","destination":"arn:aws:sqs:us-east-1:000000000000:orders","providerResponse":"{\"sqsRequestId\":\"96ab2967-85da-5aff-8ef0-4a4b683b0d5a\",\"sqsMessageId\":\"3b3fe4db-957b-4296-a36b-373521461d2c\"}","dwellTimeMs":41,"statusCode":200},"status":"SUCCESS"}
+```
+
+- `messageMD5Sum` is the MD5 of the published message, `timestamp` the publish time, and `dwellTimeMs` the time
+  from the publish to the end of the delivery.
+- `delivery.redrivePolicy` is the subscription's `RedrivePolicy`, when it has one.
+- `providerResponse` is the endpoint's answer: `sqsRequestId` and `sqsMessageId` with status `200` for SQS,
+  `lambdaRequestId` with `202` for Lambda, `firehoseRequestId` with `200` for Firehose. A refusal gives the
+  endpoint's `ErrorCode` and `ErrorMessage`, `Unrecoverable` as the SQS or Lambda request ID, and the refusal's
+  status code; Firehose gives its status code as `ErrorCode`.
+
+SNS writes the logs as the feedback role. Under IAM enforcement (`FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`),
+the role must trust `sns.amazonaws.com` and be allowed `logs:CreateLogGroup` and `logs:CreateLogStream` when the
+log group or stream is missing, and `logs:PutLogEvents`; otherwise nothing is written, and the delivery itself is
+not affected. Floci writes the record when the delivery ends, rather than after AWS's batching delay, into one log
+stream per log group, named with a UUID. `http`/`https` and platform application endpoints are not logged.
+
 ## HTTP and HTTPS endpoint addresses
 
 Floci posts the `SubscriptionConfirmation` and every notification to a subscribed `http`/`https`

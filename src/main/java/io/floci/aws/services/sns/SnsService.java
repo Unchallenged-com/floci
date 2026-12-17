@@ -26,6 +26,7 @@ import io.floci.aws.services.firehose.model.Record;
 import io.floci.aws.services.iam.PolicyDocument;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.lambda.model.InvocationType;
+import io.floci.aws.services.lambda.model.InvokeResult;
 import io.floci.aws.services.sns.model.PlatformApplication;
 import io.floci.aws.services.sns.model.PlatformEndpoint;
 import io.floci.aws.services.sns.model.PushNotification;
@@ -34,6 +35,7 @@ import io.floci.aws.services.sns.model.SmsSandboxPhoneNumber;
 import io.floci.aws.services.sns.model.Subscription;
 import io.floci.aws.services.sns.model.Topic;
 import io.floci.aws.services.sqs.SqsService;
+import io.floci.aws.services.sqs.model.Message;
 import io.floci.aws.services.sqs.model.MessageAttributeValue;
 import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
@@ -88,6 +90,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -157,6 +160,9 @@ public class SnsService implements Resettable, ResourceProvider {
      * client-side error is not retried.
      */
     private static final int SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS = 3;
+    /** The status codes SNS's delivery status logs give for a delivery the endpoint took. */
+    private static final int OK = 200;
+    private static final int ACCEPTED_ASYNC_INVOKE = 202;
     private static final String SUBSCRIPTION_REDRIVE_POLICY = "RedrivePolicy";
     /** Default value of the {@code MaximumMessageSize} topic attribute, and the ceiling below
      *  which a topic carries no subscription restrictions. AWS raised the maximum to 1 MiB in
@@ -217,6 +223,7 @@ public class SnsService implements Resettable, ResourceProvider {
     private final Map<String, Instant> fifoDeduplicationCache = new ConcurrentHashMap<>();
     private final RetryScheduler retryScheduler;
     private final SnsMetrics metrics;
+    private final SnsDeliveryStatusLogs statusLogs;
     // HTTP and HTTPS retries waiting on the scheduler, bounded so a failing endpoint cannot pile them up.
     private final Set<PendingRetry> pendingRetries = ConcurrentHashMap.newKeySet();
     // Bumped by reset: a delivery started before it is dropped instead of posted, retried or dead-lettered.
@@ -228,7 +235,7 @@ public class SnsService implements Resettable, ResourceProvider {
                       RegionResolver regionResolver, SqsService sqsService,
                       LambdaService lambdaService, FirehoseService firehoseService,
                       ObjectMapper objectMapper, SnsMessageSigner messageSigner,
-                      SnsMetrics metrics) {
+                      SnsMetrics metrics, SnsDeliveryStatusLogs statusLogs) {
         this(
                 storageFactory.create("sns", "sns-topics.json",
                         new TypeReference<Map<String, Topic>>() {
@@ -260,7 +267,8 @@ public class SnsService implements Resettable, ResourceProvider {
                 messageSigner,
                 ContainerCaBundle.sslContext(config).orElse(null),
                 RetryScheduler.daemon(),
-                metrics
+                metrics,
+                statusLogs
         );
     }
 
@@ -319,6 +327,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.messageSigner = SnsMessageSigner.inMemory(baseUrl);
         this.retryScheduler = RetryScheduler.daemon();
         this.metrics = SnsMetrics.disabled();
+        this.statusLogs = SnsDeliveryStatusLogs.disabled();
     }
 
     SnsService(StorageBackend<String, Topic> topicStore,
@@ -386,7 +395,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, smsSandboxStore, regionResolver, sqsService, lambdaService,
                 firehoseService, baseUrl, objectMapper, messageSigner, null, RetryScheduler.daemon(),
-                SnsMetrics.disabled());
+                SnsMetrics.disabled(), SnsDeliveryStatusLogs.disabled());
     }
 
     /** Package-private constructor for testing with a scheduler that need not wait out real retry delays. */
@@ -403,7 +412,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this(topicStore, subscriptionStore, platformAppStore, platformEndpointStore, smsStore,
                 smsAttributesStore, new InMemoryStorage<>(), regionResolver, sqsService, lambdaService,
                 firehoseService, baseUrl, objectMapper, messageSigner, null, retryScheduler,
-                SnsMetrics.disabled());
+                SnsMetrics.disabled(), SnsDeliveryStatusLogs.disabled());
     }
 
     private SnsService(StorageBackend<String, Topic> topicStore,
@@ -417,7 +426,7 @@ public class SnsService implements Resettable, ResourceProvider {
                        LambdaService lambdaService, FirehoseService firehoseService,
                        String baseUrl, ObjectMapper objectMapper, SnsMessageSigner messageSigner,
                        SSLContext sslContext, RetryScheduler retryScheduler,
-                       SnsMetrics metrics) {
+                       SnsMetrics metrics, SnsDeliveryStatusLogs statusLogs) {
         this.topicStore = topicStore;
         this.subscriptionStore = subscriptionStore;
         this.platformAppStore = platformAppStore;
@@ -435,6 +444,7 @@ public class SnsService implements Resettable, ResourceProvider {
         this.messageSigner = messageSigner;
         this.retryScheduler = retryScheduler;
         this.metrics = metrics;
+        this.statusLogs = statusLogs;
     }
 
     // The client HTTP and HTTPS subscriptions are posted to. Pin to HTTP/1.1 like AWS SNS: the default
@@ -3048,14 +3058,19 @@ public class SnsService implements Resettable, ResourceProvider {
                             ? toSqsMessageAttributes(messageAttributes)
                             : Collections.emptyMap();
                     deliverToSqsSubscription(sub, queueUrl, body, messageId, messageGroupId,
-                            messageDeduplicationId, sqsAttributes, region, rawDelivery);
+                            messageDeduplicationId, sqsAttributes, region, rawDelivery,
+                            status -> logDeliveryStatus(sub, message, notification, topicArn, status));
                 }
                 case "lambda" -> {
                     String region = extractRegionFromArn(sub.getEndpoint());
                     String eventJson = buildSnsLambdaEvent(topicArn, notification, protocolMessage,
                             subject, messageAttributes, sub.getSubscriptionArn());
-                    lambdaService.invoke(region, sub.getEndpoint(), eventJson.getBytes(), InvocationType.Event);
+                    InvokeResult invoked = lambdaService.invoke(region, sub.getEndpoint(), eventJson.getBytes(),
+                            InvocationType.Event);
                     metrics.delivered(sub.getTopicArn());
+                    logDeliveryStatus(sub, message, notification, topicArn, new DeliveryStatus(true,
+                            SnsDeliveryStatusLogs.accepted("lambdaRequestId",
+                                    invoked == null ? null : invoked.getRequestId()), ACCEPTED_ASYNC_INVOKE));
                     LOG.debugv("Delivered SNS message to Lambda: {0}", sub.getEndpoint());
                 }
                 case "http", "https" -> {
@@ -3155,6 +3170,8 @@ public class SnsService implements Resettable, ResourceProvider {
                     byte[] data = body.getBytes(StandardCharsets.UTF_8);
                     firehoseService.putRecord(accountId, region, streamName, new Record(data));
                     metrics.delivered(sub.getTopicArn());
+                    logDeliveryStatus(sub, message, notification, topicArn, new DeliveryStatus(true,
+                            SnsDeliveryStatusLogs.accepted("firehoseRequestId", UUID.randomUUID().toString()), OK));
                     LOG.debugv("Delivered SNS message to Firehose: {0} ({1}) raw={2}", sub.getEndpoint(), streamName, rawDelivery);
                 }
                 case "email", "email-json" -> LOG.infov("SNS email delivery (stub): to={0}, subject={1}, message={2}",
@@ -3173,6 +3190,9 @@ public class SnsService implements Resettable, ResourceProvider {
             // with room to spare; a queue configured with a smaller MaximumMessageSize crosses
             // the limit more easily. Either way the message is dropped here.
             metrics.failed(sub.getTopicArn());
+            if (e instanceof AwsException refusal) {
+                logDeliveryStatus(sub, message, notification, topicArn, DeliveryStatus.refused(sub, refusal));
+            }
             LOG.warnv("Failed to deliver SNS message to {0}: {1}", sub.getEndpoint(), e.getMessage());
         }
     }
@@ -3180,15 +3200,18 @@ public class SnsService implements Resettable, ResourceProvider {
     private void deliverToSqsSubscription(Subscription sub, String queueUrl, String body, String messageId,
                                           String messageGroupId, String messageDeduplicationId,
                                           Map<String, MessageAttributeValue> sqsAttributes,
-                                          String region, boolean rawDelivery) {
+                                          String region, boolean rawDelivery, Consumer<DeliveryStatus> status) {
         RuntimeException deliveryFailure = null;
         int attempt = 0;
         while (attempt < SQS_SUBSCRIPTION_DELIVERY_ATTEMPTS) {
             attempt++;
             try {
-                sqsService.sendMessage(queueUrl, body, null, messageGroupId,
+                Message sent = sqsService.sendMessage(queueUrl, body, null, messageGroupId,
                         messageDeduplicationId, sqsAttributes, null, ServicePrincipals.of("sns"), region);
                 metrics.delivered(sub.getTopicArn());
+                status.accept(new DeliveryStatus(true, SnsDeliveryStatusLogs
+                        .accepted("sqsRequestId", UUID.randomUUID().toString())
+                        .put("sqsMessageId", sent.getMessageId()), OK));
                 LOG.debugv("Delivered SNS message to SQS: {0} ({1}) raw={2}",
                         sub.getEndpoint(), queueUrl, rawDelivery);
                 return;
@@ -3201,6 +3224,9 @@ public class SnsService implements Resettable, ResourceProvider {
         }
 
         metrics.failed(sub.getTopicArn());
+        if (deliveryFailure instanceof AwsException refusal) {
+            status.accept(DeliveryStatus.refused(sub, refusal));
+        }
         String failure = deliveryFailure == null ? "unknown failure" : deliveryFailure.getMessage();
         String what = attempt + (attempt == 1 ? " attempt" : " attempts");
         if (!sendToSubscriptionDeadLetterQueue(sub, body, messageId, messageGroupId, messageDeduplicationId,
@@ -3280,6 +3306,27 @@ public class SnsService implements Resettable, ResourceProvider {
                     subscriptionArn, e.getMessage());
             return null;
         }
+    }
+
+    /** What an endpoint answered to one delivery: whether it took it, and its answer and status code. */
+    private record DeliveryStatus(boolean succeeded, ObjectNode providerResponse, int statusCode) {
+
+        static DeliveryStatus refused(Subscription sub, AwsException refusal) {
+            return new DeliveryStatus(false, SnsDeliveryStatusLogs.refused(sub.getProtocol(), refusal),
+                    refusal.getHttpStatus());
+        }
+    }
+
+    /** Logs one delivery of a published message in its topic's delivery status logs, when the topic asks for it. */
+    private void logDeliveryStatus(Subscription sub, String message, Notification notification, String topicArn,
+                                   DeliveryStatus status) {
+        String region = extractRegionFromArn(topicArn);
+        Map<String, String> attributes = region == null ? null : topicStore.get(topicKey(region, topicArn))
+                .map(Topic::getAttributes).orElse(null);
+        statusLogs.log(attributes, new SnsDeliveryStatusLogs.Delivery(topicArn, sub.getProtocol(),
+                sub.getEndpoint(), sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY), message,
+                notification.messageId(), Instant.parse(notification.timestamp()), status.succeeded(),
+                status.providerResponse(), status.statusCode()));
     }
 
     private String buildSnsLambdaEvent(String topicArn, Notification notification, String message,
