@@ -598,8 +598,9 @@ delivers metrics to the Firehose delivery stream a metric stream names.
 SQS publishes its queue metrics under `AWS/SQS` once a minute; see
 [SQS CloudWatch Metrics](sqs.md#cloudwatch-metrics). EMR publishes its cluster metrics under
 `AWS/ElasticMapReduce` every five minutes; see [EMR CloudWatch metrics](emr.md#cloudwatch-metrics).
-EventBridge V2 publishes its subscriber metrics under `AWS/EventsV2` once a minute; see
-[EventBridge V2 subscriber metrics](eventbridgev2.md#subscriber-metrics).
+EventBridge V2 publishes its subscriber and publish metrics under `AWS/EventsV2` once a minute; see
+[EventBridge V2 subscriber metrics](eventbridgev2.md#subscriber-metrics) and
+[publish metrics](eventbridgev2.md#publish-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite

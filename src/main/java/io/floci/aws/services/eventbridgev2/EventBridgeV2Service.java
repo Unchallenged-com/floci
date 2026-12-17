@@ -1009,6 +1009,10 @@ public class EventBridgeV2Service implements Resettable {
      * refused on its own.
      */
     public List<PutEventsResult> putEvents(JsonNode request, String region) {
+        return countedPublishCall(request, region, () -> publishEntries(request, region));
+    }
+
+    private List<PutEventsResult> publishEntries(JsonNode request, String region) {
         JsonNode entries = request.path("Entries");
         for (JsonNode entry : entries) {
             if (entry.isObject() && entry.hasNonNull("Time") && !entry.get("Time").isNumber()) {
@@ -1045,6 +1049,11 @@ public class EventBridgeV2Service implements Resettable {
 
     /** Publishes each entry's JSON or bytes as an event of its own shape. An invalid entry is refused on its own. */
     public List<PutEventsResult> putRawEvents(JsonNode request, String region, RawEvents.OpenFormat openFormat) {
+        return countedPublishCall(request, region, () -> publishRawEntries(request, region, openFormat));
+    }
+
+    private List<PutEventsResult> publishRawEntries(JsonNode request, String region,
+                                                    RawEvents.OpenFormat openFormat) {
         EventBridgeV2RequestShapes.check("PutRawEvents", request);
         String eventBusArn = text(request, "EventBusArn");
         checkOwnBus(eventBusArn, region);
@@ -1078,6 +1087,33 @@ public class EventBridgeV2Service implements Resettable {
                     clock.instant(), UUID.randomUUID().toString(), sequenceNumber)));
         }
         return publish(eventBusArn, region, drafts);
+    }
+
+    /**
+     * Makes a {@code PutEvents} or {@code PutRawEvents} call and counts it in the publish metrics of the bus it names,
+     * when that bus is one of the caller's in the endpoint's Region, whether the call returns its entries or an error.
+     */
+    private List<PutEventsResult> countedPublishCall(JsonNode request, String region,
+                                                     Supplier<List<PutEventsResult>> call) {
+        int entries = request.path("Entries").isArray() ? request.path("Entries").size() : 0;
+        List<PutEventsResult> results;
+        try {
+            results = call.get();
+        } catch (AwsException e) {
+            publishedTo(request, region).ifPresent(bus -> metrics.publishCall(bus, entries, null));
+            throw e;
+        }
+        int failedEntries = (int) results.stream().filter(result -> result.errorCode() != null).count();
+        publishedTo(request, region).ifPresent(bus -> metrics.publishCall(bus, entries, failedEntries));
+        return results;
+    }
+
+    private Optional<EventBusV2> publishedTo(JsonNode request, String region) {
+        JsonNode eventBusArn = request.get("EventBusArn");
+        if (eventBusArn == null || !eventBusArn.isString()) {
+            return Optional.empty();
+        }
+        return findEventBus(eventBusArn.stringValue(), region);
     }
 
     /** Publishes events a subscriber forwards from another bus, as {@code PutRawEvents} publishes its entries. */

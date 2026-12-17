@@ -7,6 +7,7 @@ import io.floci.aws.services.cloudwatch.metrics.MinuteMetricsPublisher;
 import io.floci.aws.services.cloudwatch.metrics.model.Dimension;
 import io.floci.aws.services.cloudwatch.metrics.model.MetricDatum;
 import io.floci.aws.services.cloudwatch.metrics.model.VendedResource;
+import io.floci.aws.services.eventbridgev2.model.EventBusV2;
 import io.floci.aws.services.eventbridgev2.model.SubscriberV2;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
@@ -25,7 +26,8 @@ import java.util.Map;
  * The {@code AWS/EventsV2} subscriber metrics, as the EventBridge User Guide describes them, on the {@code EventBus}
  * and {@code Subscriber} dimensions, each the resource's name and generated ID (the last two segments of its ARN),
  * under the subscriber's account and Region. {@code EventsDelivered} also goes to the bus owner's account on
- * {@code EventBus} and {@code SubscriberAccount}. The shared minute publisher sends a minute's samples once it ends.
+ * {@code EventBus} and {@code SubscriberAccount}. A bus's publish metrics go to its owner on {@code EventBus}, the
+ * bus's name. The shared minute publisher sends a minute's samples once it ends.
  */
 @ApplicationScoped
 public class EventBridgeV2Metrics {
@@ -178,7 +180,7 @@ public class EventBridgeV2Metrics {
         Series series = new Series("EventsDelivered", COUNT, List.of(
                 new Dimension("EventBus", nameAndId(subscriber.getEventBusArn())),
                 new Dimension("SubscriberAccount", subscriberAccount)));
-        add(new Scope(bus.accountId(), bus.region()), series, events);
+        addOnes(new Scope(bus.accountId(), bus.region()), series, events);
     }
 
     /** An event whose transformer or universal-target {@code Input} expression failed. */
@@ -196,27 +198,53 @@ public class EventBridgeV2Metrics {
         count(subscriber, "EventsDropped", events);
     }
 
+    /**
+     * A {@code PutEvents} or {@code PutRawEvents} call to the bus, with its {@code entries}; {@code failedEntries} is
+     * the number of entries refused in the response of a call that returned 200, null for a call that returned an
+     * error. Every call puts a sample, 0 or not, in each metric but {@code PublishEventsFailedEntriesCount}, which
+     * only an accepted call has. Floci does not throttle, so no call is counted as throttled.
+     */
+    void publishCall(EventBusV2 bus, int entries, Integer failedEntries) {
+        if (!enabled) {
+            return;
+        }
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(bus.getArn());
+        Scope scope = new Scope(arn.accountId(), arn.region());
+        List<Dimension> dimensions = List.of(new Dimension("EventBus", bus.getName()));
+        boolean accepted = failedEntries != null;
+        add(scope, new Series("PublishEventsApproximateCallCount", COUNT, dimensions), 1);
+        add(scope, new Series("PublishEventsApproximateSuccessCallCount", COUNT, dimensions), accepted ? 1 : 0);
+        add(scope, new Series("PublishEventsApproximateFailedCallCount", COUNT, dimensions), accepted ? 0 : 1);
+        add(scope, new Series("PublishEventsApproximateThrottledCallCount", COUNT, dimensions), 0);
+        add(scope, new Series("PublishEventsEntryCount", COUNT, dimensions), entries);
+        if (accepted) {
+            add(scope, new Series("PublishEventsFailedEntriesCount", COUNT, dimensions), failedEntries);
+        }
+    }
+
     /** {@code events} samples of 1. */
     private void count(SubscriberV2 subscriber, String metricName, int events) {
         if (!enabled || events <= 0) {
             return;
         }
         Series series = new Series(metricName, COUNT, subscriberDimensions(subscriber));
-        add(scope(subscriber), series, events);
+        addOnes(scope(subscriber), series, events);
     }
 
     private void sample(SubscriberV2 subscriber, String metricName, String unit, double value) {
         if (!enabled) {
             return;
         }
-        Series series = new Series(metricName, unit, subscriberDimensions(subscriber));
-        synchronized (this) {
-            samples.computeIfAbsent(scope(subscriber), ignored -> new HashMap<>())
-                    .computeIfAbsent(series, ignored -> new Samples()).add(value);
-        }
+        add(scope(subscriber), new Series(metricName, unit, subscriberDimensions(subscriber)), value);
     }
 
-    private synchronized void add(Scope scope, Series series, int ones) {
+    /** One sample of {@code value}. */
+    private synchronized void add(Scope scope, Series series, double value) {
+        samples.computeIfAbsent(scope, ignored -> new HashMap<>())
+                .computeIfAbsent(series, ignored -> new Samples()).add(value);
+    }
+
+    private synchronized void addOnes(Scope scope, Series series, int ones) {
         Samples minute = samples.computeIfAbsent(scope, ignored -> new HashMap<>())
                 .computeIfAbsent(series, ignored -> new Samples());
         for (int i = 0; i < ones; i++) {
