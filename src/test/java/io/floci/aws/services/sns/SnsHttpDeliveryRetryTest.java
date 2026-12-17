@@ -152,13 +152,13 @@ class SnsHttpDeliveryRetryTest {
     }
 
     @Test
-    void clientErrorIsNotRetriedAndGoesToTheDeadLetterQueue() throws Exception {
+    void clientErrorIsNeitherRetriedNorDeadLettered() throws Exception {
         finalStatus = 400;
         String topicArn = topicWithConfirmedSubscription(hookUrl(), withRedrivePolicy(Map.of()), null);
 
         snsService.publish(topicArn, null, "rejected", null, REGION);
 
-        assertTrue(awaitDeadLetter().getBody().contains("rejected"));
+        assertNull(awaitDeadLetterOrNull(), "an answer SNS does not retry ends the delivery");
         assertEquals(1, attempts.get());
         assertTrue(scheduledDelays.isEmpty());
     }
@@ -292,6 +292,23 @@ class SnsHttpDeliveryRetryTest {
         Map<String, String> withDlq = new HashMap<>(attributes);
         withDlq.put("RedrivePolicy", "{\"deadLetterTargetArn\":\"" + DLQ_ARN + "\"}");
         return withDlq;
+    }
+
+    /** Waits for the first attempt, then gives a dead letter a second to arrive. */
+    private Message awaitDeadLetterOrNull() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (attempts.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        while (System.nanoTime() < deadline) {
+            Message message = receiveDeadLetter();
+            if (message != null) {
+                return message;
+            }
+            Thread.sleep(20);
+        }
+        return null;
     }
 
     private Message awaitDeadLetter() throws InterruptedException {

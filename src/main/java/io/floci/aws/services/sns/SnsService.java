@@ -3478,7 +3478,7 @@ public class SnsService implements Resettable, ResourceProvider {
                     .header("x-amz-sns-subscription-arn", "PendingConfirmation")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            postScreenedAsync(request, subscription.getEndpoint(), "Sent SubscriptionConfirmation");
+            postConfirmation(request, subscription.getEndpoint(), topicArn);
         } catch (Exception e) {
             LOG.warnv("Failed to send SubscriptionConfirmation to {0}: {1}", subscription.getEndpoint(), e.getMessage());
         }
@@ -3641,10 +3641,10 @@ public class SnsService implements Resettable, ResourceProvider {
 
     /**
      * Posts a notification and, as AWS does, retries a 5xx or 429 answer or a failure to reach the endpoint
-     * by the subscription's delivery policy. Any other answer is a permanent failure. A notification SNS
-     * gives up on goes to the subscription's dead-letter queue when it has one. A 2xx answer counts in the
-     * topic's {@code NumberOfNotificationsDelivered}, and every other outcome of an attempt in
-     * {@code NumberOfNotificationsFailed}.
+     * by the subscription's delivery policy. Any other answer, such as a 4xx or a 3xx, ends the delivery: it
+     * is not retried and, as on AWS, counts in the topic's {@code NumberOfNotificationsDelivered}. Every
+     * other attempt counts in {@code NumberOfNotificationsFailed}, and a notification SNS gives up on goes to
+     * the subscription's dead-letter queue when it has one.
      */
     private void postNotification(HttpDelivery delivery, int retriesDone) {
         String endpoint = delivery.subscription().getEndpoint();
@@ -3655,16 +3655,15 @@ public class SnsService implements Resettable, ResourceProvider {
                     }
                     try {
                         int status = failure == null ? response.statusCode() : 0;
-                        if (failure == null && status >= 200 && status < 300) {
+                        if (failure == null && !retried(status)) {
                             metrics.delivered(delivery.subscription().getTopicArn());
-                            LOG.debugv("Delivered SNS notification to {0}, status={1}", endpoint, status);
+                            logHttpResult("Delivered SNS notification", endpoint, status);
                             return;
                         }
                         // For HTTP and HTTPS, AWS counts every failed attempt, retries included.
                         metrics.failed(delivery.subscription().getTopicArn());
                         String reason = failure == null ? "status " + status : failure.getMessage();
-                        boolean retryable = failure != null || status >= 500 || status == 429;
-                        if (retryable && retriesDone < delivery.policy().numRetries()) {
+                        if (retriesDone < delivery.policy().numRetries()) {
                             Duration delay = delivery.policy().delayBeforeRetry(retriesDone + 1);
                             scheduleRetry(delivery, retriesDone + 1, delay);
                             LOG.debugv("SNS delivery to {0} failed ({1}); retry {2} of {3} in {4}",
@@ -3688,17 +3687,33 @@ public class SnsService implements Resettable, ResourceProvider {
                 });
     }
 
-    /** Screens the endpoint, then posts. Nothing here resolves a name, so nothing here blocks. */
-    private void postScreenedAsync(HttpRequest request, String endpoint, String what) {
+    /**
+     * Screens the endpoint, then posts the {@code SubscriptionConfirmation}. Nothing here resolves a name, so
+     * nothing here blocks. Like a notification, the confirmation counts in the topic's
+     * {@code NumberOfNotificationsDelivered} or {@code NumberOfNotificationsFailed}.
+     */
+    private void postConfirmation(HttpRequest request, String endpoint, String topicArn) {
         if (!deliverable(endpoint)) {
             return;
         }
         httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                .thenAccept(response -> logHttpResult(what, endpoint, response.statusCode()))
-                .exceptionally(ex -> {
-                    LOG.warnv("Failed to reach SNS endpoint {0}: {1}", endpoint, ex.getMessage());
-                    return null;
+                .whenComplete((response, failure) -> {
+                    if (failure == null && !retried(response.statusCode())) {
+                        metrics.delivered(topicArn);
+                    } else {
+                        metrics.failed(topicArn);
+                    }
+                    if (failure == null) {
+                        logHttpResult("Sent SubscriptionConfirmation", endpoint, response.statusCode());
+                    } else {
+                        LOG.warnv("Failed to reach SNS endpoint {0}: {1}", endpoint, failure.getMessage());
+                    }
                 });
+    }
+
+    /** Whether SNS retries an HTTP or HTTPS delivery the endpoint answered with this status code. */
+    private static boolean retried(int statusCode) {
+        return statusCode >= 500 || statusCode == 429;
     }
 
     /**

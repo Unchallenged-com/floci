@@ -173,9 +173,9 @@ policy; it does not reproduce AWS delivery retry timing or scale.
 
 Floci retries an `http`/`https` notification the way AWS does: a `5xx` or `429` answer, or an
 endpoint that cannot be reached (connection refused, timeout), is retried by the subscription's
-effective delivery policy, and any other answer, such as `400` or `404`, is a permanent failure
-that is not retried. Retries are scheduled, so a slow or failing endpoint never holds up `Publish`
-or other subscribers.
+effective delivery policy. Any other answer, such as `400`, `404` or `302`, ends the delivery: it is
+not retried, a redirect is not followed, and, as on AWS, it counts as delivered. Retries are
+scheduled, so a slow or failing endpoint never holds up `Publish` or other subscribers.
 
 The policy is the subscription's `DeliveryPolicy` `healthyRetryPolicy`, unless the topic's
 `DeliveryPolicy` sets `http.disableSubscriptionOverrides`, then the topic's
@@ -186,7 +186,7 @@ pre-backoff (`numMinDelayRetries`), backoff and post-backoff (`numMaxDelayRetrie
 function but not its formula, so the backoff delays between the two targets are close to AWS's,
 not identical, and Floci adds no jitter. Throttle and request policies are not applied.
 
-When a notification fails permanently or runs out of retries and the subscription has a
+When a notification runs out of retries and the subscription has a
 `RedrivePolicy` naming an SQS queue, Floci sends the notification body to that queue, as AWS does.
 Otherwise it is dropped with a warning in the log. The `SubscriptionConfirmation` is posted once.
 
@@ -194,11 +194,12 @@ SNS counts what happens to each notification in the topic's CloudWatch metrics, 
 
 | Metric | Counts |
 |---|---|
-| `NumberOfNotificationsDelivered` | A notification a subscription took: an SQS queue, a Lambda function, a Firehose stream or a platform endpoint that accepted it, or an `http`/`https` endpoint that answered `2xx` |
+| `NumberOfNotificationsDelivered` | A notification a subscription took: an SQS queue, a Lambda function, a Firehose stream or a platform endpoint that accepted it, or an `http`/`https` endpoint that answered with a status SNS does not retry |
 | `NumberOfNotificationsFailed` | For `http`/`https`, every failed attempt, retries included; for any other protocol, a notification SNS stopped trying to deliver |
 | `NumberOfNotificationsRedrivenToDlq` | A notification sent to a subscription's dead-letter queue, whatever the protocol |
 | `NumberOfNotificationsFailedToRedriveToDlq` | A notification the dead-letter queue refused (for example, because it does not exist) |
 
+For `http`/`https`, the `SubscriptionConfirmation` counts as well, delivered or failed by the same rule.
 A notification a subscription's filter policy rejects counts in none of them. Floci does not deliver `email`,
 `email-json` and `sms` notifications, so they count in none either. The metrics are published under `AWS/SNS`
 on the `TopicName` dimension, in the topic's account and Region, unit `Count`; the counts of a minute are
