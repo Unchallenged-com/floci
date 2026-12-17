@@ -452,6 +452,26 @@ class SigV4HeaderSignatureIntegrationTest {
     }
 
     @Test
+    @Order(14)
+    void cloudFrontRefusesASignatureInItsOwnErrorDocument() {
+        // As CloudFront answers its own errors: text/xml, an XML declaration, its namespace, and the RequestId beside
+        // the Error.
+        for (String accessKeyId : new String[]{"test", "AKIAUNKNOWNACCESSKEY"}) {
+            given()
+                .filter(AwsRequestSigner.signedAs(accessKeyId, "not-the-secret", "cloudfront"))
+            .when()
+                .get("/2020-05-31/distribution")
+            .then()
+                .statusCode(403)
+                .header("Content-Type", equalTo("text/xml"))
+                .body(startsWith("<?xml version=\"1.0\"?>\n"
+                        + "<ErrorResponse xmlns=\"http://cloudfront.amazonaws.com/doc/2020-05-31/\">"
+                        + "<Error><Type>Sender</Type><Code>"))
+                .body("ErrorResponse.RequestId", matchesPattern("[0-9a-f-]{36}"));
+        }
+    }
+
+    @Test
     @Order(15)
     void clientSuppliedOriginalContentTypeCannotStandInForTheSignedOne() throws Exception {
         // Signed over one Content-Type, sent with another plus Floci's internal header claiming the
