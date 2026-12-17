@@ -7,6 +7,7 @@ import io.floci.aws.services.cloudwatch.metrics.MinuteMetricsPublisher;
 import io.floci.aws.services.cloudwatch.metrics.model.Dimension;
 import io.floci.aws.services.cloudwatch.metrics.model.MetricDatum;
 import io.floci.aws.services.cloudwatch.metrics.model.VendedResource;
+import io.floci.aws.services.lambda.model.EventSourceMapping;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.annotation.Priority;
@@ -41,12 +42,19 @@ public class LambdaMetrics {
     static final String INVOCATIONS = "Invocations";
     static final String ERRORS = "Errors";
     static final String ASYNC_EVENTS_DROPPED = "AsyncEventsDropped";
+    static final String ON_FAILURE_DESTINATION_DELIVERED_EVENT_COUNT = "OnFailureDestinationDeliveredEventCount";
+    static final String DROPPED_EVENT_COUNT = "DroppedEventCount";
+    /** The {@code MetricsConfig} group an event source mapping names to get its event counts. */
+    static final String EVENT_COUNT_GROUP = "EventCount";
 
     private record Scope(String accountId, String region) {
     }
 
-    /** A metric of one function in the minute starting at {@code minuteSeconds}, in seconds since the epoch. */
-    private record Counter(String metricName, String functionName, long minuteSeconds) {
+    /**
+     * A metric of one function or event source mapping, the {@code dimension} names, in the minute starting at
+     * {@code minuteSeconds}, in seconds since the epoch.
+     */
+    private record Counter(String metricName, Dimension dimension, long minuteSeconds) {
     }
 
     private record Batch(Scope scope, Map<Counter, Long> counts) {
@@ -78,7 +86,7 @@ public class LambdaMetrics {
                 List<MetricDatum> datums = new ArrayList<>();
                 batch.counts().forEach((counter, count) -> {
                     MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count,
-                            List.of(new Dimension("FunctionName", counter.functionName())), counter.minuteSeconds());
+                            List.of(counter.dimension()), counter.minuteSeconds());
                     datum.setSampleCount(count);
                     datum.setSum(count);
                     datum.setMinimum(1);
@@ -174,11 +182,26 @@ public class LambdaMetrics {
     }
 
     /**
+     * {@code events} records of a stream batch the event source mapping discarded, which its on-failure
+     * destination took when {@code delivered}, and which it dropped otherwise: it had none, or the destination
+     * refused them. Counted only for a mapping whose {@code MetricsConfig} names {@code EventCount}.
+     */
+    void discardedEvents(EventSourceMapping esm, int events, boolean delivered) {
+        if (esm.getMetrics() == null || !esm.getMetrics().contains(EVENT_COUNT_GROUP) || esm.getUuid() == null
+                || esm.getAccountId() == null || esm.getRegion() == null || events <= 0) {
+            return;
+        }
+        count(delivered ? ON_FAILURE_DESTINATION_DELIVERED_EVENT_COUNT : DROPPED_EVENT_COUNT,
+                new Scope(esm.getAccountId(), esm.getRegion()),
+                new Dimension("EventSourceMappingUUID", esm.getUuid()), clock.instant(), events);
+    }
+
+    /**
      * Counts 1 on the function {@code arn:aws:lambda:<region>:<account>:function:<name>[:<qualifier>]} names, in
      * the minute of {@code at}.
      */
     private void count(String metricName, String functionArn, Instant at) {
-        if (!enabled || !AwsArnUtils.isArnFor(functionArn, "lambda")) {
+        if (!AwsArnUtils.isArnFor(functionArn, "lambda")) {
             return;
         }
         AwsArnUtils.Arn arn = AwsArnUtils.parse(functionArn);
@@ -186,11 +209,17 @@ public class LambdaMetrics {
         if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
             return;
         }
-        Counter counter = new Counter(metricName, resource[1],
-                at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
+        count(metricName, new Scope(arn.accountId(), arn.region()), new Dimension("FunctionName", resource[1]), at,
+                1);
+    }
+
+    private void count(String metricName, Scope scope, Dimension dimension, Instant at, long samples) {
+        if (!enabled) {
+            return;
+        }
+        Counter counter = new Counter(metricName, dimension, at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
         synchronized (this) {
-            counts.computeIfAbsent(new Scope(arn.accountId(), arn.region()), ignored -> new HashMap<>())
-                    .merge(counter, 1L, Long::sum);
+            counts.computeIfAbsent(scope, ignored -> new HashMap<>()).merge(counter, samples, Long::sum);
         }
     }
 

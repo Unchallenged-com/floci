@@ -335,20 +335,25 @@ Lambda Developer Guide describes:
 | `AsyncEventsDropped` | An asynchronous event Lambda stopped retrying without a successful run (retries exhausted, maximum event age reached, reserved concurrency of 0), counted whether or not its dead-letter queue or `OnFailure` destination then takes it |
 | `DeadLetterErrors` | An asynchronous invocation's event that its `DeadLetterConfig` queue or topic refused |
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
+| `OnFailureDestinationDeliveredEventCount` | A record of a batch a Kinesis or DynamoDB Streams event source mapping discarded, which its `OnFailure` destination took |
+| `DroppedEventCount` | A record of a batch a Kinesis or DynamoDB Streams event source mapping discarded (retries exhausted or `MaximumRecordAgeInSeconds` passed) without an `OnFailure` destination, or which its destination refused |
 
 A queue, topic, bus or function that does not exist, a FIFO queue, or a message over the queue's size limit
 refuses a record. A throttled invoke, and an invoke refused before the function runs (a function that does not
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
-Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension, so `Sum` is the number of events.
+Each count is one sample of `1`, unit `Count`, so `Sum` is the number of events. The event source mapping
+metrics are published on the `EventSourceMappingUUID` dimension, and only for a mapping whose `MetricsConfig`
+names `EventCount`, as on AWS; the others on the `FunctionName` dimension.
 `Invocations` and `Errors` are stamped with the minute the run started, the others with the minute they happened;
 a minute's counts are published just after it ends, and a minute without any publishes nothing. Alarms,
 `GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no `PutMetricData`. Publication stops when
 the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an
 asynchronous invocation) is dropped with a warning and not counted.
 
-Not published: Lambda's other metrics, and these on the `Resource` and `ExecutedVersion` dimensions or across
-all functions.
+Not published: Lambda's other metrics (among them the other event source mapping metrics of `EventCount`,
+`ErrorCount` and `KafkaMetrics`), and these on the `Resource` and `ExecutedVersion` dimensions or across all
+functions.
 
 ### Durable Functions
 
@@ -1615,6 +1620,11 @@ Connect Lambda to SQS, Kinesis, or DynamoDB Streams. Self-managed Apache Kafka e
 For DynamoDB Streams mappings, Floci retries failed batches with exponential backoff, honors `MaximumRetryAttempts` and `MaximumRecordAgeInSeconds`, and sends discarded batches to configured SQS, SNS, or S3 `DestinationConfig.OnFailure` destinations. With `BisectBatchOnFunctionError`, a batch that fails with a function error is split in half and retried, narrowing it down to the failing record, which then follows the normal retry and record age rules. Splits do not count as retry attempts, and only function errors split: throttles do not, and a partial batch response retries from the reported record. If the OnFailure destination refuses a discarded batch, Floci logs the failure, counts it in the function's `DestinationDeliveryFailures` metric (see [CloudWatch metrics](#cloudwatch-metrics)), drops the batch and advances past it. Whatever `FLOCI_SERVICES_DYNAMODB_STREAM_RETENTION_ENABLED` says, a mapping never delivers a stream record more than 24 hours old, as on AWS, where the stream has dropped it by then. Such records at the head of a batch are skipped without an OnFailure record, when a batch is first read and when its retry is due, and the records after them follow as a new batch with fresh retries. With the defaults (`-1` or unset), a record that keeps failing holds its shard back until it is 24 hours old, plus at most one retry backoff.
 
 For Kinesis mappings, a function error leaves the shard checkpoint in place and the same batch is retried with exponential backoff. With `FunctionResponseTypes: ["ReportBatchItemFailures"]`, a partial batch response moves the checkpoint up to the lowest reported record and retries from there, and a malformed response retries the whole batch. Each of these retries counts toward `MaximumRetryAttempts`; when a partial batch response moves the checkpoint forward, the attempts count again from the new checkpoint, as they do for DynamoDB Streams. When the attempts run out, or a failed batch is older than `MaximumRecordAgeInSeconds`, Floci discards the batch: it sends one invocation record with a `KinesisBatchInfo` block to the SQS, SNS, or S3 `DestinationConfig.OnFailure` destination, if one is set, moves the checkpoint past the batch and goes on with the next records of the shard. If the destination refuses the record, Floci logs the failure, counts it in the function's `DestinationDeliveryFailures` metric, and discards the batch all the same. With the defaults (`-1` or unset) a failing batch is retried until it succeeds. A throttle leaves the checkpoint in place, without a backoff and without using an attempt, until the batch is older than `MaximumRecordAgeInSeconds`: then it is discarded the same way, with an `approximateInvokeCount` of the invocations that ran. The record age is checked only when an invoke fails or is throttled, so records are not dropped before their first invoke. With `BisectBatchOnFunctionError`, a batch that fails with a function error is split in half and retried, as for DynamoDB Streams, narrowing it down to the failing record, which then follows the normal retry and record age rules. Splits do not count as retry attempts, and a batch already older than `MaximumRecordAgeInSeconds` is discarded rather than split. `FunctionResponseTypes` can be set or cleared on an existing mapping with `UpdateEventSourceMapping`.
+
+`MetricsConfig` (`Metrics`: up to three of `EventCount`, `ErrorCount` and `KafkaMetrics`) is stored, returned, and
+replaced by `UpdateEventSourceMapping`; an empty `Metrics` list turns the groups off. With `EventCount`, a stream
+mapping publishes `OnFailureDestinationDeliveredEventCount` and `DroppedEventCount` (see
+[CloudWatch metrics](#cloudwatch-metrics)).
 
 For both stream sources, the first retry waits twice `FLOCI_SERVICES_LAMBDA_POLL_INTERVAL_MS` (2 seconds by default), and each later retry waits twice as long as the one before, up to 60 seconds.
 

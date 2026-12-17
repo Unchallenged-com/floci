@@ -142,15 +142,19 @@ public class StreamBatchFailures {
     /**
      * Sends the invocation record of a discarded batch to the mapping's OnFailure destination, if it
      * has one. A refused send is logged and counted in the function's {@code DestinationDeliveryFailures}
-     * metric, and the batch is dropped all the same, as AWS does.
+     * metric, and the batch is dropped all the same, as AWS does. The batch's records count in the
+     * mapping's {@code OnFailureDestinationDeliveredEventCount} when the destination takes them, and in its
+     * {@code DroppedEventCount} otherwise.
      */
     void sendToOnFailureDestination(EventSourceMapping esm, DiscardedBatch batch, InvokeResult invokeResult,
                                     int invokeCount, String condition) {
         if (esm.getDestinationConfig() == null || esm.getDestinationConfig().getOnFailure() == null) {
+            metrics.discardedEvents(esm, batch.batchSize(), false);
             return;
         }
         String destinationArn = esm.getDestinationConfig().getOnFailure().getDestination();
         if (destinationArn == null || destinationArn.isBlank()) {
+            metrics.discardedEvents(esm, batch.batchSize(), false);
             return;
         }
 
@@ -181,12 +185,15 @@ public class StreamBatchFailures {
             } else {
                 LOG.warnv("ESM {0}: unsupported OnFailure destination {1}, discarding the batch",
                         esm.getUuid(), destinationArn);
+                metrics.discardedEvents(esm, batch.batchSize(), false);
                 return;
             }
+            metrics.discardedEvents(esm, batch.batchSize(), true);
             LOG.infov("ESM {0}: sent the discarded batch of shard {1} to {2}",
                     esm.getUuid(), batch.shardId(), destinationArn);
         } catch (Exception e) {
             metrics.destinationDeliveryFailure(esm.getFunctionArn());
+            metrics.discardedEvents(esm, batch.batchSize(), false);
             LOG.errorv(e, "ESM {0}: failed to send to OnFailure destination {1}, discarding the batch",
                     esm.getUuid(), destinationArn);
         }

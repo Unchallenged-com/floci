@@ -34,6 +34,8 @@ public class EventSourceMapping {
     private Integer maximumRecordAgeInSeconds;
     private Integer parallelizationFactor;
     private DestinationConfig destinationConfig;
+    /** The metric groups of the mapping's {@code MetricsConfig}; null when it has none. */
+    private List<String> metrics;
     private FilterCriteria filterCriteria;
     private Map<String, Object> selfManagedEventSource;
     private List<String> topics = new ArrayList<>();
@@ -152,6 +154,14 @@ public class EventSourceMapping {
 
     public void setDestinationConfig(DestinationConfig destinationConfig) {
         this.destinationConfig = destinationConfig;
+    }
+
+    public List<String> getMetrics() {
+        return metrics;
+    }
+
+    public void setMetrics(List<String> metrics) {
+        this.metrics = metrics;
     }
 
     public FilterCriteria getFilterCriteria() {

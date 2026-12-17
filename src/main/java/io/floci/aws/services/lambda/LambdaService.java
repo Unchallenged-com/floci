@@ -194,6 +194,8 @@ public class LambdaService implements ResourceProvider, VpcDependencyProvider {
     private static final List<String> INVOKE_MODE_VALUES = List.of("BUFFERED", "RESPONSE_STREAM");
     private static final List<String> FUNCTION_ARCHITECTURES = List.of("x86_64", "arm64");
     private static final List<String> FUNCTION_RESPONSE_TYPES = List.of("ReportBatchItemFailures");
+    private static final List<String> EVENT_SOURCE_MAPPING_METRICS = List.of("EventCount", "ErrorCount",
+            "KafkaMetrics");
 
     /**
      * Structure members {@code UpdateFunctionConfiguration} accepts. Shape-checked before the
@@ -1906,6 +1908,8 @@ public class LambdaService implements ResourceProvider, VpcDependencyProvider {
 
         EventSourceMapping.DestinationConfig destinationConfig = parseDestinationConfig(request);
 
+        List<String> metrics = parseMetricsConfig(request);
+
         EventSourceMapping.FilterCriteria filterCriteria = parseFilterCriteria(request, objectMapper);
 
         StartingPositionSpec startingPosition = parseStartingPosition(request, eventSourceArn, isSelfManagedKafka);
@@ -1933,6 +1937,7 @@ public class LambdaService implements ResourceProvider, VpcDependencyProvider {
         esm.setMaximumRecordAgeInSeconds(maximumRecordAgeInSeconds);
         esm.setParallelizationFactor(parallelizationFactor);
         esm.setDestinationConfig(destinationConfig);
+        esm.setMetrics(metrics);
         esm.setFilterCriteria(filterCriteria);
         esm.setStartingPosition(startingPosition.position());
         esm.setStartingPositionTimestamp(startingPosition.timestampMillis());
@@ -2001,6 +2006,40 @@ public class LambdaService implements ResourceProvider, VpcDependencyProvider {
                                 + "[Member must satisfy enum value set: " + FUNCTION_RESPONSE_TYPES + "]");
             }
             validated.add((String) type);
+        }
+        return validated;
+    }
+
+    /**
+     * The metric groups of a request's {@code MetricsConfig}, validated against the model's constraints (at most
+     * three, each {@code EventCount}, {@code ErrorCount} or {@code KafkaMetrics}); null when the request has none.
+     */
+    static List<String> parseMetricsConfig(Map<String, Object> request) {
+        Map<String, Object> metricsConfig = structureMember(request, "MetricsConfig");
+        if (metricsConfig == null) {
+            return null;
+        }
+        Object raw = metricsConfig.get("Metrics");
+        if (raw == null) {
+            return new ArrayList<>();
+        }
+        if (!(raw instanceof List<?> metrics)) {
+            throw new AwsException("SerializationException", "MetricsConfig.Metrics must be a JSON array", 400);
+        }
+        if (metrics.size() > EVENT_SOURCE_MAPPING_METRICS.size()) {
+            throw SmithyValidationErrors.exception("InvalidParameterValueException",
+                    "Value '" + metrics + "' at 'metricsConfig.metrics' "
+                            + "failed to satisfy constraint: Member must have length less than or equal to 3");
+        }
+        List<String> validated = new ArrayList<>();
+        for (Object metric : metrics) {
+            if (!EVENT_SOURCE_MAPPING_METRICS.contains(metric)) {
+                throw SmithyValidationErrors.exception("InvalidParameterValueException",
+                        "Value '" + metrics + "' at 'metricsConfig.metrics' "
+                                + "failed to satisfy constraint: Member must satisfy constraint: "
+                                + "[Member must satisfy enum value set: " + EVENT_SOURCE_MAPPING_METRICS + "]");
+            }
+            validated.add((String) metric);
         }
         return validated;
     }
@@ -2518,6 +2557,12 @@ public class LambdaService implements ResourceProvider, VpcDependencyProvider {
         if (request.containsKey("DestinationConfig")) {
             EventSourceMapping.DestinationConfig destinationConfig = parseDestinationConfig(request);
             changes.add(m -> m.setDestinationConfig(destinationConfig));
+        }
+
+        if (request.get("MetricsConfig") != null) {
+            // Replaces the metric groups; an empty Metrics list turns them all off.
+            List<String> metrics = parseMetricsConfig(request);
+            changes.add(m -> m.setMetrics(metrics));
         }
 
         if (request.containsKey("FilterCriteria")) {
