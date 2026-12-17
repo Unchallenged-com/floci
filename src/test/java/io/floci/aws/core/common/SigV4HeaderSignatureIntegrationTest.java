@@ -35,6 +35,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -428,6 +429,26 @@ class SigV4HeaderSignatureIntegrationTest {
         .then()
             .statusCode(403)
             .body("ErrorResponse.Error.Code", equalTo("InvalidClientTokenId"));
+    }
+
+    @Test
+    @Order(14)
+    void route53RefusesASignatureInItsOwnErrorDocument() {
+        // As Route 53 answered a signature that did not match: text/xml, an XML declaration, its namespace, and the
+        // RequestId beside the Error.
+        for (String accessKeyId : new String[]{"test", "AKIAUNKNOWNACCESSKEY"}) {
+            given()
+                .filter(AwsRequestSigner.signedAs(accessKeyId, "not-the-secret", "route53"))
+            .when()
+                .get("/2013-04-01/hostedzone")
+            .then()
+                .statusCode(403)
+                .header("Content-Type", equalTo("text/xml"))
+                .body(startsWith("<?xml version=\"1.0\"?>\n"
+                        + "<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\">"
+                        + "<Error><Type>Sender</Type><Code>"))
+                .body("ErrorResponse.RequestId", matchesPattern("[0-9a-f-]{36}"));
+        }
     }
 
     @Test
