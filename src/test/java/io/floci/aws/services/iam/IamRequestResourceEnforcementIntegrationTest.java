@@ -1326,6 +1326,224 @@ class IamRequestResourceEnforcementIntegrationTest {
                 .body(containsString("DryRunOperation"));
     }
 
+    /**
+     * A launch naming a launch template takes the template's parameters where it gives none of its own, as botocore
+     * documents RunInstances' {@code LaunchTemplate}, and is checked on the resources they name: a deny on the
+     * template's security group refuses a launch giving no group of its own, and not one giving another, as the EC2
+     * handler reads it (not the SDK's {@code SecurityGroupIds}, which it ignores, nor a list numbered from past 1), nor
+     * one onto an existing interface, which has its own groups; a deny on its image refuses a launch giving a blank
+     * image, which the handler replaces with it. Each resource
+     * carries {@code ec2:LaunchTemplate}, the template's ARN, whether the launch names it by its id or its name, and
+     * {@code ec2:IsLaunchTemplateResource}, true unless the
+     * request names the resource itself, so the EC2 user guide's policy allowing a launch "only if they use a specific
+     * launch template" lets such a launch through and refuses one overriding the template's group.
+     */
+    @Test
+    void runInstancesTakesTheResourcesOfItsLaunchTemplateWhereItGivesNoneOfItsOwn() {
+        String group = securityGroup("res-template-");
+        String other = securityGroup("res-override-");
+        String templateName = "res-template-" + suffix();
+        String template = admin("ec2").formParam("Action", "CreateLaunchTemplate").formParam("Version", "2016-11-15")
+                .formParam("LaunchTemplateName", templateName)
+                .formParam("LaunchTemplateData.ImageId", "ami-0abcdef1234567890")
+                .formParam("LaunchTemplateData.SecurityGroupId.1", group)
+                .post("/").then().statusCode(200).extract()
+                .path("CreateLaunchTemplateResponse.launchTemplate.launchTemplateId");
+        cleanup.register(() -> admin("ec2").formParam("Action", "DeleteLaunchTemplate")
+                .formParam("Version", "2016-11-15").formParam("LaunchTemplateId", template).post("/").then()
+                .statusCode(200));
+
+        User denied = user("res-template-group");
+        denied.policy(allowOn("ec2:RunInstances", "*") + ","
+                + denyOn("ec2:RunInstances", "arn:aws:ec2:" + REGION + ":" + ACCOUNT + ":security-group/" + group));
+        refused(templateLaunchDryRun(denied, template).post("/").then(), "ec2:RunInstances");
+        // A launch naming the template by its name takes its group as one naming it by its id does.
+        refused(denied.query("ec2", "RunInstances").formParam("Version", "2016-11-15")
+                .formParam("LaunchTemplate.LaunchTemplateName", templateName).formParam("MinCount", "1")
+                .formParam("MaxCount", "1").formParam("DryRun", "true").post("/").then(), "ec2:RunInstances");
+        // The SDK's spelling, which the EC2 handler does not read, leaves the template's group in place.
+        refused(templateLaunchDryRun(denied, template).formParam("SecurityGroupIds.1", other).post("/").then(),
+                "ec2:RunInstances");
+        // Nor does a list numbered from past 1, which the handler reads as no group of the request's.
+        refused(templateLaunchDryRun(denied, template).formParam("SecurityGroupId.2", other).post("/").then(),
+                "ec2:RunInstances");
+        templateLaunchDryRun(denied, template).formParam("SecurityGroupId.1", other)
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        // A launch onto an existing interface has that interface's groups, not the template's.
+        String eni = admin("ec2").formParam("Action", "CreateNetworkInterface").formParam("Version", "2016-11-15")
+                .formParam("SubnetId", Ec2Service.defaultSubnetId(REGION, "a", ACCOUNT)).post("/").then()
+                .statusCode(200).extract().path("CreateNetworkInterfaceResponse.networkInterface.networkInterfaceId");
+        cleanup.register(() -> admin("ec2").formParam("Action", "DeleteNetworkInterface")
+                .formParam("Version", "2016-11-15").formParam("NetworkInterfaceId", eni).post("/").then()
+                .statusCode(200));
+        templateLaunchDryRun(denied, template).formParam("NetworkInterface.1.DeviceIndex", "0")
+                .formParam("NetworkInterface.1.NetworkInterfaceId", eni)
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        // A blank image is no image of the request's: the launch takes the template's, and is checked on it.
+        User noImage = user("res-template-image");
+        noImage.policy(allowOn("ec2:RunInstances", "*") + ","
+                + denyOn("ec2:RunInstances", "arn:aws:ec2:" + REGION + "::image/ami-0abcdef1234567890"));
+        refused(templateLaunchDryRun(noImage, template).formParam("ImageId", "").post("/").then(),
+                "ec2:RunInstances");
+        templateLaunchDryRun(noImage, template).formParam("ImageId", "ami-0fedcba9876543210")
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+
+        User onlyTheTemplate = user("res-template-only");
+        onlyTheTemplate.policy("{\"Effect\":\"Allow\",\"Action\":\"ec2:RunInstances\",\"Resource\":\"*\","
+                + "\"Condition\":{\"ArnLike\":{\"ec2:LaunchTemplate\":\"arn:aws:ec2:" + REGION + ":" + ACCOUNT
+                + ":launch-template/" + template + "\"},\"Bool\":{\"ec2:IsLaunchTemplateResource\":\"true\"}}}");
+        templateLaunchDryRun(onlyTheTemplate, template).post("/").then().statusCode(412)
+                .body(containsString("DryRunOperation"));
+        // A launch naming the template by its name is given its ARN as one naming its id is.
+        onlyTheTemplate.query("ec2", "RunInstances").formParam("Version", "2016-11-15")
+                .formParam("LaunchTemplate.LaunchTemplateName", templateName).formParam("MinCount", "1")
+                .formParam("MaxCount", "1").formParam("DryRun", "true").post("/").then().statusCode(412)
+                .body(containsString("DryRunOperation"));
+        refused(templateLaunchDryRun(onlyTheTemplate, template).formParam("SecurityGroupId.1", other)
+                .post("/").then(), "ec2:RunInstances");
+    }
+
+    /**
+     * A launch is checked on what RunInstances uses beside what it names, as the Service Authorization Reference's
+     * scenarios of the action require: the network interface and the root volume it makes, and the VPC's default
+     * security group where it names none. The EC2 user guide's policy allowing launches from two AMIs lists
+     * {@code volume/*}, {@code security-group/*} and {@code network-interface/*} for that, so a policy leaving out
+     * either made resource refuses every launch, and one allowing a single group refuses a launch taking the default.
+     */
+    @Test
+    void runInstancesIsCheckedOnTheResourcesItMakesAndTheDefaultGroupItTakes() {
+        String other = securityGroup("res-used-");
+        String own = "arn:aws:ec2:" + REGION + ":" + ACCOUNT + ":";
+        List<String> guide = List.of("arn:aws:ec2:" + REGION + "::image/ami-*", own + "instance/*", own + "volume/*",
+                own + "key-pair/*", own + "security-group/*", own + "subnet/*", own + "network-interface/*");
+        User allowed = user("res-used-guide");
+        allowed.policy(allowOn("ec2:RunInstances", guide));
+        runInstancesDryRun(allowed).post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        for (String left : List.of(own + "volume/*", own + "network-interface/*")) {
+            User without = user("res-used-" + left.substring(left.lastIndexOf(':') + 1, left.indexOf('/')));
+            without.policy(allowOn("ec2:RunInstances", guide.stream().filter(arn -> !arn.equals(left)).toList()));
+            refused(runInstancesDryRun(without).post("/").then(), "ec2:RunInstances");
+        }
+        User oneGroup = user("res-used-group");
+        oneGroup.policy(allowOn("ec2:RunInstances", guide.stream()
+                .map(arn -> arn.equals(own + "security-group/*") ? own + "security-group/" + other : arn).toList()));
+        refused(runInstancesDryRun(oneGroup).post("/").then(), "ec2:RunInstances");
+        runInstancesDryRun(oneGroup).formParam("SecurityGroupId.1", other)
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        // A launch onto an existing interface makes none and takes that interface's groups, not the default.
+        String eni = admin("ec2").formParam("Action", "CreateNetworkInterface").formParam("Version", "2016-11-15")
+                .formParam("SubnetId", Ec2Service.defaultSubnetId(REGION, "a", ACCOUNT)).post("/").then()
+                .statusCode(200).extract().path("CreateNetworkInterfaceResponse.networkInterface.networkInterfaceId");
+        cleanup.register(() -> admin("ec2").formParam("Action", "DeleteNetworkInterface")
+                .formParam("Version", "2016-11-15").formParam("NetworkInterfaceId", eni).post("/").then()
+                .statusCode(200));
+        User onto = user("res-used-eni");
+        onto.policy(allowOn("ec2:RunInstances", guide.stream()
+                .map(arn -> arn.equals(own + "security-group/*") ? own + "security-group/" + other
+                        : arn.equals(own + "network-interface/*") ? own + "network-interface/" + eni : arn).toList()));
+        refused(runInstancesDryRun(onto).post("/").then(), "ec2:RunInstances");
+        runInstancesDryRun(onto).formParam("NetworkInterface.1.DeviceIndex", "0")
+                .formParam("NetworkInterface.1.NetworkInterfaceId", eni)
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+    }
+
+    /**
+     * The EC2 User Guide's policy denying a launch into any subnet but one, "by denying permission to create a network
+     * interface, except where subnet subnet-12345678 is specified": the launch into that subnet goes through, and one
+     * into another subnet is refused, as the interface the launch makes carries the subnet it is made in.
+     */
+    @Test
+    void theGuidesPolicyKeepingLaunchesToOneSubnetChecksTheInterfaceTheLaunchMakes() {
+        String own = "arn:aws:ec2:" + REGION + ":" + ACCOUNT + ":";
+        String allowed = Ec2Service.defaultSubnetId(REGION, "a", ACCOUNT);
+        User user = user("res-made-subnet");
+        user.policy("{\"Effect\":\"Deny\",\"Action\":\"ec2:RunInstances\",\"Resource\":[\"" + own
+                + "network-interface/*\"],\"Condition\":{\"ArnNotEquals\":{\"ec2:Subnet\":\"" + own + "subnet/"
+                + allowed + "\"}}}," + allowOn("ec2:RunInstances", List.of("arn:aws:ec2:" + REGION + "::image/ami-*",
+                own + "network-interface/*", own + "instance/*", own + "subnet/*", own + "volume/*",
+                own + "key-pair/*", own + "security-group/*")));
+        runInstancesDryRun(user).formParam("SubnetId", allowed)
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        refused(runInstancesDryRun(user).formParam("SubnetId", Ec2Service.defaultSubnetId(REGION, "b", ACCOUNT))
+                .post("/").then(), "ec2:RunInstances");
+    }
+
+    /**
+     * The EC2 User Guide's policy that "allows users to launch instances only if the EBS volumes for the instance are
+     * encrypted": a launch whose root volume is encrypted goes through, and one whose root volume is not, or which
+     * makes another volume that is not, is refused, each volume the launch makes being checked on its own keys.
+     */
+    @Test
+    void theGuidesPolicyAllowingOnlyEncryptedVolumesChecksEachVolumeTheLaunchMakes() {
+        User user = user("res-made-encrypted");
+        user.policy("{\"Effect\":\"Allow\",\"Action\":\"ec2:RunInstances\",\"Resource\":[\"arn:aws:ec2:*:*:volume/*\"],"
+                + "\"Condition\":{\"Bool\":{\"ec2:Encrypted\":\"true\"}}}," + allowOn("ec2:RunInstances",
+                List.of("arn:aws:ec2:*::image/ami-*", "arn:aws:ec2:*:*:network-interface/*",
+                        "arn:aws:ec2:*:*:instance/*", "arn:aws:ec2:*:*:subnet/*", "arn:aws:ec2:*:*:key-pair/*",
+                        "arn:aws:ec2:*:*:security-group/*")));
+        runInstancesDryRun(user).formParam("BlockDeviceMapping.1.DeviceName", "/dev/xvda")
+                .formParam("BlockDeviceMapping.1.Ebs.Encrypted", "true")
+                .post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        refused(runInstancesDryRun(user).post("/").then(), "ec2:RunInstances");
+        refused(runInstancesDryRun(user).formParam("BlockDeviceMapping.1.DeviceName", "/dev/xvda")
+                .formParam("BlockDeviceMapping.1.Ebs.Encrypted", "true")
+                .formParam("BlockDeviceMapping.2.DeviceName", "/dev/sdf")
+                .formParam("BlockDeviceMapping.2.Ebs.VolumeSize", "10")
+                .post("/").then(), "ec2:RunInstances");
+    }
+
+    /**
+     * The EC2 User Guide's policy that "requires users to tag any instances and volumes that are created by
+     * RunInstances" with two tags: a launch tagging both with them goes through, and one tagging neither is refused.
+     */
+    @Test
+    void theGuidesPolicyRequiringTagsOnTheInstanceAndVolumeChecksTheVolumeTheLaunchMakes() {
+        String own = "arn:aws:ec2:" + REGION + ":" + ACCOUNT + ":";
+        User user = user("res-made-tagged");
+        user.policy(allowOn("ec2:RunInstances", List.of("arn:aws:ec2:" + REGION + "::image/*", own + "subnet/*",
+                own + "network-interface/*", own + "security-group/*", own + "key-pair/*"))
+                + ",{\"Effect\":\"Allow\",\"Action\":\"ec2:RunInstances\",\"Resource\":[\"" + own + "volume/*\",\""
+                + own + "instance/*\"],\"Condition\":{\"StringEquals\":{\"aws:RequestTag/environment\":\"production\","
+                + "\"aws:RequestTag/purpose\":\"webserver\"}}},{\"Effect\":\"Allow\",\"Action\":\"ec2:CreateTags\","
+                + "\"Resource\":\"" + own + "*/*\",\"Condition\":{\"StringEquals\":"
+                + "{\"ec2:CreateAction\":\"RunInstances\"}}}");
+        RequestSpecification tagged = runInstancesDryRun(user);
+        int spec = 1;
+        for (String type : List.of("instance", "volume")) {
+            tagged.formParam("TagSpecification." + spec + ".ResourceType", type)
+                    .formParam("TagSpecification." + spec + ".Tag.1.Key", "environment")
+                    .formParam("TagSpecification." + spec + ".Tag.1.Value", "production")
+                    .formParam("TagSpecification." + spec + ".Tag.2.Key", "purpose")
+                    .formParam("TagSpecification." + spec + ".Tag.2.Value", "webserver");
+            spec++;
+        }
+        tagged.post("/").then().statusCode(412).body(containsString("DryRunOperation"));
+        refused(runInstancesDryRun(user).post("/").then(), "ec2:RunInstances");
+    }
+
+    /** An Allow of {@code action} on each of {@code resources}. */
+    private static String allowOn(String action, List<String> resources) {
+        return "{\"Effect\":\"Allow\",\"Action\":\"" + action + "\",\"Resource\":[\""
+                + String.join("\",\"", resources) + "\"]}";
+    }
+
+    /** A security group the admin makes, named with {@code prefix}, removed after the test. */
+    private String securityGroup(String prefix) {
+        String group = admin("ec2").formParam("Action", "CreateSecurityGroup").formParam("Version", "2016-11-15")
+                .formParam("GroupName", prefix + suffix()).formParam("GroupDescription", "launch")
+                .post("/").then().statusCode(200).extract().path("CreateSecurityGroupResponse.groupId");
+        cleanup.register(() -> admin("ec2").formParam("Action", "DeleteSecurityGroup")
+                .formParam("Version", "2016-11-15").formParam("GroupId", group).post("/").then().statusCode(200));
+        return group;
+    }
+
+    /** A dry run of a RunInstances launching one instance from the launch template {@code template}. */
+    private static RequestSpecification templateLaunchDryRun(User user, String template) {
+        return user.query("ec2", "RunInstances").formParam("Version", "2016-11-15")
+                .formParam("LaunchTemplate.LaunchTemplateId", template).formParam("InstanceType", "t3.micro")
+                .formParam("MinCount", "1").formParam("MaxCount", "1").formParam("DryRun", "true");
+    }
+
     /** A dry run of a RunInstances launching one instance, as {@code user}. */
     private static RequestSpecification runInstancesDryRun(User user) {
         return user.query("ec2", "RunInstances").formParam("Version", "2016-11-15")

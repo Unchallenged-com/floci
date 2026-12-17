@@ -46,6 +46,74 @@ class RequestResourceMembersTest {
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     /**
+     * A resource may be named when a field of a structure has a value, and when a field of each of a list's structures
+     * has one only beside a find by a field of that list's structures, which is read for each of them apart; that list
+     * may be a field of a top-level structure (RequestSpotFleet's
+     * {@code SpotFleetRequestConfig.LaunchTemplateConfigs}).
+     */
+    @Test
+    void aResourceIsNamedWhenAFieldOfEachOfAListsStructuresHasAValueOnlyBesideAFindByThatList() throws Exception {
+        String byName = "{\"type\": \"launch-template\", \"fill\": {}, "
+                + "\"find\": [\"Configs[].Spec.Name\"], \"when\": {\"Configs[].Spec.Id\": [null]}}";
+        String nested = "{\"type\": \"launch-template\", \"fill\": {}, "
+                + "\"find\": [\"Spec.Name\"], \"when\": {\"Spec.Id\": [null]}}";
+        RequestResourceMembers.Resource read = parse(templates(byName)).operations().get("ec2:CreateFleet").getFirst();
+        assertEquals("Configs[].Spec.Name", read.find().getFirst().path());
+        assertEquals(Map.of("Configs[].Spec.Id", List.of("")), read.when());
+        assertEquals("Spec.Name", parse(templates(nested)).operations().get("ec2:CreateFleet").getFirst().find()
+                .getFirst().path());
+        String inStructure = "{\"type\": \"launch-template\", \"fill\": {}, "
+                + "\"find\": [\"Fleet.Configs[].Spec.Name\"], \"when\": {\"Fleet.Configs[].Spec.Id\": [null]}}";
+        RequestResourceMembers.Resource deeper = parse(templates(inStructure)).operations().get("ec2:CreateFleet")
+                .getFirst();
+        assertEquals("Fleet.Configs[].Spec.Name", deeper.find().getFirst().path());
+        RequestResourceMembers.Listed listed = RequestResourceMembers.listed(deeper.find().getFirst());
+        assertEquals("Fleet.Configs", listed.name());
+        assertEquals("Configs[].Spec.Name", listed.list().path());
+        for (String refused : List.of(
+                "{\"type\": \"launch-template\", \"fill\": {}, \"find\": [\"Fleet.Configs[].Spec.Name\"], "
+                        + "\"when\": {\"Configs[].Spec.Id\": [null]}}",
+                "{\"type\": \"launch-template\", \"fill\": {}, \"find\": [\"Configs[].Spec.Name\"], "
+                        + "\"when\": {\"Fleet.Configs[].Spec.Id\": [null]}}",
+                "{\"type\": \"launch-template\", \"fill\": {}, \"find\": [\"Spec.Name\"], "
+                        + "\"when\": {\"Configs[].Spec.Id\": [null]}}",
+                "{\"type\": \"launch-template\", \"fill\": {}, \"find\": [\"Others[].Spec.Name\"], "
+                        + "\"when\": {\"Configs[].Spec.Id\": [null]}}",
+                "{\"type\": \"launch-template\", \"fill\": {}, \"find\": [\"Configs[].Spec.Name\"], "
+                        + "\"when\": {\"Configs[]\": [null]}}",
+                // Nor for a resource read through another, or as the signer, neither found by that list.
+                through("Configs[].Spec.Id"), signer("Configs[].Spec.Id"))) {
+            assertThrows(IllegalStateException.class, () -> parse(templates(refused)));
+        }
+        // Which read a field of a structure all the same.
+        assertEquals(Map.of("Spec.Id", List.of("")),
+                parse(templates(through("Spec.Id"))).operations().get("ec2:CreateFleet").getFirst().when());
+        assertEquals(Map.of("Spec.Id", List.of("")),
+                parse(templates(signer("Spec.Id"))).operations().get("ec2:CreateFleet").getFirst().when());
+    }
+
+    private static String through(String when) {
+        return "{\"types\": [\"launch-template\"], \"through\": \"TemplateId\", \"when\": {\"" + when + "\": [null]}}";
+    }
+
+    private static String signer(String when) {
+        return "{\"types\": [\"launch-template\"], \"signer\": true, \"when\": {\"" + when + "\": [null]}}";
+    }
+
+    /** A table of EC2's launch templates, CreateFleet reading {@code resource}. */
+    private static String templates(String resource) {
+        return """
+                {
+                  "namespaces": {"ec2": ["ec2"]},
+                  "arnFormats": {"ec2": {
+                    "launch-template": "arn:${Partition}:ec2:${Region}:${Account}:launch-template/${LaunchTemplateId}"
+                  }},
+                  "operations": {"ec2:CreateFleet": {"resources": [%s]}}
+                }
+                """.formatted(resource);
+    }
+
+    /**
      * A structure key's fill gives the field of each variable of its ARN type's format but the partition, and a
      * create's made resource keys are structure keys of the type it makes, each parameter filling one of the key's
      * variables; anything else is refused.
@@ -722,12 +790,26 @@ class RequestResourceMembersTest {
                     part);
         }
         // An ARN member past one structure, a member filling a variable past two, or one filling it from a list in a
-        // structure or past a list in a list.
+        // structure or past a structure of a list's structure's list.
         assertThrows(IllegalStateException.class, () -> parse(document(formats, "{\"types\":[\"thing\"],\"arn\":\"A[].B.ThingArn\"}")));
-        for (String bad : List.of("A.Names[]", "A[].Names[].Value", "A[].B.C.Name")) {
+        for (String bad : List.of("A.Names[]", "A[].Names[].Value.Item.Name", "A[].Names[].Values[]", "A[].B.C.Name")) {
             assertThrows(IllegalStateException.class, () -> parse(document(formats,
                     "{\"type\":\"thing\",\"fill\":{\"ThingName\":\"" + bad + "\"}}")), bad);
         }
+        // A field of each of the structures of a list inside a top-level structure fills one (RequestSpotFleet's
+        // `SpotFleetRequestConfig.LaunchSpecifications[].ImageId`); a list of strings there does not, as above.
+        assertEquals(Map.of("ThingName", new Member("Fleet", false, new Member("Specs", true,
+                        new Member("Groups", true, new Member("Name", false))))),
+                parseUnchecked(document(formats,
+                        "{\"type\":\"thing\",\"fill\":{\"ThingName\":\"Fleet.Specs[].Groups[].Name\"}}"))
+                        .operations().get("a:Op").getFirst().fill());
+        // A field of each structure a list of each of a list's structures holds fills a variable, or a field of a
+        // structure inside it (CreateFleet's `LaunchTemplateConfigs[].Overrides[].Placement.GroupName`).
+        assertEquals(Map.of("ThingName", new Member("A", true, new Member("Items", true,
+                        new Member("Item", false, new Member("Name", false))))),
+                parseUnchecked(document(formats,
+                        "{\"type\":\"thing\",\"fill\":{\"ThingName\":\"A[].Items[].Item.Name\"}}"))
+                        .operations().get("a:Op").getFirst().fill());
         // Each of a list each of a list's structures holds fills a variable, one value each (RunInstances'
         // `NetworkInterfaces[].Groups[]`), and an EC2 Query request sends it under each step's wire name.
         Member listed = new Member("A", true, new Member("Names", true));
@@ -847,6 +929,17 @@ class RequestResourceMembersTest {
             assertThrows(IllegalStateException.class, () -> parse(document(formats, "{\"type\":\"thing\"," + bad + "}")),
                     bad);
         }
+        // Each of its type its service uses for the request (a launch's security group, the VPC's default where it
+        // names none), read no other way.
+        assertTrue(parseUnchecked(document(formats, "{\"type\":\"thing\",\"fill\":{},\"used\":true}"))
+                .operations().get("a:Op").getFirst().used());
+        assertFalse(parseUnchecked(document(formats, "{\"type\":\"thing\",\"fill\":{}}"))
+                .operations().get("a:Op").getFirst().used());
+        for (String bad : List.of("\"fill\":{},\"used\":false", "\"fill\":{\"ThingName\":\"Name\"},\"used\":true",
+                "\"fill\":{},\"used\":true,\"made\":true", "\"fill\":{},\"used\":true," + absent)) {
+            assertThrows(IllegalStateException.class,
+                    () -> parse(document(formats, "{\"type\":\"thing\"," + bad + "}")), bad);
+        }
         // The resource a create acting on no type makes, of its variables alone; and none for a create acting on one.
         String makes = "\"makes\":[{\"type\":\"thing\",\"fill\":{\"ThingName\":\"Name\"}}]";
         assertEquals(List.of(new Resource(List.of("thing"), null, Map.of("ThingName", new Member("Name", false)), Map.of(),
@@ -911,7 +1004,8 @@ class RequestResourceMembersTest {
      * variables open (Redshift's {@code DeleteClusterSnapshot} names {@code cluster:<id>} by the
      * {@code SnapshotClusterIdentifier} that also fills {@code snapshot:<id>/<name>}); one named through another
      * resource of its service's own, the ARN its service gives for that, and so is one its service acts on for a
-     * request naming none of its type (a default view). A member the table locates in a REST request's path, query or
+     * request naming none of its type (a default view), and one of a type its service uses for the request
+     * (RunInstances' security group). A member the table locates in a REST request's path, query or
      * headers is given there, and a body or a form giving it another value names nothing.
      */
     @TestFactory
@@ -928,7 +1022,7 @@ class RequestResourceMembersTest {
                     String arn = example(format.format());
                     String account = resource.account() != null ? "111122223333" : "000000000000";
                     String expected = resource.arn() != null || resource.through() != null || resource.byDefault()
-                            || resource.signer() ? arn
+                            || resource.used() || resource.signer() ? arn
                             : expected(format.format(), resource, account) + (format.minted() ? "/*"
                                     : format.mintedSuffix() != null && resource.fill().size() == 1
                                     ? format.mintedSuffix() : "");
@@ -987,7 +1081,7 @@ class RequestResourceMembersTest {
                                     .formats().get(namespace).get(other.types().getFirst()).format(), other,
                                     accountGiven(other, given), given.keySet()))), other).stream())
                             .distinct().toList();
-                    StoredResourceArns stored = runningOn(namespace, arn, resource.byDefault());
+                    StoredResourceArns stored = runningOn(namespace, arn, resource.byDefault(), resource.used());
                     // A request whose members its path, query or headers carry is a REST one.
                     WireProtocol protocol = located.isEmpty() ? WireProtocol.AWS_JSON_1_1 : WireProtocol.REST;
                     assertEquals(named, RequestResources.of(operation.getKey(),
@@ -1164,12 +1258,12 @@ class RequestResourceMembersTest {
     /**
      * Whether a request giving these members names a resource no member fills, finds or holds the ARN of, which only
      * its {@code when} and {@code unless} select: Bedrock's default project, for a {@code Converse} with no
-     * {@code projectIdentifier}. A resource its service gives as its default is named only where the test's service
-     * gives one.
+     * {@code projectIdentifier}. A resource its service gives as its default, or as one it uses for the request, is
+     * named only where the test's service gives one.
      */
     private static boolean selectedAlone(Resource resource, Map<Member, String> given) {
         return !named(resource) && resource.arn() == null && resource.fill().isEmpty() && resource.find().isEmpty()
-                && resource.through() == null && !resource.signer() && !resource.byDefault()
+                && resource.through() == null && !resource.signer() && !resource.byDefault() && !resource.used()
                 && resource.whenDefault().isEmpty() && resource.unlessDefault().isEmpty() && selected(resource, given);
     }
 
@@ -1193,7 +1287,8 @@ class RequestResourceMembersTest {
     /** Whether every request of its operation names the resource: no member names it and no member's value selects it. */
     private static boolean named(Resource resource) {
         return resource.arn() == null && resource.fill().isEmpty() && resource.find().isEmpty()
-                && resource.through() == null && resource.when().isEmpty() && resource.unless().isEmpty();
+                && resource.through() == null && resource.when().isEmpty() && resource.unless().isEmpty()
+                && !resource.used();
     }
 
     /**
@@ -1202,7 +1297,17 @@ class RequestResourceMembersTest {
      * service acts on for a request naming none.
      */
     private static StoredResourceArns runningOn(String namespace, String arn, boolean defaults) {
+        return runningOn(namespace, arn, defaults, false);
+    }
+
+    /** As {@link #runningOn(String, String, boolean)}, giving {@code arn} too as each resource the service uses. */
+    private static StoredResourceArns runningOn(String namespace, String arn, boolean defaults, boolean used) {
         return new StoredResourceArns() {
+            @Override
+            public List<String> used(String operation, String type, Map<String, String> request, String region) {
+                return used ? List.of(arn) : List.of();
+            }
+
             @Override
             public Optional<String> signedBy(String accessKeyId) {
                 return Optional.of(arn);
@@ -1394,6 +1499,47 @@ class RequestResourceMembersTest {
         return named.region().isEmpty() || named.region().equals("us-east-1") ? List.of(expected)
                 : List.of(expected, new AwsArnUtils.Arn(named.partition(), named.service(), "us-east-1",
                         named.accountId(), named.resource()).toString());
+    }
+
+    /**
+     * An operation taking the parameters of a thing it names (RunInstances' {@code LaunchTemplate}) reads the members
+     * naming the thing as members of its request, and the keys a request using one gives; refused where the thing is
+     * of a type the operation does not act on, is named by members under another, or a key is neither its ARN nor
+     * whether a resource is overridden, or names a type of no format.
+     */
+    @Test
+    void anOperationTakingAThingsParametersReadsItsNamesAndTheKeysItGives() throws Exception {
+        String inherits = "{\"member\":\"Template\",\"type\":\"template\",\"names\":[\"Template.TemplateId\","
+                + "\"Template.Version\"],\"members\":[\"GroupIds\",\"ImageId\"]}";
+        String keys = "{\"a:Template\":{\"value\":\"arn\",\"types\":[\"group\",\"template\"]},"
+                + "\"a:IsTemplateResource\":{\"value\":\"specified\",\"types\":[\"group\"]}}";
+        RequestResourceMembers.Table table = parse(inheriting(inherits, keys));
+        RequestResourceMembers.Inherits read = table.inherits().get("a:Run");
+        assertEquals("template", read.type());
+        assertEquals(List.of(new Member("Template", false, new Member("TemplateId", false)),
+                new Member("Template", false, new Member("Version", false))), read.names());
+        assertEquals(Set.of("GroupIds", "ImageId"), read.members());
+        assertEquals(Map.of("a:Template", new RequestResourceMembers.InheritedKey(true, Set.of("group", "template")),
+                "a:IsTemplateResource", new RequestResourceMembers.InheritedKey(false, Set.of("group"))), read.keys());
+        for (String bad : List.of(inherits.replace("\"type\":\"template\"", "\"type\":\"other\""),
+                inherits.replace("Template.Version", "Other.Version"),
+                inherits.replace("\"members\":[\"GroupIds\",\"ImageId\"]", "\"members\":[]"))) {
+            assertThrows(IllegalStateException.class, () -> parse(inheriting(bad, keys)), bad);
+        }
+        for (String bad : List.of(keys.replace("\"value\":\"arn\"", "\"value\":\"name\""),
+                keys.replace("[\"group\"]", "[\"nothing\"]"), keys.replace("[\"group\"]", "[]"))) {
+            assertThrows(IllegalStateException.class, () -> parse(inheriting(inherits, bad)), bad);
+        }
+    }
+
+    private static String inheriting(String inherits, String keys) {
+        return "{\"namespaces\":{\"a\":[]},\"arnFormats\":{\"a\":{"
+                + "\"group\":\"arn:${Partition}:a:${Region}:${Account}:group/${GroupId}\","
+                + "\"template\":\"arn:${Partition}:a:${Region}:${Account}:template/${TemplateId}\"}},"
+                + "\"inheritedKeys\":{\"a\":{\"template\":" + keys + "}},"
+                + "\"operations\":{\"a:Run\":{\"types\":[\"group\",\"template\"],\"resources\":["
+                + "{\"type\":\"template\",\"fill\":{\"TemplateId\":\"Template.TemplateId\"}},"
+                + "{\"type\":\"group\",\"fill\":{\"GroupId\":\"GroupIds[]\"}}],\"inherits\":" + inherits + "}}}";
     }
 
     private static String document(String formats, String resource) {

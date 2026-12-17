@@ -95,19 +95,22 @@ public class NativeDynamoDbJsonHandler {
     private final boolean randomizeOrder;
     private final DynamoDbPartiQLHandler partiQLHandler;
     private final DynamoDbBulkOperationService bulkOperations;
+    private final DynamoDbReplicaAutoScalingService replicaAutoScaling;
     private final Object importLock = new Object();
 
     @Inject
     public NativeDynamoDbJsonHandler(DynamoDbService dynamoDbService, NativeDynamoDbTableService tableService,
                                      ObjectMapper objectMapper, EmulatorConfig config,
-                                     DynamoDbBulkOperationService bulkOperations) {
+                                     DynamoDbBulkOperationService bulkOperations,
+                                     DynamoDbReplicaAutoScalingService replicaAutoScaling) {
         this(dynamoDbService, tableService, objectMapper, config,
-                config.services().dynamodb().randomizeAttributeOrder(), bulkOperations);
+                config.services().dynamodb().randomizeAttributeOrder(), bulkOperations, replicaAutoScaling);
     }
 
     private NativeDynamoDbJsonHandler(DynamoDbService dynamoDbService, NativeDynamoDbTableService tableService,
                                       ObjectMapper objectMapper, EmulatorConfig config, boolean randomizeOrder,
-                                      DynamoDbBulkOperationService bulkOperations) {
+                                      DynamoDbBulkOperationService bulkOperations,
+                                      DynamoDbReplicaAutoScalingService replicaAutoScaling) {
         this.dynamoDbService = dynamoDbService;
         this.tableService = tableService;
         this.objectMapper = objectMapper;
@@ -115,13 +118,14 @@ public class NativeDynamoDbJsonHandler {
         this.randomizeOrder = randomizeOrder;
         this.partiQLHandler = new DynamoDbPartiQLHandler(dynamoDbService, objectMapper);
         this.bulkOperations = bulkOperations;
+        this.replicaAutoScaling = replicaAutoScaling;
     }
 
     /** Package-private constructor for testing. */
     NativeDynamoDbJsonHandler(DynamoDbService dynamoDbService, DynamoDbStreamService dynamoDbStreamService,
                               KinesisService kinesisService, ObjectMapper objectMapper) {
         this(dynamoDbService, new NativeDynamoDbTableService(dynamoDbService, dynamoDbStreamService, kinesisService),
-                objectMapper, null, false, null);
+                objectMapper, null, false, null, null);
     }
 
     private <T> T withShuffledFailureItem(Supplier<T> call) {
@@ -183,6 +187,10 @@ public class NativeDynamoDbJsonHandler {
             case "DescribeGlobalTable" -> handleDescribeGlobalTable(request, region);
             case "UpdateGlobalTable" -> handleUpdateGlobalTable(request, region);
             case "ListGlobalTables" -> handleListGlobalTables(request, region);
+            case "DescribeTableReplicaAutoScaling" ->
+                    Response.ok(replicaAutoScaling.describe(request, region)).build();
+            case "UpdateTableReplicaAutoScaling" ->
+                    Response.ok(replicaAutoScaling.update(request, region)).build();
             case "DescribeExport" -> handleDescribeExport(request, region);
             case "ListExports" -> handleListExports(request, region);
             case "ImportTable" -> handleImportTable(request, region);
@@ -615,11 +623,13 @@ public class NativeDynamoDbJsonHandler {
 
     private Response handleDescribeTable(JsonNode request, String region) {
         String tableName = JsonNodes.asText(request.path("TableName"));
-        TableDefinition table = dynamoDbService.describeTable(tableName, region);
-
         ObjectNode response = objectMapper.createObjectNode();
-        response.set("Table", "DELETING".equals(table.getTableStatus())
-                ? deletingTableNode(table) : tableToNode(table));
+        // The windows' timers change the table under this lock, so the answer never mixes both sides of one.
+        synchronized (dynamoDbService.tableControlLock(tableName, region)) {
+            TableDefinition table = dynamoDbService.describeTable(tableName, region);
+            response.set("Table", "DELETING".equals(table.getTableStatus())
+                    ? deletingTableNode(table) : tableToNode(table));
+        }
         return Response.ok(response).build();
     }
 
@@ -2224,6 +2234,7 @@ public class NativeDynamoDbJsonHandler {
         List<GlobalSecondaryIndex> gsiCreates = new ArrayList<>();
         List<String> gsiDeletes = new ArrayList<>();
         List<GsiThroughputUpdate> gsiThroughputUpdates = new ArrayList<>();
+        List<String> gsiUpdateNames = new ArrayList<>();
         JsonNode gsiUpdates = request.path("GlobalSecondaryIndexUpdates");
         if (!gsiUpdates.isMissingNode() && gsiUpdates.isArray()) {
             int updatePosition = 0;
@@ -2266,22 +2277,33 @@ public class NativeDynamoDbJsonHandler {
                     }
                     setWarmThroughput(newGsi, parseWarmThroughput(createNode.path("WarmThroughput")));
                     gsiCreates.add(newGsi);
+                    gsiUpdateNames.add(indexName);
                 }
                 JsonNode deleteNode = update.path("Delete");
                 if (!deleteNode.isMissingNode()) {
-                    gsiDeletes.add(requireIndexName(deleteNode,
-                            "globalSecondaryIndexUpdates." + updatePosition + ".member.delete"));
+                    String indexName = requireIndexName(deleteNode,
+                            "globalSecondaryIndexUpdates." + updatePosition + ".member.delete");
+                    gsiDeletes.add(indexName);
+                    gsiUpdateNames.add(indexName);
                 }
                 JsonNode updateNode = update.path("Update");
                 if (updateNode.isObject()) {
                     JsonNode gsiPt = updateNode.path("ProvisionedThroughput");
-                    gsiThroughputUpdates.add(new GsiThroughputUpdate(
-                            requireIndexName(updateNode,
-                                    "globalSecondaryIndexUpdates." + updatePosition + ".member.update"),
+                    String indexName = requireIndexName(updateNode,
+                            "globalSecondaryIndexUpdates." + updatePosition + ".member.update");
+                    gsiThroughputUpdates.add(new GsiThroughputUpdate(indexName,
                             gsiPt.isObject() ? parseThroughput(gsiPt) : null,
                             parseOnDemandThroughput(updateNode.path("OnDemandThroughput")),
                             parseWarmThroughput(updateNode.path("WarmThroughput"))));
+                    gsiUpdateNames.add(indexName);
                 }
+            }
+        }
+        Set<String> updatedIndexes = new HashSet<>();
+        for (String indexName : gsiUpdateNames) {
+            if (!updatedIndexes.add(indexName)) {
+                throw new AwsException("ValidationException", "One or more parameter values were invalid: Only one "
+                        + "global secondary index update per index is allowed simultaneously. Index: " + indexName, 400);
             }
         }
 
@@ -2296,6 +2318,10 @@ public class NativeDynamoDbJsonHandler {
 
         if (!gsiThroughputUpdates.isEmpty()) {
             TableDefinition currentTable = dynamoDbService.describeTable(tableName, region);
+            // DynamoDB refuses a change during a throughput change before the quota and index checks below.
+            dynamoDbService.requireNoChangeDuringIopsUpdate(tableName, throughput != null, settings.billingMode(),
+                    settings.streamEnabled() != null, settings.tableClass() != null,
+                    !gsiCreates.isEmpty() || !gsiDeletes.isEmpty(), region);
             if (throughput != null) {
                 DynamoDbCapacityQuotas.requireWithinTableQuota(
                         throughput.readCapacityUnits(), throughput.writeCapacityUnits(), region);
@@ -2320,6 +2346,12 @@ public class NativeDynamoDbJsonHandler {
                         throw new AwsException("InternalFailure", null, 500);
                     }
                     throw DynamoDbService.missingGsi(indexName, currentTable.getTableName());
+                }
+                if (currentTable.findGsi(indexName).filter(GlobalSecondaryIndex::inAllocation).isPresent()) {
+                    throw new AwsException("ResourceInUseException",
+                            DynamoDbService.RESOURCE_IN_USE + "Index is being created but is "
+                            + "not backfilling yet.  Table: " + currentTable.getTableName()
+                            + " Index: " + indexName, 400);
                 }
             }
         }
@@ -2358,19 +2390,25 @@ public class NativeDynamoDbJsonHandler {
 
         TableDefinition before = dynamoDbService.findTable(tableName, region).orElse(null);
         boolean startsWindow = before != null && changesTableState(before, throughput, settings);
-        TableDefinition table = tableService.updateTable(new UpdateTableRequest(tableName,
-                throughput, newAttrDefs, gsiCreates, gsiDeletes, gsiThroughputUpdates, vectorCreates, vectorDeletes,
-                addRegions, removeRegions, updateRegions, settings,
-                parseWarmThroughput(request.path("WarmThroughput"))), region);
         ObjectNode tableNode;
-        if (startsWindow) {
-            // The window's timer takes this lock too, so it cannot end the window before the answer is built.
-            synchronized (dynamoDbService.tableControlLock(table.getTableName(), region)) {
-                table = dynamoDbService.startUpdatingWindow(table, region);
+        // The windows' timers take this lock too, so none can end a window before the answer is built.
+        synchronized (dynamoDbService.tableControlLock(tableName, region)) {
+            try {
+                TableDefinition table = tableService.updateTable(new UpdateTableRequest(tableName,
+                        throughput, newAttrDefs, gsiCreates, gsiDeletes, gsiThroughputUpdates, vectorCreates,
+                        vectorDeletes, addRegions, removeRegions, updateRegions, settings,
+                        parseWarmThroughput(request.path("WarmThroughput")), true), region);
+                if (startsWindow) {
+                    table = dynamoDbService.startUpdatingWindow(table, region);
+                }
                 tableNode = tableToNode(table);
+            } finally {
+                // An update that fails after it stored a new index or throughput still leaves it a window to end.
+                if (before != null) {
+                    dynamoDbService.startIndexWindows(before, region);
+                    dynamoDbService.startIopsWindow(before, region);
+                }
             }
-        } else {
-            tableNode = tableToNode(table);
         }
         markWarmThroughputUpdating(tableNode, request);
         ObjectNode response = objectMapper.createObjectNode();
@@ -3792,21 +3830,24 @@ public class NativeDynamoDbJsonHandler {
         return Response.ok(response).build();
     }
 
-    private Response handlePutResourcePolicy(JsonNode request, String region) {
-        String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
-        if (!isValidDynamoDbTableArn(resourceArn)) {
-            throw new AwsException("ValidationException",
-                    "Invalid ResourceArn: " + resourceArn, 400);
+    private DynamoDbResourcePolicies.Target resourcePolicyTarget(String resourceArn, String region) {
+        DynamoDbResourcePolicies.Target target = dynamoDbService.resourcePolicyTarget(resourceArn, region);
+        if (target.streamLabel() != null) {
+            throw new AwsException("ValidationException", "Invalid ResourceArn: " + resourceArn, 400);
         }
-        if (!request.hasNonNull("Policy")) {
-            throw SmithyValidationErrors.validationException(
-                    SmithyValidationErrors.notNull("policy"));
-        }
-        String policy = JsonNodes.asText(request.path("Policy"));
-        String expectedRevisionId = request.has("ExpectedRevisionId")
-                ? JsonNodes.asText(request.get("ExpectedRevisionId")) : null;
+        return target;
+    }
 
-        String revisionId = dynamoDbService.putResourcePolicy(resourceArn, policy, expectedRevisionId, region);
+    private Response handlePutResourcePolicy(JsonNode request, String region) {
+        String resourceArn = textOrNull(request, "ResourceArn");
+        String policy = textOrNull(request, "Policy");
+        String expectedRevisionId = textOrNull(request, "ExpectedRevisionId");
+        DynamoDbResourcePolicies.requirePutConstraints(expectedRevisionId, resourceArn, policy);
+        DynamoDbResourcePolicies.Target target = resourcePolicyTarget(resourceArn, region);
+        JsonNode document = DynamoDbResourcePolicies.requirePolicyDocument(policy);
+
+        String revisionId = dynamoDbService.putResourcePolicy(
+                target.tableName(), policy, document, expectedRevisionId, region);
 
         ObjectNode response = objectMapper.createObjectNode();
         response.put("RevisionId", revisionId);
@@ -3814,12 +3855,11 @@ public class NativeDynamoDbJsonHandler {
     }
 
     private Response handleGetResourcePolicy(JsonNode request, String region) {
-        String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
-        if (!isValidDynamoDbTableArn(resourceArn)) {
-            throw new AwsException("ValidationException",
-                    "Invalid ResourceArn: " + resourceArn, 400);
-        }
-        DynamoDbService.ResourcePolicyResult result = dynamoDbService.getResourcePolicy(resourceArn, region);
+        String resourceArn = textOrNull(request, "ResourceArn");
+        DynamoDbResourcePolicies.requireConstraints(null, resourceArn);
+        DynamoDbResourcePolicies.Target target = resourcePolicyTarget(resourceArn, region);
+        DynamoDbService.ResourcePolicyResult result =
+                dynamoDbService.getResourcePolicy(target.tableName(), resourceArn, region);
 
         ObjectNode response = objectMapper.createObjectNode();
         response.put("Policy", result.policy());
@@ -3828,18 +3868,17 @@ public class NativeDynamoDbJsonHandler {
     }
 
     private Response handleDeleteResourcePolicy(JsonNode request, String region) {
-        String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
-        if (!isValidDynamoDbTableArn(resourceArn)) {
-            throw new AwsException("ValidationException",
-                    "Invalid ResourceArn: " + resourceArn, 400);
-        }
-        String expectedRevisionId = request.has("ExpectedRevisionId")
-                ? JsonNodes.asText(request.get("ExpectedRevisionId")) : null;
+        String resourceArn = textOrNull(request, "ResourceArn");
+        String expectedRevisionId = textOrNull(request, "ExpectedRevisionId");
+        DynamoDbResourcePolicies.requireConstraints(expectedRevisionId, resourceArn);
+        DynamoDbResourcePolicies.Target target = resourcePolicyTarget(resourceArn, region);
 
-        String revisionId = dynamoDbService.deleteResourcePolicy(resourceArn, expectedRevisionId, region);
+        String revisionId = dynamoDbService.deleteResourcePolicy(target.tableName(), expectedRevisionId, region);
 
         ObjectNode response = objectMapper.createObjectNode();
-        response.put("RevisionId", revisionId);
+        if (revisionId != null) {
+            response.put("RevisionId", revisionId);
+        }
         return Response.ok(response).build();
     }
 
@@ -4393,7 +4432,11 @@ public class NativeDynamoDbJsonHandler {
                 ObjectNode gsiNode = objectMapper.createObjectNode();
                 gsiNode.put("IndexName", gsi.getIndexName());
                 gsiNode.put("IndexArn", gsi.getIndexArn());
-                gsiNode.put("IndexStatus", "CREATING".equals(table.getTableStatus()) ? "CREATING" : "ACTIVE");
+                boolean tableCreating = "CREATING".equals(table.getTableStatus());
+                gsiNode.put("IndexStatus", tableCreating || gsi.creating() ? "CREATING" : "ACTIVE");
+                if (gsi.creating()) {
+                    gsiNode.put("Backfilling", gsi.inBackfill());
+                }
 
                 ArrayNode gsiKeySchema = objectMapper.createArrayNode();
                 for (KeySchemaElement ks : gsi.getKeySchema()) {
@@ -4435,7 +4478,9 @@ public class NativeDynamoDbJsonHandler {
                     }
                     gsiNode.set("OnDemandThroughput", gsiOdt);
                 }
-                gsiNode.set("WarmThroughput", gsiWarmThroughput(table, gsi));
+                if (!gsi.inAllocation()) {
+                    gsiNode.set("WarmThroughput", gsiWarmThroughput(table, gsi));
+                }
 
                 gsiArray.add(gsiNode);
             }
@@ -4566,7 +4611,7 @@ public class NativeDynamoDbJsonHandler {
         ObjectNode warmThroughput = objectMapper.createObjectNode();
         warmThroughput.put("ReadUnitsPerSecond", table.gsiWarmReadUnits(gsi));
         warmThroughput.put("WriteUnitsPerSecond", table.gsiWarmWriteUnits(gsi));
-        warmThroughput.put("Status", "ACTIVE");
+        warmThroughput.put("Status", gsi.inBackfill() ? "UPDATING" : "ACTIVE");
         return warmThroughput;
     }
 

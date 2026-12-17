@@ -2,6 +2,7 @@ package io.floci.aws.services.sns;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
+import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
@@ -181,7 +182,8 @@ class SnsServiceTest {
     }
 
     @Test
-    void publish_sendsExhaustedSqsSubscriptionDeliveryToConfiguredDlq() throws Exception {
+    void publish_sendsSqsSubscriptionDeliveryRefusedWithClientErrorToConfiguredDlqWithoutRetrying()
+            throws Exception {
         SqsService sqs = mock(SqsService.class);
         SnsService service = new SnsService(new InMemoryStorage<>(), new InMemoryStorage<>(),
                 new RegionResolver(REGION, ACCOUNT), sqs, null);
@@ -200,7 +202,8 @@ class SnsServiceTest {
                 "payload", "subject", REGION);
 
         assertNotNull(messageId, "SNS Publish acceptance is independent of downstream SQS delivery");
-        verify(sqs, times(3)).sendMessage(eq(queueUrl), anyString(), isNull(), isNull(), isNull(), anyMap(),
+        // SNS does not retry a delivery that failed with a client-side error, such as a deleted queue.
+        verify(sqs, times(1)).sendMessage(eq(queueUrl), anyString(), isNull(), isNull(), isNull(), anyMap(),
                 isNull(), eq(ServicePrincipals.of("sns")), eq(REGION));
         ArgumentCaptor<String> deadLetterBody = ArgumentCaptor.forClass(String.class);
         verify(sqs).sendMessage(eq(dlqUrl), deadLetterBody.capture(), isNull(), isNull(), isNull(), anyMap(),
@@ -1803,5 +1806,75 @@ class SnsServiceTest {
         // Delivery error is logged and tolerated; publisher receives message ID
         String messageId = service.publish(topic.getTopicArn(), null, "msg", null, REGION);
         assertNotNull(messageId);
+    }
+
+    @Test
+    void listTopics_pagesAtOneHundredAndResumesFromNextToken() {
+        for (int i = 0; i < 101; i++) {
+            snsService.createTopic(String.format("page-topic-%03d", i), null, null, REGION);
+        }
+
+        PaginatedResult<Topic> first = snsService.listTopics(null, REGION);
+        assertEquals(100, first.items().size());
+        assertNotNull(first.nextToken());
+
+        PaginatedResult<Topic> second = snsService.listTopics(first.nextToken(), REGION);
+        assertEquals(1, second.items().size());
+        assertNull(second.nextToken());
+        assertEquals("page-topic-100", second.items().get(0).getName());
+    }
+
+    @Test
+    void listTopics_rejectsAMalformedNextToken() {
+        snsService.createTopic("page-topic", null, null, REGION);
+        AwsException e = assertThrows(AwsException.class, () -> snsService.listTopics("***", REGION));
+        assertEquals("InvalidParameter", e.getErrorCode());
+        assertEquals(400, e.getHttpStatus());
+    }
+
+    @Test
+    void listSubscriptions_rejectsATokenIssuedByAnotherListing() {
+        for (int i = 0; i < 101; i++) {
+            snsService.createTopic(String.format("page-topic-%03d", i), null, null, REGION);
+        }
+        String topicsToken = snsService.listTopics(null, REGION).nextToken();
+        AwsException e = assertThrows(AwsException.class, () -> snsService.listSubscriptions(topicsToken, REGION));
+        assertEquals("InvalidParameter", e.getErrorCode());
+    }
+
+    @Test
+    void listSubscriptions_pagesAtOneHundredAndResumesFromNextToken() {
+        Topic topic = snsService.createTopic("sub-page-topic", null, null, REGION);
+        for (int i = 0; i < 101; i++) {
+            snsService.subscribe(topic.getTopicArn(), "sqs", "http://queue-url/" + i, REGION, Map.of());
+        }
+
+        PaginatedResult<Subscription> first = snsService.listSubscriptions(null, REGION);
+        assertEquals(100, first.items().size());
+        assertNotNull(first.nextToken());
+
+        PaginatedResult<Subscription> second = snsService.listSubscriptions(first.nextToken(), REGION);
+        assertEquals(1, second.items().size());
+        assertNull(second.nextToken());
+    }
+
+    @Test
+    void listSubscriptionsByTopic_pagesAtOneHundredAndResumesFromNextToken() {
+        Topic topic = snsService.createTopic("sub-page-topic", null, null, REGION);
+        Topic other = snsService.createTopic("other-topic", null, null, REGION);
+        snsService.subscribe(other.getTopicArn(), "sqs", "http://queue-url/other", REGION, Map.of());
+        for (int i = 0; i < 101; i++) {
+            snsService.subscribe(topic.getTopicArn(), "sqs", "http://queue-url/" + i, REGION, Map.of());
+        }
+
+        PaginatedResult<Subscription> first = snsService.listSubscriptionsByTopic(topic.getTopicArn(), null, REGION);
+        assertEquals(100, first.items().size());
+        assertNotNull(first.nextToken());
+
+        PaginatedResult<Subscription> second =
+                snsService.listSubscriptionsByTopic(topic.getTopicArn(), first.nextToken(), REGION);
+        assertEquals(1, second.items().size());
+        assertNull(second.nextToken());
+        assertEquals(topic.getTopicArn(), second.items().get(0).getTopicArn());
     }
 }

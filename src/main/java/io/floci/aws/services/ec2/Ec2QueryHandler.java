@@ -29,6 +29,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static io.floci.aws.services.ec2.Ec2QueryProtocol.anyParamStartsWith;
 import static io.floci.aws.services.ec2.Ec2QueryProtocol.boolParam;
 import static io.floci.aws.services.ec2.Ec2QueryProtocol.booleanResponse;
 import static io.floci.aws.services.ec2.Ec2QueryProtocol.endResponse;
@@ -900,7 +901,7 @@ public class Ec2QueryHandler {
             throw new AwsException("InvalidParameterValue", "MaxCount must be greater than or equal to MinCount", 400);
         }
         String keyName = p.getFirst("KeyName");
-        String subnetId = p.getFirst("SubnetId");
+        String subnetId = Ec2LaunchTemplateInputs.requestSubnetId(p);
         // The launch-time public-IP override arrives either on the primary
         // network interface spec (the shape Terraform's
         // associate_public_ip_address sends) or as the legacy top-level
@@ -911,9 +912,6 @@ public class Ec2QueryHandler {
             assocParam = p.getFirst("AssociatePublicIpAddress");
         }
         Boolean associatePublicIp = assocParam == null ? null : Boolean.parseBoolean(assocParam);
-        if (subnetId == null) {
-            subnetId = p.getFirst("NetworkInterface.1.SubnetId");
-        }
         // The primary private address arrives in three shapes. Terraform's aws_instance moves
         // private_ip onto the interface spec whenever it sends one, and the AWS CLI moves
         // --private-ip-address there too, as the primary PrivateIpAddresses entry, once an
@@ -932,20 +930,16 @@ public class Ec2QueryHandler {
         int networkInterfaceDeviceIndex = parseIntParam(p, "NetworkInterface.1.DeviceIndex", 0);
         Boolean explicitDeleteOnTermination = parseOptionalBoolean(p.getFirst("NetworkInterface.1.DeleteOnTermination"), "NetworkInterface.1.DeleteOnTermination");
         String clientToken = p.getFirst("ClientToken");
-        List<String> sgIds = getList(p, "SecurityGroupId");
         // With a primary interface spec the groups travel on it: Terraform's aws_instance sends that
         // shape whenever private_ip or associate_public_ip_address is set. A spec with another device
         // index is a secondary interface, whose groups are not the instance's.
-        List<String> interfaceSgIds = networkInterfaceDeviceIndex == 0
-                ? getList(p, "NetworkInterface.1.SecurityGroupId") : List.of();
-        if (!interfaceSgIds.isEmpty()) {
-            if (!sgIds.isEmpty()) {
-                throw new AwsException("InvalidParameterCombination",
-                        "Network interfaces and an instance-level security groups may not be specified on "
-                                + "the same request", 400);
-            }
-            sgIds = interfaceSgIds;
+        if (networkInterfaceDeviceIndex == 0 && !getList(p, "SecurityGroupId").isEmpty()
+                && !getList(p, "NetworkInterface.1.SecurityGroupId").isEmpty()) {
+            throw new AwsException("InvalidParameterCombination",
+                    "Network interfaces and an instance-level security groups may not be specified on "
+                            + "the same request", 400);
         }
+        List<String> sgIds = Ec2LaunchTemplateInputs.requestSecurityGroupIds(p);
 
         // UserData is base64-encoded in the wire format
         String userDataEncoded = p.getFirst("UserData");
@@ -971,11 +965,14 @@ public class Ec2QueryHandler {
         String marketType = p.getFirst("InstanceMarketOptions.MarketType");
 
         List<LaunchTemplateData.BlockDeviceMapping> blockDeviceMappings =
-                parseLaunchTemplateBlockDeviceMappings(p, "");
+                Ec2LaunchTemplateInputs.blockDeviceMappings(p, "");
 
         LaunchTemplateData launchTemplateData = resolveRunInstancesLaunchTemplateData(
                 p, region, userDataEncoded == null || userDataEncoded.isBlank());
-        boolean suppliedInterfaces = p.keySet().stream().anyMatch(name -> name.startsWith("NetworkInterface."));
+        boolean suppliedInterfaces = Ec2LaunchTemplateInputs.suppliesInterfaces(p);
+        // What the launch takes from its template, as its authorization read it (Ec2StoredResourceArns).
+        LaunchTemplateData taken = launchTemplateData == null ? null
+                : Ec2LaunchTemplateInputs.taken(launchTemplateData, p);
         boolean anyInterfaces = suppliedInterfaces
                 || launchTemplateData != null && !launchTemplateData.getNetworkInterfaces().isEmpty();
         if (p.getFirst("SubnetId") != null && anyInterfaces) {
@@ -990,29 +987,21 @@ public class Ec2QueryHandler {
             if (marketType == null && launchTemplateData.getInstanceMarketOptions() != null) {
                 marketType = launchTemplateData.getInstanceMarketOptions().getMarketType();
             }
-            // Checked on each side before the merge, which would fold a device named twice into one;
-            // a request entry spelling a template device differently ("xvdf") then merges into it.
-            Ec2Service.requireValidLaunchDevices(launchTemplateData.getBlockDeviceMappings());
-            Ec2Service.requireValidLaunchDevices(blockDeviceMappings);
-            blockDeviceMappings = LaunchTemplateData.BlockDeviceMapping.merge(
-                    launchTemplateData.getBlockDeviceMappings(),
-                    Ec2Service.spelledAs(launchTemplateData.getBlockDeviceMappings(), blockDeviceMappings));
-            if (!suppliedInterfaces) {
-                // With neither request interfaces nor, after the checks above, a request SubnetId
-                // or PrivateIpAddress, the template's primary interface places the launch.
-                LaunchTemplateData.NetworkInterface primary = launchTemplateData.primaryNetworkInterface();
-                if (primary != null) {
-                    subnetId = primary.getSubnetId();
-                    privateIpAddress = primary.getPrivateIpAddress();
-                    if (associatePublicIp == null) {
-                        associatePublicIp = primary.getAssociatePublicIpAddress();
-                    }
-                    // An existing interface the template names is the instance's primary, as one
-                    // named on the request would be.
-                    if (isSet(primary.getNetworkInterfaceId())) {
-                        networkInterfaceId = primary.getNetworkInterfaceId();
-                        networkInterfaceDeviceIndex = 0;
-                    }
+            blockDeviceMappings = Ec2LaunchTemplateInputs.launchMappings(launchTemplateData, blockDeviceMappings);
+            // With neither request interfaces nor, after the checks above, a request SubnetId
+            // or PrivateIpAddress, the template's primary interface places the launch.
+            LaunchTemplateData.NetworkInterface templatePrimary = taken.primaryNetworkInterface();
+            if (templatePrimary != null) {
+                subnetId = templatePrimary.getSubnetId();
+                privateIpAddress = templatePrimary.getPrivateIpAddress();
+                if (associatePublicIp == null) {
+                    associatePublicIp = templatePrimary.getAssociatePublicIpAddress();
+                }
+                // An existing interface the template names is the instance's primary, as one
+                // named on the request would be.
+                if (isSet(templatePrimary.getNetworkInterfaceId())) {
+                    networkInterfaceId = templatePrimary.getNetworkInterfaceId();
+                    networkInterfaceDeviceIndex = 0;
                 }
             }
             if (launchTemplateData.getMetadataOptions() != null) {
@@ -1023,9 +1012,9 @@ public class Ec2QueryHandler {
                 creditSpecificationCpuCredits = firstNonBlank(creditSpecificationCpuCredits,
                         launchTemplateData.getCreditSpecification().getCpuCredits());
             }
-            imageId = firstNonBlank(imageId, launchTemplateData.getImageId());
+            imageId = firstNonBlank(imageId, taken.getImageId());
             instanceType = firstNonBlank(instanceType, launchTemplateData.getInstanceType());
-            keyName = firstNonBlank(keyName, launchTemplateData.getKeyName());
+            keyName = firstNonBlank(keyName, taken.getKeyName());
             if (userDataEncoded == null || userDataEncoded.isBlank()) {
                 userData = launchTemplateData.getUserData();
                 userDataEncoded = launchTemplateData.getEncodedUserData();
@@ -1034,7 +1023,7 @@ public class Ec2QueryHandler {
                 iamInstanceProfileArn = service.iamInstanceProfileArn(launchTemplateData);
             }
             if (sgIds.isEmpty()) {
-                sgIds = new ArrayList<>(launchTemplateData.effectiveSecurityGroupIds());
+                sgIds = new ArrayList<>(taken.getSecurityGroupIds());
             }
             instanceTags = withTemplateTags(launchTemplateData.getInstanceTags(), instanceTags);
             networkInterfaceTags = withTemplateTags(launchTemplateData.tagsForResource("network-interface"),
@@ -1042,8 +1031,8 @@ public class Ec2QueryHandler {
             volumeTags = withTemplateTags(launchTemplateData.tagsForResource("volume"), volumeTags);
         }
 
-        LaunchTemplateData.CapacityReservationSpecification capacitySpecification = launchTemplateData == null
-                ? null : launchTemplateData.getCapacityReservationSpecification();
+        LaunchTemplateData.CapacityReservationSpecification capacitySpecification = taken == null
+                ? null : taken.getCapacityReservationSpecification();
         if (anyParamStartsWith(p, "CapacityReservationSpecification.")) {
             capacitySpecification = new LaunchTemplateData.CapacityReservationSpecification();
             capacitySpecification.setCapacityReservationPreference(
@@ -7128,7 +7117,7 @@ public class Ec2QueryHandler {
         // RunInstances itself doesn't have today (it only accepts SecurityGroupId); see
         // docs/services/ec2.md's launch-template section.
         data.setSecurityGroupIds(getList(p, prefix + ".SecurityGroupId"));
-        data.setBlockDeviceMappings(parseLaunchTemplateBlockDeviceMappings(p, prefix));
+        data.setBlockDeviceMappings(Ec2LaunchTemplateInputs.blockDeviceMappings(p, prefix));
         data.setNetworkInterfaces(parseLaunchTemplateNetworkInterfaces(p, prefix));
         data.setTagSpecifications(parseLaunchTemplateTagSpecifications(p, prefix));
 
@@ -7324,36 +7313,6 @@ public class Ec2QueryHandler {
         return new LaunchTemplateData.DoubleRange(min, max);
     }
 
-    private List<LaunchTemplateData.BlockDeviceMapping> parseLaunchTemplateBlockDeviceMappings(
-            MultivaluedMap<String, String> p, String prefix) {
-        List<LaunchTemplateData.BlockDeviceMapping> mappings = new ArrayList<>();
-        for (int i = 1; ; i++) {
-            // An empty prefix reads RunInstances' own top-level BlockDeviceMapping.N members.
-            String base = (prefix.isEmpty() ? "" : prefix + ".") + "BlockDeviceMapping." + i;
-            if (!anyParamStartsWith(p, base + ".")) {
-                break;
-            }
-            LaunchTemplateData.BlockDeviceMapping mapping = new LaunchTemplateData.BlockDeviceMapping();
-            mapping.setDeviceName(p.getFirst(base + ".DeviceName"));
-            mapping.setVirtualName(p.getFirst(base + ".VirtualName"));
-            mapping.setNoDevice(p.getFirst(base + ".NoDevice"));
-            if (anyParamStartsWith(p, base + ".Ebs.")) {
-                LaunchTemplateData.Ebs ebs = new LaunchTemplateData.Ebs();
-                ebs.setEncrypted(boolParam(p, base + ".Ebs.Encrypted"));
-                ebs.setDeleteOnTermination(boolParam(p, base + ".Ebs.DeleteOnTermination"));
-                ebs.setIops(intParam(p, base + ".Ebs.Iops"));
-                ebs.setKmsKeyId(p.getFirst(base + ".Ebs.KmsKeyId"));
-                ebs.setSnapshotId(p.getFirst(base + ".Ebs.SnapshotId"));
-                ebs.setVolumeSize(intParam(p, base + ".Ebs.VolumeSize"));
-                ebs.setVolumeType(p.getFirst(base + ".Ebs.VolumeType"));
-                ebs.setThroughput(intParam(p, base + ".Ebs.Throughput"));
-                mapping.setEbs(ebs);
-            }
-            mappings.add(mapping);
-        }
-        return mappings;
-    }
-
     private List<LaunchTemplateData.NetworkInterface> parseLaunchTemplateNetworkInterfaces(
             MultivaluedMap<String, String> p, String prefix) {
         List<LaunchTemplateData.NetworkInterface> interfaces = new ArrayList<>();
@@ -7415,15 +7374,6 @@ public class Ec2QueryHandler {
             specs.add(new LaunchTemplateData.TagSpecification(resourceType, tagList));
         }
         return specs;
-    }
-
-    private boolean anyParamStartsWith(MultivaluedMap<String, String> p, String prefix) {
-        for (String name : p.keySet()) {
-            if (name.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean isSet(String value) {

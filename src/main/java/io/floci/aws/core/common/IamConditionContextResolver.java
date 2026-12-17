@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -101,6 +102,12 @@ public class IamConditionContextResolver {
      */
     private static final Function<RequestResourceMembers.Resource, List<String>> NAMING_NOTHING =
             resource -> List.of();
+    /**
+     * Gives no ARN for a value naming a resource otherwise, for the same requests as {@link #NAMING_NOTHING}: finds no
+     * resource of another service, and keeps an ID as it is.
+     */
+    private static final ValueArns FINDING_NOTHING = new ValueArns((resource, value) -> Optional.empty(),
+            (resource, id) -> null);
 
     /** Set by {@code ResourceArnBuilder.readJsonBody}, which runs earlier in the same filter pass. */
     static final String BUFFERED_JSON_BODY = "floci.bufferedJsonBody";
@@ -110,6 +117,7 @@ public class IamConditionContextResolver {
     /** Prefixes the action whose numbered EC2 targets {@link #heldTargets} looked up for the request. */
     private static final String HELD_TARGETS = "floci.heldTargets.";
     private static final String ENTRY_CONDITIONS = "floci.entryConditions.";
+    private static final String INHERITANCE = "floci.inheritance.";
     private static final String REQUEST_TAG_PREFIX = "aws:RequestTag/";
     private static final String RESOURCE_TAG_PREFIX = "aws:ResourceTag/";
     /**
@@ -487,14 +495,16 @@ public class IamConditionContextResolver {
      */
     public Map<String, List<String>> resolve(String credentialScope, String action, String operation,
                                              ContainerRequestContext ctx) {
-        Map<String, List<String>> own = switch (credentialScope) {
+        // A namespace's own reader reads the keys of the action a request is checked as, which hold what the table
+        // reads them as for that action's request: a part S3 checks as s3:PutObject carries its upload's KMS key.
+        Map<String, List<String>> own = withFoundResourceArns(action, switch (credentialScope) {
             case "s3" -> s3ConditionContext(action, ctx);
             case "ec2" -> ec2ConditionContext(action, ctx);
             case "dynamodb" -> dynamoDbConditionContext(action, ctx);
             case "iam" -> iamConditionContext(action, ctx);
             case "lambda" -> lambdaConditionContext(action, ctx);
             default -> null;
-        };
+        });
         Map<String, List<String>> members = requestMemberConditions(credentialScope, action, operation, ctx);
         if (own == null || members == null) {
             return own == null ? members : own;
@@ -617,7 +627,7 @@ public class IamConditionContextResolver {
         Map<String, List<String>> withMembers = new HashMap<>(context);
         Map<String, List<String>> members = requestConditions(action,
                 member -> formValues(form, member.startsWith("?") ? member.substring(1) : member),
-                NOTHING_FILLED, NAMING_NOTHING, null);
+                NOTHING_FILLED, NAMING_NOTHING, FINDING_NOTHING, null);
         if (members != null) {
             withMembers.putAll(members);
         }
@@ -767,7 +777,7 @@ public class IamConditionContextResolver {
         return requestConditions(action, member -> {
             String value = parameter.apply(member.startsWith("?") ? member.substring(1) : member);
             return value == null ? List.of() : List.of(value);
-        }, NOTHING_FILLED, NAMING_NOTHING, null);
+        }, NOTHING_FILLED, NAMING_NOTHING, FINDING_NOTHING, null);
     }
 
     /**
@@ -867,11 +877,16 @@ public class IamConditionContextResolver {
         Function<RequestResourceMembers.Resource, List<String>> named = resource -> RequestResources.resourceArns(
                 entry, resource, ctx, regionResolver.partitionForRegion(region), region, requestContext.getAccountId(),
                 storedResourceArns(namespace), IamActionRegistry.pathLabels(credentialScope, ctx));
+        // Another service's resource is found by that service in the request's account, as the request names it, and
+        // the action's resource named by its ID is the one of that ID in the request's account.
+        ValueArns found = new ValueArns((resource, value) -> foundArn(resource, value, region),
+                idArns(region, requestContext.getAccountId()));
         RequestConditionSpelling spelling = requestConditionSpelling(namespace);
         String list = RequestConditionKeys.entryList(entry);
         JsonNode entries = list == null || jsonBody == null ? null : jsonBody.path(list);
         if (entries == null || !entries.isArray() || entries.size() < 2) {
-            return requestConditions(entry, member -> formattedValues(entry, member, values), filled, named, spelling);
+            return requestConditions(entry, member -> formattedValues(entry, member, values), filled, named, found,
+                    spelling);
         }
         // Each entry is authorized on its own, so each is read alone: the first's keys are the request's, the others'
         // are kept for entryContexts.
@@ -886,7 +901,7 @@ public class IamConditionContextResolver {
                             "boolean".equals(RequestConditionKeys.type(entry, member)));
             // An entry giving none of the keys (no Source and no DetailType) is read as giving none of them.
             each.add(Objects.requireNonNullElse(requestConditions(entry, member -> formattedValues(entry, member, own),
-                    filled, named, spelling), Map.of()));
+                    filled, named, found, spelling), Map.of()));
         }
         ctx.setProperty(ENTRY_CONDITIONS + action, new EntryConditions(entryKeys, List.copyOf(each)));
         return each.getFirst().isEmpty() ? null : each.getFirst();
@@ -917,6 +932,56 @@ public class IamConditionContextResolver {
             contexts.add(entryContext);
         }
         return contexts;
+    }
+
+    /**
+     * The ARN a request's value names a resource by, for a key holding one, where the value is no ARN: the resource of
+     * another service that service finds by it ({@link RequestConditionKeys#foundResource}), empty for none, and the
+     * action's resource whose ARN ends in the ID it is ({@link RequestConditionKeys#placedResource}), null to keep the
+     * ID as it is; each in the account and Region the request's own resources are.
+     */
+    private record ValueArns(BiFunction<RequestConditionKeys.FoundResource, String, Optional<String>> found,
+                             BiFunction<RequestConditionKeys.PlacedResource, String, String> placed) {}
+
+    /**
+     * The ARN of the resource of the ID a key's format's place gives, in {@code accountId} and {@code region}
+     * ({@link ValueArns#placed}).
+     */
+    private BiFunction<RequestConditionKeys.PlacedResource, String, String> idArns(String region, String accountId) {
+        String partition = regionResolver.partitionForRegion(region);
+        return (resource, id) -> RequestResources.idArn(resource.namespace(), resource.type(), id, partition, region,
+                accountId);
+    }
+
+    /**
+     * Whether {@code value} is the ARN of a resource of the type {@code resource} gives, of its service, which the key
+     * holds as it is, rather than what that service finds by it.
+     */
+    private static boolean isArnOf(RequestConditionKeys.FoundResource resource, String value) {
+        return AwsArnUtils.isArn(value) && resource.type().equals(resourceType(resource.namespace(), value));
+    }
+
+    /**
+     * What a key the request condition key table gives as the ARN of {@code resource}'s type holds of {@code values}:
+     * an ARN of that type as it is ({@link #isArnOf}), any other value the ARN of the resource {@code found} gives by
+     * it, the one its service finds, and none where it gives none.
+     */
+    private static List<String> foundResourceArns(RequestConditionKeys.FoundResource resource, List<String> values,
+                                                  BiFunction<RequestConditionKeys.FoundResource, String,
+                                                          Optional<String>> found) {
+        return values.stream()
+                .map(value -> isArnOf(resource, value) ? Optional.of(value) : found.apply(resource, value))
+                .flatMap(Optional::stream).toList();
+    }
+
+    /**
+     * The values of a key's format's place naming its resource by its ID, each the ARN {@code arnOf} gives that ID,
+     * where it gives one; a value meant as an ARN, even a malformed one, which the service refuses rather than reading
+     * as an ID, or blank, is kept as it is.
+     */
+    private static List<String> placedValues(List<String> values, Function<String, String> arnOf) {
+        return values.stream().map(value -> value.isBlank() || AwsArnUtils.looksLikeArn(value) ? value
+                : Objects.requireNonNullElse(arnOf.apply(value), value)).toList();
     }
 
     /** The keys read from each entry's fields and every entry's own reading, as a request's are kept on it. */
@@ -1062,6 +1127,7 @@ public class IamConditionContextResolver {
                                                                Function<String, Map<String, List<String>>> filled,
                                                                Function<RequestResourceMembers.Resource,
                                                                        List<String>> resourceArns,
+                                                               ValueArns valueArns,
                                                                RequestConditionSpelling spelling) {
         Map<String, List<String>> conditions = new LinkedHashMap<>();
         for (String key : RequestConditionKeys.requestKeys(action)) {
@@ -1078,10 +1144,27 @@ public class IamConditionContextResolver {
                         continue;
                     }
                     String prefix = RequestConditionKeys.namePrefix(key);
-                    List<String> given = values.apply(member);
-                    addConditions(conditions, key, prefix == null ? given
-                            : prefixedNames(given, prefix, key.substring(0, key.indexOf(':'))), arns,
-                            shape, spelling, false);
+                    // A format's place naming the resource by its ID holds the ARN of the resource of that ID: a
+                    // guardrail Bedrock's request names by its ID, ahead of its version.
+                    RequestConditionKeys.PlacedResource placed = RequestConditionKeys.placedResource(action, key);
+                    List<String> given = placed == null ? values.apply(member)
+                            : formattedValues(action, member, place -> !place.equals(placed.place())
+                                    ? values.apply(place)
+                                    : placedValues(values.apply(place), id -> valueArns.placed().apply(placed, id)));
+                    // A member naming another service's resource gives the key the ARN that service finds it by,
+                    // unless it gives an ARN of that resource's type: the Cloud Map namespace an ECS Service Connect
+                    // configuration names by its name, the KMS key an S3 write names by its ID, an alias or the
+                    // alias's ARN. A name starting with arn: that is no whole ARN, or the ARN of another type, is
+                    // looked up as the service looks it up: ECS's CreateService joins the namespace of that name.
+                    RequestConditionKeys.FoundResource other = RequestConditionKeys.foundResource(action, key);
+                    if (other != null) {
+                        addConditions(conditions, key, foundResourceArns(other, given, valueArns.found()), true, null,
+                                null, false);
+                    } else {
+                        addConditions(conditions, key, prefix == null ? given
+                                : prefixedNames(given, prefix, key.substring(0, key.indexOf(':'))), arns,
+                                shape, spelling, false);
+                    }
                     // A member naming the resource by a name or an id gives the key that resource's ARN, the one the
                     // request is checked on: ECS's cluster of that name, the secret Secrets Manager finds by it.
                     RequestResourceMembers.Resource resource = RequestConditionKeys.arnResource(action, key);
@@ -1210,7 +1293,60 @@ public class IamConditionContextResolver {
                 member -> filledValues(body, member, "boolean".equals(RequestConditionKeys.type(action, member))),
                 resource -> RequestResources.resourceArns(action, resource, body,
                         regionResolver.partitionForRegion(region), region, accountId, storedResourceArns(namespace)),
+                new ValueArns((resource, value) -> Optional.ofNullable(storedResourceArns(resource.namespace()))
+                        .flatMap(stored -> stored.findNamedByOtherServiceInAccount(resource.type(), value, accountId,
+                                region)),
+                        idArns(region, accountId)),
                 requestConditionSpelling(namespace));
+    }
+
+    /**
+     * {@code conditions}, the keys a request for {@code operation}, as {@code <namespace>:<Operation>}, carries as its
+     * service reads them itself, each the request condition key table gives that operation's request as the ARN of
+     * another service's resource ({@link RequestConditionKeys#foundResource}) holding what the table reads it as: a
+     * value that is an ARN of that resource's type as it is, any other the ARN that service finds by it in the
+     * request's Region and account, and none where it finds none. S3 reads
+     * {@code s3:x-amz-server-side-encryption-aws-kms-key-id} itself, from a write's header naming a KMS key by its ID,
+     * an alias or an ARN, and from what an upload recorded. {@code conditions} as they are, null included, where the
+     * table gives none of their keys so.
+     */
+    public Map<String, List<String>> withFoundResourceArns(String operation, Map<String, List<String>> conditions) {
+        return withFoundResourceArns(operation, conditions, null, null);
+    }
+
+    /**
+     * {@link #withFoundResourceArns(String, Map)}, what the service finds looked up where it reads it: in
+     * {@code accountId}, the caller's where null, and {@code region}, the request's where null. S3 reads the KMS key
+     * a write names in its bucket's Region, and the one a part or a completion carries, which its upload named, in
+     * the account of the upload's initiator, whoever sends the part.
+     */
+    public Map<String, List<String>> withFoundResourceArns(String operation, Map<String, List<String>> conditions,
+                                                           String accountId, String region) {
+        if (conditions == null || conditions.keySet().stream()
+                .noneMatch(key -> RequestConditionKeys.foundResource(operation, key) != null)) {
+            return conditions;
+        }
+        String where = region == null ? requestRegion() : region;
+        BiFunction<RequestConditionKeys.FoundResource, String, Optional<String>> found = accountId == null
+                ? (resource, value) -> foundArn(resource, value, where)
+                : (resource, value) -> Optional.ofNullable(storedResourceArns(resource.namespace())).flatMap(stored ->
+                        stored.findNamedByOtherServiceInAccount(resource.type(), value, accountId, where));
+        Map<String, List<String>> held = new LinkedHashMap<>();
+        conditions.forEach((key, values) -> {
+            RequestConditionKeys.FoundResource other = RequestConditionKeys.foundResource(operation, key);
+            List<String> kept = other == null ? values
+                    : foundResourceArns(other, values, found).stream().distinct().toList();
+            if (other == null || !kept.isEmpty()) {
+                held.put(key, kept);
+            }
+        });
+        return held;
+    }
+
+    /** The ARN of the caller's resource of the type {@code resource} gives, its service finding it by {@code value}. */
+    private Optional<String> foundArn(RequestConditionKeys.FoundResource resource, String value, String region) {
+        return Optional.ofNullable(storedResourceArns(resource.namespace()))
+                .flatMap(stored -> stored.findNamedByOtherService(resource.type(), value, region));
     }
 
     /** The registered spelling of the namespace's request members; null when there is none. */
@@ -1587,8 +1723,9 @@ public class IamConditionContextResolver {
             // headers, and is judged by the encryption its upload recorded. The tags a creation or a
             // PutObjectTagging sets are the tag-on-create table's (TagOnCreate), which the filter adds.
             case "s3:PutObject" -> isPartOrCompletion(ctx)
-                    ? s3UploadEncryptionConditionContext(ctx)
-                    : S3ObjectActions.objectCreationConditions(ctx::getHeaderString, clock.instant());
+                    ? s3UploadEncryptionConditionContext(ctx,
+                            (conditions, account, region) -> withFoundResourceArns(action, conditions, account, region))
+                    : s3CreationConditionContext(action, ctx);
             case "s3:PutObjectRetention" -> S3ObjectActions.retentionBodyConditions(bodyText(ctx), clock.instant());
             case "s3:PutObjectLegalHold" -> S3ObjectActions.legalHoldBodyConditions(bodyText(ctx), clock.instant());
             // Object tags: an action the Service Reference gives s3:ExistingObjectTag/<key>
@@ -1603,17 +1740,32 @@ public class IamConditionContextResolver {
     }
 
     /**
-     * The encryption keys of a part or a completion: what its upload recorded when it was created, as
-     * measured on S3, since a part sends neither header. An upload not held offers neither.
+     * The keys an object's creation sets from its headers ({@link S3ObjectActions#objectCreationConditions}), a KMS
+     * key its encryption header names found in its bucket's Region, where S3 reads it.
      */
-    private Map<String, List<String>> s3UploadEncryptionConditionContext(ContainerRequestContext ctx) {
+    private Map<String, List<String>> s3CreationConditionContext(String action, ContainerRequestContext ctx) {
+        Map<String, List<String>> conditions = S3ObjectActions.objectCreationConditions(ctx::getHeaderString,
+                clock.instant());
+        String bucket = s3BucketName(ctx.getUriInfo().getPath());
+        String region = bucket == null || !s3Service.isResolvable() ? null
+                : s3Service.get().findBucketRegion(bucket).orElse(null);
+        return withFoundResourceArns(action, conditions, null, region);
+    }
+
+    /**
+     * The encryption keys of a part or a completion: what its upload recorded when it was created, as
+     * measured on S3, since a part sends neither header, as {@code reading} reads them where S3 reads the upload's
+     * KMS key, in the account of its initiator and its bucket's Region. An upload not held offers neither.
+     */
+    private Map<String, List<String>> s3UploadEncryptionConditionContext(ContainerRequestContext ctx,
+                                                                         S3Service.KmsKeyConditionsReading reading) {
         if (!s3Service.isResolvable()) {
             return null;
         }
         String bucket = s3BucketName(ctx.getUriInfo().getPath());
         try {
             return s3Service.get().multipartEncryptionConditions(bucket, s3RequestObjectKey(ctx, bucket),
-                    ctx.getUriInfo().getQueryParameters().getFirst("uploadId"));
+                    ctx.getUriInfo().getQueryParameters().getFirst("uploadId"), reading);
         } catch (AwsException expected) {
             // The handler answers an upload not held as NoSuchUpload; here it offers no keys.
             return null;
@@ -1643,7 +1795,8 @@ public class IamConditionContextResolver {
     boolean namesUploadNotHeld(String action, ContainerRequestContext ctx) {
         return "s3:PutObject".equals(action) && isPartOrCompletion(ctx)
                 && ctx.getHeaderString("x-amz-copy-source") == null
-                && s3UploadEncryptionConditionContext(ctx) == null && s3Service.isResolvable();
+                && s3UploadEncryptionConditionContext(ctx, (conditions, account, region) -> conditions) == null
+                && s3Service.isResolvable();
     }
 
     /** The request's body as UTF-8 text, buffered once and restored for its handler; null when it has none. */
@@ -1781,7 +1934,7 @@ public class IamConditionContextResolver {
         if (body == null || body.length == 0) {
             return null;
         }
-        Map<String, String> requested = XmlParser.extractPairs(
+        Map<String, String> requested = XmlTags.parse(
                 new String(body, StandardCharsets.UTF_8), "Tag", "Key", "Value");
         Map<String, List<String>> conditions = new LinkedHashMap<>();
         requested.forEach((key, value) -> conditions.put(REQUEST_TAG_PREFIX + key, List.of(value)));
@@ -1884,6 +2037,42 @@ public class IamConditionContextResolver {
         return held;
     }
 
+    /**
+     * {@code context} with the keys a request using a thing whose parameters it takes gives the resource
+     * {@code resource} names ({@link RequestResources#inheritedKeys}): a launch's {@code ec2:LaunchTemplate} and
+     * {@code ec2:IsLaunchTemplateResource}. The context as it is for an operation taking no thing's parameters, or a
+     * request naming none. What the request takes is read once, for its first resource.
+     */
+    public Map<String, List<String>> withInheritedKeys(String operation, String resource, ContainerRequestContext ctx,
+                                                       String region, String accountId,
+                                                       Map<String, List<String>> context) {
+        if (!RequestResources.takesParameters(operation)) {
+            return context;
+        }
+        String property = INHERITANCE + operation;
+        Inherited inherited;
+        if (ctx.getProperty(property) instanceof Inherited cached) {
+            inherited = cached;
+        } else {
+            inherited = new Inherited(RequestResources.inheritance(operation, ctx,
+                    regionResolver.partitionForRegion(region), region, accountId,
+                    storedResourceArns(operation.substring(0, operation.indexOf(':')))).orElse(null));
+            ctx.setProperty(property, inherited);
+        }
+        Map<String, List<String>> keys = inherited.inheritance() == null ? Map.of()
+                : RequestResources.inheritedKeys(operation, resource, inherited.inheritance());
+        if (keys.isEmpty()) {
+            return context;
+        }
+        Map<String, List<String>> result = context == null ? new LinkedHashMap<>() : new LinkedHashMap<>(context);
+        result.putAll(keys);
+        return result;
+    }
+
+    /** What a request takes from the thing whose parameters it takes, null for none, kept on it once read. */
+    private record Inherited(RequestResources.Inheritance inheritance) {
+    }
+
     /** The resources {@link #heldTargets} found for a request, kept on it under the action they were read for. */
     private record HeldTargets(Map<String, Object> byId) {
     }
@@ -1930,6 +2119,45 @@ public class IamConditionContextResolver {
                     ec2Service.get().heldResources(region, parts[0], List.of(parts[1])).get(parts[1]));
         }
         return result;
+    }
+
+    /**
+     * {@code contexts}, each once for every resource of its type the request makes that the caller's EC2 ARN
+     * {@code resource} with its id open ({@code volume/*}) stands for ({@link StoredResourceArns#made}), with the
+     * generated resource keys that resource will hold in place of the context's own ({@link #putResourceKeys}): a
+     * launch's root and data volumes, each with its own {@code ec2:Encrypted}, and the interface it makes, with its
+     * subnet. Two resources holding the same keys give one context. {@code contexts} as they are where the request
+     * makes none of the type.
+     */
+    public List<Map<String, List<String>>> withMadeResources(String scope, String action, String resource,
+                                                             String region, String accountId,
+                                                             Map<String, String> form,
+                                                             List<Map<String, List<String>>> contexts) {
+        if (!"ec2".equals(scope) || RequestResources.hasIndividualTargets(action) || !AwsArnUtils.isArn(resource)) {
+            return contexts;
+        }
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(resource);
+        String type = arn.resourceType();
+        if (!"ec2".equals(arn.service()) || type.isEmpty() || !"*".equals(arn.resourceAfterType())
+                || !region.equals(arn.region()) || !accountId.equals(arn.accountId())) {
+            return contexts;
+        }
+        Map<String, RequestResourceMembers.ResourceKey> keys = ec2ResourceKeys(type);
+        StoredResourceArns stored = keys.isEmpty() ? null : storedResourceArns("ec2");
+        List<Object> made = stored == null ? List.of() : stored.made(action, type, form, region);
+        if (made.isEmpty()) {
+            return contexts;
+        }
+        Set<Map<String, List<String>>> result = new LinkedHashSet<>();
+        for (Map<String, List<String>> context : contexts) {
+            for (Object each : made) {
+                Map<String, List<String>> held = context == null ? new LinkedHashMap<>() : new LinkedHashMap<>(context);
+                held.keySet().removeAll(keys.keySet());
+                putResourceKeys(held, region, type, each);
+                result.add(held);
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**

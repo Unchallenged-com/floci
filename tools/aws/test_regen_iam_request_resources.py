@@ -951,6 +951,51 @@ def test_the_vendored_reference_gives_the_types_an_action_requires():
         r.required_types("identitystore:DeleteGroupMembership", ["Group", "GroupMembership", "Identitystore"])
 
 
+def test_an_actions_scenarios_give_the_types_its_service_says_a_request_uses():
+    types = ["image", "instance", "key-pair", "network-interface", "security-group", "subnet", "volume"]
+    # Every type a scenario of RunInstances stars, whichever scenario: the request's shape decides which apply.
+    assert r.scenario_types("ec2:RunInstances", types) == {"image", "instance", "network-interface", "security-group",
+                                                           "subnet", "volume"}
+    # An action with no scenario, and a namespace the source is not granted for, have none.
+    assert r.scenario_types("ec2:StartInstances", ["instance"]) == set()
+    assert r.scenario_types("elasticache:CreateCacheCluster", ["cluster", "parametergroup"]) == set()
+    with pytest.raises(ValueError, match="does not give it"):
+        r.scenario_types("ec2:RunInstances", [kind for kind in types if kind != "volume"])
+    # Each one the operation does not make is read as its service uses it; one it makes stays as it is read.
+    named = [{"type": "image", "fill": {"ImageId": "ImageId"}}, {"type": "instance", "fill": {}, "made": True}]
+    assert r.with_used(named, {"image", "instance", "volume"}) == named + [
+        {"type": "image", "fill": {}, "used": True}, {"type": "volume", "fill": {}, "used": True}]
+    assert r.with_used(named, set()) == named
+
+
+def test_a_create_makes_each_type_its_action_requires_that_its_request_names_none_of():
+    named = [{"type": "fleet", "fill": {}, "made": True}, {"type": "subnet", "fill": {"SubnetId": "SubnetId"}}]
+    # The reference stars `fleet*` and `instance*`: the fleet it makes already, the instances it launches added.
+    assert r.with_required_made(named, "ec2:CreateFleet", {"fleet", "instance", "subnet"}) == named + [
+        {"type": "instance", "fill": {}, "made": True}]
+    assert r.with_required_made(named, "ec2:CreateFleet", set()) == named
+    # An operation of another verb makes nothing it does not name: an instance profile's disassociation.
+    assert r.with_required_made([], "ec2:DisassociateIamInstanceProfile", {"instance"}) == []
+
+
+def test_the_vendored_table_checks_a_fleet_on_the_instances_it_launches():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]
+    assert {"type": "instance", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["ec2:CreateFleet"]["resources"]
+    assert {"type": "snapshot", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["ec2:CreateImage"]["resources"]
+
+
+def test_a_type_its_service_uses_is_read_no_other_way():
+    types, formats = ["volume"], {"volume": "arn:${Partition}:ec2:${Region}:${Account}:volume/${VolumeId}"}
+    assert r._resource_problems("ec2:RunInstances", {"type": "volume", "fill": {}, "used": True}, types, formats) == []
+    for bad in ({"type": "volume", "fill": {}, "used": False},
+                {"type": "volume", "fill": {"VolumeId": "VolumeId"}, "used": True},
+                {"type": "volume", "fill": {}, "used": True, "made": True},
+                {"type": "volume", "fill": {}, "used": True, "when": {"VolumeId": [None]}}):
+        assert r._resource_problems("ec2:RunInstances", bad, types, formats), bad
+
+
 def test_a_member_holding_another_services_arn_names_nothing_of_the_namespace(tmp_path):
     # Route 53 Resolver's CreateOutpostResolver names the Outpost it runs on in its OutpostArn, an outposts ARN, whose
     # name begins its own outpost resolver's.
@@ -1589,7 +1634,10 @@ def with_a_create() -> dict:
     (lambda d: d["operations"]["svc:A"]["resources"][0].update(fixed={"GroupId": "x"}), "neither an ARN member"),
     (lambda d: d["operations"]["svc:B"]["resources"][0].update(made=False), "not true"),
     (lambda d: d["operations"]["svc:A"]["resources"][0].update(made="true"), "not true"),
-    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Value"), "no variables"),
+    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Values[]"),
+     "no variables"),
+    (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupName="Groups[].Names[].Value.Item.Name"),
+     "no variables"),
     (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(GroupId="Groups[].Id"), "more than one list"),
     (lambda d: d["operations"]["svc:B"]["resources"][0].update(arnOf={"Groups[].Name": "thing"}), "types of one variable"),
     (lambda d: d["operations"]["svc:B"]["resources"][0]["fill"].update(Other="Name"), "no variables"),
@@ -4274,6 +4322,82 @@ def test_documented_alternate_name_resolves_an_optional_id(operation):
                              cluster_model(operation, docs), [resource]) == [resource]
 
 
+def template_model(operation: str, name_doc: str, *, listed: bool = False,
+                   required: tuple[str, ...] = ()) -> dict[str, dict]:
+    """A JSON model whose operation names a template in a `Template` structure by its `TemplateId` or its
+    `TemplateName` (`name_doc`), or in each structure of a `Configs` list (`listed`)."""
+    shapes = {"String": {"type": "string"},
+              "Spec": {"type": "structure", "required": list(required), "members": {
+                  "TemplateId": {"shape": "String", "documentation": "<p>The ID of the template.</p>"},
+                  "TemplateName": {"shape": "String", "documentation": name_doc}}},
+              "Config": {"type": "structure", "members": {"Template": {"shape": "Spec"}}},
+              "Configs": {"type": "list", "member": {"shape": "Config"}}}
+    member = {"Configs": {"shape": "Configs"}} if listed else {"Template": {"shape": "Spec"}}
+    shapes["In"] = {"type": "structure", "members": member}
+    return {"svc": {"metadata": {"apiVersion": "2020-01-01", "protocol": "json"},
+                    "operations": {operation: {"input": {"shape": "In"}}}, "shapes": shapes}}
+
+
+def test_a_structures_id_and_name_given_instead_of_each_other_name_one_template():
+    either = ("<p>The name of the template.</p> <p>You must specify either the template ID or the template name, "
+              "but not both.</p>")
+    naming = ("<p>The name of the template.</p> <p>You must specify the TemplateName or the TemplateId, "
+              "but not both.</p>")
+    assert r.exclusive_siblings(template_model("RunWidgets", either), "RunWidgets", "Template.TemplateId") == {
+        "Template.TemplateName"}
+    assert r.exclusive_siblings(template_model("RunWidgets", naming, listed=True), "RunWidgets",
+                                "Configs[].Template.TemplateId") == {"Configs[].Template.TemplateName"}
+    # A required id, a name documented as no alternative, or one not naming the id it stands for, is no selector.
+    assert r.exclusive_siblings(template_model("RunWidgets", either, required=("TemplateId",)), "RunWidgets",
+                                "Template.TemplateId") == set()
+    assert r.exclusive_siblings(template_model("RunWidgets", "<p>The name of the template.</p>"), "RunWidgets",
+                                "Template.TemplateId") == set()
+    assert r.exclusive_siblings(template_model("RunWidgets", "<p>Give the name or the tag, but not both.</p>"),
+                                "RunWidgets", "Template.TemplateId") == set()
+
+
+def test_a_launch_naming_its_template_by_its_name_finds_that_template():
+    formats = {"template": "arn:${Partition}:svc:${Region}:${Account}:template/${TemplateId}",
+               "widget": "arn:${Partition}:svc:${Region}:${Account}:widget/${WidgetId}"}
+    either = ("<p>The name of the template.</p> <p>You must specify either the template ID or the template name, "
+              "but not both.</p>")
+    resource = {"type": "template", "fill": {"TemplateId": "Template.TemplateId"}}
+    found = {"type": "template", "fill": {}, "find": ["Template.TemplateName"], "when": {"Template.TemplateId": [None]}}
+    # A create's too, the template being no type it makes, whether the id was filled before or by this rule.
+    models = template_model("RunWidgets", either)
+    assert r.with_documented("svc:RunWidgets", ["template", "widget"], formats, models, [resource]) == [
+        resource, found]
+    assert r.with_documented("svc:RunWidgets", ["template", "widget"], formats, models, []) == [resource, found]
+    # A create's own new template is named by no lookup.
+    made = template_model("CreateTemplate", either)
+    assert r.with_documented("svc:CreateTemplate", ["template"], formats, made, [resource]) == [resource]
+
+
+def test_the_vendored_table_finds_the_template_a_launch_or_a_fleet_config_names_by_its_name():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]
+    assert {"type": "launch-template", "fill": {}, "find": ["LaunchTemplate.LaunchTemplateName"],
+            "when": {"LaunchTemplate.LaunchTemplateId": [None]}, "apis": ["ec2/2016-11-15"]} in \
+        table["ec2:RunInstances"]["resources"]
+    configs = "LaunchTemplateConfigs[].LaunchTemplateSpecification."
+    for operation in ("ec2:CreateFleet", "ec2:ModifyFleet", "ec2:ModifySpotFleetRequest"):
+        assert {"type": "launch-template", "fill": {}, "find": [configs + "LaunchTemplateName"],
+                "when": {configs + "LaunchTemplateId": [None]}, "apis": ["ec2/2016-11-15"]} in \
+            table[operation]["resources"], operation
+
+
+def test_a_resource_is_named_when_a_field_of_each_of_a_lists_structures_has_a_value_only_beside_that_lists_find():
+    types = ["template"]
+    formats = {"template": "arn:${Partition}:svc:${Region}:${Account}:template/${TemplateId}"}
+    found = {"type": "template", "fill": {}, "find": ["Configs[].Spec.Name"], "when": {"Configs[].Spec.Id": [None]}}
+    nested = {"type": "template", "fill": {}, "find": ["Spec.Name"], "when": {"Spec.Id": [None]}}
+    assert r._resource_problems("svc:RunWidgets", found, types, formats) == []
+    assert r._resource_problems("svc:RunWidgets", nested, types, formats) == []
+    for bad in ({**found, "find": ["Spec.Name"]}, {**found, "find": ["Others[].Spec.Name"]},
+                {**found, "when": {"Configs[]": [None]}}):
+        assert any("which is no member's values" in problem
+                   for problem in r._resource_problems("svc:RunWidgets", bad, types, formats)), bad
+
+
 def test_create_name_does_not_look_up_an_existing_id():
     formats = {"widget": "arn:${Partition}:svc:${Region}:${Account}:widget/${WidgetId}"}
     docs = {"WidgetId": "<p>The ID of the widget.</p>",
@@ -5316,15 +5440,39 @@ OMITTED_PROJECT = {"operation": "Converse", "sentence": "If you omit projectIden
 def test_a_member_the_api_reference_says_a_request_may_leave_out_names_the_default_it_stands_for():
     project = {"type": "project", "fill": {"ResourceId": "projectIdentifier"}, "apis": ["rest-json/2023-09-30"]}
     endpoint = {"type": "bedrock-marketplace-model-endpoint", "fill": {}, "apis": ["rest-json/2023-09-30"]}
-    assert r.with_omitted_values("bedrock:Converse", [endpoint, project], [OMITTED_PROJECT]) == [endpoint, project, {
+    assert r.with_omitted_values("bedrock:Converse", [endpoint, project], [OMITTED_PROJECT], [],
+                                 CONVERSE_TYPES) == [endpoint, project, {
         "type": "project", "apis": ["rest-json/2023-09-30"], "fill": {}, "fixed": {"ResourceId": "default"},
         "when": {"projectIdentifier": [None]}}]
     # A sentence naming a member no resource of its type is filled from alone is refused, not dropped.
     with pytest.raises(ValueError, match="read no project the member alone names"):
-        r.with_omitted_values("bedrock:Converse", [endpoint], [OMITTED_PROJECT])
+        r.with_omitted_values("bedrock:Converse", [endpoint], [OMITTED_PROJECT], [], CONVERSE_TYPES)
     with pytest.raises(ValueError, match="read no project the member alone names"):
         r.with_omitted_values("bedrock:Converse", [dict(project, fill={"ResourceId": "projectIdentifier",
-                                                                       "Other": "other"})], [OMITTED_PROJECT])
+                                                                       "Other": "other"})], [OMITTED_PROJECT], [],
+                              CONVERSE_TYPES)
+
+
+CONVERSE_TYPES = ["bedrock-marketplace-model-endpoint", "foundation-model", "project"]
+UNREQUIRED_PROJECT = {"operation": "Converse", "sentence": "The Converse, Invoke, and Chat Completions APIs don't "
+                                                           "require a project resource.",
+                      "api": "Converse", "apis": ["Converse", "Invoke", "Chat Completions"], "type": "project"}
+
+
+def test_an_api_the_user_guide_says_needs_no_resource_of_a_type_acts_on_no_default_of_it():
+    # The user guide: "The Converse, Invoke, and Chat Completions APIs don't require a project resource", so a
+    # Converse naming no project acts on none, while one naming a project is still checked on it.
+    project = {"type": "project", "fill": {"ResourceId": "projectIdentifier"}, "apis": ["rest-json/2023-09-30"]}
+    endpoint = {"type": "bedrock-marketplace-model-endpoint", "fill": {}, "apis": ["rest-json/2023-09-30"]}
+    assert r.with_omitted_values("bedrock:Converse", [endpoint, project], [OMITTED_PROJECT], [UNREQUIRED_PROJECT],
+                                 CONVERSE_TYPES) == [endpoint, project]
+    # An API needing no resource of another type leaves the default the API reference gives.
+    other = dict(UNREQUIRED_PROJECT, type="guardrail")
+    assert r.with_omitted_values("bedrock:Converse", [endpoint, project], [OMITTED_PROJECT], [other],
+                                 CONVERSE_TYPES + ["guardrail"])[2]["fixed"] == {"ResourceId": "default"}
+    # A type the operation's action does not act on is refused, rather than read as nothing to leave out.
+    with pytest.raises(ValueError, match="needs no \\['guardrail'\\] resource, a type its action does not act on"):
+        r.with_omitted_values("bedrock:Converse", [endpoint, project], [OMITTED_PROJECT], [other], CONVERSE_TYPES)
 
 
 SPECIFIED_MODEL = {"operation": "Converse", "sentence": "To deny all inference access to resources that you specify in "
@@ -5348,6 +5496,21 @@ def test_the_vendored_sentences_on_a_member_are_read_again_as_their_fetcher_read
     source.write_text(json.dumps({"specified": [dict(SPECIFIED_MODEL, actions=["bedrock:InvokeModel"])]}))
     with pytest.raises(ValueError, match="does not say what the file records of modelId"):
         r.member_sentences("bedrock:Converse", "specified")
+    # The guide's sentence on the APIs needing no resource is read again too, the API it is recorded for aside.
+    source.write_text(json.dumps({"unrequired": [UNREQUIRED_PROJECT]}))
+    assert r.member_sentences("bedrock:Converse", "unrequired") == [UNREQUIRED_PROJECT]
+    source.write_text(json.dumps({"unrequired": [dict(UNREQUIRED_PROJECT, type="guardrail")]}))
+    with pytest.raises(ValueError, match="does not say what the file records of guardrail"):
+        r.member_sentences("bedrock:Converse", "unrequired")
+
+
+def test_the_vendored_table_checks_converse_and_invoke_on_the_project_they_name_and_no_default():
+    operations = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]
+    for operation in ("bedrock:Converse", "bedrock:ConverseStream", "bedrock:InvokeModel",
+                      "bedrock:InvokeModelWithResponseStream"):
+        projects = [resource for resource in operations[operation]["resources"] if resource.get("type") == "project"]
+        assert projects == [{"type": "project", "fill": {"ResourceId": "projectIdentifier"},
+                             "apis": ["rest-json/2023-09-30"]}], operation
 
 
 def test_the_member_the_api_reference_says_names_what_inference_actions_deny_names_the_rest_through_its_service():
@@ -5380,6 +5543,64 @@ def test_the_member_the_api_reference_says_names_what_inference_actions_deny_nam
     with pytest.raises(ValueError, match="checked as bedrock:InvokeAgent"):
         r.with_specified_resources("bedrock:Converse", "bedrock:InvokeAgent", [project], types, formats,
                                    [SPECIFIED_MODEL], models)
+
+
+IDENTIFIED_PROFILE = {"operation": "GetInferenceProfile",
+                      "sentence": "To get information about an inference profile, send a GetInferenceProfile request "
+                                  "with an Amazon Bedrock control plane endpoint and specify the Amazon Resource Name "
+                                  "(ARN) or ID of the inference profile in the inferenceProfileIdentifier field.",
+                      "member": "inferenceProfileIdentifier"}
+
+
+def test_the_member_the_user_guide_says_a_request_names_what_it_reads_in_names_the_action_s_types_through_it():
+    # The user guide: GetInferenceProfile names the profile it reads by its ARN or ID in inferenceProfileIdentifier,
+    # whose botocore pattern takes either type's ARN, so the generic reading names neither: the service answers the
+    # one it holds, a system-defined or an application profile.
+    formats = {"application-inference-profile": "arn:${Partition}:bedrock:${Region}:${Account}:"
+                                                "application-inference-profile/${ResourceId}",
+               "inference-profile": "arn:${Partition}:bedrock:${Region}:${Account}:inference-profile/${ResourceId}"}
+    models = {"bedrock": {"operations": {"GetInferenceProfile": {"input": {"shape": "GetInferenceProfileRequest"}}},
+                          "shapes": {"GetInferenceProfileRequest": {"type": "structure", "members": {
+                              "inferenceProfileIdentifier": {"shape": "InferenceProfileIdentifier",
+                                                             "location": "uri"},
+                              "projectIdentifier": {"shape": "ProjectIdentifier", "location": "querystring"}}},
+                              "InferenceProfileIdentifier": {"type": "string"},
+                              "ProjectIdentifier": {"type": "string"}}}}
+    types = ["application-inference-profile", "inference-profile"]
+    assert r.with_identified_resources("bedrock:GetInferenceProfile", [], types, formats, [IDENTIFIED_PROFILE],
+                                       models) == [{"types": types, "through": "inferenceProfileIdentifier"}]
+    # A type a resource names already is not named again.
+    application = {"type": "application-inference-profile", "fill": {"ResourceId": "inferenceProfileIdentifier"}}
+    assert r.with_identified_resources("bedrock:GetInferenceProfile", [application], types, formats,
+                                       [IDENTIFIED_PROFILE], models) == [
+        application, {"types": ["inference-profile"], "through": "inferenceProfileIdentifier"}]
+    # A sentence naming a member the request does not have is refused.
+    with pytest.raises(ValueError, match="a request names what it reads in inferenceProflieIdentifier, but the "
+                                         "request has no such member"):
+        r.with_identified_resources("bedrock:GetInferenceProfile", [], types, formats,
+                                    [dict(IDENTIFIED_PROFILE, member="inferenceProflieIdentifier")], models)
+
+
+def test_a_vendored_sentence_naming_its_operation_is_read_again_with_it(tmp_path, monkeypatch):
+    source = tmp_path / "members.json"
+    monkeypatch.setitem(r.MEMBER_SOURCES, "bedrock", source)
+    source.write_text(json.dumps({"identified": [IDENTIFIED_PROFILE]}))
+    assert r.member_sentences("bedrock:GetInferenceProfile", "identified") == [IDENTIFIED_PROFILE]
+    assert r.member_sentences("bedrock:DeleteInferenceProfile", "identified") == []
+    # A row recorded for another operation than the one its sentence names is refused, as one of another member is.
+    source.write_text(json.dumps({"identified": [dict(IDENTIFIED_PROFILE, operation="DeleteInferenceProfile")]}))
+    with pytest.raises(ValueError, match="does not say what the file records of inferenceProfileIdentifier"):
+        r.member_sentences("bedrock:DeleteInferenceProfile", "identified")
+    source.write_text(json.dumps({"identified": [dict(IDENTIFIED_PROFILE, member="projectIdentifier")]}))
+    with pytest.raises(ValueError, match="does not say what the file records of projectIdentifier"):
+        r.member_sentences("bedrock:GetInferenceProfile", "identified")
+
+
+def test_the_vendored_table_checks_get_inference_profile_on_the_profile_its_identifier_names():
+    operations = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]
+    assert operations["bedrock:GetInferenceProfile"]["resources"] == [
+        {"types": ["application-inference-profile", "inference-profile"], "through": "inferenceProfileIdentifier",
+         "apis": ["rest-json/2023-04-20"]}]
 
 
 def test_the_table_reads_invoke_model_s_project_and_model_as_converse_s():
@@ -5833,3 +6054,259 @@ def test_a_namespace_granted_a_catalog_source_reads_the_member_the_cli_passes_a_
 def test_a_catalog_names_one_member_and_a_variable_its_row_fills(resource, problem):
     problems = r._resource_problems("svc:GetThings", resource, set(CATALOG_FORMATS), CATALOG_FORMATS)
     assert problems == [] if problem is None else problem in problems[0]
+
+
+def _launching_model(documentation: str) -> dict:
+    """A model whose RunThing names a thing template by a member documented `documentation`, beside members its
+    CreateThingTemplate's data holds too, and one it does not (MinCount)."""
+    shapes = {"String": {"type": "string"},
+              "Spec": {"type": "structure", "members": {"ThingTemplateId": {"shape": "String"},
+                                                        "ThingTemplateName": {"shape": "String"},
+                                                        "Version": {"shape": "String"}}},
+              "Data": {"type": "structure", "members": {"ImageId": {"shape": "String"}, "SubnetId": {"shape": "String"},
+                                                        "KeyName": {"shape": "String"}, "Other": {"shape": "String"}}},
+              "RunThingIn": {"type": "structure", "members": {
+                  "ThingTemplate": {"shape": "Spec", "documentation": documentation},
+                  "ImageId": {"shape": "String"}, "SubnetId": {"shape": "String"}, "KeyName": {"shape": "String"},
+                  "MinCount": {"shape": "String"}}},
+              "CreateThingTemplateIn": {"type": "structure", "members": {"ThingTemplateName": {"shape": "String"},
+                                                                         "ThingTemplateData": {"shape": "Data"}}}}
+    return {"metadata": {"apiVersion": "2016-11-15", "protocol": "ec2"}, "shapes": shapes,
+            "operations": {"RunThing": {"input": {"shape": "RunThingIn"}},
+                           "CreateThingTemplate": {"input": {"shape": "CreateThingTemplateIn"}}}}
+
+
+INHERITING_DOC = ("<p>The thing template. Any additional parameters that you specify for the new thing overwrite the "
+                  "corresponding parameters included in the thing template.</p>")
+
+
+def test_a_request_takes_the_parameters_of_the_thing_a_member_is_documented_to_overwrite(monkeypatch):
+    # RunInstances' LaunchTemplate: "Any additional parameters that you specify for the new instance overwrite the
+    # corresponding parameters included in the launch template." The parameters are the request's members its create's
+    # data holds too, not those it alone has (MinCount), nor the member naming the template.
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {"svc": Path("unused")})
+    models = {"svc": _launching_model(INHERITING_DOC)}
+    rows = [{"type": "thing-template", "fill": {"ThingTemplateId": "ThingTemplate.ThingTemplateId"}}]
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows, models) == {
+        "member": "ThingTemplate", "type": "thing-template",
+        "names": ["ThingTemplate.ThingTemplateId", "ThingTemplate.ThingTemplateName", "ThingTemplate.Version"],
+        "members": ["ImageId", "KeyName", "SubnetId"]}
+    # None where the action does not act on the thing, no resource reads it from that member, the member is not so
+    # documented, or the namespace is not granted.
+    assert r.inherits_for("svc:RunThing", ["subnet"], rows, models) is None
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], [], models) is None
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows,
+                          {"svc": _launching_model("<p>The thing template.</p>")}) is None
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {})
+    assert r.inherits_for("svc:RunThing", ["subnet", "thing-template"], rows, models) is None
+
+
+def test_a_things_parameters_are_those_of_the_create_structure_sharing_most_names_with_the_request():
+    model = _launching_model(INHERITING_DOC)
+    assert r.inherited_members(model, "thing-template", {"ImageId", "SubnetId", "MinCount"}) == ["ImageId", "SubnetId"]
+    # One shared name is no structure of the thing's parameters, and a type of no create has none.
+    assert r.inherited_members(model, "thing-template", {"ImageId", "MinCount"}) == []
+    assert r.inherited_members(model, "other-thing", {"ImageId", "SubnetId"}) == []
+
+
+def test_the_keys_of_a_request_using_a_thing_are_read_from_their_rows_by_what_they_hold(monkeypatch, tmp_path):
+    # The Service Authorization Reference: ec2:LaunchTemplate "Filters access by the ARN of a launch template",
+    # ec2:IsLaunchTemplateResource "by whether users are able to override resources that are specified in the launch
+    # template"; each given to the types the Service Reference gives the key.
+    rows = tmp_path / "keys.json"
+    rows.write_text(json.dumps({"keys": [
+        {"key": "svc:ThingTemplate", "arnOf": "thing template", "row": "Filters access by the ARN of a thing template"},
+        {"key": "svc:IsThingTemplateResource", "specifiedIn": "thing template", "row": "..."},
+        {"key": "svc:ThingProfile", "arnOf": "thing profile", "row": "..."}]}), encoding="utf-8")
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {"svc": rows})
+    documents = [{"Name": "svc", "Resources": [
+        {"Name": "subnet", "ConditionKeys": ["svc:IsThingTemplateResource", "svc:ThingTemplate"]},
+        {"Name": "thing-template", "ConditionKeys": ["svc:IsThingTemplateResource", "svc:ThingProfile"]},
+        {"Name": "volume", "ConditionKeys": []}]}]
+    operations = {"svc:RunThing": {"inherits": {"type": "thing-template"}}, "svc:Other": {}}
+    keys = r.inherited_keys(documents, operations)
+    assert keys == {"svc": {"thing-template": {
+        "svc:IsThingTemplateResource": {"value": "specified", "types": ["subnet", "thing-template"]},
+        "svc:ThingTemplate": {"value": "arn", "types": ["subnet"]}}}}
+    formats = {"svc": {"subnet": "arn:${Partition}:svc:${Region}:${Account}:subnet/${SubnetId}",
+                       "thing-template": "arn:${Partition}:svc:${Region}:${Account}:thing-template/${Id}",
+                       "volume": "arn:${Partition}:svc:${Region}:${Account}:volume/${VolumeId}"}}
+    assert r._valid_inherited_keys(keys, formats)
+    # None for a namespace no operation of takes a thing's parameters.
+    assert r.inherited_keys(documents, {"svc:Other": {}}) == {}
+    # Refused: a value neither the ARN nor the override, a type of no format, or an ungranted namespace.
+    bad = json.loads(json.dumps(keys))
+    bad["svc"]["thing-template"]["svc:ThingTemplate"]["value"] = "name"
+    assert not r._valid_inherited_keys(bad, formats)
+    bad = json.loads(json.dumps(keys))
+    bad["svc"]["thing-template"]["svc:ThingTemplate"]["types"] = ["nothing"]
+    assert not r._valid_inherited_keys(bad, formats)
+    monkeypatch.setattr(r, "INHERITED_PARAMETER_SOURCES", {})
+    assert not r._valid_inherited_keys(keys, formats)
+
+
+def test_an_inherits_names_a_thing_of_a_type_the_operation_acts_on_by_members_under_it():
+    good = {"member": "ThingTemplate", "type": "thing-template", "names": ["ThingTemplate.ThingTemplateId"],
+            "members": ["ImageId", "SubnetId"]}
+    assert r._valid_inherits(good, ["subnet", "thing-template"])
+    assert not r._valid_inherits(good, ["subnet"])
+    assert not r._valid_inherits({**good, "names": ["Other.ThingTemplateId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["SubnetId", "ImageId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["ImageId"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "members": ["ImageId", "ThingTemplate"]}, ["thing-template"])
+    assert not r._valid_inherits({**good, "extra": 1}, ["thing-template"])
+    # A malformed entry is reported as invalid, not raised while the entries are sorted or counted.
+    for malformed in ({**good, "members": [{"x": 1}, "ImageId"]}, {**good, "names": [{"x": 1}]},
+                      {**good, "type": {"x": 1}}):
+        assert not r._valid_inherits(malformed, ["thing-template"])
+    assert not r._valid_inherited_keys({"ec2": {"launch-template": {"ec2:LaunchTemplate": {
+        "value": "arn", "types": [{"x": 1}]}}}}, {"ec2": {"launch-template": "arn"}})
+
+
+def _fleet_model(documentation: str) -> dict:
+    """A model whose CreateThingFleet holds a list of configs, each naming a thing template and a list of overrides
+    documented `documentation`, each an override's subnet, image and placement."""
+    shapes = {"String": {"type": "string"}, "Strings": {"type": "list", "member": {"shape": "String"}},
+              "Spec": {"type": "structure", "members": {"ThingTemplateId": {"shape": "String"},
+                                                        "Version": {"shape": "String"}}},
+              "Placement": {"type": "structure", "members": {"GroupName": {"shape": "String"}}},
+              "Override": {"type": "structure", "members": {"SubnetId": {"shape": "String"},
+                                                            "ImageId": {"shape": "String"},
+                                                            "Placement": {"shape": "Placement"},
+                                                            "Zones": {"shape": "Strings"}}},
+              "Overrides": {"type": "list", "member": {"shape": "Override"}},
+              "Config": {"type": "structure", "members": {"ThingTemplateSpecification": {"shape": "Spec"},
+                                                          "Overrides": {"shape": "Overrides",
+                                                                        "documentation": documentation}}},
+              "Configs": {"type": "list", "member": {"shape": "Config"}},
+              "CreateThingFleetIn": {"type": "structure", "members": {"ThingTemplateConfigs": {"shape": "Configs"},
+                                                                      "Type": {"shape": "String"}}}}
+    return {"metadata": {"apiVersion": "2016-11-15", "protocol": "ec2"}, "shapes": shapes,
+            "operations": {"CreateThingFleet": {"input": {"shape": "CreateThingFleetIn"}}}}
+
+
+OVERRIDING_DOC = "<p>Any parameters that you specify override the same parameters in the thing template.</p>"
+
+
+def test_each_override_of_a_list_overriding_a_things_parameters_is_read_with_its_things_selector():
+    # CreateFleet's `LaunchTemplateConfigs[].Overrides`: "Any parameters that you specify override the same parameters
+    # in the launch template." Each config's template selector and each override's fields, and the fields of an
+    # override's structures, are members the request names resources by; a list inside an override is not.
+    found = r.documented_members({"svc": _fleet_model(OVERRIDING_DOC)}, "CreateThingFleet")
+    assert {path: fact["path"] for path, fact in found.items() if fact["nested"]} == {
+        "ThingTemplateConfigs[].ThingTemplateSpecification.ThingTemplateId":
+            "ThingTemplateConfigs[].ThingTemplateSpecification.ThingTemplateId",
+        "ThingTemplateConfigs[].ThingTemplateSpecification.Version":
+            "ThingTemplateConfigs[].ThingTemplateSpecification.Version",
+        "ThingTemplateConfigs[].Overrides[].SubnetId": "ThingTemplateConfigs[].Overrides[].SubnetId",
+        "ThingTemplateConfigs[].Overrides[].ImageId": "ThingTemplateConfigs[].Overrides[].ImageId",
+        "ThingTemplateConfigs[].Overrides[].Placement.GroupName":
+            "ThingTemplateConfigs[].Overrides[].Placement.GroupName"}
+    for path in found:
+        assert r.FILL_PATH_RE.match(path), path
+    # A list of structures whose structures override no thing's parameters is read as before: not at all.
+    assert not [path for path, fact in r.documented_members({"svc": _fleet_model("<p>The overrides.</p>")},
+                                                            "CreateThingFleet").items() if fact["nested"]]
+
+
+def test_the_vendored_table_reads_each_fleet_configs_template_and_overrides():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))
+    rows = {(row["type"], tuple(row["fill"].values())) for row in
+            table["operations"]["ec2:CreateFleet"]["resources"] if "fill" in row and row["fill"]}
+    assert rows == {("launch-template", ("LaunchTemplateConfigs[].LaunchTemplateSpecification.LaunchTemplateId",)),
+                    ("image", ("LaunchTemplateConfigs[].Overrides[].ImageId",)),
+                    ("subnet", ("LaunchTemplateConfigs[].Overrides[].SubnetId",)),
+                    ("placement-group", ("LaunchTemplateConfigs[].Overrides[].Placement.GroupName",))}
+    assert {"type": "fleet", "fill": {}, "made": True, "apis": ["ec2/2016-11-15"]} in \
+        table["operations"]["ec2:CreateFleet"]["resources"]
+    # ModifyFleet's list is sent under another wire name, as botocore gives it.
+    assert table["operations"]["ec2:ModifyFleet"]["ec2Query"]["LaunchTemplateConfigs[].Overrides[].SubnetId"] == \
+        "LaunchTemplateConfig.Overrides.SubnetId"
+
+
+def _spot_fleet_model(documentation: str) -> dict:
+    """A model whose RequestThingFleet holds, inside its config, the thing template configs of `_fleet_model` and a
+    list of thing specifications documented `documentation`, each an image, a placement and security groups."""
+    model = _fleet_model(OVERRIDING_DOC)
+    shapes = model["shapes"]
+    shapes["Group"] = {"type": "structure", "members": {"GroupId": {"shape": "String"}}}
+    shapes["Groups"] = {"type": "list", "member": {"shape": "Group"}}
+    shapes["ThingSpec"] = {"type": "structure", "members": {"ImageId": {"shape": "String"},
+                                                            "Placement": {"shape": "Placement"},
+                                                            "SecurityGroups": {"shape": "Groups"},
+                                                            "Zones": {"shape": "Strings"}}}
+    shapes["ThingSpecs"] = {"type": "list", "member": {"shape": "ThingSpec"}}
+    shapes["FleetConfig"] = {"type": "structure", "members": {
+        "ThingTemplateConfigs": {"shape": "Configs"},
+        "ThingSpecifications": {"shape": "ThingSpecs", "documentation": documentation}}}
+    shapes["RequestThingFleetIn"] = {"type": "structure", "members": {"FleetConfig": {"shape": "FleetConfig"}}}
+    model["operations"]["RequestThingFleet"] = {"input": {"shape": "RequestThingFleetIn"}}
+    return model
+
+
+INSTEAD_OF_LAUNCHES_DOC = ("<p>The thing specifications. If you specify <code>ThingSpecifications</code>, you can't "
+                           "specify <code>ThingTemplateConfigs</code>.</p>")
+
+
+def test_a_list_given_instead_of_a_list_of_launches_is_read_as_launches_inside_a_structure_too():
+    # RequestSpotFleet's `SpotFleetRequestConfig.LaunchSpecifications`, "If you specify LaunchSpecifications, you
+    # can't specify LaunchTemplateConfigs", the list beside it whose overrides override a launch template's
+    # parameters: each specification's fields, its structures' and each structure of its lists', are a launch's, and
+    # so are the configs' and their overrides' inside the config. A list of strings inside a launch is not read.
+    found = r.documented_members({"svc": _spot_fleet_model(INSTEAD_OF_LAUNCHES_DOC)}, "RequestThingFleet")
+    configs, specs = "FleetConfig.ThingTemplateConfigs[].", "FleetConfig.ThingSpecifications[]."
+    assert {path for path, fact in found.items() if fact["launch"]} == {
+        configs + "ThingTemplateSpecification.ThingTemplateId", configs + "ThingTemplateSpecification.Version",
+        configs + "Overrides[].SubnetId", configs + "Overrides[].ImageId", configs + "Overrides[].Placement.GroupName",
+        specs + "ImageId", specs + "Placement.GroupName", specs + "SecurityGroups[].GroupId"}
+    for path in found:
+        assert r.FILL_PATH_RE.match(path), path
+    # A list not documented as given instead of a list of launches is none.
+    plain = r.documented_members({"svc": _spot_fleet_model("<p>The thing specifications.</p>")}, "RequestThingFleet")
+    assert not [path for path in plain if path.startswith(specs)]
+    assert {path for path, fact in plain.items() if fact["launch"]} == {
+        path for path in found if path.startswith(configs)}
+
+
+def test_a_member_may_pass_one_structure_before_a_list_of_structures():
+    for good in ("Config.Specs[].ImageId", "Config.Specs[].Groups[].GroupId", "Config.Specs[].Placement.GroupName"):
+        assert r.FILL_PATH_RE.match(good), good
+    assert r.FIND_PATH_RE.match("Config.Configs[].Spec.Name") and r.WHEN_PATH_RE.match("Config.Configs[].Spec.Id")
+    # A list of strings in a structure, and a list past two structures, are still none.
+    for bad in ("Config.Names[]", "A.B.Specs[].ImageId"):
+        assert not r.FILL_PATH_RE.match(bad) and not r.FIND_PATH_RE.match(bad), bad
+
+
+def test_the_vendored_table_reads_each_spot_fleet_launch_specification_and_template_config():
+    entry = json.loads(r.OUTPUT.read_text(encoding="utf-8"))["operations"]["ec2:RequestSpotFleet"]
+    specs, configs = "SpotFleetRequestConfig.LaunchSpecifications[].", "SpotFleetRequestConfig.LaunchTemplateConfigs[]."
+    rows = {(row["type"], tuple(row["fill"].values())) for row in entry["resources"] if row.get("fill")}
+    # The key pair by its documentation, "The name of the key pair", as RunInstances' `KeyName`; a subnet from each
+    # field of a launch named as its ARN's variable, `SubnetId`.
+    assert rows == {("image", (specs + "ImageId",)), ("key-pair", (specs + "KeyName",)),
+                    ("placement-group", (specs + "Placement.GroupName",)),
+                    ("security-group", (specs + "SecurityGroups[].GroupId",)),
+                    ("subnet", (specs + "SubnetId",)), ("subnet", (specs + "NetworkInterfaces[].SubnetId",)),
+                    ("subnet", (configs + "Overrides[].SubnetId",)),
+                    ("launch-template", (configs + "LaunchTemplateSpecification.LaunchTemplateId",))}
+    assert {"type": "launch-template", "fill": {}, "find": [configs + "LaunchTemplateSpecification.LaunchTemplateName"],
+            "when": {configs + "LaunchTemplateSpecification.LaunchTemplateId": [None]},
+            "apis": ["ec2/2016-11-15"]} in entry["resources"]
+    # Sent under the names botocore gives: a specification's security groups as `GroupSet`.
+    assert entry["ec2Query"][specs + "SecurityGroups[].GroupId"] == \
+        "SpotFleetRequestConfig.LaunchSpecifications.GroupSet.GroupId"
+
+
+def test_the_vendored_table_has_run_instances_take_the_parameters_of_its_launch_template():
+    table = json.loads(r.OUTPUT.read_text(encoding="utf-8"))
+    inherits = table["operations"]["ec2:RunInstances"]["inherits"]
+    assert inherits["member"] == "LaunchTemplate" and inherits["type"] == "launch-template"
+    assert inherits["names"] == ["LaunchTemplate.LaunchTemplateId", "LaunchTemplate.LaunchTemplateName",
+                                 "LaunchTemplate.Version"]
+    assert {"ImageId", "KeyName", "NetworkInterfaces", "SecurityGroupIds"} <= set(inherits["members"])
+    # A template gives its subnet in its network interfaces, so a launch's SubnetId is its own.
+    assert not {"LaunchTemplate", "MinCount", "MaxCount", "DryRun", "SubnetId"} & set(inherits["members"])
+    keys = table["inheritedKeys"]["ec2"]["launch-template"]
+    assert {key: spec["value"] for key, spec in keys.items()} == {"ec2:IsLaunchTemplateResource": "specified",
+                                                                  "ec2:LaunchTemplate": "arn"}
+    assert {"launch-template", "security-group", "subnet"} <= set(keys["ec2:LaunchTemplate"]["types"])
