@@ -484,8 +484,28 @@ ARN, `orders/abcd1234...`), in the subscriber's account and Region:
 `EventsDelivered` is also published to the bus owner's account on the `EventBus` and `SubscriberAccount` dimensions.
 A call the target refused, because it does not exist or the subscriber's role may not make it, counts as a call. The samples of a minute are
 published just after it ends, and a minute without any publishes nothing; publication stops when the CloudWatch
-Metrics service is disabled. `EgressBytes`, `ApproximateBacklogAge`, `SubscriberLogRecordsDropped` and the
-`PublishEvents*` metrics of a bus are not published.
+Metrics service is disabled. `EgressBytes`, `ApproximateBacklogAge` and `SubscriberLogRecordsDropped` are not
+published.
+
+### Publish metrics
+
+Each `PutEvents` and `PutRawEvents` call to a bus of the caller's account in the endpoint's Region is counted in the
+bus's `AWS/EventsV2` metrics, on the `EventBus` dimension alone, holding the bus's name (`orders`), in the bus's
+account and Region:
+
+| Metric | Unit | Each call adds |
+|---|---|---|
+| `PublishEventsApproximateCallCount` | `Count` | 1 |
+| `PublishEventsApproximateSuccessCallCount` | `Count` | 1 when the call returned 200, else 0 |
+| `PublishEventsApproximateFailedCallCount` | `Count` | 1 when the call returned an error, else 0 |
+| `PublishEventsApproximateThrottledCallCount` | `Count` | 0: Floci does not throttle |
+| `PublishEventsEntryCount` | `Count` | The entries in the call |
+| `PublishEventsFailedEntriesCount` | `Count` | For a call that returned 200, the entries it reported as failed |
+
+Each call is one sample of each metric, 0 included, so `SampleCount` is the number of calls. A call that names a bus
+that does not exist, or one of another account or Region, is not counted. `PublishEventsIngressBytes`, the
+`EventSource` and `PublisherAccount` breakdowns, and the events of webhook and AWS service event sources are not
+counted.
 
 ## Revoking a resource
 

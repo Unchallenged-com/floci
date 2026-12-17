@@ -611,8 +611,9 @@ EventBridge Scheduler publishes its target errors, dropped invocations and dead-
 [Retries and dead-letter queues](scheduler.md#retries-and-dead-letter-queues).
 EventBridge Pipes publishes its pipes' execution metrics under `AWS/EventBridge/Pipes` once a minute; see
 [Pipes CloudWatch Metrics](pipes.md#cloudwatch-metrics).
-EventBridge V2 publishes its subscriber metrics under `AWS/EventsV2` once a minute; see
-[EventBridge V2 subscriber metrics](eventbridgev2.md#subscriber-metrics).
+EventBridge V2 publishes its subscriber and publish metrics under `AWS/EventsV2` once a minute; see
+[EventBridge V2 subscriber metrics](eventbridgev2.md#subscriber-metrics) and
+[publish metrics](eventbridgev2.md#publish-metrics).
 
 Composite alarms support boolean rules over alarm states. Request `AlarmTypes` containing
 `CompositeAlarm` when describing them; the default describes metric alarms. Composite
