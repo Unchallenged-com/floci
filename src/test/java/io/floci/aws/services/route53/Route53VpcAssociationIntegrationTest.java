@@ -192,7 +192,8 @@ class Route53VpcAssociationIntegrationTest {
         given().contentType(XML)
                 .body(vpcRequest("DeleteVPCAssociationAuthorizationRequest", "vpc-authz-guest", ""))
                 .post("/2013-04-01/hostedzone/" + zoneId + "/deauthorizevpcassociation")
-                .then().statusCode(200);
+                .then().statusCode(200)
+                .header("Content-Type", "text/xml");
 
         given().get("/2013-04-01/hostedzone/" + zoneId + "/authorizevpcassociation")
                 .then().statusCode(200)
