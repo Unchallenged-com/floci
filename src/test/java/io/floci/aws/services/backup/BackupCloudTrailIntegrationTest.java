@@ -50,8 +50,8 @@ class BackupCloudTrailIntegrationTest {
 
     private static final Region REGION = Region.US_EAST_1;
     private static final String SECRET = "do-not-log-" + UUID.randomUUID();
-    /** The guide's StartBackupJob example: {@code "creationDate": "Jan 10, 2019 1:45:24 PM"}. */
-    private static final String RECORD_TIMESTAMP = "[A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2}:\\d{2} [AP]M";
+    /** The guide's StartBackupJob example: {@code "creationDate": "2019-01-10T13:45:24Z"}. */
+    private static final String RECORD_TIMESTAMP = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z";
 
     @TestHTTPResource("/")
     static URI baseUri;

@@ -35,7 +35,6 @@ import tools.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -52,8 +51,9 @@ import java.util.Map;
  *   with a lower first letter and typed as botocore's AWS Backup model types it, as the guide's examples write
  *   them ({@code "backupVaultName"}, {@code "recoveryPointArn"}, {@code "startWindowMinutes": 60}), without the
  *   members the model marks sensitive (the tags).</li>
- *   <li>{@code responseElements} is the call's answer in the same form, with timestamps written as the guide's
- *   StartBackupJob example writes its {@code creationDate} ({@code "Jan 10, 2019 1:45:24 PM"}); null for a
+ *   <li>{@code responseElements} is the call's answer in the same form, with timestamps written in ISO 8601 to
+ *   the second, as the guide's StartBackupJob example writes its {@code "creationDate": "2019-01-10T13:45:24Z"}
+ *   and its CreateAppliance example of eventVersion 1.11 (2026) its {@code createdAt}; null for a
  *   read-only call, a call that answers nothing (the guide's DeleteRecoveryPoint example) and a failed one.</li>
  *   <li>A failed call keeps its members and is recorded under its error's type
  *   ({@code ResourceNotFoundException}).</li>
@@ -74,9 +74,9 @@ public class BackupCloudTrailEvents implements ContainerRequestFilter, Container
     private static final String SERVICE = "backup";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final String CALL = BackupCloudTrailEvents.class.getName() + ".call";
-    /** The guide's StartBackupJob example: {@code "creationDate": "Jan 10, 2019 1:45:24 PM"}. */
+    /** The guide's StartBackupJob example: {@code "creationDate": "2019-01-10T13:45:24Z"}. */
     private static final CloudTrailShapes.JsonStyle RESULT_STYLE = new CloudTrailShapes.JsonStyle(false,
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC));
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
