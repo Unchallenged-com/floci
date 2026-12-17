@@ -10,6 +10,7 @@ import io.floci.aws.services.apigateway.ApiGatewayAwsExecuteController;
 import io.floci.aws.services.apigateway.ApiGatewayExecuteController;
 import io.floci.aws.services.apigateway.ApiGatewayUserRequestController;
 import io.floci.aws.services.appsync.graphql.AppSyncExecutionController;
+import io.floci.aws.services.cloudfront.CloudFrontController;
 import io.floci.aws.services.cloudfront.CloudFrontServingController;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.RequestBodyReader;
@@ -476,7 +477,7 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
      * {@code IamEnforcementFilter} already makes for an unknown key. A REST request carries no claim
      * that names its protocol, so REST-XML is read from the matched resource's catalog entry; the
      * other protocols from the request's content type, as {@code AccountContextFilter} reads it.
-     * Route 53 answers in its own error document.
+     * Route 53 and CloudFront answer each in its own error document.
      */
     private void abort(ContainerRequestContext ctx, Class<?> resource, int status, String queryCode,
                        String jsonCode, String message) {
@@ -498,6 +499,10 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
         }
         if (resource == Route53Controller.class) {
             ctx.abortWith(Route53ErrorResponses.unauthenticated(queryCode, message, status));
+            return;
+        }
+        if (resource == CloudFrontController.class) {
+            ctx.abortWith(CloudFrontErrorResponses.of(queryCode, message, status));
             return;
         }
         if (isRestXml(resource)) {
