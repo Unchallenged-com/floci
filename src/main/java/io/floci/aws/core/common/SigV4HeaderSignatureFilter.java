@@ -13,6 +13,7 @@ import io.floci.aws.services.appsync.graphql.AppSyncExecutionController;
 import io.floci.aws.services.cloudfront.CloudFrontServingController;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.RequestBodyReader;
+import io.floci.aws.services.route53.Route53Controller;
 import io.floci.aws.services.s3.S3ControlController;
 import io.floci.aws.services.s3.S3Controller;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
@@ -475,6 +476,7 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
      * {@code IamEnforcementFilter} already makes for an unknown key. A REST request carries no claim
      * that names its protocol, so REST-XML is read from the matched resource's catalog entry; the
      * other protocols from the request's content type, as {@code AccountContextFilter} reads it.
+     * Route 53 answers in its own error document.
      */
     private void abort(ContainerRequestContext ctx, Class<?> resource, int status, String queryCode,
                        String jsonCode, String message) {
@@ -492,6 +494,10 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
                 || ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim claim
                 && claim.protocol() == WireProtocol.AWS_QUERY) {
             ctx.abortWith(AwsQueryResponse.error(queryCode, message, null, status));
+            return;
+        }
+        if (resource == Route53Controller.class) {
+            ctx.abortWith(Route53ErrorResponses.unauthenticated(queryCode, message, status));
             return;
         }
         if (isRestXml(resource)) {

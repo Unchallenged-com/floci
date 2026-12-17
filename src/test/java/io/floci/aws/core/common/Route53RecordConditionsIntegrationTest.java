@@ -91,7 +91,7 @@ class Route53RecordConditionsIntegrationTest {
                 given().port(endpoint.getPort()).header("Authorization", auth(credentials.accessKeyId(), "route53"))
                         .contentType("application/xml").body("<ChangeResourceRecordSetsRequest><ChangeBatch><Changes>")
                         .post("/2013-04-01/hostedzone/" + zone.replace("/hostedzone/", "") + "/rrset")
-                        .then().statusCode(400).contentType("application/xml")
+                        .then().statusCode(400).contentType("text/xml")
                         .body("ErrorResponse.Error.Code", equalTo("InvalidInput"));
                 assertEquals(beforeInvalid, admin.listResourceRecordSets(r -> r.hostedZoneId(zone)).resourceRecordSets());
                 client.changeResourceRecordSets(r -> r.hostedZoneId(zone).changeBatch(b -> b.changes(
