@@ -1969,7 +1969,13 @@ class IamPassRoleEnforcementIntegrationTest {
 
     @Test
     void anSnsTopicsDeliveryStatusRoleNeedsPassRoleForSns() {
-        String role = role("sns-feedback");
+        // SNS takes a delivery status role only when the role trusts SNS.
+        String role = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), ACCOUNT, "/",
+                "sns-feedback-" + suffix(), """
+                        {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+                          "Principal":{"Service":"sns.amazonaws.com"},"Action":"sts:AssumeRole"}]}""",
+                "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:*\","
+                        + "\"Resource\":\"*\"}]}");
         User user = user("passrole-sns");
         String topic = "passrole-topic-" + suffix();
         String topicArn = "arn:aws:sns:us-east-1:" + ACCOUNT + ":" + topic;

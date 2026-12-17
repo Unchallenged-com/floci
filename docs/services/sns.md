@@ -253,6 +253,12 @@ Floci writes a topic's delivery status logs to CloudWatch Logs for `sqs`, `lambd
 - With `<protocol>FailureFeedbackRoleArn` set, every failed delivery is logged to
   `sns/<region>/<account-id>/<topic-name>/Failure`.
 
+`SetTopicAttributes` refuses, with `InvalidParameter`, a `<protocol>SuccessFeedbackSampleRate` that is not an
+integer from `0` to `100` (`... value provided is not an integer between 0-100`), and a feedback role that is not
+an IAM role ARN or, under IAM enforcement, that does not trust `sns.amazonaws.com`
+(`... is not a valid role to allow SNS to write to Cloudwatch Logs`). An empty role attribute clears the role.
+`CreateTopic` does not check these attributes.
+
 Each record is one JSON log event:
 
 ```json
