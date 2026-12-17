@@ -165,15 +165,16 @@ public class LambdaExecutorService implements Resettable {
                                   int initTimeoutSeconds,
                                   Duration throttledRetryMaxWait,
                                   DelayedTaskScheduler retryScheduler) {
-        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, lambdaServiceInstance, directLambdaService,
-                clock, asyncRetryDelay, dockerExecutor, initTimeoutSeconds, throttledRetryMaxWait, retryScheduler,
-                null);
+        this(warmPool, objectMapper, concurrencyLimiter, destinationRouter, metrics, lambdaServiceInstance,
+                directLambdaService, clock, asyncRetryDelay, dockerExecutor, initTimeoutSeconds, throttledRetryMaxWait,
+                retryScheduler, null);
     }
 
     private LambdaExecutorService(WarmPool warmPool,
                                   ObjectMapper objectMapper,
                                   LambdaConcurrencyLimiter concurrencyLimiter,
                                   AsyncInvokeDestinationRouter destinationRouter,
+                                  LambdaMetrics metrics,
                                   Instance<LambdaService> lambdaServiceInstance,
                                   LambdaService directLambdaService,
                                   Clock clock,
