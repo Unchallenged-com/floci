@@ -61,7 +61,7 @@ public class ServiceRoleSessions {
      * The {@code AssumeRole} that opens it is not recorded.
      */
     public Optional<Session> open(String service, String roleArn, String accountId, String sessionName) {
-        return open(service, roleArn, accountId, sessionName, null);
+        return open(service, roleArn, accountId, sessionName, null, null);
     }
 
     /**
@@ -71,11 +71,21 @@ public class ServiceRoleSessions {
      */
     public Optional<Session> assume(String service, String roleArn, String accountId, String sessionName,
                                     String region) {
-        return open(service, roleArn, accountId, sessionName, region);
+        return open(service, roleArn, accountId, sessionName, region, RECORDED_DURATION_SECONDS);
+    }
+
+    /**
+     * As {@link #assume}, for a service whose {@code AssumeRole} asks for no duration, so that its record names
+     * none and the session lasts STS's default hour, as 2026 records of the AssumeRole SNS makes to write a topic's
+     * delivery status logs show it.
+     */
+    public Optional<Session> assumeForDefaultDuration(String service, String roleArn, String accountId,
+                                                      String sessionName, String region) {
+        return open(service, roleArn, accountId, sessionName, region, null);
     }
 
     private Optional<Session> open(String service, String roleArn, String accountId, String sessionName,
-                                   String recordedRegion) {
+                                   String recordedRegion, Integer recordedDurationSeconds) {
         if (roleArn == null || accountId == null || accountId.isBlank() || !AwsArnUtils.isArnFor(roleArn, "iam")) {
             return Optional.empty();
         }
@@ -95,7 +105,7 @@ public class ServiceRoleSessions {
                 issuedAt);
         if (recordedRegion != null && stsCloudTrailEvents != null) {
             stsCloudTrailEvents.recordServiceAssumeRole(service, roleArn, role.get().getRoleId(), sessionName,
-                    credentials, issuedAt, RECORDED_DURATION_SECONDS, recordedRegion);
+                    credentials, issuedAt, recordedDurationSeconds, recordedRegion);
         }
         return Optional.of(new Session(accountId, RequestScopes.OnBehalf.serviceRoleSession(
                 credentials.accessKeyId(), credentials.sessionToken(), service)));

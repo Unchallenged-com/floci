@@ -1,11 +1,15 @@
 package io.floci.aws.services.sns;
 
+import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.testing.AwsTestClients;
+import io.floci.aws.testing.CloudTrailRequests;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
+import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -16,10 +20,14 @@ import software.amazon.awssdk.services.iam.IamClient;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -39,6 +47,7 @@ class SnsDeliveryStatusLogsRoleIntegrationTest {
     private static final String OTHER_TRUST = """
             {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
               "Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}""";
+    private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
     private static IamClient iam;
     private static SnsClient sns;
@@ -47,6 +56,11 @@ class SnsDeliveryStatusLogsRoleIntegrationTest {
 
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
+
+    @BeforeAll
+    static void configureRestAssured() {
+        RestAssuredJsonUtils.configureAwsContentTypes();
+    }
 
     @BeforeEach
     void openClients() {
@@ -89,6 +103,21 @@ class SnsDeliveryStatusLogsRoleIntegrationTest {
         assertFalse(logGroupExists(group(name)));
     }
 
+    /**
+     * SNS assumes a feedback role whose policy refuses the writes before it tries them, as 2026 records show: the
+     * publication logged nothing, and CloudTrail recorded SNS's AssumeRole of the role.
+     */
+    @Test
+    void aRoleThatMayNotWriteTheTopicsLogsIsStillAssumed() throws Exception {
+        String name = "status-role-assumed-" + suffix();
+        String roleArn = role(name, SNS_TRUST, "Deny");
+        deliverTo(name, roleArn);
+
+        sns.publish(request -> request.topicArn(topicArn(name)).message("not logged"));
+
+        assertEquals(1, assumptionsOf(roleArn));
+    }
+
     @Test
     void aRoleThatDoesNotTrustSnsWritesNothing() {
         String name = "status-role-untrusted-" + suffix();
@@ -127,6 +156,22 @@ class SnsDeliveryStatusLogsRoleIntegrationTest {
                   "Resource":"arn:aws:logs:us-east-1:%s:log-group:sns/us-east-1/%s/%s*"}]}"""
                 .formatted(effect, ACCOUNT, ACCOUNT, name)));
         return roleArn;
+    }
+
+    /** How many {@code AssumeRole} records SNS's sessions of {@code roleArn} left in the account's event history. */
+    private static long assumptionsOf(String roleArn) throws Exception {
+        List<String> history = CloudTrailRequests.invokeCloudTrail(auth(ACCOUNT, "cloudtrail"), "LookupEvents",
+                        "{\"LookupAttributes\":[{\"AttributeKey\":\"EventName\",\"AttributeValue\":\"AssumeRole\"}]}")
+                .then().statusCode(200).extract().jsonPath().getList("Events.CloudTrailEvent", String.class);
+        long count = 0;
+        for (String event : history) {
+            JsonNode record = MAPPER.readTree(event);
+            if (roleArn.equals(record.at("/requestParameters/roleArn").asString())
+                    && "sns.amazonaws.com".equals(record.at("/userIdentity/invokedBy").asString())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static String topicArn(String name) {
