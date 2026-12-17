@@ -134,6 +134,7 @@ call is recorded as that session's, made through the service:
 |---|---|---|---|---|
 | EventBridge | a rule target's `RoleArn` | `events.amazonaws.com` | 32 hexadecimal digits, one name for each target, opened anew for each delivery | an ECS target's `RunTask` |
 | Step Functions | the state machine's `roleArn` | `states.amazonaws.com` | 32 letters for a Standard execution, `step-functions-express-` and 8 hexadecimal digits for an Express one; one for all the calls of an execution | an `ecs:runTask` task's `RunTask`, an `aws-sdk:secretsmanager:describeSecret` task's `DescribeSecret` |
+| SNS | a topic's `<ENDPOINT>SuccessFeedbackRoleArn` or `<ENDPOINT>FailureFeedbackRoleArn` | `sns.amazonaws.com` | `AWS-SNS`, opened anew for each delivery status log record | the `CreateLogGroup` and `CreateLogStream` of a [delivery status log](sns.md#delivery-status-logs) (`PutLogEvents` is not a management event) |
 
 A role IAM does not hold opens no session: the call runs as before and is not recorded. A Step Functions task with
 `Credentials` runs as before.
@@ -149,6 +150,12 @@ EventBridge's `AssumeRole` of each session is recorded in the role's account, be
   `sessionTokenSize`, measured as [STS](#sts-coverage) measures a token here.
 - `additionalEventData` holds `ExtendedRequestId` alone, that of a Regional endpoint (`R`); `resources` is the role
   (`AWS::IAM::Role`); `readOnly` is `true`; and the record carries a `sharedEventID`.
+
+SNS's `AssumeRole` of a feedback role's session is recorded the same way, with `sns.amazonaws.com`, but its
+`requestParameters` are `roleArn` and `roleSessionName` alone, without `durationSeconds`, for a session of STS's
+default hour, as 2026 records of a topic's delivery status logging write it. A feedback role that does not trust SNS
+under IAM enforcement is not assumed and leaves no record, and a `CreateLogGroup` or `CreateLogStream` the role's
+policy refuses is not recorded.
 
 Step Functions' `AssumeRole` of an execution's session, and the calls a `.sync` task makes while it waits, are not
 recorded.

@@ -121,6 +121,8 @@ public class StsCloudTrailEvents implements ManagementEventSource {
             Set.of("GetWebIdentityToken", "GetDelegatedAccessToken");
 
     private static final int EXTENDED_ID_LENGTH = 8;
+    /** AssumeRole's {@code DurationSeconds} when a request names none (AssumeRole API reference). */
+    private static final int DEFAULT_DURATION_SECONDS = 3600;
     private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
     private final CloudTrailService cloudTrail;
@@ -209,9 +211,11 @@ public class StsCloudTrailEvents implements ManagementEventSource {
      * Records the {@code AssumeRole} with which {@code service} opened {@code credentials}, a session named
      * {@code sessionName} of {@code roleArn} (whose ID is {@code roleId}) issued at {@code issuedAt} for
      * {@code durationSeconds}, in the role's account and {@code region}, as 2026 records of the AssumeRole an
-     * EventBridge rule makes for each delivery write it: {@code userIdentity} is the service alone
-     * ({@code "type": "AWSService"}, {@code invokedBy}), which is also the {@code sourceIPAddress} and the
-     * {@code userAgent}; {@code requestParameters} are the role, the session name and {@code durationSeconds};
+     * EventBridge rule makes for each delivery, and of the one SNS makes to write delivery status logs, write it:
+     * {@code userIdentity} is the service alone ({@code "type": "AWSService"}, {@code invokedBy}), which is also the
+     * {@code sourceIPAddress} and the {@code userAgent}; {@code requestParameters} are the role, the session name and
+     * {@code durationSeconds}, which a null {@code durationSeconds} leaves out, as SNS's records do, for a session of
+     * STS's default hour ("By default, the value is set to 3600 seconds", AssumeRole API reference);
      * {@code responseElements} are the credentials, without their secret, the assumed role user and the token's
      * size; {@code additionalEventData} holds the {@code ExtendedRequestId} of a Regional endpoint alone; the role is
      * the record's {@code resources}; and the record carries a {@code sharedEventID}. The credentials' expiration is
@@ -219,20 +223,23 @@ public class StsCloudTrailEvents implements ManagementEventSource {
      * here. A record that cannot be built is logged, not raised.
      */
     public void recordServiceAssumeRole(String service, String roleArn, String roleId, String sessionName,
-                                        SessionCreds credentials, Instant issuedAt, int durationSeconds,
+                                        SessionCreds credentials, Instant issuedAt, Integer durationSeconds,
                                         String region) {
         try {
             AwsArnUtils.Arn role = AwsArnUtils.parse(roleArn);
             ObjectNode requestParameters = MAPPER.createObjectNode()
                     .put("roleArn", roleArn)
-                    .put("roleSessionName", sessionName)
-                    .put("durationSeconds", durationSeconds);
+                    .put("roleSessionName", sessionName);
+            if (durationSeconds != null) {
+                requestParameters.put("durationSeconds", durationSeconds);
+            }
+            int lifetimeSeconds = durationSeconds != null ? durationSeconds : DEFAULT_DURATION_SECONDS;
             ObjectNode result = MAPPER.createObjectNode();
             result.putObject("credentials")
                     .put("accessKeyId", credentials.accessKeyId())
                     .put("sessionToken", credentials.sessionToken())
                     .put("expiration", DateTimeFormatter.ISO_INSTANT.format(
-                            issuedAt.plusSeconds(durationSeconds).truncatedTo(ChronoUnit.SECONDS)));
+                            issuedAt.plusSeconds(lifetimeSeconds).truncatedTo(ChronoUnit.SECONDS)));
             result.putObject("assumedRoleUser")
                     .put("assumedRoleId", roleId + ":" + sessionName)
                     .put("arn", AwsArnUtils.Arn.global(role.partition(), "sts", role.accountId(),
