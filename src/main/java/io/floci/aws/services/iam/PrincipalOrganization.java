@@ -1,5 +1,7 @@
 package io.floci.aws.services.iam;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +46,7 @@ public interface PrincipalOrganization {
      *                            held against therefore stops at the parent and does not carry
      *                            the account's own id, which the entity path of an account does
      */
+    @RegisterForReflection
     record OrganizationContext(String organizationId, String managementAccountId, String path) {
 
         /**
