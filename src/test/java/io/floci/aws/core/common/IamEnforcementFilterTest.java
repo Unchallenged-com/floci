@@ -1511,8 +1511,11 @@ class IamEnforcementFilterTest {
         verify(containerRequest).abortWith(response.capture());
         assertEquals(403, response.getValue().getStatus());
         String body = entityString(response.getValue());
-        assertTrue(body.contains("<ErrorResponse><Error><Type>Sender</Type><Code>MissingAuthenticationToken</Code>"
-                + "<Message>Request is missing Authentication Token</Message></Error>"), body);
+        assertEquals("text/xml", response.getValue().getMediaType().toString());
+        assertTrue(body.startsWith("<?xml version=\"1.0\"?>\n"
+                + "<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type>"
+                + "<Code>MissingAuthenticationToken</Code><Message>Request is missing Authentication Token</Message>"
+                + "</Error><RequestId>"), body);
     }
 
     @Test
