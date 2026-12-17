@@ -1,0 +1,199 @@
+package io.floci.aws.services.sns;
+
+import io.floci.aws.config.EmulatorConfig;
+import io.floci.aws.core.common.AwsArnUtils;
+import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.Digests;
+import io.floci.aws.core.common.JacksonConfig;
+import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServicePrincipals;
+import io.floci.aws.services.cloudwatch.logs.CloudWatchLogsService;
+import io.floci.aws.services.iam.ServiceRoleAuthorizer;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import org.jboss.logging.Logger;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * A topic's delivery status logs. With a {@code <protocol>SuccessFeedbackRoleArn}, the share of successful
+ * deliveries its {@code <protocol>SuccessFeedbackSampleRate} gives (all of them when it is not set) is logged to
+ * {@code sns/<region>/<account>/<topic>}; with a {@code <protocol>FailureFeedbackRoleArn}, every failed delivery to
+ * {@code sns/<region>/<account>/<topic>/Failure}. SNS writes them as the role: it creates the log group and the log
+ * stream when they are missing and puts the record, and a role that may not do so, or that does not trust SNS, gets
+ * nothing written. Only the {@code sqs}, {@code lambda} and {@code firehose} protocols are logged.
+ */
+@ApplicationScoped
+public class SnsDeliveryStatusLogs {
+
+    private static final Logger LOG = Logger.getLogger(SnsDeliveryStatusLogs.class);
+
+    /** What the records of a failed delivery give for the endpoint's request id. */
+    static final String UNRECOVERABLE = "Unrecoverable";
+
+    private static final DateTimeFormatter NOTIFICATION_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
+    private static final Map<String, String> ATTRIBUTE_PREFIXES = Map.of(
+            "sqs", "SQS", "lambda", "Lambda", "firehose", "Firehose");
+    private static final int FULL_SAMPLE = 100;
+
+    /** One delivery of a published message to a subscription, and the endpoint's answer. */
+    record Delivery(String topicArn, String protocol, String destination, String redrivePolicy, String message,
+                    String messageId, Instant published, boolean succeeded, ObjectNode providerResponse,
+                    int statusCode) {
+    }
+
+    private final boolean enabled;
+    private final CloudWatchLogsService logs;
+    private final ServiceRoleAuthorizer roles;
+    private final SecureRandom random = new SecureRandom();
+
+    @Inject
+    public SnsDeliveryStatusLogs(EmulatorConfig config, CloudWatchLogsService logs, ServiceRoleAuthorizer roles) {
+        this(config.services().cloudwatchlogs().enabled(), logs, roles);
+    }
+
+    SnsDeliveryStatusLogs(boolean enabled, CloudWatchLogsService logs, ServiceRoleAuthorizer roles) {
+        this.enabled = enabled;
+        this.logs = logs;
+        this.roles = roles;
+    }
+
+    /** Logs nothing: for a service built without CDI. */
+    public static SnsDeliveryStatusLogs disabled() {
+        return new SnsDeliveryStatusLogs(false, null, null);
+    }
+
+    /** The answer an endpoint gave to a delivery it took. */
+    static ObjectNode accepted(String requestIdField, String requestId) {
+        return JsonNodeFactory.instance.objectNode().put(requestIdField, requestId);
+    }
+
+    /**
+     * The answer of an endpoint that refused a delivery with {@code refusal}. SQS and Lambda name the error by its
+     * code and give the request id as {@link #UNRECOVERABLE}; Firehose names it by its status code alone.
+     */
+    static ObjectNode refused(String protocol, AwsException refusal) {
+        ObjectNode response = JsonNodeFactory.instance.objectNode();
+        if ("firehose".equals(protocol)) {
+            return response.put("ErrorCode", refusal.getHttpStatus()).put("ErrorMessage", refusal.getMessage());
+        }
+        response.put("ErrorCode", refusal.getErrorCode()).put("ErrorMessage", refusal.getMessage());
+        return response.put("sqs".equals(protocol) ? "sqsRequestId" : "lambdaRequestId", UNRECOVERABLE);
+    }
+
+    /** Logs the delivery when the topic's attributes ask for it. Nothing here fails the delivery. */
+    void log(Map<String, String> topicAttributes, Delivery delivery) {
+        String prefix = ATTRIBUTE_PREFIXES.get(delivery.protocol());
+        if (!enabled || prefix == null || topicAttributes == null) {
+            return;
+        }
+        String roleArn = topicAttributes.get(prefix + (delivery.succeeded() ? "Success" : "Failure")
+                + "FeedbackRoleArn");
+        if (roleArn == null || roleArn.isEmpty()
+                || delivery.succeeded() && !sampled(topicAttributes.get(prefix + "SuccessFeedbackSampleRate"))) {
+            return;
+        }
+        try {
+            write(roleArn, delivery);
+        } catch (RuntimeException e) {
+            LOG.warnv(e, "Could not write the delivery status log of message {0} of topic {1}",
+                    delivery.messageId(), delivery.topicArn());
+        }
+    }
+
+    private boolean sampled(String sampleRate) {
+        int rate = FULL_SAMPLE;
+        if (sampleRate != null && !sampleRate.isEmpty()) {
+            try {
+                rate = Integer.parseInt(sampleRate);
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return random.nextInt(FULL_SAMPLE) < rate;
+    }
+
+    private void write(String roleArn, Delivery delivery) {
+        AwsArnUtils.Arn topic = AwsArnUtils.parse(delivery.topicArn());
+        String group = "sns/" + topic.region() + "/" + topic.accountId() + "/" + topic.resource()
+                + (delivery.succeeded() ? "" : "/Failure");
+        // AWS names a topic's stream with a name-based UUID; one stream per log group takes every record.
+        String stream = UUID.nameUUIDFromBytes(group.getBytes(StandardCharsets.UTF_8)).toString();
+        String groupArn = "arn:" + topic.partition() + ":logs:" + topic.region() + ":" + topic.accountId()
+                + ":log-group:" + group;
+        String streamArn = groupArn + ":log-stream:" + stream;
+        String message = record(delivery).toString();
+        RequestScopes.runAs(topic.accountId(), topic.region(), () -> {
+            if (!logs.logGroupExists(group, topic.region())) {
+                if (refused(roleArn, delivery, "logs:CreateLogGroup", groupArn)) {
+                    return;
+                }
+                ignoreExisting(() -> logs.createLogGroup(group, null, null, topic.region()));
+            }
+            boolean streamExists = logs.describeLogStreams(group, stream, topic.region()).stream()
+                    .anyMatch(existing -> stream.equals(existing.getLogStreamName()));
+            if (!streamExists) {
+                if (refused(roleArn, delivery, "logs:CreateLogStream", streamArn)) {
+                    return;
+                }
+                ignoreExisting(() -> logs.createLogStream(group, stream, topic.region()));
+            }
+            if (refused(roleArn, delivery, "logs:PutLogEvents", streamArn)) {
+                return;
+            }
+            logs.putLogEvents(group, stream, List.of(Map.of("timestamp", Instant.now().toEpochMilli(),
+                    "message", message)), topic.region());
+        });
+    }
+
+    private boolean refused(String roleArn, Delivery delivery, String action, String resourceArn) {
+        AwsArnUtils.Arn topic = AwsArnUtils.parse(delivery.topicArn());
+        Optional<String> refusal = roles.refusal(roleArn, topic.accountId(), ServicePrincipals.of("sns"),
+                delivery.topicArn(), List.of(new ServiceRoleAuthorizer.Permission(action, resourceArn)));
+        refusal.ifPresent(reason -> LOG.infov("Topic {0} logs no delivery status: {1}", delivery.topicArn(),
+                reason));
+        return refusal.isPresent();
+    }
+
+    private static void ignoreExisting(Runnable create) {
+        try {
+            create.run();
+        } catch (AwsException e) {
+            if (!"ResourceAlreadyExistsException".equals(e.getErrorCode())) {
+                throw e;
+            }
+        }
+    }
+
+    private static ObjectNode record(Delivery delivery) {
+        ObjectNode record = JsonNodeFactory.instance.objectNode();
+        ObjectNode notification = record.putObject("notification");
+        notification.put("messageMD5Sum", Digests.md5Hex(delivery.message().getBytes(StandardCharsets.UTF_8)));
+        notification.put("messageId", delivery.messageId());
+        notification.put("topicArn", delivery.topicArn());
+        notification.put("timestamp", NOTIFICATION_TIMESTAMP.format(delivery.published()));
+        ObjectNode details = record.putObject("delivery");
+        details.put("deliveryId", UUID.randomUUID().toString());
+        if (delivery.redrivePolicy() != null && !delivery.redrivePolicy().isEmpty()) {
+            details.put("redrivePolicy", delivery.redrivePolicy());
+        }
+        details.put("destination", delivery.destination());
+        details.put("providerResponse", JacksonConfig.jsonMapper().writeValueAsString(delivery.providerResponse()));
+        details.put("dwellTimeMs", Math.max(0, Duration.between(delivery.published(), Instant.now()).toMillis()));
+        details.put("statusCode", delivery.statusCode());
+        record.put("status", delivery.succeeded() ? "SUCCESS" : "FAILURE");
+        return record;
+    }
+}
