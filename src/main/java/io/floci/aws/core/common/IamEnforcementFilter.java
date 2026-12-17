@@ -1062,12 +1062,23 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * service resolves it; one that does not exist passes nothing, and the operation reports it. The roles are
      * read for the request's {@code operation}, which the table of passed roles is keyed by, as AWS's Service
      * Reference lists it: S3's {@code PutBucketReplication} is authorized as {@code s3:PutReplicationConfiguration}.
+     * SNS refuses passing a role IAM does not hold whatever the caller's policies say ({@link #snsRoleMissing}).
      * Returns true when the request was aborted.
      */
     private boolean abortIfRolePassDenied(ContainerRequestContext ctx, CallerContext caller, RequestPrincipal principal,
                                           CallerArns callerArns, String action, String operation,
                                           String credentialScope, String region, String accountId, String akid) {
         for (PassedRoles.PassedRole passed : PassedRoles.of(operation, ctx, lookupsFor(accountId, region))) {
+            if (snsRoleMissing(credentialScope, passed.roleArn(), accountId)) {
+                String callerArn = callerArns != null ? callerArns.callerArn()
+                        : caller.principalArn() != null ? caller.principalArn() : keyUserArn(accountId, akid);
+                LOG.infov("IAM enforcement DENY: akid={0} action=iam:PassRole resource={1} (no such role)",
+                        loggable(akid), loggable(passed.roleArn()));
+                abortIamAware(ctx, accessDeniedForRequest("iam:PassRole", credentialScope, ctx, passed.roleArn(),
+                                AccessDeniedMessages.notAuthorized(callerArn, "iam:PassRole", passed.roleArn(), null)),
+                        akid, "iam:PassRole", credentialScope, region);
+                return true;
+            }
             Map<String, List<String>> context = new HashMap<>();
             if (callerArns != null) {
                 callerArns.putPrincipalKeys(context);
@@ -1081,6 +1092,28 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether an SNS request passes {@code roleArn}, a role ARN naming a role IAM does not hold. SNS refuses it as
+     * a pass it may not make, naming no policy, both to a caller no policy allows to pass it and to one whose policy
+     * explicitly allows it: 2026 records of SetTopicAttributes naming a delivery status role that was never created
+     * answer {@code AuthorizationError} with "User: <caller> is not authorized to perform: iam:PassRole on resource:
+     * <role>" alone, where a role that exists is refused with the reason the policies give. A value that is not a
+     * role ARN is left to SNS, which refuses it as an invalid parameter.
+     */
+    private boolean snsRoleMissing(String credentialScope, String roleArn, String accountId) {
+        if (!"sns".equals(credentialScope) || !AwsArnUtils.isArn(roleArn)) {
+            return false;
+        }
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(roleArn);
+        Optional<String> roleName = AwsArnShapes.roleName(arn);
+        if (roleName.isEmpty()) {
+            return false;
+        }
+        return iamService.findRole(AwsArnUtils.accountOrDefault(roleArn, accountId), roleName.get())
+                .filter(role -> IamService.roleArnMatches(roleArn, role))
+                .isEmpty();
     }
 
     /**

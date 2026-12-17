@@ -2009,6 +2009,34 @@ class IamPassRoleEnforcementIntegrationTest {
     }
 
     @Test
+    void snsRefusesPassingARoleThatDoesNotExistWhetherOrNotPassRoleIsAllowed() {
+        String missing = "arn:aws:iam::" + ACCOUNT + ":role/sns-feedback-never-created-" + suffix();
+        User user = user("passrole-sns-missing");
+        String topic = "passrole-missing-" + suffix();
+        String topicArn = admin("sns").formParam("Action", "CreateTopic").formParam("Name", topic).post("/").then()
+                .statusCode(200).extract().xmlPath().getString("CreateTopicResponse.CreateTopicResult.TopicArn");
+        cleanup.register(() -> admin("sns").formParam("Action", "DeleteTopic").formParam("TopicArn", topicArn).post("/"));
+        String refusal = "User: arn:aws:iam::" + ACCOUNT + ":user/" + user.name()
+                + " is not authorized to perform: iam:PassRole on resource: " + missing;
+        String actions = allow("sns:SetTopicAttributes", "*");
+
+        user.policy(actions);
+        assertEquals(refusal, missingRoleRefusal(user, topicArn, missing));
+
+        user.policy(actions + "," + passRole(missing, "sns.amazonaws.com"));
+        assertEquals(refusal, missingRoleRefusal(user, topicArn, missing));
+    }
+
+    /** The message of SNS's AuthorizationError to a SetTopicAttributes naming {@code roleArn} as a feedback role. */
+    private static String missingRoleRefusal(User user, String topicArn, String roleArn) {
+        XmlPath error = user.query("sns", "SetTopicAttributes").formParam("TopicArn", topicArn)
+                .formParam("AttributeName", "SQSSuccessFeedbackRoleArn").formParam("AttributeValue", roleArn)
+                .post("/").then().statusCode(403).extract().xmlPath();
+        assertEquals("AuthorizationError", error.getString("ErrorResponse.Error.Code"));
+        return error.getString("ErrorResponse.Error.Message");
+    }
+
+    @Test
     void aReceiptRulesRoleAndAMetricStreamsRoleInAQueryRequestNeedPassRoleForTheirService() {
         String role = role("query-roles");
         User user = user("passrole-query");

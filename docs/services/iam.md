@@ -3781,7 +3781,9 @@ when the caller may not pass the role.
   `FailureFeedbackRoleArn`, a Firehose subscription's `SubscriptionRoleArn` and the SMS
   `DeliveryStatusIAMRole`. The table reads each as a key of the request's attributes map, every
   entry holding that key, or as `AttributeValue` when `AttributeName` names it, as the API reference
-  lists each attribute.
+  lists each attribute. SNS refuses passing a role ARN that names no role IAM holds, whatever the
+  caller's policies say, with `AuthorizationError` and a message that names no policy:
+  `User: <caller> is not authorized to perform: iam:PassRole on resource: <role>`.
 - A CloudWatch Logs subscription filter policy names its `RoleArn` in its `policyDocument`, which the
   table reads as a JSON document while `policyType` is `SUBSCRIPTION_FILTER_POLICY`: "To perform a
   PutAccountPolicy subscription filter operation for any destination except a Lambda function, you
