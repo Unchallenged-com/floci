@@ -154,6 +154,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     private static final String S3_CONTROL_ANONYMOUS_DENIAL = "Access Denied";
     /** Route 53's credential scope: its refusals are answered in its own error document. */
     private static final String ROUTE53 = "route53";
+    /** CloudFront's credential scope: its refusals are answered in its own error document. */
+    private static final String CLOUDFRONT = "cloudfront";
 
     /**
      * Endpoints AWS serves only to a request signed with Signature Version 4, which CloudWatch's OTLP and PromQL
@@ -2810,6 +2812,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         if (restXml && ROUTE53.equals(credentialScope)) {
             return Route53ErrorResponses.of("AccessDenied", message, 403);
         }
+        if (restXml && CLOUDFRONT.equals(credentialScope)) {
+            return CloudFrontErrorResponses.of("AccessDenied", message, 403);
+        }
         if (restXml || protocol == WireProtocol.AWS_QUERY
                 || ProtocolErrorResponses.isFormEncoded(requestMediaType)) {
             return queryXmlError(queryAccessDeniedCode(credentialScope), message);
@@ -2884,8 +2889,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * own integration tests retry on {@code InvalidClientTokenId} from {@code sts:AssumeRole} and
      * {@code iam:ListGroups} while credentials propagate. JSON services answer with
      * {@code UnrecognizedClientException}, the only place botocore models it (CloudWatch Logs)
-     * and what the API Gateway execute path already returns. Route 53 answers with the Query code,
-     * {@code InvalidClientTokenId}, in its own error document, as {@code SigV4HeaderSignatureFilter} answers it there.
+     * and what the API Gateway execute path already returns. Route 53 and CloudFront answer with the Query code,
+     * {@code InvalidClientTokenId}, each in its own error document, as {@code SigV4HeaderSignatureFilter} answers it
+     * there.
      */
     static Response unrecognizedClientResponse(String credentialScope, ContainerRequestContext ctx) {
         if ("ec2".equals(credentialScope)) {
@@ -2896,6 +2902,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         }
         if (ROUTE53.equals(credentialScope)) {
             return Route53ErrorResponses.unauthenticated("InvalidClientTokenId", INVALID_SECURITY_TOKEN, 403);
+        }
+        if (CLOUDFRONT.equals(credentialScope)) {
+            return CloudFrontErrorResponses.of("InvalidClientTokenId", INVALID_SECURITY_TOKEN, 403);
         }
         return ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, "InvalidClientTokenId",
                 "UnrecognizedClientException", INVALID_SECURITY_TOKEN, 403);
@@ -2912,7 +2921,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * The response for a session whose temporary credentials have expired. S3's error list names it
      * {@code ExpiredToken}, 400. EC2 names it {@code RequestExpired}. The other services' common errors name it
      * {@code ExpiredTokenException}, 403, under the same name for Query services as for JSON ones, and in Route 53's
-     * own error document for Route 53.
+     * and CloudFront's own error documents for Route 53 and CloudFront.
      */
     static Response expiredTokenResponse(String credentialScope, ContainerRequestContext ctx) {
         if ("ec2".equals(credentialScope)) {
@@ -2923,6 +2932,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         }
         if (ROUTE53.equals(credentialScope)) {
             return Route53ErrorResponses.unauthenticated("ExpiredTokenException", EXPIRED_TOKEN, 403);
+        }
+        if (CLOUDFRONT.equals(credentialScope)) {
+            return CloudFrontErrorResponses.of("ExpiredTokenException", EXPIRED_TOKEN, 403);
         }
         return ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, "ExpiredTokenException",
                 "ExpiredTokenException", EXPIRED_TOKEN, 403);
@@ -2943,9 +2955,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * credential is the {@code X-Amz-Credential} parameter, and S3 answers a mal-formed one with
      * {@code AuthorizationQueryParametersError}. S3 Control answers with S3's code, in its own envelope. Other
      * services answer with {@code IncompleteSignature}, spelled with the {@code Exception} suffix outside Query as the
-     * other codes here are, and the {@code message} the caller picked: in Route 53's own error document for Route 53,
-     * in a Query {@code ErrorResponse} for another REST-XML service, in JSON for another service's REST route whatever the body's media type, and otherwise in the
-     * envelope the request's protocol reads. All 400.
+     * other codes here are, and the {@code message} the caller picked: in Route 53's and CloudFront's own error
+     * documents for Route 53 and CloudFront, in a Query {@code ErrorResponse} for another REST-XML service, in JSON
+     * for another service's REST route whatever the body's media type, and otherwise in the envelope the request's
+     * protocol reads. All 400.
      */
     private Response incompleteSignatureResponse(String credentialScope, ContainerRequestContext ctx, String message) {
         if ("ec2".equals(credentialScope) || Ec2ErrorResponses.isEc2QueryRequest(ctx)) {
@@ -2963,6 +2976,9 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         }
         if (ROUTE53.equals(credentialScope)) {
             return Route53ErrorResponses.unauthenticated("IncompleteSignature", message, 400);
+        }
+        if (CLOUDFRONT.equals(credentialScope)) {
+            return CloudFrontErrorResponses.of("IncompleteSignature", message, 400);
         }
         if (servesRestXml(credentialScope)) {
             return ProtocolErrorResponses.queryXml("IncompleteSignature", message, 400);
@@ -3055,12 +3071,17 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * {@code {"message":"Missing Authentication Token"}} and {@code x-amzn-ErrorType:
      * MissingAuthenticationTokenException}, or with an {@code ErrorResponse} whose {@code Sender} error is
      * {@code MissingAuthenticationToken}, "Request is missing Authentication Token": Route 53's own error document
-     * for Route 53 ({@link Route53ErrorResponses#unauthenticated}), a Query-style one for another REST-XML service.
+     * for Route 53 ({@link Route53ErrorResponses#unauthenticated}), CloudFront's for CloudFront
+     * ({@link CloudFrontErrorResponses}), a Query-style one for another REST-XML service.
      */
     static Response missingAuthenticationTokenRestResponse(String credentialScope, boolean restXml) {
         if (ROUTE53.equals(credentialScope)) {
             return Route53ErrorResponses.unauthenticated("MissingAuthenticationToken",
                     "Request is missing Authentication Token", 403);
+        }
+        if (CLOUDFRONT.equals(credentialScope)) {
+            return CloudFrontErrorResponses.of("MissingAuthenticationToken", "Request is missing Authentication Token",
+                    403);
         }
         if (restXml) {
             return ProtocolErrorResponses.queryXml("MissingAuthenticationToken",
