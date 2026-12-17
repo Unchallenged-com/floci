@@ -2,6 +2,7 @@ package io.floci.aws.services.iam;
 
 import io.floci.aws.core.common.IamGlobalConditionKeys;
 import io.floci.aws.core.common.IamGlobalConditionKeys.ValueSource;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,7 @@ public interface PrincipalOrganization {
      *                            held against therefore stops at the parent and does not carry
      *                            the account's own id, which the entity path of an account does
      */
+    @RegisterForReflection
     record OrganizationContext(String organizationId, Map<String, Map<String, String>> descriptions, String path) {
 
         /**
