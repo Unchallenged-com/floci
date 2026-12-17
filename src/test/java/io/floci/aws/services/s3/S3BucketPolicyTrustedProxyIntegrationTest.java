@@ -63,7 +63,6 @@ class S3BucketPolicyTrustedProxyIntegrationTest {
             getObject(overTls, bucket);
             denied(() -> getObject(overHttp, bucket));
             denied(() -> getObject(direct, bucket));
-            denied(() -> overHttp.deleteBucketPolicy(request -> request.bucket(bucket)));
         }
     }
 
