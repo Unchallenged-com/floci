@@ -1061,7 +1061,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                         : caller.principalArn() != null ? caller.principalArn() : keyUserArn(accountId, akid);
                 LOG.infov("IAM enforcement DENY: akid={0} action=iam:PassRole resource={1} (no such role)",
                         loggable(akid), loggable(passed.roleArn()));
-                abortIamAware(ctx, accessDeniedForRequest("iam:PassRole", credentialScope, ctx, passed.roleArn(),
+                abortRecorded(ctx, accessDeniedForRequest("iam:PassRole", credentialScope, ctx, passed.roleArn(),
                                 AccessDeniedMessages.notAuthorized(callerArn, "iam:PassRole", passed.roleArn(), null)),
                         akid, "iam:PassRole", credentialScope, region);
                 return true;
