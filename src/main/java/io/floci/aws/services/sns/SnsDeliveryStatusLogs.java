@@ -4,13 +4,13 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.Digests;
-import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudwatch.logs.CloudWatchLogsService;
 import io.floci.aws.services.iam.ServiceRoleAuthorizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -32,7 +32,8 @@ import java.util.UUID;
  * {@code sns/<region>/<account>/<topic>}; with a {@code <protocol>FailureFeedbackRoleArn}, every failed delivery to
  * {@code sns/<region>/<account>/<topic>/Failure}. SNS writes them as the role: it creates the log group and the log
  * stream when they are missing and puts the record, and a role that may not do so, or that does not trust SNS, gets
- * nothing written. Only the {@code sqs}, {@code lambda} and {@code firehose} protocols are logged.
+ * nothing written. The {@code sqs}, {@code lambda}, {@code firehose}, {@code http} and {@code https} protocols are
+ * logged, {@code http} and {@code https} with the {@code HTTP} attributes.
  */
 @ApplicationScoped
 public class SnsDeliveryStatusLogs {
@@ -45,13 +46,17 @@ public class SnsDeliveryStatusLogs {
     private static final DateTimeFormatter NOTIFICATION_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
     private static final Map<String, String> ATTRIBUTE_PREFIXES = Map.of(
-            "sqs", "SQS", "lambda", "Lambda", "firehose", "Firehose");
+            "sqs", "SQS", "lambda", "Lambda", "firehose", "Firehose", "http", "HTTP", "https", "HTTP");
     private static final int FULL_SAMPLE = 100;
 
-    /** One delivery of a published message to a subscription, and the endpoint's answer. */
+    /**
+     * One delivery attempt of a published message, or of an HTTP subscription confirmation, to a subscription, and
+     * the endpoint's answer. A confirmation has no {@code message} and no {@code redrivePolicy}; {@code attempts}
+     * numbers an HTTP retry and is {@code null} on a first attempt.
+     */
     record Delivery(String topicArn, String protocol, String destination, String redrivePolicy, String message,
-                    String messageId, Instant published, boolean succeeded, ObjectNode providerResponse,
-                    int statusCode) {
+                    String messageId, Instant published, boolean succeeded, String providerResponse,
+                    int statusCode, Integer attempts) {
     }
 
     private final boolean enabled;
@@ -73,6 +78,12 @@ public class SnsDeliveryStatusLogs {
     /** Logs nothing: for a service built without CDI. */
     public static SnsDeliveryStatusLogs disabled() {
         return new SnsDeliveryStatusLogs(false, null, null);
+    }
+
+    /** What the record of an HTTP or HTTPS delivery gives as the endpoint's answer: its status code's reason phrase. */
+    static String httpAnswer(int statusCode) {
+        Response.Status status = Response.Status.fromStatusCode(statusCode);
+        return status == null ? "" : status.getReasonPhrase();
     }
 
     /** The answer an endpoint gave to a delivery it took. */
@@ -180,7 +191,9 @@ public class SnsDeliveryStatusLogs {
     private static ObjectNode record(Delivery delivery) {
         ObjectNode record = JsonNodeFactory.instance.objectNode();
         ObjectNode notification = record.putObject("notification");
-        notification.put("messageMD5Sum", Digests.md5Hex(delivery.message().getBytes(StandardCharsets.UTF_8)));
+        if (delivery.message() != null) {
+            notification.put("messageMD5Sum", Digests.md5Hex(delivery.message().getBytes(StandardCharsets.UTF_8)));
+        }
         notification.put("messageId", delivery.messageId());
         notification.put("topicArn", delivery.topicArn());
         notification.put("timestamp", NOTIFICATION_TIMESTAMP.format(delivery.published()));
@@ -190,8 +203,11 @@ public class SnsDeliveryStatusLogs {
             details.put("redrivePolicy", delivery.redrivePolicy());
         }
         details.put("destination", delivery.destination());
-        details.put("providerResponse", JacksonConfig.jsonMapper().writeValueAsString(delivery.providerResponse()));
+        details.put("providerResponse", delivery.providerResponse());
         details.put("dwellTimeMs", Math.max(0, Duration.between(delivery.published(), Instant.now()).toMillis()));
+        if (delivery.attempts() != null) {
+            details.put("attempts", delivery.attempts());
+        }
         details.put("statusCode", delivery.statusCode());
         record.put("status", delivery.succeeded() ? "SUCCESS" : "FAILURE");
         return record;

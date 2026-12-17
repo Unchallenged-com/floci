@@ -243,10 +243,11 @@ aws sns set-subscription-attributes --subscription-arn "$SUB_ARN" \
 
 ## Delivery status logs
 
-Floci writes a topic's delivery status logs to CloudWatch Logs for `sqs`, `lambda` and `firehose`
-subscriptions, as AWS describes:
+Floci writes a topic's delivery status logs to CloudWatch Logs for `sqs`, `lambda`, `firehose`, `http` and
+`https` subscriptions, as AWS describes:
 
-- With `<protocol>SuccessFeedbackRoleArn` set (`SQS`, `Lambda`, `Firehose`), a delivery the endpoint took is
+- With `<protocol>SuccessFeedbackRoleArn` set (`SQS`, `Lambda`, `Firehose`, and `HTTP` for both `http` and
+  `https`), a delivery the endpoint took is
   logged to `sns/<region>/<account-id>/<topic-name>`, for the percentage of deliveries
   `<protocol>SuccessFeedbackSampleRate` gives; every one when it is not set, none at `0`.
 - With `<protocol>FailureFeedbackRoleArn` set, every failed delivery is logged to
@@ -266,11 +267,22 @@ Each record is one JSON log event:
   endpoint's `ErrorCode` and `ErrorMessage`, `Unrecoverable` as the SQS or Lambda request ID, and the refusal's
   status code; Firehose gives its status code as `ErrorCode`.
 
+For `http` and `https`, every attempt the endpoint answers is logged, the `SubscriptionConfirmation` included:
+
+- An answer SNS does not retry (anything but `5xx` and `429`, so `400` and `302` too) is a `SUCCESS`, and each
+  retried answer a `FAILURE`. `providerResponse` is the reason phrase of the answer's status code (`OK`,
+  `Bad Request`, `Service Unavailable`), and `statusCode` the status code.
+- The record of a retry has `delivery.attempts`, the retry's number, after `dwellTimeMs`; a first attempt's has none.
+- A confirmation's record has the confirmation's `MessageId` and `Timestamp`, and no `messageMD5Sum` or
+  `redrivePolicy`.
+
 SNS writes the logs as the feedback role. Under IAM enforcement (`FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=true`),
 the role must trust `sns.amazonaws.com` and be allowed `logs:CreateLogGroup` and `logs:CreateLogStream` when the
 log group or stream is missing, and `logs:PutLogEvents`; otherwise nothing is written, and the delivery itself is
 not affected. Floci writes the record when the delivery ends, rather than after AWS's batching delay, into one log
-stream per log group, named with a UUID. `http`/`https` and platform application endpoints are not logged.
+stream per log group, named with a UUID. An `http`/`https` attempt that gets no answer (connection refused,
+timeout) is not logged, a status code without a standard reason phrase gives an empty `providerResponse`, and
+platform application endpoints are not logged.
 
 ## HTTP and HTTPS endpoint addresses
 

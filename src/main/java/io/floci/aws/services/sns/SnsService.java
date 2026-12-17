@@ -66,6 +66,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -3102,7 +3103,8 @@ public class SnsService implements Resettable, ResourceProvider {
                             : Collections.emptyMap();
                     HttpDelivery delivery = new HttpDelivery(sub, request, httpDeliveryPolicy(sub, topicArn, region),
                             body, messageId, messageGroupId, messageDeduplicationId, sqsAttributes,
-                            AwsArnUtils.parse(topicArn).accountId(), region, deliveryEpoch.get());
+                            AwsArnUtils.parse(topicArn).accountId(), region, deliveryEpoch.get(), message,
+                            Instant.parse(notification.timestamp()));
                     // Posted off this thread: Publish fans out to every subscriber here, and a
                     // slow DNS answer for one endpoint must not hold up the others or the caller.
                     if (deliverable(sub.getEndpoint())) {
@@ -3308,25 +3310,45 @@ public class SnsService implements Resettable, ResourceProvider {
         }
     }
 
-    /** What an endpoint answered to one delivery: whether it took it, and its answer and status code. */
-    private record DeliveryStatus(boolean succeeded, ObjectNode providerResponse, int statusCode) {
+    /**
+     * What an endpoint answered to one delivery attempt: whether it took it, its answer and status code, and which
+     * HTTP retry the attempt was ({@code null} for a first attempt).
+     */
+    private record DeliveryStatus(boolean succeeded, String providerResponse, int statusCode, Integer attempts) {
+
+        DeliveryStatus(boolean succeeded, ObjectNode providerResponse, int statusCode) {
+            this(succeeded, JacksonConfig.jsonMapper().writeValueAsString(providerResponse), statusCode, null);
+        }
 
         static DeliveryStatus refused(Subscription sub, AwsException refusal) {
             return new DeliveryStatus(false, SnsDeliveryStatusLogs.refused(sub.getProtocol(), refusal),
                     refusal.getHttpStatus());
+        }
+
+        /** An HTTP or HTTPS answer: SNS took the delivery unless it retries the status code. */
+        static DeliveryStatus answered(int statusCode, int retriesDone) {
+            return new DeliveryStatus(!retried(statusCode), SnsDeliveryStatusLogs.httpAnswer(statusCode), statusCode,
+                    retriesDone == 0 ? null : retriesDone);
         }
     }
 
     /** Logs one delivery of a published message in its topic's delivery status logs, when the topic asks for it. */
     private void logDeliveryStatus(Subscription sub, String message, Notification notification, String topicArn,
                                    DeliveryStatus status) {
+        logDeliveryStatus(topicArn, sub.getProtocol(), sub.getEndpoint(),
+                sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY), message, notification.messageId(),
+                Instant.parse(notification.timestamp()), status);
+    }
+
+    /** Logs one delivery attempt, of a message or of a confirmation, when the topic asks for it. */
+    private void logDeliveryStatus(String topicArn, String protocol, String endpoint, String redrivePolicy,
+                                   String message, String messageId, Instant published, DeliveryStatus status) {
         String region = extractRegionFromArn(topicArn);
         Map<String, String> attributes = region == null ? null : topicStore.get(topicKey(region, topicArn))
                 .map(Topic::getAttributes).orElse(null);
-        statusLogs.log(attributes, new SnsDeliveryStatusLogs.Delivery(topicArn, sub.getProtocol(),
-                sub.getEndpoint(), sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY), message,
-                notification.messageId(), Instant.parse(notification.timestamp()), status.succeeded(),
-                status.providerResponse(), status.statusCode()));
+        statusLogs.log(attributes, new SnsDeliveryStatusLogs.Delivery(topicArn, protocol, endpoint, redrivePolicy,
+                message, messageId, published, status.succeeded(), status.providerResponse(), status.statusCode(),
+                status.attempts()));
     }
 
     private String buildSnsLambdaEvent(String topicArn, Notification notification, String message,
@@ -3480,13 +3502,14 @@ public class SnsService implements Resettable, ResourceProvider {
         }
     }
 
-    private String subscriptionConfirmationBody(Subscription subscription, String topicArn, String region) {
+    private String subscriptionConfirmationBody(Subscription subscription, String topicArn, String region,
+                                                String messageId, Instant sent) {
         String token = subscription.getAttributes().get("ConfirmationToken");
         ObjectNode node = objectMapper.createObjectNode();
         node.put("Type", "SubscriptionConfirmation");
-        node.put("MessageId", UUID.randomUUID().toString());
+        node.put("MessageId", messageId);
         node.put("TopicArn", topicArn);
-        node.put("Timestamp", MESSAGE_TIMESTAMP.format(Instant.now()));
+        node.put("Timestamp", MESSAGE_TIMESTAMP.format(sent));
         node.put("Message", "You have chosen to subscribe to the topic " + topicArn
                 + ".\nTo confirm the subscription, visit the SubscribeURL included in this message.");
         node.put("SubscribeURL", baseUrl + "/?Action=ConfirmSubscription&TopicArn=" + topicArn + "&Token=" + token);
@@ -3499,7 +3522,9 @@ public class SnsService implements Resettable, ResourceProvider {
     private void sendSubscriptionConfirmation(Subscription subscription, String topicArn, String region) {
         if (httpClient == null) return;
         try {
-            String body = subscriptionConfirmationBody(subscription, topicArn, region);
+            String messageId = UUID.randomUUID().toString();
+            Instant sent = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            String body = subscriptionConfirmationBody(subscription, topicArn, region, messageId, sent);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(subscription.getEndpoint()))
@@ -3510,7 +3535,7 @@ public class SnsService implements Resettable, ResourceProvider {
                     .header("x-amz-sns-subscription-arn", "PendingConfirmation")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            postConfirmation(request, subscription.getEndpoint(), topicArn);
+            postConfirmation(request, subscription, topicArn, region, messageId, sent);
         } catch (Exception e) {
             LOG.warnv("Failed to send SubscriptionConfirmation to {0}: {1}", subscription.getEndpoint(), e.getMessage());
         }
@@ -3522,7 +3547,8 @@ public class SnsService implements Resettable, ResourceProvider {
             return;
         }
         try {
-            String body = subscriptionConfirmationBody(subscription, topicArn, region);
+            String body = subscriptionConfirmationBody(subscription, topicArn, region, UUID.randomUUID().toString(),
+                    Instant.now());
             String queueRegion = AwsArnUtils.isArn(subscription.getEndpoint())
                     ? extractRegionFromArn(subscription.getEndpoint()) : region;
             boolean fifoQueue = subscription.getEndpoint().endsWith(".fifo");
@@ -3599,11 +3625,15 @@ public class SnsService implements Resettable, ResourceProvider {
         }
     }
 
-    /** One notification on its way to an HTTP or HTTPS subscription, with what a retry or the DLQ needs. */
+    /**
+     * One notification on its way to an HTTP or HTTPS subscription, with what a retry, the DLQ and the delivery
+     * status logs need: the published message and when it was published.
+     */
     private record HttpDelivery(Subscription subscription, HttpRequest request, SnsHttpDeliveryPolicy policy,
                                 String body, String messageId, String messageGroupId,
                                 String messageDeduplicationId, Map<String, MessageAttributeValue> sqsAttributes,
-                                String accountId, String region, long epoch) { }
+                                String accountId, String region, long epoch, String message,
+                                Instant published) { }
 
     /** A retry waiting on the scheduler. Whichever of running and cancelling claims it first wins. */
     private final class PendingRetry implements Runnable {
@@ -3687,6 +3717,9 @@ public class SnsService implements Resettable, ResourceProvider {
                     }
                     try {
                         int status = failure == null ? response.statusCode() : 0;
+                        if (failure == null) {
+                            logHttpDeliveryStatus(delivery, DeliveryStatus.answered(status, retriesDone));
+                        }
                         if (failure == null && !retried(status)) {
                             metrics.delivered(delivery.subscription().getTopicArn());
                             logHttpResult("Delivered SNS notification", endpoint, status);
@@ -3719,17 +3752,34 @@ public class SnsService implements Resettable, ResourceProvider {
                 });
     }
 
+    /** Logs an answered HTTP or HTTPS attempt; a response arrives outside the publishing account's request. */
+    private void logHttpDeliveryStatus(HttpDelivery delivery, DeliveryStatus status) {
+        Subscription sub = delivery.subscription();
+        RequestScopes.runAs(delivery.accountId(), delivery.region(), () -> logDeliveryStatus(sub.getTopicArn(),
+                sub.getProtocol(), sub.getEndpoint(), sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY),
+                delivery.message(), delivery.messageId(), delivery.published(), status));
+    }
+
     /**
      * Screens the endpoint, then posts the {@code SubscriptionConfirmation}. Nothing here resolves a name, so
      * nothing here blocks. Like a notification, the confirmation counts in the topic's
-     * {@code NumberOfNotificationsDelivered} or {@code NumberOfNotificationsFailed}.
+     * {@code NumberOfNotificationsDelivered} or {@code NumberOfNotificationsFailed}, and an answered one is in the
+     * topic's delivery status logs, without the message digest and redrive policy a notification's record has.
      */
-    private void postConfirmation(HttpRequest request, String endpoint, String topicArn) {
+    private void postConfirmation(HttpRequest request, Subscription subscription, String topicArn, String region,
+                                  String messageId, Instant sent) {
+        String endpoint = subscription.getEndpoint();
         if (!deliverable(endpoint)) {
             return;
         }
+        String accountId = AwsArnUtils.parse(topicArn).accountId();
         httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
                 .whenComplete((response, failure) -> {
+                    if (failure == null) {
+                        RequestScopes.runAs(accountId, region, () -> logDeliveryStatus(topicArn,
+                                subscription.getProtocol(), endpoint, null, null, messageId, sent,
+                                DeliveryStatus.answered(response.statusCode(), 0)));
+                    }
                     if (failure == null && !retried(response.statusCode())) {
                         metrics.delivered(topicArn);
                     } else {
