@@ -11,7 +11,6 @@ import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.awscore.presigner.PresignedRequest;
 import software.amazon.awssdk.regions.Region;
@@ -19,7 +18,6 @@ import software.amazon.awssdk.services.iam.IamClient;
 import software.amazon.awssdk.services.iam.model.AccessKey;
 import software.amazon.awssdk.services.iam.model.AccessKeyLastUsed;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.sts.StsClient;
 
 import java.net.URI;
@@ -140,15 +138,10 @@ class AccessKeyLastUsedSignatureIntegrationTest {
                     bucket);
             s3Service.putObject(bucket, "a.png", "served".getBytes(StandardCharsets.UTF_8),
                     CloudFrontPresignedS3Fixtures.CONTENT_TYPE, Map.of());
-            PresignedRequest get;
-            try (S3Presigner presigner = S3Presigner.builder()
-                    .region(Region.of(CloudFrontPresignedS3Fixtures.REGION))
-                    .credentialsProvider(StaticCredentialsProvider.create(
-                            AwsBasicCredentials.create(key.accessKeyId(), key.secretAccessKey())))
-                    .build()) {
-                get = presigner.presignGetObject(r -> r.signatureDuration(Duration.ofMinutes(10))
-                        .getObjectRequest(o -> o.bucket(bucket).key("a.png")));
-            }
+            PresignedRequest get = CloudFrontPresignedS3Fixtures.presign(null,
+                    AwsBasicCredentials.create(key.accessKeyId(), key.secretAccessKey()),
+                    presigner -> presigner.presignGetObject(r -> r.signatureDuration(Duration.ofMinutes(10))
+                            .getObjectRequest(o -> o.bucket(bucket).key("a.png"))));
 
             CloudFrontPresignedS3Fixtures.toDistribution(distribution, get)
                     .get(CloudFrontPresignedS3Fixtures.withTamperedSignature(get))

@@ -1,13 +1,8 @@
 package io.floci.aws.services.iam;
 
-import io.floci.aws.core.common.auth.SigV4RequestValidator;
+import io.floci.aws.testutil.S3RequestSigner;
 import io.restassured.RestAssured;
 import io.restassured.response.Response;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Configuration;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +11,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
-import java.util.HexFormat;
 
 import static io.restassured.RestAssured.given;
 
@@ -35,15 +29,12 @@ final class AccessKeyUploads {
 
     /** A path-style URL presigned with the key for a PUT of {@code objectKey}, valid ten minutes. */
     static URI presignedPut(String accessKeyId, String secret, String bucket, String objectKey) {
-        try (S3Presigner presigner = S3Presigner.builder()
-                .region(Region.US_EAST_1)
-                .endpointOverride(URI.create("http://localhost:" + RestAssured.port))
-                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId, secret)))
-                .build()) {
-            return URI.create(presigner.presignPutObject(r -> r
-                    .signatureDuration(Duration.ofMinutes(10))
-                    .putObjectRequest(o -> o.bucket(bucket).key(objectKey))).url().toString());
+        URI url = URI.create("http://localhost:" + RestAssured.port + "/" + bucket + "/" + objectKey);
+        try {
+            return URI.create(url + "?" + S3RequestSigner.signedAs(accessKeyId, secret)
+                    .presignedQuery("PUT", url, 600));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -68,20 +59,14 @@ final class AccessKeyUploads {
         String policy = Base64.getEncoder().encodeToString("""
                 {"expiration":"%s","conditions":[{"bucket":"%s"},{"key":"%s"}]}
                 """.formatted(now.plus(Duration.ofHours(1)), bucket, objectKey).getBytes(StandardCharsets.UTF_8));
-        String signature;
-        try {
-            signature = HexFormat.of().formatHex(SigV4RequestValidator.hmacSha256(
-                    SigV4RequestValidator.deriveSigningKey(secret, date, "us-east-1", "s3"), policy));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        String credential = accessKeyId + "/" + date + "/us-east-1/s3/aws4_request";
         return given()
                 .multiPart("key", objectKey)
                 .multiPart("policy", policy)
                 .multiPart("x-amz-algorithm", "AWS4-HMAC-SHA256")
-                .multiPart("x-amz-credential", accessKeyId + "/" + date + "/us-east-1/s3/aws4_request")
+                .multiPart("x-amz-credential", credential)
                 .multiPart("x-amz-date", AMZ_DATE.format(now))
-                .multiPart("x-amz-signature", signature)
+                .multiPart("x-amz-signature", S3RequestSigner.postPolicySignature(credential, secret, policy))
                 .multiPart("file", objectKey, "uploaded through a POST form".getBytes(StandardCharsets.UTF_8),
                         "text/plain")
                 .post("/" + bucket);

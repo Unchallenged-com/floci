@@ -19,8 +19,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -123,7 +121,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         String key = "unknown-key.txt";
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = "AKIAUNKNOWNACCESSKEY/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, "some-random-secret");
+        String signature = S3RequestSigner.postPolicySignature(credential, "some-random-secret", policyBase64);
 
         given()
             .multiPart("key", key)
@@ -147,7 +145,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         String key = "missing-date.txt";
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         // Missing x-amz-date entirely, even though the policy and signature are otherwise genuine.
         given()
@@ -172,7 +170,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         // Wrong service ("ec2" instead of "s3") in an otherwise well-formed credential scope.
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/ec2/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -196,7 +194,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         String key = "date-mismatch.txt";
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         // x-amz-date's date (20260102) disagrees with the credential scope's date (20260101).
         given()
@@ -224,7 +222,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         // 99:99:99 time. The credential scope's date is made to match digit-for-digit so only
         // strict calendar parsing (not a same-date-string comparison) can catch this.
         String credential = LEGACY_ACCESS_KEY_ID + "/20261332/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -249,7 +247,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
         String fileContent = "uploaded with a real signature";
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -292,7 +290,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
                 """.formatted(expiration, BUCKET, key);
         String policyBase64 = Base64.getEncoder().encodeToString(policy.getBytes(StandardCharsets.UTF_8));
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -324,7 +322,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
                 """.formatted(BUCKET, key);
         String policyBase64 = Base64.getEncoder().encodeToString(policy.getBytes(StandardCharsets.UTF_8));
         String credential = LEGACY_ACCESS_KEY_ID + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, LEGACY_SECRET_KEY);
+        String signature = S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -362,7 +360,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
 
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = accessKeyId + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, secretKey);
+        String signature = S3RequestSigner.postPolicySignature(credential, secretKey, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -396,7 +394,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
 
         String policyBase64 = buildPolicyBase64(BUCKET, key);
         String credential = accessKeyId + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, secretKey);
+        String signature = S3RequestSigner.postPolicySignature(credential, secretKey, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -435,7 +433,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
 
         String policyBase64 = buildPolicyBase64(bucket, key);
         String credential = accessKeyId + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, secretKey);
+        String signature = S3RequestSigner.postPolicySignature(credential, secretKey, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -478,7 +476,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
 
         String policyBase64 = buildPolicyBase64(bucket, key);
         String credential = accessKeyId + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, secretKey);
+        String signature = S3RequestSigner.postPolicySignature(credential, secretKey, policyBase64);
 
         given()
             .multiPart("key", key)
@@ -526,7 +524,7 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
 
         String policyBase64 = buildPolicyBase64(bucket, key);
         String credential = accessKeyId + "/20260101/us-east-1/s3/aws4_request";
-        String signature = signPolicy(policyBase64, credential, secretKey);
+        String signature = S3RequestSigner.postPolicySignature(credential, secretKey, policyBase64);
 
         given()
             .header("x-amz-tagging", "team=eng")
@@ -587,7 +585,8 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
             .multiPart("x-amz-algorithm", "AWS4-HMAC-SHA256")
             .multiPart("x-amz-credential", credential)
             .multiPart("x-amz-date", AMZ_DATE)
-            .multiPart("x-amz-signature", signPolicy(policyBase64, credential, LEGACY_SECRET_KEY))
+            .multiPart("x-amz-signature",
+                    S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64))
             .multiPart("X-Amz-Server-Side-Encryption", "aws:kms")
             .multiPart("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id", alias)
             .multiPart("file", "encrypted.txt", "encrypted".getBytes(StandardCharsets.UTF_8), "text/plain")
@@ -635,7 +634,8 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
             .multiPart("x-amz-algorithm", "AWS4-HMAC-SHA256")
             .multiPart("x-amz-credential", credential)
             .multiPart("x-amz-date", AMZ_DATE)
-            .multiPart("x-amz-signature", signPolicy(policyBase64, credential, LEGACY_SECRET_KEY))
+            .multiPart("x-amz-signature",
+                    S3RequestSigner.postPolicySignature(credential, LEGACY_SECRET_KEY, policyBase64))
             .multiPart("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id", "approved-key")
             .multiPart("file", "invalid.txt", "invalid".getBytes(StandardCharsets.UTF_8), "text/plain");
         if (encryption != null) {
@@ -750,41 +750,5 @@ class S3PresignedPostAuthEnforcementIntegrationTest {
                 }
                 """.formatted(expiration, bucket, key);
         return Base64.getEncoder().encodeToString(policy.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String signPolicy(String policyBase64, String credential, String secretKey) {
-        try {
-            String[] parts = credential.split("/");
-            String date = parts[1];
-            String region = parts[2];
-            String service = parts[3];
-            byte[] signingKey = deriveSigningKey(secretKey, date, region, service);
-            return hexEncode(hmacSha256(signingKey, policyBase64));
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private static byte[] deriveSigningKey(String secretKey, String date, String region,
-                                           String service) throws Exception {
-        byte[] kSecret = ("AWS4" + secretKey).getBytes(StandardCharsets.UTF_8);
-        byte[] kDate = hmacSha256(kSecret, date);
-        byte[] kRegion = hmacSha256(kDate, region);
-        byte[] kService = hmacSha256(kRegion, service);
-        return hmacSha256(kService, "aws4_request");
-    }
-
-    private static byte[] hmacSha256(byte[] key, String data) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(key, "HmacSHA256"));
-        return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String hexEncode(byte[] bytes) {
-        StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
-        }
-        return sb.toString();
     }
 }

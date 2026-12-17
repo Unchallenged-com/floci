@@ -10,6 +10,7 @@ import io.restassured.config.EncoderConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.specification.RequestSpecification;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.presigner.PresignedRequest;
 import software.amazon.awssdk.regions.Region;
@@ -98,9 +99,15 @@ public final class CloudFrontPresignedS3Fixtures {
 
     /** As above, signed against {@code endpointOverride} when it is not null. */
     public static <T extends PresignedRequest> T presign(URI endpointOverride, Function<S3Presigner, T> request) {
+        return presign(endpointOverride, AwsBasicCredentials.create("test", "test"), request);
+    }
+
+    /** As above, signed with {@code key} instead of the {@code test} credential. */
+    public static <T extends PresignedRequest> T presign(URI endpointOverride, AwsCredentials key,
+                                                         Function<S3Presigner, T> request) {
         S3Presigner.Builder builder = S3Presigner.builder()
                 .region(Region.of(REGION))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")));
+                .credentialsProvider(StaticCredentialsProvider.create(key));
         if (endpointOverride != null) {
             builder.endpointOverride(endpointOverride);
         }

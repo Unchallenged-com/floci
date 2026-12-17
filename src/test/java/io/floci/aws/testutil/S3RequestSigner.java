@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  * session token is given, {@code x-amz-security-token}; the content hash is the SHA-256 of the
  * body the request carries. The {@code with*} methods return a copy that deliberately deviates
  * (a stale timestamp, a forged signature, a wrong content hash) for the rejection cases.
- * {@link #presignedQuery} signs the same credential into a presigned URL's query string instead.
+ * {@link #presignedQuery} signs the same credential into a presigned URL's query string instead, and
+ * {@link #postPolicySignature} signs the policy of a browser POST form.
  */
 public final class S3RequestSigner implements Filter {
 
@@ -244,10 +245,33 @@ public final class S3RequestSigner implements Filter {
                 : uri.getHost();
     }
 
+    /**
+     * The {@code x-amz-signature} of a browser POST form: the Base64-encoded {@code policy}, signed with the key
+     * {@code credential}'s scope ({@code <access-key-id>/<date>/<region>/<service>/aws4_request}) derives from
+     * {@code secretKey}. A scope naming another service or a malformed date is signed as given.
+     */
+    public static String postPolicySignature(String credential, String secretKey, String policy) {
+        String[] scope = credential.split("/");
+        if (scope.length != 5) {
+            throw new IllegalArgumentException("not <access-key-id>/<date>/<region>/<service>/aws4_request: "
+                    + credential);
+        }
+        try {
+            return hexEncode(hmacSha256(signingKey(secretKey, scope[1], scope[2], scope[3]), policy));
+        } catch (Exception e) {
+            throw new IllegalStateException("could not sign the POST policy", e);
+        }
+    }
+
     private byte[] signingKey(String scopeDate) throws Exception {
+        return signingKey(secretKey, scopeDate, region, SERVICE);
+    }
+
+    private static byte[] signingKey(String secretKey, String scopeDate, String region, String service)
+            throws Exception {
         byte[] kDate = hmacSha256(("AWS4" + secretKey).getBytes(StandardCharsets.UTF_8), scopeDate);
         byte[] kRegion = hmacSha256(kDate, region);
-        byte[] kService = hmacSha256(kRegion, SERVICE);
+        byte[] kService = hmacSha256(kRegion, service);
         return hmacSha256(kService, "aws4_request");
     }
 

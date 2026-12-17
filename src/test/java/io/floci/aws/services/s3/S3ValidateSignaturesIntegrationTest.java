@@ -2,7 +2,6 @@ package io.floci.aws.services.s3;
 
 import io.floci.aws.core.common.Base64Url;
 import io.floci.aws.core.common.Digests;
-import io.floci.aws.core.common.auth.SigV4RequestValidator;
 import io.floci.aws.testing.MutableClock;
 import io.floci.aws.testing.SignedIamUsers;
 import io.floci.aws.testing.ValidateSignaturesProfile;
@@ -198,7 +197,7 @@ class S3ValidateSignaturesIntegrationTest {
             .multiPart("x-amz-algorithm", "AWS4-HMAC-SHA256")
             .multiPart("x-amz-credential", credential)
             .multiPart("x-amz-date", AMZ_DATE)
-            .multiPart("x-amz-signature", signPolicy(policy, "test"))
+            .multiPart("x-amz-signature", S3RequestSigner.postPolicySignature(credential, "test", policy))
             .multiPart("file", key, "posted".getBytes(StandardCharsets.UTF_8), "text/plain")
         .when()
             .post("/" + BUCKET)
@@ -410,15 +409,17 @@ class S3ValidateSignaturesIntegrationTest {
     private static Response postWithSigninCredentials(Response token, String key) {
         String sessionToken = token.path("accessToken.sessionToken");
         String policy = postPolicy(key, sessionToken);
+        String credential = token.path("accessToken.accessKeyId") + "/" + CREDENTIAL_DATE
+                + "/us-east-1/s3/aws4_request";
         return given()
             .multiPart("key", key)
             .multiPart("policy", policy)
             .multiPart("x-amz-algorithm", "AWS4-HMAC-SHA256")
-            .multiPart("x-amz-credential", token.path("accessToken.accessKeyId") + "/" + CREDENTIAL_DATE
-                    + "/us-east-1/s3/aws4_request")
+            .multiPart("x-amz-credential", credential)
             .multiPart("x-amz-date", AMZ_DATE)
             .multiPart("x-amz-security-token", sessionToken)
-            .multiPart("x-amz-signature", signPolicy(policy, token.path("accessToken.secretAccessKey")))
+            .multiPart("x-amz-signature", S3RequestSigner.postPolicySignature(credential,
+                    token.path("accessToken.secretAccessKey"), policy))
             .multiPart("file", key, "posted".getBytes(StandardCharsets.UTF_8), "text/plain")
         .when()
             .post("/" + BUCKET);
@@ -491,14 +492,5 @@ class S3ValidateSignaturesIntegrationTest {
                 {"expiration": "%s", "conditions": %s}
                 """.formatted(expiration, conditions);
         return Base64.getEncoder().encodeToString(policy.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String signPolicy(String policy, String secretKey) {
-        try {
-            byte[] signingKey = SigV4RequestValidator.deriveSigningKey(secretKey, CREDENTIAL_DATE, "us-east-1", "s3");
-            return SigV4RequestValidator.hexEncode(SigV4RequestValidator.hmacSha256(signingKey, policy));
-        } catch (Exception e) {
-            throw new IllegalStateException("could not sign the POST policy", e);
-        }
     }
 }
