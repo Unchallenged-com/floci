@@ -50,9 +50,10 @@ import java.util.Optional;
  *   that answers nothing ({@code CloseAccount});</li>
  *   <li>a member botocore's model marks sensitive is written {@code "****"}, as the CreateAccount example writes
  *   {@code email} and {@code accountName};</li>
- *   <li>a timestamp in an answer is written {@code "Jul 23, 2025, 2:57:02 AM"}, with a comma after the year,
- *   as 2025 records of AcceptHandshake write the handshake's {@code requestedTimestamp} and
- *   {@code expirationTimestamp}; the page's call examples, from 2017 and 2020, predate it;</li>
+ *   <li>a timestamp in an answer is written in ISO 8601 to the second, as the page's AcceptHandshake example of
+ *   eventVersion 1.11 (2026) writes the handshake's {@code "requestedTimestamp": "2026-11-18T21:51:28Z"} and
+ *   {@code expirationTimestamp}; its older call examples, and records of eventVersion 1.09 (2025), write
+ *   {@code "Jul 23, 2025, 2:57:02 AM"};</li>
  *   <li>a failed call keeps its members and is recorded under its error's type, with its message and
  *   {@code "responseElements": null}, as the AttachPolicy example ({@code PolicyTypeNotEnabledException});</li>
  *   <li>a call IAM enforcement refuses is recorded as {@code AccessDenied} with {@code "requestParameters": null},
@@ -109,7 +110,7 @@ public class OrganizationsCloudTrailEvents implements CloudTrailEventSource, Acc
     /** Who invokes a service event AWS raises from its own systems, as the guide's records write it. */
     private static final String AWS_INTERNAL = "AWS Internal";
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
-            CloudTrailShapes.RECORD_TIMESTAMP_WITH_COMMA, "****");
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC), "****");
     /**
      * {@link #STYLE} with timestamps written {@code "Jun 9, 2026 8:51:38 AM"}, no comma after the year, as 2026
      * CreateAccountResult and CloseAccountResult records and the guide's examples of both write them.

@@ -146,7 +146,7 @@ class OrganizationsCloudTrailIntegrationTest {
         assertThat(status.path("accountName").asString(), equalTo("****"));
         assertThat(status.path("accountId").asString(), equalTo(member));
         assertThat(status.path("requestedTimestamp").asString(),
-                matchesPattern("[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}:\\d{2} [AP]M"));
+                matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
 
         for (String event : List.of("DetachPolicy", "DeletePolicy", "RemoveAccountFromOrganization",
                 "DeleteOrganizationalUnit", "DeleteOrganization", "EnablePolicyType")) {
