@@ -8,10 +8,13 @@ import io.floci.aws.services.ecr.registry.EcrRegistryTokens.RegistryCaller;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.TokenCreator;
 import io.floci.aws.services.iam.model.SessionCredential;
+import io.floci.aws.testing.ParallelLocks;
 import io.floci.core.storage.PersistentStorage;
 import io.floci.core.storage.StorageBackend;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import tools.jackson.core.type.TypeReference;
 
 import java.nio.charset.StandardCharsets;
@@ -30,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * present stays the same. Under IAM enforcement, the caller a token was issued to is kept as well, so its uses are
  * still decided on that caller's policies.
  */
+@ResourceLock(value = ParallelLocks.PORTS, mode = ResourceAccessMode.READ)
 class EcrRegistryTokensPersistenceTest {
 
     private static final String ACCOUNT = "000000000000";
