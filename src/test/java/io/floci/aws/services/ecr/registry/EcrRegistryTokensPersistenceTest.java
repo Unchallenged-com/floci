@@ -4,10 +4,13 @@ import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.services.ecr.model.RegistryTokenKeys;
 import io.floci.aws.services.ecr.registry.EcrRegistryTokens.RegistryCaller;
+import io.floci.aws.testing.ParallelLocks;
 import io.floci.core.storage.PersistentStorage;
 import io.floci.core.storage.StorageBackend;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import tools.jackson.core.type.TypeReference;
 
 import java.nio.charset.StandardCharsets;
@@ -24,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * same files, as a restarted Floci builds it, takes the token the first issued, and the credential Floci's own pulls
  * present stays the same.
  */
+@ResourceLock(value = ParallelLocks.PORTS, mode = ResourceAccessMode.READ)
 class EcrRegistryTokensPersistenceTest {
 
     private static final String ACCOUNT = "000000000000";
