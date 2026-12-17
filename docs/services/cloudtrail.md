@@ -379,9 +379,9 @@ backup plans and selections, backup jobs, recovery points and tags.
   typed as botocore's AWS Backup model types them (`"backupVaultName"`, `"recoveryPointArn"`, `"maxResults": 10`).
   The members the model marks sensitive, the tags (`backupVaultTags`, `backupPlanTags`, `tags`, `tagKeyList`), are
   left out.
-- `responseElements` is the answer in the same form, its timestamps written as the guide's example writes them
-  (`"creationDate": "Jan 10, 2019 1:45:24 PM"`); `null` for a read-only call, a call that answers nothing
-  (`DeleteRecoveryPoint`, `DeleteBackupVault`) and a failed one.
+- `responseElements` is the answer in the same form, its timestamps written in ISO 8601 to the second, as the
+  guide's examples write them (`"creationDate": "2019-01-10T13:45:24Z"`); `null` for a read-only call, a call that
+  answers nothing (`DeleteRecoveryPoint`, `DeleteBackupVault`) and a failed one.
 - A failed call keeps its members, under its error's type (`ResourceNotFoundException`).
 - No record carries `resources`, as none of the records of these calls from 2024 on shows any.
 - The events AWS Backup logs on its own (`AwsServiceEvent`, such as `BackupJobCompleted` or `RecoveryPointCreated`)
