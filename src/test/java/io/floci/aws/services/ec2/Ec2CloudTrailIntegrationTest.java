@@ -348,6 +348,51 @@ class Ec2CloudTrailIntegrationTest {
     }
 
     @Test
+    void deleteKeyPairIsRecordedAsItsRecordsShowIt() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-ec2-logs-" + suffix;
+        startTrail(account, "ct-ec2-" + suffix, logs);
+
+        String keyPairId = ec2(account, form("Action", "CreateKeyPair", "KeyName", "ct-" + suffix))
+                .statusCode(200).extract().xmlPath().getString("CreateKeyPairResponse.keyPairId");
+        ec2(account, form("Action", "DeleteKeyPair", "KeyPairId", keyPairId)).statusCode(200);
+        ec2(account, form("Action", "DeleteKeyPair", "KeyName", "ct-missing-" + suffix)).statusCode(200);
+        ec2(account, form("Action", "DeleteKeyPair", "KeyName", "ct-dry-" + suffix, "DryRun", "true")).statusCode(412);
+        ec2(account, form("Action", "DeleteKeyPair")).statusCode(400);
+
+        List<JsonNode> deletes = ec2Records(account, logs).stream()
+                .filter(record -> "DeleteKeyPair".equals(record.path("eventName").asString()))
+                .toList();
+        assertThat(deletes.toString(), deletes, hasSize(4));
+
+        JsonNode deleted = withParameter(deletes, "keyPairId", keyPairId);
+        assertThat(deleted.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(deleted.path("requestParameters").size(), equalTo(1));
+        JsonNode answer = deleted.path("responseElements");
+        assertThat(answer.path("_return").asBoolean(), equalTo(true));
+        assertThat(answer.path("keyPairId").asString(), equalTo(keyPairId));
+        assertThat(answer.path("requestId").asString(null), notNullValue());
+        assertThat(answer.size(), equalTo(3));
+
+        JsonNode missing = withParameter(deletes, "keyName", "ct-missing-" + suffix);
+        assertThat(missing.path("requestParameters").size(), equalTo(1));
+        assertThat(missing.path("responseElements").path("_return").asBoolean(), equalTo(true));
+        assertThat(missing.path("responseElements").has("keyPairId"), equalTo(false));
+
+        JsonNode dryRun = withParameter(deletes, "keyName", "ct-dry-" + suffix);
+        assertThat(dryRun.path("errorCode").asString(), equalTo("Client.DryRunOperation"));
+        assertThat(dryRun.path("errorMessage").asString(), equalTo("Request would have succeeded, but DryRun flag is set."));
+        assertThat(dryRun.path("requestParameters").size(), equalTo(1));
+        assertThat(dryRun.path("responseElements").isNull(), equalTo(true));
+
+        JsonNode none = deletes.stream().filter(record -> record.path("requestParameters").isNull()).findFirst()
+                .orElseThrow(() -> new AssertionError("no DeleteKeyPair without members in " + deletes));
+        assertThat(none.path("errorCode").asString(), equalTo("Client.MissingParameter"));
+        assertThat(none.path("responseElements").isNull(), equalTo(true));
+    }
+
+    @Test
     void vpcCallsAreRecordedInTheirSchema() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -522,6 +567,14 @@ class Ec2CloudTrailIntegrationTest {
         return CloudTrailLogFiles.records(bucket, auth(account, "s3")).stream()
                 .filter(record -> "ec2.amazonaws.com".equals(record.path("eventSource").asString()))
                 .toList();
+    }
+
+    private static JsonNode withParameter(List<JsonNode> records, String member, String value) {
+        List<JsonNode> found = records.stream()
+                .filter(record -> value.equals(record.path("requestParameters").path(member).asString(null)))
+                .toList();
+        assertThat(member + "=" + value + " in " + records, found, hasSize(1));
+        return found.getFirst();
     }
 
     private static JsonNode only(List<JsonNode> records, String eventName) {
