@@ -44,7 +44,8 @@ import java.util.Set;
 public class Route53Controller {
 
     private static final String NS = AwsNamespaces.ROUTE53;
-    private static final String XML = "application/xml";
+    /** Route 53's media type for its responses, successes and errors alike, with no {@code charset}. */
+    private static final String XML = "text/xml";
 
     private static final Set<String> CHANGE_ACTIONS = Set.of("CREATE", "DELETE", "UPSERT");
     /** Where a change batch's elements sit below the request's root, as Route 53's schema nests them. */

@@ -17,6 +17,7 @@ import static org.hamcrest.Matchers.*;
 class Route53IntegrationTest {
 
     private static final String XML = "application/xml";
+    private static final String TEXT_XML = "text/xml";
 
     private static String zoneId;
     private static List<String> zoneNameServers;
@@ -46,7 +47,7 @@ class Route53IntegrationTest {
                 .when().post("/2013-04-01/hostedzone")
                 .then()
                 .statusCode(201)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .header("Location", containsString("/2013-04-01/hostedzone/Z"))
                 .body("CreateHostedZoneResponse.HostedZone.Name", equalTo("example.com."))
                 .body("CreateHostedZoneResponse.HostedZone.Id", startsWith("/hostedzone/Z"))
@@ -71,7 +72,7 @@ class Route53IntegrationTest {
                 .when().get("/2013-04-01/hostedzone/" + zoneId)
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("GetHostedZoneResponse.HostedZone.Id", equalTo("/hostedzone/" + zoneId))
                 .body("GetHostedZoneResponse.HostedZone.Name", equalTo("example.com."))
                 .body("GetHostedZoneResponse.HostedZone.Config.PrivateZone", equalTo("false"))
@@ -103,7 +104,7 @@ class Route53IntegrationTest {
                 .when().post("/2013-04-01/hostedzone")
                 .then()
                 .statusCode(201)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("CreateHostedZoneResponse.HostedZone.Config.PrivateZone", equalTo("true"))
                 .body("CreateHostedZoneResponse.VPC.VPCId", equalTo("vpc-12345678"))
                 .body("CreateHostedZoneResponse.VPC.VPCRegion", equalTo("us-west-2"))
@@ -116,7 +117,7 @@ class Route53IntegrationTest {
                     .when().get("/2013-04-01/hostedzone/" + privateZoneId)
                     .then()
                     .statusCode(200)
-                    .contentType(XML)
+                    .contentType(TEXT_XML)
                     .body("GetHostedZoneResponse.HostedZone.Config.PrivateZone", equalTo("true"))
                     .body("GetHostedZoneResponse.VPCs.VPC.size()", equalTo(1))
                     .body("GetHostedZoneResponse.VPCs.VPC.VPCId", equalTo("vpc-12345678"))
@@ -136,7 +137,7 @@ class Route53IntegrationTest {
                 .when().get("/2013-04-01/hostedzone")
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("ListHostedZonesResponse.IsTruncated", equalTo("false"))
                 .body(containsString("/hostedzone/" + zoneId));
     }
@@ -149,7 +150,7 @@ class Route53IntegrationTest {
                 .when().get("/2013-04-01/hostedzonesbyname")
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body(containsString("example.com."));
     }
 
@@ -174,7 +175,7 @@ class Route53IntegrationTest {
                 .when().get("/2013-04-01/hostedzone/" + zoneId + "/rrset")
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("ListResourceRecordSetsResponse.IsTruncated", equalTo("false"))
                 .extract().body().asString();
 
@@ -215,7 +216,7 @@ class Route53IntegrationTest {
                 .when().post("/2013-04-01/hostedzone/" + zoneId + "/rrset")
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("ChangeResourceRecordSetsResponse.ChangeInfo.Status", equalTo("INSYNC"))
                 .body("ChangeResourceRecordSetsResponse.ChangeInfo.Id", startsWith("/change/C"))
                 .extract().body().asString();
@@ -639,7 +640,7 @@ class Route53IntegrationTest {
                 .when().post("/2013-04-01/hostedzone/" + ownZoneId)
                 .then()
                 .statusCode(200)
-                .contentType(XML)
+                .contentType(TEXT_XML)
                 .body("UpdateHostedZoneCommentResponse.HostedZone.Id", equalTo("/hostedzone/" + ownZoneId))
                 .body("UpdateHostedZoneCommentResponse.HostedZone.Config.Comment", equalTo("after the import"));
 
