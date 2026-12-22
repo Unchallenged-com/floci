@@ -4,9 +4,9 @@
 **Endpoint:** `POST http://localhost:4566/`
 
 Floci emulates a CloudTrail trail's full life cycle and emits S3, SQS, DynamoDB, Lambda, SNS and EventBridge data
-events, IAM API calls, SQS control plane calls, Secrets Manager, KMS, CloudWatch Logs, Lambda, CloudWatch, SNS and
-EventBridge API calls, DynamoDB control plane calls and some EC2 calls to the trail's destination bucket as gzipped JSON
-log files at the AWS-shaped key path:
+events, IAM API calls, SQS control plane calls, Secrets Manager, KMS, CloudWatch Logs, Lambda, CloudWatch, SNS,
+EventBridge and EventBridge V2 API calls, DynamoDB control plane calls and some EC2 calls to the trail's destination
+bucket as gzipped JSON log files at the AWS-shaped key path:
 
 ```
 ${prefix}AWSLogs/${accountId}/CloudTrail/${region}/yyyy/MM/dd/${accountId}_CloudTrail_${region}_${YYYYMMDDTHHMMZ}_${rand12}.json.gz
@@ -534,6 +534,32 @@ trail whose advanced selectors select a bus it puts events on; `PutPartnerEvents
   `{"type": "AWS::Events::EventBus", "ARN": ...}` without `accountId`. A call that fails as a whole is not recorded.
 - An EventBridge record a logging trail selects reaches the default bus as any other
   ([EventBridge delivery](#eventbridge-delivery)), as `aws.events`; that delivery is not a call, so it records nothing.
+
+## EventBridge V2 Coverage
+
+"CloudTrail records Custom Event Bus API calls with the event source `eventsv2.amazonaws.com`. `PutEvents` and
+`PutRawEvents` publish events to a bus. Every other Custom Event Bus API operation is a management event"
+([EventBridge User Guide](https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html)), so
+every [EventBridge V2](eventbridgev2.md) call Floci serves but those two is recorded as a management event
+(`CreateEventBus`, `CreateSubscriber`, `RevokeResource`, `DeleteEventBus` and the rest,
+`eventsv2-cloudtrail-events.json`): one EventBridge V2 ran, one it answered with an error, and, with
+`floci.services.iam.enforcement-enabled`, one IAM enforcement refused.
+
+- `eventSource` is `eventsv2.amazonaws.com`, and the record carries no `apiVersion`, as the guide's
+  `PutResourcePolicy` example does.
+- `readOnly` is `true` for the calls AWS's service reference
+  ([`events.json`](https://servicereference.us-east-1.amazonaws.com/v1/events/events.json), where EventBridge V2's
+  actions are) gives no mutating access level (`Describe*`, `List*`, `GetResourcePolicy`).
+- `requestParameters` and `responseElements` hold the members as botocore's model names and types them
+  (`eventBusArn`, `name`, `subscriberArn`, `eventsv2-cloudtrail-shapes.json`). A timestamp is written in ISO 8601 to
+  the second, as eventVersion 1.11 records of 2026 write EventBridge's (`"2026-09-26T22:25:32Z"`). The members the
+  model marks sensitive are left out: a filter's event pattern, a subscriber's target parameters and JSONata
+  transformer, a webhook's URL and secret value. `responseElements` is `null`
+  for a read-only call, for a call that answers nothing and for a failed one.
+- An error is recorded under its type (`ResourceNotFoundException`); a call IAM enforcement refuses as
+  `AccessDenied` with `"requestParameters": null` and the message its refusal answers with.
+- No record carries `resources`. The guide's example shows the bus in a `PutResourcePolicy` record
+  (`AWS::EventsV2::EventBus`), a call Floci does not serve.
 
 ## EventBridge delivery
 

@@ -1,0 +1,45 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_cloudtrail_events.py",
+    "managementEvents": "https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html",
+    "reference": "https://servicereference.us-east-1.amazonaws.com/v1/events/events.json",
+    "retrieved": "2026-12-22"
+  },
+  "managementEvents": [
+    "CreateEventBus",
+    "CreateEventSource",
+    "CreateSubscriber",
+    "DeleteEventBus",
+    "DeleteEventSource",
+    "DeleteResourcePolicy",
+    "DeleteSubscriber",
+    "DescribeEventBus",
+    "DescribeEventSource",
+    "DescribeSubscriber",
+    "GetResourcePolicy",
+    "ListEventBuses",
+    "ListEventSources",
+    "ListResourcePolicies",
+    "ListSubscribers",
+    "ListTagsForResource",
+    "PutResourcePolicy",
+    "RevokeResource",
+    "RotateWebhookCredentials",
+    "TagResource",
+    "UntagResource",
+    "UpdateEventBus",
+    "UpdateEventSource",
+    "UpdateSubscriber"
+  ],
+  "readOnlyActions": [
+    "DescribeEventBus",
+    "DescribeEventSource",
+    "DescribeSubscriber",
+    "GetResourcePolicy",
+    "ListEventBuses",
+    "ListEventSources",
+    "ListResourcePolicies",
+    "ListSubscribers",
+    "ListTagsForResource"
+  ]
+}
