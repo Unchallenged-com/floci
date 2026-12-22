@@ -118,7 +118,8 @@ A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
 `CreateTrail` and `UpdateTrail` take in `SnsTopicName` "the name or ARN of the Amazon SNS topic", and the trail
 reports it as `SnsTopicARN`: a name is the topic of that name in the trail's Region and account
-(`arn:aws:sns:<region>:<account>:<name>`), an ARN is kept as given.
+(`arn:aws:sns:<region>:<account>:<name>`), an ARN is kept as given. `CreateTrail`, `UpdateTrail`, `GetTrail` and
+`DescribeTrails` also return the deprecated `SnsTopicName`, the topic's name.
 
 If `floci.services.iam.enforcement-enabled` is set, the topic's policy must let `cloudtrail.amazonaws.com` publish to
 it (`SNS:Publish`), with the trail as `aws:SourceArn` and its account as `aws:SourceAccount`, as the

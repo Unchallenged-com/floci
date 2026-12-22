@@ -48,6 +48,25 @@ class CloudTrailSnsTopicIntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void getTrailAndDescribeTrailsReportTheTopicsNameBesideItsArn() {
+        String account = newAccount();
+        String named = trailName();
+        String byArn = trailName();
+        String sharedTopicArn = "arn:aws:sns:us-east-1:" + newAccount() + ":shared-alerts";
+        try (CloudTrailClient cloudTrail = cloudTrail(account, Region.US_EAST_1)) {
+            cloudTrail.createTrail(r -> r.name(named).s3BucketName("logs-" + named).snsTopicName("alerts"));
+            cloudTrail.createTrail(r -> r.name(byArn).s3BucketName("logs-" + byArn).snsTopicName(sharedTopicArn));
+
+            assertEquals("alerts", cloudTrail.getTrail(r -> r.name(named)).trail().snsTopicName());
+            assertEquals("shared-alerts", cloudTrail.getTrail(r -> r.name(byArn)).trail().snsTopicName());
+            Trail described = cloudTrail.describeTrails(r -> r.trailNameList(named)).trailList().getFirst();
+            assertEquals("arn:aws:sns:us-east-1:" + account + ":alerts", described.snsTopicARN());
+            assertEquals("alerts", described.snsTopicName());
+        }
+    }
+
+    @Test
     void updateTrailNamingATopicByNameReportsTheArnInTheTrailsRegion() {
         String account = newAccount();
         String name = trailName();

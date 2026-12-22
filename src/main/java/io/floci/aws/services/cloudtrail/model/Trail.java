@@ -3,6 +3,7 @@ package io.floci.aws.services.cloudtrail.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.floci.aws.core.common.AwsArnUtils;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection
@@ -33,5 +34,12 @@ public record Trail(
         this(name, trailArn, s3BucketName, s3KeyPrefix, snsTopicArn, includeGlobalServiceEvents, isMultiRegionTrail,
                 homeRegion, logFileValidationEnabled, hasCustomEventSelectors, hasInsightSelectors,
                 isOrganizationTrail, null, null, null);
+    }
+
+    /** The deprecated {@code SnsTopicName} names the topic by its name, as AWS's DescribeTrails example shows it. */
+    @JsonProperty("SnsTopicName")
+    public String snsTopicName() {
+        return snsTopicArn != null && AwsArnUtils.isArn(snsTopicArn) ? AwsArnUtils.parse(snsTopicArn).resource()
+                : snsTopicArn;
     }
 }
