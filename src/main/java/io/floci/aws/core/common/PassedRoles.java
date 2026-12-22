@@ -162,6 +162,8 @@ final class PassedRoles {
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     /** Reads the CBOR bodies the RPC v2 path carries, which name the role in the same member JSON does. */
     private static final ObjectMapper CBOR_MAPPER = JacksonConfig.cborMapper();
+    /** The body a request sends, kept by {@link #sentJsonBody}. */
+    private static final String SENT_JSON_BODY = "floci.sentJsonBody";
     /** The fields of an OpenAPI Path Item that hold its Operation objects, one for each HTTP method. */
     private static final Set<String> OPENAPI_OPERATIONS =
             Set.of("get", "put", "post", "delete", "options", "head", "patch", "trace");
@@ -247,6 +249,19 @@ final class PassedRoles {
     }
 
     private PassedRoles() {
+    }
+
+    /**
+     * The action checked on each role a request passes, as the Service Reference gives it: the one action an
+     * operation's authorized actions carry the context key naming the service the role is passed to with.
+     */
+    static String action() {
+        return PassedRoleMembers.passing().action();
+    }
+
+    /** The condition key naming the service a role is passed to ({@link PassedRole#passedToService()}). */
+    static String passedToServiceKey() {
+        return PassedRoleMembers.passing().serviceKey();
     }
 
     /**
@@ -343,9 +358,23 @@ final class PassedRoles {
      * the account, and an instance profile passing the roles it holds.
      */
     static List<PassedRole> ofBody(String operation, JsonNode body, Lookups lookups) {
+        return ofRequest(operation, SentRequest.json(body), lookups);
+    }
+
+    /**
+     * As {@link #ofBody}, for a JSON request or a Query request's form ({@link SentRequest}), read from the form as a
+     * direct Query request's are: an SNS Subscribe passes the role its {@code SubscriptionRoleArn} attribute names.
+     */
+    static List<PassedRole> ofRequest(String operation, SentRequest request, Lookups lookups) {
         List<PassedRoleMembers.Member> members = PassedRoleMembers.of(operation);
-        String raw = body == null ? null : body.toString();
-        return members == null ? List.of() : fromTable(operation, members, Map.of(), body, raw,
+        if (members == null) {
+            return List.of();
+        }
+        if (!request.form().isEmpty()) {
+            return fromTable(operation, members, request.form(), null, null, List.of(), lookups);
+        }
+        String raw = request.body() == null ? null : request.body().toString();
+        return fromTable(operation, members, Map.of(), request.body(), raw,
                 raw == null ? List.of() : lookups.openApiDefinitions(operation, raw), lookups);
     }
 
@@ -794,6 +823,27 @@ final class PassedRoles {
         }
     }
 
+    /**
+     * Whether an OpenAPI definition the request for {@code operation} imports, JSON or YAML, read as its service reads
+     * it ({@link Lookups#openApiDefinitions}), gives a value under {@code key} of its own: an ImportRestApi's
+     * {@code x-amazon-apigateway-policy}, the REST API's resource policy. False for a request importing none.
+     */
+    static boolean importedDefinitionHolds(String operation, String key, ContainerRequestContext ctx,
+                                           Lookups lookups) {
+        String raw = IamConditionContextResolver.formParameters(ctx).isEmpty()
+                ? IamConditionContextResolver.bodyText(ctx) : null;
+        if (raw == null) {
+            return false;
+        }
+        for (String text : lookups.openApiDefinitions(operation, raw)) {
+            JsonNode definition = document(text, "OpenAPI definition");
+            if (definition != null && definition.isObject() && definition.hasNonNull(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The YAML reader, made when a definition first needs it rather than when the class is. */
     private static final class YamlHolder {
         static final ObjectMapper MAPPER = JacksonConfig.yamlMapper();
@@ -1027,7 +1077,31 @@ final class PassedRoles {
         if (ctx.getProperty(IamConditionContextResolver.BUFFERED_JSON_BODY) instanceof JsonNode cached) {
             return cached;
         }
-        byte[] body = IamConditionContextResolver.bufferEntity(ctx);
+        JsonNode node = parsed(ctx, IamConditionContextResolver.bufferEntity(ctx));
+        if (node != null) {
+            ctx.setProperty(IamConditionContextResolver.BUFFERED_JSON_BODY, node);
+        }
+        return node;
+    }
+
+    /**
+     * The JSON or CBOR body the request sends, read once, whatever its members are read as: a request a route a page
+     * documents takes reads as naming none ({@link IamConditionContextResolver#readNoMembers}), yet its route may
+     * locate one at a position of its body.
+     */
+    static JsonNode sentJsonBody(ContainerRequestContext ctx) {
+        if (ctx.getProperty(SENT_JSON_BODY) instanceof JsonNode cached) {
+            return cached;
+        }
+        JsonNode node = parsed(ctx, IamConditionContextResolver.sentEntity(ctx));
+        if (node != null) {
+            ctx.setProperty(SENT_JSON_BODY, node);
+        }
+        return node;
+    }
+
+    /** A JSON or CBOR body, decompressed first where gzip-encoded; none for an empty one or one that is neither. */
+    private static JsonNode parsed(ContainerRequestContext ctx, byte[] body) {
         if (body == null || body.length == 0) {
             return null;
         }
@@ -1037,9 +1111,7 @@ final class PassedRoles {
                 body = AwsJsonCborController.decodeBody(body);
             }
             MediaType mediaType = ResteasyRequests.mediaType(ctx);
-            JsonNode node = (ResteasyRequests.isCbor(mediaType) ? CBOR_MAPPER : MAPPER).readTree(body);
-            ctx.setProperty(IamConditionContextResolver.BUFFERED_JSON_BODY, node);
-            return node;
+            return (ResteasyRequests.isCbor(mediaType) ? CBOR_MAPPER : MAPPER).readTree(body);
         } catch (JacksonException | AwsException e) {
             // The operation refuses a body it cannot decompress or parse itself; nothing here names a role.
             LOG.debugv(e, "Request body cannot be read, so it passes no role");

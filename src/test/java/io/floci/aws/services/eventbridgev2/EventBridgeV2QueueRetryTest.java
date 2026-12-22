@@ -8,6 +8,7 @@ import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.services.eventbridge.EventBridgeService;
 import io.floci.aws.services.eventbridgev2.model.SubscriberV2;
+import io.floci.aws.services.iam.IamAuthorizedActions;
 import io.floci.aws.services.kms.KmsService;
 import io.floci.aws.services.lambda.LambdaService;
 import io.floci.aws.services.secretsmanager.SecretsManagerService;
@@ -69,6 +70,7 @@ class EventBridgeV2QueueRetryTest {
     private static final String ACCOUNT = "000000000000";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
     private static final String QUEUE_ARN_PREFIX = "arn:aws:sqs:us-east-1:000000000000:";
+    private static final String DEAD_LETTER_ACTION = IamAuthorizedActions.subscriberDelivery().deadLetter();
     private static final String URL_PREFIX = "http://floci.test:4566/" + ACCOUNT + "/";
     private static final String ROLE = "arn:aws:iam::000000000000:role/EventBusDelivery";
     private static final String INGESTED = "2026-12-01T22:52:52.762Z";
@@ -94,6 +96,7 @@ class EventBridgeV2QueueRetryTest {
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private volatile boolean waitOnScope;
     private volatile boolean targetExists = true;
+    private volatile int missingDeadLetterSends;
     private volatile CountDownLatch sendEntered;
     private volatile CountDownLatch sendRelease;
     private volatile Duration firstSend = Duration.ZERO;
@@ -128,7 +131,7 @@ class EventBridgeV2QueueRetryTest {
                     waits.add(duration);
                     clock.advance(duration);
                     return false;
-                });
+                }, () -> service);
         service = EventBridgeV2DeliveryFixture.service(delivery, clock);
         bus = service.createEventBus(json("{\"Name\":\"orders\"}"), REGION).getArn();
         doAnswer(this::checkQueueExists).when(sqsService).validateBatchPayloadSize(any(), any(), anyInt());
@@ -495,6 +498,17 @@ class EventBridgeV2QueueRetryTest {
     }
 
     @Test
+    void standardDeadLetterQueue_leavesTheDelayToTheQueue() {
+        targetExists = false;
+        subscribe(null, "{\"MaxRetryAttempts\":0}");
+
+        put(entry("one", "", "{\"EventGroupId\":\"group-1\"}"));
+
+        awaitDeadLetters(1);
+        assertNull(deadLetters.get(0).delaySeconds());
+    }
+
+    @Test
     void fifoDeadLetterQueue_keepsTheFirstEventsGroupIdAndEventId() {
         targetExists = false;
         deadLetterName = "dead.fifo";
@@ -836,7 +850,7 @@ class EventBridgeV2QueueRetryTest {
         EmulatorConfig config = EventBridgeV2DeliveryFixture.config();
         EventBridgeV2Delivery delivery = new EventBridgeV2Delivery(sqsService, mock(SnsService.class),
                 mock(LambdaService.class), config, ticking, new JsonataEvaluator(MAPPER), role,
-                (duration, scope) -> false);
+                (duration, scope) -> false, () -> service);
         SubscriberV2 subscriber = new SubscriberV2();
         subscriber.setArn("arn:aws:events:us-east-1:000000000000:subscriber/t/abc");
         String now = "{% $string($millis()) %}";
@@ -1059,17 +1073,95 @@ class EventBridgeV2QueueRetryTest {
     }
 
     @Test
-    void refusedRole_forTheDeadLetterQueue_sendsNoDeadLetter() {
+    void refusedRole_forTheDeadLetterQueue_retriesTheSendFiveTimesWithTheDeliveryWaitsThenDropsIt() {
         refuse("target");
-        when(role.mayCall(any(), eq("sqs:SendMessage"), eq(queueRequest("dead")))).thenReturn(false);
+        when(role.mayPerform(any(), eq(DEAD_LETTER_ACTION), eq(QUEUE_ARN_PREFIX + "dead"))).thenReturn(false);
         subscribe(null, "{\"MaxRetryAttempts\":0}");
 
         put(entry("one", ""));
 
-        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> verify(role)
-                .mayCall(any(), eq("sqs:SendMessage"), eq(queueRequest("dead"))));
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> verify(role, times(6))
+                .mayPerform(any(), eq(DEAD_LETTER_ACTION), eq(QUEUE_ARN_PREFIX + "dead")));
+        assertEquals(List.of(Duration.ofMillis(500), Duration.ofSeconds(2), Duration.ofSeconds(8),
+                Duration.ofSeconds(32), Duration.ofSeconds(128)), waits);
         assertEquals(List.of(), deadLetters);
         assertEquals(List.of(), delivered);
+    }
+
+    @Test
+    void refusedRole_forTheDeadLetterQueue_thenAllowedOnARetry_sendsTheRecord() {
+        refuse("target");
+        when(role.mayPerform(any(), eq(DEAD_LETTER_ACTION), eq(QUEUE_ARN_PREFIX + "dead")))
+                .thenReturn(false, false, true);
+        SubscriberV2 subscriber = subscribe(null, "{\"MaxRetryAttempts\":0}");
+
+        put(entry("one", ""));
+
+        awaitDeadLetters(1);
+        assertRecord(record(0), subscriber, "ACCESS_DENIED", accessDenied("target"), "MaximumRetryAttempts", 0);
+        assertEquals(List.of(Duration.ofMillis(500), Duration.ofSeconds(2)), waits);
+    }
+
+    @Test
+    void missingDeadLetterQueue_createdDuringTheRetries_getsTheRecord() {
+        refusedMarkers.add("one");
+        missingDeadLetterSends = 3;
+        subscribe(null, "{\"MaxRetryAttempts\":0}");
+
+        put(entry("one", ""));
+
+        List<String> expected = List.of("attempt one", "dead-letter");
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(expected, timeline));
+        assertEquals(List.of(Duration.ofMillis(500), Duration.ofSeconds(2), Duration.ofSeconds(8)), waits);
+    }
+
+    @Test
+    void fifo_laterPublishWaitsWhileTheDeadLetterSendRetries() {
+        refusedMarkers.add("one");
+        missingDeadLetterSends = 1;
+        gate = new CountDownLatch(1);
+        subscribe("FIFO", "{\"MaxRetryAttempts\":0}");
+
+        put(entry("one", ""));
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(1, sleeping.get()));
+        put(entry("two", ""));
+
+        assertEquals(List.of("attempt one"), timeline);
+        gate.countDown();
+        List<String> expected = List.of("attempt one", "dead-letter", "attempt two");
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(expected, timeline));
+    }
+
+    @Test
+    void unordered_laterPublishGoesOutWhileTheDeadLetterSendRetries() {
+        refusedMarkers.add("one");
+        missingDeadLetterSends = 1;
+        gate = new CountDownLatch(1);
+        subscribe("UNORDERED", "{\"MaxRetryAttempts\":0}");
+
+        put(entry("one", ""));
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(1, sleeping.get()));
+        put(entry("two", ""));
+
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(List.of("two"), deliveredMarkers()));
+        assertEquals(List.of(), deadLetters);
+        gate.countDown();
+        awaitDeadLetters(1);
+    }
+
+    @Test
+    void deleteSubscriber_whileADeadLetterSendWaitsToRetry_endsItWithoutSending() {
+        refusedMarkers.add("one");
+        missingDeadLetterSends = 1;
+        waitOnScope = true;
+        SubscriberV2 subscriber = subscribe(null, "{\"MaxRetryAttempts\":0}");
+        put(entry("one", ""));
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(1, sleeping.get()));
+
+        service.deleteSubscriber(subscriber.getArn(), REGION);
+
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertEquals(1, cancelledWaits.get()));
+        assertEquals(List.of(), deadLetters);
     }
 
     /** Refuses the batch a delivery sends to the queue. */
@@ -1094,7 +1186,7 @@ class EventBridgeV2QueueRetryTest {
         for (ObjectNode entry : entries) {
             array.add(entry);
         }
-        service.putRawEvents(request, REGION);
+        service.putRawEvents(request, REGION, RawEntries.OPEN_FORMAT);
     }
 
     private static ObjectNode rawBytes(int length) {
@@ -1166,6 +1258,11 @@ class EventBridgeV2QueueRetryTest {
         Sent sent = new Sent(queueUrl, call.getArgument(1), call.getArgument(2), call.getArgument(3),
                 call.getArgument(4), call.getArgument(5));
         if (queueUrl.startsWith(URL_PREFIX + "dead")) {
+            if (missingDeadLetterSends > 0) {
+                missingDeadLetterSends--;
+                throw new AwsException("AWS.SimpleQueueService.NonExistentQueue", "The specified queue does not exist.",
+                        400);
+            }
             deadLetters.add(sent);
             timeline.add("dead-letter");
             return null;

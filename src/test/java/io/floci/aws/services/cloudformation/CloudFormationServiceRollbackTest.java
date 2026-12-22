@@ -16,14 +16,20 @@ import io.floci.aws.services.cloudformation.provisioners.EcsCapacityCfnProvision
 import io.floci.aws.services.cloudformation.provisioners.LambdaAddressingCfnProvisioner;
 import io.floci.aws.services.cloudformation.provisioners.S3CfnProvisioner;
 import io.floci.aws.services.cloudformation.provisioners.SecretTargetAttachmentCfnProvisioner;
+import io.floci.aws.services.cloudformation.provisioners.SqsCfnProvisioner;
 import io.floci.aws.services.cloudformation.provisioners.UpdateCleanupResult;
 import io.floci.aws.services.cloudformation.provisioners.WafV2CfnProvisioner;
+import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsService;
+import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsService.AlarmEvaluation;
 import io.floci.aws.services.s3.S3Service;
 import io.floci.aws.services.s3.model.S3Object;
+import io.floci.aws.services.sqs.SqsService;
 import io.floci.aws.testing.InMemoryStorageFactory;
 import io.floci.core.storage.StorageJson;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,6 +49,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static io.floci.aws.services.cloudformation.CloudFormationCloudWatchAlarmIntegrationTest.ROLLBACK_TEMPLATE;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -59,6 +67,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -379,6 +388,53 @@ class CloudFormationServiceRollbackTest {
         templateStore = mock(S3Service.class);
         service = CloudFormationServiceFixture.create(provisioner, templateStore, Clock.systemUTC(),
                 new InMemoryStorageFactory(ACCOUNT));
+    }
+
+    @Test
+    void createStack_rollsBackQueuePolicyWritesWhenASecondWriteFails() throws Exception {
+        String queueA = "https://sqs.us-east-1.amazonaws.com/000000000000/queue-a";
+        String queueB = "https://sqs.us-east-1.amazonaws.com/000000000000/queue-b";
+        String policy = "{\"Version\":\"2012-10-17\"}";
+        SqsService sqs = mock(SqsService.class);
+        doThrow(new AwsException("InternalFailure", "injected failure", 500))
+                .when(sqs).setQueueAttributes(queueB, Map.of("Policy", policy), REGION);
+        CfnResourceDispatcher dispatcher = CfnProvisionerFixture.builder()
+                .provisioners(new SqsCfnProvisioner(sqs))
+                .build();
+        CloudFormationService realService = CloudFormationServiceFixture.create(dispatcher);
+        String template = """
+                {
+                  "Resources": {
+                    "Policy": {
+                      "Type": "AWS::SQS::QueuePolicy",
+                      "Properties": {
+                        "Queues": ["%s", "%s"],
+                        "PolicyDocument": {"Version": "2012-10-17"}
+                      }
+                    }
+                  }
+                }
+                """.formatted(queueA, queueB);
+
+        try {
+            realService.createChangeSet("queue-policy-create-rollback", "create", "CREATE", template, null,
+                    Map.of(), List.of(), Map.of(), REGION, ACCOUNT);
+            realService.executeChangeSet("queue-policy-create-rollback", "create", REGION, ACCOUNT)
+                    .get(30, TimeUnit.SECONDS);
+
+            Stack stack = realService.describeStacks("queue-policy-create-rollback", REGION, ACCOUNT).getFirst();
+            assertEquals("ROLLBACK_COMPLETE", stack.getStatus());
+            // The rollback must reach the policy resource itself, not only the queue it wrote to first.
+            StackResource policyResource = realService.describeStackResources("queue-policy-create-rollback", REGION)
+                    .stream()
+                    .filter(resource -> "Policy".equals(resource.getLogicalId()))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("DELETE_COMPLETE", policyResource.getStatus());
+            verify(sqs).setQueueAttributes(queueA, Map.of("Policy", ""), REGION);
+        } finally {
+            realService.stop();
+        }
     }
 
     @Test
@@ -816,6 +872,26 @@ class CloudFormationServiceRollbackTest {
     }
 
     @Test
+    void deleteStackWithAnUndefinedDependencyStillDeletesDependentsFirst() {
+        Stack stack = leftoverStack("delete-saved-undefined-dependency", """
+                {
+                  "Parent": {"Type": "AWS::SQS::Queue"},
+                  "Child": {"Type": "AWS::SQS::Queue", "DependsOn": ["Missing", "Parent"]}
+                }
+                """);
+        StackResource child = resource("Child", "child-url", "AWS::SQS::Queue", "CREATE_COMPLETE");
+        StackResource parent = resource("Parent", "parent-url", "AWS::SQS::Queue", "CREATE_COMPLETE");
+        hold(stack, child, parent);
+
+        service.deleteStackResources(stack, REGION, ACCOUNT);
+
+        InOrder deletes = inOrder(provisioner);
+        deletes.verify(provisioner).delete(child, REGION);
+        deletes.verify(provisioner).delete(parent, REGION);
+        assertEquals("DELETE_COMPLETE", stack.getStatus());
+    }
+
+    @Test
     void deleteStack_savedWithCircularTemplate_stillDeletesDependentsFirst() {
         // A stack saved before circular templates were rejected: the queues depend on each other,
         // and the target group was added by a later update, so it sits after the listener using it.
@@ -1090,32 +1166,90 @@ class CloudFormationServiceRollbackTest {
     }
 
     /**
-     * A stack stored before the snapshot was kept still has a way out: every UPDATE_FAILED
-     * resource is owed a rollback, and the template it already holds is kept.
+     * Legacy rollback can keep the current template and retry failed resources. A snapshot
+     * synthesized from the failed update cannot supply previous properties to replay.
      */
-    @Test
-    void resumeUpdateRollback_withoutAStoredSnapshot_owesEveryUpdateFailedResourceAndKeepsTheTemplate() {
+    @ParameterizedTest(name = "alarm failed = {0}, synthesized snapshot = {1}")
+    @CsvSource({"false, false", "true, false", "true, true"})
+    void resumeUpdateRollback_withoutAPreviousDeployment_keepsTheTemplate(boolean alarmFailed,
+                                                                          boolean synthesizedSnapshot) throws Exception {
         Stack stack = new Stack();
         stack.setStackName("legacy-update-rollback-failed");
         stack.setStackId("stack-id");
         stack.setRegion(REGION);
-        stack.setStatus("UPDATE_ROLLBACK_IN_PROGRESS");
-        stack.setTemplateBody("current-template");
+        stack.setStatus("UPDATE_ROLLBACK_FAILED");
+        String template = ROLLBACK_TEMPLATE.formatted("legacy-alarm", 20,
+                ", \"AlarmDescription\": {\"Ref\": \"Description\"}", ",\"LogGroup\":{\"Type\":\"AWS::Logs::LogGroup\"}")
+                .replace("{\"Resources\":", "{\"Parameters\":{\"Description\":{\"Type\":\"String\"}},\"Resources\":");
+        stack.setTemplateBody(template);
+        stack.setParameters(Map.of("Description", "failed update"));
+        stack.setResolvedParameters(stack.parametersSnapshot());
 
         StackResource logGroup = resource("LogGroup", "/lg", "AWS::Logs::LogGroup", "UPDATE_FAILED");
-        StackResource stable = resource("Stable", "/stable", "AWS::Logs::LogGroup", "UPDATE_COMPLETE");
+        StackResource stable = resource("Queue", "legacy-queue", "AWS::SQS::Queue", "UPDATE_COMPLETE");
+        StackResource alarm = resource("Alarm", "legacy-alarm", "AWS::CloudWatch::Alarm",
+                alarmFailed ? "UPDATE_FAILED" : "UPDATE_COMPLETE");
+        stack.getResources().put(alarm.getLogicalId(), alarm);
         stack.getResources().put(logGroup.getLogicalId(), logGroup);
         stack.getResources().put(stable.getLogicalId(), stable);
-        when(provisioner.rollbackUpdate(any(StackResource.class), any())).thenReturn(true);
+        if (synthesizedSnapshot) {
+            Stack previous = persistedCopy(stack);
+            previous.getResources().get("Alarm").setStatus("UPDATE_COMPLETE");
+            previous.getResources().get("LogGroup").setStatus("UPDATE_COMPLETE");
+            stack.setUpdateRollbackSnapshot(new StackUpdateSnapshot(previous.getTemplateBody(),
+                    previous.getOriginalTemplateBody(), previous.parametersSnapshot(), previous.resolvedParametersSnapshot(),
+                    previous.outputsSnapshot(), previous.exportsSnapshot(), previous.outputExportNamesSnapshot(),
+                    previous.resourcesSnapshot(), previous.tagsSnapshot()));
+            stack.setUpdateRollbackResourceIds(List.of("Alarm", "LogGroup"));
+        }
+        CloudWatchMetricsService metrics = mock(CloudWatchMetricsService.class);
+        CfnResourceDispatcher dispatcher = spy(CfnProvisionerFixture.builder().cloudWatchMetrics(metrics).build());
+        doReturn(true).when(dispatcher).rollbackUpdate(eq(logGroup), any());
 
-        service.resumeUpdateRollback(stack, List.of(), false, REGION);
+        stack.setStatus("UPDATE_ROLLBACK_IN_PROGRESS");
+        CloudFormationServiceFixture.create(dispatcher).resumeUpdateRollback(stack, List.of(), false, REGION);
 
-        assertEquals("UPDATE_ROLLBACK_COMPLETE", stack.getStatus());
-        assertEquals("current-template", stack.getTemplateBody());
+        String failedAlarmReason = synthesizedSnapshot
+                ? "Previous properties were not replayed: the stored snapshot was not saved by the failed update"
+                : "Rollback is not implemented for AWS::CloudWatch::Alarm";
+        assertAll(
+                () -> verify(metrics, never()).putMetricAlarm(any(), anyString(), any(AlarmEvaluation.class)),
+                () -> assertEquals(alarmFailed ? "UPDATE_FAILED" : "UPDATE_COMPLETE", alarm.getStatus()),
+                () -> assertEquals(alarmFailed ? failedAlarmReason : null, alarm.getStatusReason()));
+        assertEquals(alarmFailed ? "UPDATE_ROLLBACK_FAILED" : "UPDATE_ROLLBACK_COMPLETE", stack.getStatus());
+        assertEquals(template, stack.getTemplateBody());
         assertEquals("UPDATE_COMPLETE", logGroup.getStatus());
         assertEquals("UPDATE_COMPLETE", stable.getStatus());
-        verify(provisioner).rollbackUpdate(eq(logGroup), any());
-        verify(provisioner, never()).rollbackUpdate(eq(stable), any());
+        verify(dispatcher).rollbackUpdate(eq(logGroup), any());
+        verify(dispatcher, never()).rollbackUpdate(eq(stable), any());
+    }
+
+    @Test
+    void resumeUpdateRollback_reportsThePreviousDeploymentFailureOnTheAlarm() {
+        Stack stack = new Stack();
+        stack.setStackName("retry-failed-previous-deployment");
+        stack.setStackId("stack-id");
+        stack.setRegion(REGION);
+        stack.setStatus("UPDATE_ROLLBACK_IN_PROGRESS");
+        stack.setTemplateBody(ROLLBACK_TEMPLATE.formatted("retry-alarm", 20, "", ""));
+        StackResource alarm = resource("Alarm", "retry-alarm", "AWS::CloudWatch::Alarm", "UPDATE_FAILED");
+        stack.getResources().put(alarm.getLogicalId(), alarm);
+        String cause = "could not read the previous alarm attributes";
+        StackResource previousAlarm = spy(resource("Alarm", "retry-alarm", "AWS::CloudWatch::Alarm", "UPDATE_COMPLETE"));
+        doThrow(new IllegalStateException(cause)).when(previousAlarm).getAttributes();
+        stack.setUpdateRollbackSnapshot(new StackUpdateSnapshot(
+                ROLLBACK_TEMPLATE.formatted("retry-alarm", 10, "", ""), null,
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of("Alarm", previousAlarm)).storedByTheFailedUpdate());
+        stack.setUpdateRollbackResourceIds(List.of("Alarm"));
+        CloudWatchMetricsService metrics = mock(CloudWatchMetricsService.class);
+        CfnResourceDispatcher dispatcher = CfnProvisionerFixture.builder().cloudWatchMetrics(metrics).build();
+
+        CloudFormationServiceFixture.create(dispatcher).resumeUpdateRollback(stack, List.of(), false, REGION);
+
+        verify(previousAlarm).getAttributes();
+        assertEquals("UPDATE_ROLLBACK_FAILED", stack.getStatus());
+        assertEquals("UPDATE_FAILED", alarm.getStatus());
+        assertTrue(alarm.getStatusReason().contains(cause), alarm::getStatusReason);
     }
 
     /**

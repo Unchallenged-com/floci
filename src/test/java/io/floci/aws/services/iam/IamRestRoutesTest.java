@@ -85,6 +85,24 @@ class IamRestRoutesTest {
         assertEquals(Optional.empty(), own.operation("svc", "POST", "/tagging", null));
     }
 
+    /**
+     * A literal of a route matches a character outside RFC 3986's unreserved set percent-encoded too, as the Jobs data
+     * plane's {@code /jobs/$next} may be sent {@code /jobs/%24next}, which the router decodes to it.
+     */
+    @Test
+    void aLiteralMatchesItsReservedCharactersPercentEncoded() {
+        IamRestRoutes next = routes(ROUTES.replace("\"GetRoot\":",
+                "\"StartNext\": {\"method\": \"PUT\", \"requestUri\": \"/things/{ThingName}/jobs/$next\"}, "
+                        + "\"GetRoot\":"));
+        for (String path : List.of("/things/web/jobs/$next", "/things/web/jobs/%24next")) {
+            IamRestRoutes.Match match = next.match("svc", "PUT", path, null).orElseThrow();
+            assertEquals("StartNext", match.operation());
+            assertEquals(Map.of("ThingName", "web"), match.labels());
+        }
+        assertEquals(Optional.empty(), next.match("svc", "PUT", "/things/web/jobs/%2524next", null));
+        assertEquals(Optional.empty(), next.match("svc", "PUT", "/things/web/jobs/next", null));
+    }
+
     @Test
     void anAlternativeOfNoKnownMethodIsRejected() {
         String alternative = ROUTES.replace("\"requestUri\": \"/things/\"",
@@ -99,6 +117,54 @@ class IamRestRoutesTest {
                 "\"requestUri\": \"/things/\", \"alternatives\": [{\"requestUri\": \"/other\", "
                         + "\"located\": {\"member\": \"header\"}}]");
         assertThrows(IllegalStateException.class, () -> routes(alternative));
+    }
+
+    /**
+     * A route may say where it locates members, as S3 Tables' Iceberg REST endpoint names its table bucket as its
+     * {@code {prefix}}: in a label of its own path, in its query, or at a position of its JSON body, as a rename names
+     * its table's ({@code body.source.name}). A label its path does not hold, or a body position with no key, is
+     * refused.
+     */
+    @Test
+    void aRouteLocatesMembersInALabelOfItsOwnPathOrInItsQuery() {
+        String getThing = "\"GetThing\": {\"method\": \"GET\", \"requestUri\": \"/things/{ThingName}\"";
+        IamRestRoutes located = routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": {\"name\": \"{ThingName}\", \"owner\": \"?owner\", "
+                        + "\"group\": \"body.thing.group\"}"));
+        assertEquals(Map.of("name", "{ThingName}", "owner", "?owner", "group", "body.thing.group"),
+                located.match("svc", "GET", "/things/web", null).orElseThrow().located());
+        assertEquals(Map.of(), routes.match("svc", "GET", "/things/web", null).orElseThrow().located());
+
+        assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": {\"name\": \"{Other}\"}")));
+        for (String position : List.of("body.", "body..group", "bodything")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                    getThing + ", \"located\": {\"group\": \"" + position + "\"}")), position);
+        }
+        assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                getThing + ", \"located\": \"{ThingName}\"")));
+    }
+
+    /**
+     * A route may list the actions every request of it needs besides its operation's, each with the resource types it
+     * acts on, as S3 Tables' Iceberg loadTable needs {@code s3tables:GetTableData} on a table; a route listing none
+     * needs none. A list that is not one of actions with their types is refused.
+     */
+    @Test
+    void aRouteListsTheActionsEveryRequestOfItNeedsBesidesItsOperations() {
+        String getThing = "\"GetThing\": {\"method\": \"GET\", \"requestUri\": \"/things/{ThingName}\"";
+        IamRestRoutes listed = routes(ROUTES.replace(getThing,
+                getThing + ", \"companions\": [{\"action\": \"svc:GetPart\", \"types\": [\"part\"]}]"));
+        assertEquals(List.of(IamAuthorizedActions.Companion.onEveryRequest("svc:GetPart", List.of("part"))),
+                listed.match("svc", "GET", "/things/web", null).orElseThrow().companions());
+        assertEquals(List.of(), routes.match("svc", "GET", "/things/web", null).orElseThrow().companions());
+
+        for (String companions : List.of("[]", "\"svc:GetPart\"", "[\"svc:GetPart\"]", "[{}]",
+                "[{\"action\": \"GetPart\", \"types\": [\"part\"]}]", "[{\"action\": \"svc:GetPart\"}]",
+                "[{\"action\": \"svc:GetPart\", \"types\": []}]")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(getThing,
+                    getThing + ", \"companions\": " + companions)), companions);
+        }
     }
 
     private final IamRestRoutes routes = routes(ROUTES);
@@ -124,6 +190,44 @@ class IamRestRoutesTest {
 
         assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace("\"svc\": {\"credentialScope\": \"svc\",",
                 "\"svc\": {\"credentialScope\": \"svc\", \"documented\": \"a page\",")));
+    }
+
+    /**
+     * A documented model's routes may spell the value a label carries otherwise than the member it locates there holds
+     * it: Glue's Iceberg REST endpoint spells a catalog ID's {@code /} as {@code :}, the {@code :} after an account it
+     * leads with as it is, and a request naming no catalog ID as {@code :}, which carries no value at all.
+     */
+    @Test
+    void aDocumentedModelsLabelIsReadAsItsMemberHoldsIt() {
+        IamRestRoutes vendored = IamRestRoutes.vendored();
+        String tables = "/namespaces/db/tables/t";
+        assertEquals(Map.of("namespace", "db", "table", "t"),
+                vendored.match("glue", "GET", "/iceberg/v1/catalogs/:" + tables, null).orElseThrow().labels());
+        assertEquals("s3tablescatalog/bucket", vendored.match("glue", "GET",
+                "/iceberg/v1/catalogs/s3tablescatalog:bucket" + tables, null).orElseThrow().labels().get("catalog"));
+        assertEquals("123456789012:rmscatalog1/db1", vendored.match("glue", "GET",
+                "/iceberg/v1/catalogs/123456789012:rmscatalog1:db1" + tables, null).orElseThrow().labels()
+                .get("catalog"));
+        assertEquals("111122223333", vendored.match("glue", "GET", "/iceberg/v1/catalogs/111122223333" + tables, null)
+                .orElseThrow().labels().get("catalog"));
+        // A model spelling none gives its labels as the path does.
+        assertEquals(Map.of("ThingName", "a.b~c"), routes.match("svc", "GET", "/things/a.b~c", null).orElseThrow()
+                .labels());
+
+        String spelled = "\"svc\": {\"credentialScope\": \"svc\", "
+                + "\"documented\": {\"page\": \"https://docs.example/svc\", \"spelled\": %s},";
+        IamRestRoutes swapped = routes(ROUTES.replace("\"svc\": {\"credentialScope\": \"svc\",",
+                spelled.formatted("{\"ThingName\": {\"absent\": \"-\", \"path\": {\".\": \"~\", \"~\": \".\"}}}")));
+        assertEquals(Map.of("ThingName", "a~b.c"), swapped.match("svc", "GET", "/things/a.b~c", null).orElseThrow()
+                .labels());
+        assertEquals(Map.of(), swapped.match("svc", "GET", "/things/-", null).orElseThrow().labels());
+        for (String invalid : List.of("[]", "{\"name\": {\"path\": {}}}",
+                "{\"name\": {\"absent\": \"\", \"path\": {}}}",
+                "{\"name\": {\"absent\": \":\", \"path\": {\"/\": \"::\"}}}",
+                "{\"name\": {\"absent\": \":\", \"path\": {\"/\": \":\", \".\": \":\"}}}")) {
+            assertThrows(IllegalStateException.class, () -> routes(ROUTES.replace(
+                    "\"svc\": {\"credentialScope\": \"svc\",", spelled.formatted(invalid))), invalid);
+        }
     }
 
     /**
@@ -419,6 +523,76 @@ class IamRestRoutesTest {
         assertEquals(Optional.of("GetPublicAccessBlock"), IamRestRoutes.vendored()
                 .match("s3", "GET", "/v20180820/configuration/publicAccessBlock", null)
                 .filter(match -> "s3control".equals(match.model())).map(IamRestRoutes.Match::operation));
+    }
+
+    /**
+     * The Bedrock user guide lists the Responses API's routes under {@code /openai/v1} on the bedrock-runtime endpoint
+     * and says "Retrieving, canceling, and deleting a stored response authorize bedrock:GetInvoke,
+     * bedrock:CancelInvoke, and bedrock:DeleteInvoke respectively": each stored-response route is that operation, under
+     * the bedrock scope its endpoint signs with, as a documented route. Creating a response is authorized as no
+     * operation of its own, and matches none.
+     */
+    @Test
+    void theResponsesApisStoredResponseRoutesAreTheActionsTheGuideAuthorizesThemAs() {
+        IamRestRoutes vendored = IamRestRoutes.vendored();
+        assertEquals(Optional.of("GetInvoke"), vendored.operation("bedrock", "GET", "/openai/v1/responses/resp_1", null));
+        assertEquals(Optional.of("CancelInvoke"),
+                vendored.operation("bedrock", "POST", "/openai/v1/responses/resp_1/cancel", null));
+        assertEquals(Optional.of("DeleteInvoke"),
+                vendored.operation("bedrock", "DELETE", "/openai/v1/responses/resp_1", null));
+        assertTrue(vendored.match("bedrock", "GET", "/openai/v1/responses/resp_1", null).orElseThrow().documented());
+        assertEquals(Optional.empty(), vendored.operation("bedrock", "POST", "/openai/v1/responses", null));
+    }
+
+    /**
+     * The Claude Managed Agents API reference gives its routes under {@code /anthropic/v1} on the bedrock endpoint and
+     * authorizes each "as its own IAM action, named bedrock:VerbAnthropicNoun": each route is the action the Service
+     * Authorization Reference describes as what it does, under the bedrock scope, as a documented route locating its
+     * labels and the {@code anthropic-workspace-id} header naming the request's project. A tag route is the shared
+     * tagging action the security page's table gives it, whatever type it is on, each locating its {@code {id}} under
+     * a member of its own route.
+     */
+    @Test
+    void theManagedAgentsRoutesAreTheActionsTheReferenceDescribes() {
+        IamRestRoutes vendored = IamRestRoutes.vendored();
+        assertEquals(Optional.of("GetAnthropicAgent"),
+                vendored.operation("bedrock", "GET", "/anthropic/v1/agents/agent_1", null));
+        assertEquals(Optional.of("CreateAnthropicAgent"),
+                vendored.operation("bedrock", "POST", "/anthropic/v1/agents", null));
+        assertEquals(Optional.of("ListAnthropicAgents"),
+                vendored.operation("bedrock", "GET", "/anthropic/v1/agents", null));
+        assertEquals(Optional.of("GetAnthropicSessionEvents"),
+                vendored.operation("bedrock", "GET", "/anthropic/v1/sessions/sesn_1/events", null));
+        assertEquals(Optional.of("GetAnthropicSessionEventsWithResponseStream"),
+                vendored.operation("bedrock", "GET", "/anthropic/v1/sessions/sesn_1/events/stream", null));
+        assertEquals(Optional.of("GetAnthropicSessionThreadEventsWithResponseStream"), vendored.operation("bedrock",
+                "GET", "/anthropic/v1/sessions/sesn_1/threads/thrd_1/stream", null));
+        assertEquals(Optional.of("CreateAnthropicSessionAttachment"),
+                vendored.operation("bedrock", "POST", "/anthropic/v1/sessions/sesn_1/bedrock/attachment", null));
+        assertEquals(Optional.of("RedactAnthropicMemoryVersion"), vendored.operation("bedrock", "POST",
+                "/anthropic/v1/memory_stores/memstore_1/memory_versions/memver_1/redact", null));
+        assertEquals(Optional.of("PutAnthropicEncryptionConfiguration"),
+                vendored.operation("bedrock", "PUT", "/anthropic/v1/bedrock/encryption_configuration", null));
+        IamRestRoutes.Match agent = vendored.match("bedrock", "GET", "/anthropic/v1/agents/agent_1", null)
+                .orElseThrow();
+        assertTrue(agent.documented());
+        assertEquals(Map.of("anthropic_workspace_id", "^anthropic-workspace-id", "id", "{id}"), agent.located());
+        assertEquals(Optional.of("TagResource"),
+                vendored.operation("bedrock", "POST", "/anthropic/v1/agents/agent_1/tags", null));
+        assertEquals(Optional.of("UntagResource"),
+                vendored.operation("bedrock", "POST", "/anthropic/v1/memory_stores/memstore_1/untag", null));
+        assertEquals(Optional.of("ListTagsForResource"),
+                vendored.operation("bedrock", "GET", "/anthropic/v1/sessions/sesn_1/tags", null));
+        IamRestRoutes.Match agentTags = vendored.match("bedrock", "POST", "/anthropic/v1/agents/agent_1/tags", null)
+                .orElseThrow();
+        assertTrue(agentTags.documented());
+        assertEquals(Map.of("anthropic_workspace_id", "^anthropic-workspace-id", "agents_id", "{id}"),
+                agentTags.located());
+        IamRestRoutes.Match sessionTags = vendored.match("bedrock", "POST", "/anthropic/v1/sessions/sesn_1/tags", null)
+                .orElseThrow();
+        assertEquals(Map.of("anthropic_workspace_id", "^anthropic-workspace-id", "sessions_id", "{id}"),
+                sessionTags.located());
+        assertEquals(Map.of("id", "sesn_1"), sessionTags.labels());
     }
 
     /**

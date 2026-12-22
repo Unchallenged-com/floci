@@ -2,10 +2,13 @@ package io.floci.aws.services.dynamodb;
 
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonExceptions;
+import io.floci.aws.core.common.RequestConstraintCheck;
 import io.floci.aws.core.common.RequestShapeCheck;
 import io.floci.aws.core.common.RequestShapeCheck.ByPosition;
 import io.floci.aws.core.common.RequestShapeModel;
 import io.floci.aws.core.common.RequestShapeModel.Shape;
+import io.floci.aws.core.common.SmithyValidationErrors;
+import io.floci.aws.core.common.SmithyValidationErrors.Violations;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -16,13 +19,16 @@ import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 
 /**
- * Rejects a DynamoDB request member of the wrong JSON type with the SerializationException
- * DynamoDB answers before it runs the operation. The input shapes come from the vendored
+ * Rejects a DynamoDB request member of the wrong JSON type, or a binary value DynamoDB cannot read as
+ * Base64, with the SerializationException DynamoDB answers before it runs the operation. The input
+ * shapes come from the vendored
  * {@code aws/dynamodb-request-shapes.json}, generated from botocore's DynamoDB model by
  * {@code tools/aws/regen_dynamodb_shapes.py}, and are walked by {@link RequestShapeCheck}.
  *
@@ -41,18 +47,23 @@ public final class DynamoDbRequestShapes {
             .build();
     private static final ByPosition SCALAR_FOR_CONTAINER = new ByPosition("Unexpected field type", UNKNOWN_ERROR);
 
-    private static final RequestShapeCheck.Messages MESSAGES = new RequestShapeCheck.Messages(
-            "SerializationException",
-            "Start of structure or map found where not expected",
-            UNKNOWN_ERROR,
-            new ByPosition("Unexpected field type", "Unexpected value type in payload"),
-            SCALAR_FOR_CONTAINER,
-            SCALAR_FOR_CONTAINER,
-            "%s cannot be converted to %s",
-            true,
-            "Unexpected token received from parser",
-            "only base-64-encoded strings are convertible to bytes",
-            Set.of("string", "integer", "long", "double", "timestamp", "boolean", "blob"));
+    private static final RequestShapeCheck.Messages MESSAGES =
+            messages(DynamoDbAttributeValueValidator::requireBase64Text);
+    private static final RequestShapeCheck.Messages PADDED_MESSAGES =
+            messages(DynamoDbAttributeValueValidator::padBase64Text);
+    // These calls refuse a binary value that lacks its Base64 padding. The others read it padded.
+    private static final Set<String> PADDING_REQUIRED =
+            Set.of("BatchWriteItem", "ExecuteStatement", "BatchExecuteStatement", "ExecuteTransaction");
+
+    private static final String STREAMS_RESOURCE = "aws/dynamodbstreams-request-shapes.json";
+    private static final RequestShapeCheck.Operations STREAMS = new RequestShapeCheck.Operations(
+            STREAMS_RESOURCE, "DynamoDB Streams request shapes", MESSAGES);
+    private static final RequestConstraintCheck STREAMS_CONSTRAINTS = RequestConstraintCheck.load(
+            STREAMS_RESOURCE, "DynamoDB Streams request constraints",
+            RequestConstraintCheck.standardMessages("ValidationException"), RequestConstraintCheck.ViolationOrder.STANDARD,
+            null, Violations.WITHOUT_VALUES);
+    // The order AWS lists their violations in.
+    private static final List<String> SHARD_ITERATOR_MEMBERS = List.of("SequenceNumber", "ShardIteratorType", "ShardId");
 
     private static final class Holder {
         static final RequestShapeModel MODEL = RequestShapeModel.load(RESOURCE_NAME, "DynamoDB request shapes");
@@ -61,15 +72,64 @@ public final class DynamoDbRequestShapes {
     private DynamoDbRequestShapes() {
     }
 
+    private static RequestShapeCheck.Messages messages(UnaryOperator<String> blobText) {
+        return new RequestShapeCheck.Messages(
+                "SerializationException",
+                "Start of structure or map found where not expected",
+                UNKNOWN_ERROR,
+                new ByPosition("Unexpected field type", "Unexpected value type in payload"),
+                SCALAR_FOR_CONTAINER,
+                SCALAR_FOR_CONTAINER,
+                "%s cannot be converted to %s",
+                true,
+                "Unexpected token received from parser",
+                "only base-64-encoded strings are convertible to bytes",
+                Set.of("string", "integer", "long", "double", "timestamp", "boolean", "blob"),
+                Map.of(),
+                Map.of(),
+                false,
+                blobText);
+    }
+
     /** Checks a DynamoDB request body against the input shape of {@code action}, if the model has one. */
     public static void check(String action, JsonNode request) {
         check(Holder.MODEL, action, request);
     }
 
+    /** Checks a DynamoDB Streams request body against the input shape of {@code action}, if the model has one. */
+    public static void checkStreams(String action, JsonNode request) {
+        STREAMS.checkKnown(action, request);
+    }
+
+    /** Refuses a GetShardIterator request whose members break their constraints, every violation at once. */
+    public static void checkShardIteratorConstraints(JsonNode request) {
+        List<String> violations = STREAMS_CONSTRAINTS.violations("GetShardIterator", SHARD_ITERATOR_MEMBERS, request);
+        if (!violations.isEmpty()) {
+            throw SmithyValidationErrors.validationException(violations);
+        }
+    }
+
     static void check(RequestShapeModel model, String action, JsonNode request) {
         String input = model.operations().get(action);
-        if (input != null) {
+        if (input == null) {
+            return;
+        }
+        try {
             RequestShapeCheck.check(model, input, request, MESSAGES);
+        } catch (AwsException refused) {
+            if (PADDING_REQUIRED.contains(action) || !readPadded(model, input, request)) {
+                throw refused;
+            }
+        }
+    }
+
+    // DynamoDB reads the body again with the missing padding added, and names the first refusal if that fails too.
+    private static boolean readPadded(RequestShapeModel model, String input, JsonNode request) {
+        try {
+            RequestShapeCheck.check(model, input, request, PADDED_MESSAGES);
+            return true;
+        } catch (AwsException alsoRefused) {
+            return false;
         }
     }
 

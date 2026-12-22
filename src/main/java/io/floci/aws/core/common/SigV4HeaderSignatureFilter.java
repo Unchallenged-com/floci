@@ -111,13 +111,21 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
 
     private static final Logger LOG = Logger.getLogger(SigV4HeaderSignatureFilter.class);
 
-    private static final Duration MAX_CLOCK_SKEW = Duration.ofMinutes(15);
+    /**
+     * How far a signing time may be from Floci's clock: a later one is refused as "Signature not yet current", and a
+     * header-signed request's earlier one as "Signature expired", the messages the IAM User Guide's "Troubleshoot
+     * SigV4" gives.
+     */
+    public static final Duration MAX_CLOCK_SKEW = Duration.ofMinutes(15);
     private static final long MAX_EXPIRY_SECONDS = 604800;
     private static final DateTimeFormatter AMZ_DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
 
-    /** Resources whose signatures another verifier owns; see the class comment. */
-    private static final Set<Class<?>> VERIFIED_ELSEWHERE = Set.of(S3Controller.class,
+    /**
+     * Resources that verify a signature themselves, once every request filter has run: until then a
+     * request for one of them has not been authenticated.
+     */
+    private static final Set<Class<?>> VERIFIED_BY_RESOURCE = Set.of(
             ApiGatewayExecuteController.class, ApiGatewayAwsExecuteController.class,
             ApiGatewayUserRequestController.class, AppSyncExecutionController.class);
 
@@ -159,11 +167,8 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
             return;
         }
         Class<?> resource = resourceInfo != null ? resourceInfo.getResourceClass() : null;
-        if (resource != null && VERIFIED_ELSEWHERE.contains(resource)) {
-            return;
-        }
         String authorization = ctx.getHeaderString("Authorization");
-        if (resource == CloudFrontServingController.class && isBlank(authorization)) {
+        if (resource == S3Controller.class || unauthenticatedByFilters(resource, authorization)) {
             return;
         }
         MultivaluedMap<String, String> query = ctx.getUriInfo().getQueryParameters();
@@ -527,6 +532,17 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
         return mediaType != null
                 && "application".equalsIgnoreCase(mediaType.getType())
                 && "x-www-form-urlencoded".equalsIgnoreCase(mediaType.getSubtype());
+    }
+
+    /**
+     * Whether no request filter authenticates a request for {@code resource}, signed or not: the resource verifies
+     * the signature itself once the filters have run ({@link #VERIFIED_BY_RESOURCE}), or the request is a CloudFront
+     * viewer request with no {@code Authorization} header, whose query signature S3 verifies when the distribution
+     * forwards it (see the class comment).
+     */
+    static boolean unauthenticatedByFilters(Class<?> resource, String authorization) {
+        return resource != null && (VERIFIED_BY_RESOURCE.contains(resource)
+                || resource == CloudFrontServingController.class && isBlank(authorization));
     }
 
     private static boolean isBlank(String value) {

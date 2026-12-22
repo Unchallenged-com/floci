@@ -2,13 +2,14 @@ package io.floci.aws.services.ec2;
 
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AvailabilityZoneIds;
+import io.floci.aws.core.common.AvailabilityZones;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.CidrCanonicalizer;
-import io.floci.aws.core.common.ContainerTeardown;
+import io.floci.aws.core.common.ClosedAccountLookup;
 import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.PaginatedResult;
@@ -16,15 +17,17 @@ import io.floci.aws.core.common.Pagination;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
 import io.floci.aws.core.common.RequestScopes;
-import io.floci.aws.core.common.Resettable;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.SmithyValidationErrors;
+import io.floci.aws.core.common.XmlBuilder;
+import io.floci.aws.core.common.docker.ContainerExec;
 import io.floci.aws.core.common.docker.ContainerLiveness;
 import io.floci.aws.core.resource.ExplorerResource;
 import io.floci.aws.core.resource.ResourceProvider;
 import io.floci.aws.core.resource.SupportedResourceType;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
+import io.floci.aws.services.ec2.Ec2InstanceTypeCatalog.CatalogDisk;
 import io.floci.aws.services.ec2.Ec2InstanceTypeCatalog.CatalogInstanceType;
 import io.floci.aws.services.ec2.model.Address;
 import io.floci.aws.services.ec2.model.BlockDeviceMapping;
@@ -84,6 +87,7 @@ import io.floci.aws.services.ec2.model.SpotPriceHistoryResult;
 import io.floci.aws.services.ec2.model.Subnet;
 import io.floci.aws.services.ec2.model.Tag;
 import io.floci.aws.services.ec2.model.TransitGateway;
+import io.floci.aws.services.ec2.model.TransitGatewayAssociation;
 import io.floci.aws.services.ec2.model.TransitGatewayOptions;
 import io.floci.aws.services.ec2.model.TransitGatewayPeeringAttachment;
 import io.floci.aws.services.ec2.model.TransitGatewayRoute;
@@ -113,6 +117,8 @@ import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.model.InstanceProfile;
 import io.floci.aws.services.ram.RamService;
 import io.floci.aws.services.resourcegroups.ResourceGroupsService;
+import io.floci.core.docker.ContainerTeardown;
+import io.floci.core.lifecycle.Resettable;
 import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
 import jakarta.annotation.PostConstruct;
@@ -176,11 +182,16 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static io.floci.aws.core.storage.AccountAwareStorageBackend.deleteInRecordAccount;
+import static io.floci.aws.core.storage.AccountAwareStorageBackend.entriesOnceInEveryAccount;
+import static io.floci.aws.core.storage.AccountAwareStorageBackend.entryInAnyAccount;
+import static io.floci.aws.core.storage.AccountAwareStorageBackend.putInRecordAccount;
 import static io.floci.aws.services.ec2.Ec2Ids.randomHex;
 
 @ApplicationScoped
@@ -215,6 +226,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             + "|traf-mir-fil|traf-mir-tar|iip-assoc|eni-attach|tgw-attach|tgw-rtb|vpce-svc|aclassoc|eipassoc"
             + "|eipalloc|rtbassoc|subnet|fleet|cagw|dopt|eice|eigw|snap|vpce|acl|ami|cgw|eni|igw|key|nat|pcx|rtb|scr"
             + "|sfr|sgr|sir|tgw|tms|vgw|vol|vpc|vpn|cr|fl|lt|pl|sg|h|i|r)-";
+    private static final Pattern ZEROED_IGW_ID = Pattern.compile("igw-0+");
     private static final Pattern TAGGABLE_RESOURCE_ID = Pattern.compile(TAGGABLE_RESOURCE_TYPES
             + "(?:[0-9a-f]{8,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})");
     private static final Pattern TAGGABLE_RESOURCE_PREFIX = Pattern.compile(TAGGABLE_RESOURCE_TYPES);
@@ -229,6 +241,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private static final long ENDPOINT_ADDRESS_WINDOW = 50;
     private static final String SYNTHETIC_FALLBACK_CIDR = "172.31.0.0/24";
     private static final String DEFAULT_ROOT_VOLUME_TYPE = "gp3";
+    /** The instance type of a launch naming none, of its own or its launch template's. */
+    private static final String DEFAULT_INSTANCE_TYPE = "t2.micro";
     private static final String DOCUMENTATION_PREFIX = "203.0.113.";
     private static final Set<String> VALID_VOLUME_TYPES =
             Set.of("standard", "io1", "io2", "gp2", "sc1", "st1", "gp3");
@@ -301,6 +315,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             "group-long-name", "group-name", "message", "opt-in-status",
             "parent-zone-id", "parent-zone-name", "region-name", "state",
             "zone-id", "zone-name", "zone-type");
+    private static final Set<String> REGION_FILTERS = Set.of("endpoint", "opt-in-status", "region-name");
     private static final Set<String> SPOT_PRICE_HISTORY_FILTERS = Set.of(
             "availability-zone", "availability-zone-id",
             "instance-type", "product-description",
@@ -322,6 +337,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private final AmiImageResolver amiImageResolver;
     private final Ec2ImageCatalog imageCatalog;
     private final Ec2InstanceTypeCatalog instanceTypeCatalog;
+    private final Ec2GpuResolver gpuResolver;
+    private final Ec2GpuDeviceHolds gpuDeviceHolds;
 
     // region::id → resource (persisted via StorageFactory so state survives a restart in
     // persistent/hybrid/wal modes; see #1297 — CloudFormation persists stacks/exports that
@@ -421,18 +438,24 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private final List<VpcRouteTableListener> routeTableListeners = new CopyOnWriteArrayList<>();
     private jakarta.enterprise.inject.Instance<Ec2InstanceLaunchListener> instanceLaunchListenersInstance;
     private final List<Ec2InstanceLaunchListener> instanceLaunchListeners = new CopyOnWriteArrayList<>();
+    private jakarta.enterprise.inject.Instance<Ec2InstanceNetworkListener> instanceNetworkListenersInstance;
+    private final List<Ec2InstanceNetworkListener> instanceNetworkListeners = new CopyOnWriteArrayList<>();
     /** Programs each instance's subnet routes; null on the hand-built constructors without a container manager. */
     private Ec2InstanceRoutes instanceRoutes;
     /** The routers of active VPC peering connections; null on the hand-built constructors. */
     private VpcPeeringRouters peeringRouters;
-    /** Sets up and removes peering routers off the request thread; started by the first change. */
-    private ExecutorService peeringRouterUpdates;
+    /** The routers of transit gateways with VPC attachments; null on the hand-built constructors. */
+    private TransitGatewayRouters transitGatewayRouters;
+    /** Sets up and removes peering and transit gateway routers off the request thread; started by the first change. */
+    private ExecutorService routerUpdates;
     // Fully qualified to tell the CDI Instance from the EC2 model Instance. Only the CDI constructor
     // receives it; null on the hand-built constructors, which reads as "nothing else uses a subnet".
     private jakarta.enterprise.inject.Instance<VpcDependencyProvider> vpcDependencyProviders;
     // Only the CDI constructor receives it; null on the hand-built constructors, which tag every
     // id of a type they do not model.
     private jakarta.enterprise.inject.Instance<Ec2TaggableResourceProvider> taggableResourceProviders;
+    // Only the CDI constructor receives it; null on the hand-built constructors, which seed every account.
+    private jakarta.enterprise.inject.Instance<ClosedAccountLookup> closedAccountLookup;
 
     public void addRouteTableListener(VpcRouteTableListener listener) {
         if (listener != null && !this.routeTableListeners.contains(listener)) {
@@ -453,19 +476,82 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
-    private void notifyInstanceLaunched(String accountId, String region, Instance instance) {
-        Set<Ec2InstanceLaunchListener> listeners = new LinkedHashSet<>(instanceLaunchListeners);
-        if (instanceLaunchListenersInstance != null && !instanceLaunchListenersInstance.isUnsatisfied()) {
-            instanceLaunchListenersInstance.forEach(listeners::add);
+    /**
+     * Runs {@code script} in {@code instance}'s network namespace from Floci's network helper image, with
+     * {@code CAP_NET_ADMIN}, as Floci programs the instance's own routes: the instance's container needn't be
+     * privileged, and an instance whose security groups are enforced is reached in its firewall helper's namespace.
+     *
+     * @return the result; empty for an instance without a container, or when Floci has no network helper
+     */
+    public Optional<ContainerExec.Result> runInInstanceNetworkNamespace(Instance instance, String script,
+                                                                     int timeoutSeconds) {
+        return containerManager == null ? Optional.empty()
+                : containerManager.runInNetworkNamespace(instance, script, timeoutSeconds);
+    }
+
+    /**
+     * The address {@code instance} reaches Floci at now, as {@link Ec2InstanceNetworkListener#instanceNetworkReady}
+     * gives it: Floci's address on the instance's VPC network once Floci is attached there, which it may not be yet
+     * while it restores its instances at startup.
+     */
+    public String flociHostFor(Instance instance) {
+        return containerManager == null ? null : containerManager.flociHostFor(instance);
+    }
+
+    public void addInstanceNetworkListener(Ec2InstanceNetworkListener listener) {
+        if (listener != null && !this.instanceNetworkListeners.contains(listener)) {
+            this.instanceNetworkListeners.add(listener);
         }
-        for (Ec2InstanceLaunchListener listener : listeners) {
+    }
+
+    /** The listeners of a kind: those added, then the beans CDI finds. */
+    private static <L> Set<L> listenersOf(List<L> added, jakarta.enterprise.inject.Instance<L> beans) {
+        Set<L> listeners = new LinkedHashSet<>(added);
+        if (beans != null && !beans.isUnsatisfied()) {
+            beans.forEach(listeners::add);
+        }
+        return listeners;
+    }
+
+    /** Calls each of {@code listeners}; one that throws is logged and doesn't stop the others. */
+    private static <L> void notifyEach(Set<L> listeners, String kind, Instance instance, Consumer<L> call) {
+        for (L listener : listeners) {
             try {
-                listener.onInstanceLaunched(accountId, region, instance);
+                call.accept(listener);
             } catch (Exception e) {
-                LOG.warnv("Error notifying launch listener for instance {0}: {1}",
-                        instance.getInstanceId(), e.getMessage());
+                LOG.warnv("Error notifying {0} listener for instance {1}: {2}", kind, instance.getInstanceId(),
+                        e.getMessage());
             }
         }
+    }
+
+    private void notifyInstanceNetworkReady(Instance instance) {
+        Set<Ec2InstanceNetworkListener> listeners = listenersOf(instanceNetworkListeners,
+                instanceNetworkListenersInstance);
+        if (listeners.isEmpty()) {
+            return;
+        }
+        String flociHost;
+        try {
+            flociHost = containerManager.flociHostFor(instance);
+        } catch (RuntimeException e) {
+            // A listener reads it again when it acts; a container gone meanwhile must not stop a restore.
+            LOG.debugv("Could not read where EC2 instance {0} reaches Floci: {1}", instance.getInstanceId(),
+                    e.getMessage());
+            flociHost = null;
+        }
+        String host = flociHost;
+        notifyEach(listeners, "network", instance, listener -> listener.instanceNetworkReady(instance, host));
+    }
+
+    private void notifyInstanceNetworkGone(Instance instance) {
+        notifyEach(listenersOf(instanceNetworkListeners, instanceNetworkListenersInstance), "network", instance,
+                listener -> listener.instanceNetworkGone(instance));
+    }
+
+    private void notifyInstanceLaunched(String accountId, String region, Instance instance) {
+        notifyEach(listenersOf(instanceLaunchListeners, instanceLaunchListenersInstance), "launch", instance,
+                listener -> listener.onInstanceLaunched(accountId, region, instance));
     }
 
     /*
@@ -678,24 +764,33 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         RouteTable view;
         try {
-            view = resolveNatGatewayRoutes(callerAccountId(), routeTable, new HashMap<>());
+            view = resolveRouteStates(isSet(routeTable.getOwnerId()) ? routeTable.getOwnerId() : callerAccountId(),
+                    routeTable, new HashMap<>());
         } catch (RuntimeException e) {
-            LOG.warnv(e, "Could not read NAT gateway state for route table {0}", routeTable.getRouteTableId());
+            LOG.warnv(e, "Could not read the route targets' state for route table {0}", routeTable.getRouteTableId());
             return;
         }
+        tellRouteTableListeners(listener -> listener.onRouteTableUpdated(region, view), routeTable.getRouteTableId());
+    }
+
+    /**
+     * Tells every route table listener, those added directly and then the CDI ones, through {@code call}; one that
+     * fails is logged, naming {@code what} it was told about, and the others are still told.
+     */
+    private void tellRouteTableListeners(Consumer<VpcRouteTableListener> call, String what) {
         for (VpcRouteTableListener listener : routeTableListeners) {
             try {
-                listener.onRouteTableUpdated(region, view);
-            } catch (Exception e) {
-                LOG.warnv("Route table listener failed for {0}: {1}", routeTable.getRouteTableId(), e.getMessage());
+                call.accept(listener);
+            } catch (RuntimeException e) {
+                LOG.warnv("Route table listener failed for {0}: {1}", what, e.getMessage());
             }
         }
         if (routeTableListenersInstance != null && !routeTableListenersInstance.isUnsatisfied()) {
             for (VpcRouteTableListener listener : routeTableListenersInstance) {
                 try {
-                    listener.onRouteTableUpdated(region, view);
-                } catch (Exception e) {
-                    LOG.warnv("CDI route table listener failed for {0}: {1}", routeTable.getRouteTableId(), e.getMessage());
+                    call.accept(listener);
+                } catch (RuntimeException e) {
+                    LOG.warnv("CDI route table listener failed for {0}: {1}", what, e.getMessage());
                 }
             }
         }
@@ -786,24 +881,29 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                       Ec2VolumeBlockDeviceManager volumeBlockDeviceManager,
                       jakarta.enterprise.inject.Instance<VpcRouteTableListener> routeTableListenersInstance,
                       jakarta.enterprise.inject.Instance<Ec2InstanceLaunchListener> instanceLaunchListenersInstance,
+                      jakarta.enterprise.inject.Instance<Ec2InstanceNetworkListener> instanceNetworkListenersInstance,
                       Ec2EbsEncryptionService ebsEncryptionService,
                       jakarta.enterprise.inject.Instance<VpcDependencyProvider> vpcDependencyProviders,
                       jakarta.enterprise.inject.Instance<ResourceGroupsService> resourceGroupsServices,
                       jakarta.enterprise.inject.Instance<Ec2LaunchTemplateSelections> launchTemplateSelections,
                       RegionResolver regionResolver, RamService ramService, Clock clock,
-                      VpcPeeringRouters peeringRouters,
-                      jakarta.enterprise.inject.Instance<Ec2TaggableResourceProvider> taggableResourceProviders) {
+                      VpcPeeringRouters peeringRouters, TransitGatewayRouters transitGatewayRouters,
+                      jakarta.enterprise.inject.Instance<Ec2TaggableResourceProvider> taggableResourceProviders,
+                      jakarta.enterprise.inject.Instance<ClosedAccountLookup> closedAccountLookup) {
         this(config, containerManager, portForwardManager, amiImageResolver, imageCatalog,
                 instanceTypeCatalog, storageFactory, requestContextInstance, iamService, volumeBlockDeviceManager,
                 ramService);
         this.peeringRouters = peeringRouters;
+        this.transitGatewayRouters = transitGatewayRouters;
         this.vpcNetworkManager = vpcNetworkManager;
         this.clusterNodeInstanceProviders = clusterNodeInstanceProviders;
         this.routeTableListenersInstance = routeTableListenersInstance;
         this.instanceLaunchListenersInstance = instanceLaunchListenersInstance;
+        this.instanceNetworkListenersInstance = instanceNetworkListenersInstance;
         this.ebsEncryptionService = ebsEncryptionService;
         this.vpcDependencyProviders = vpcDependencyProviders;
         this.taggableResourceProviders = taggableResourceProviders;
+        this.closedAccountLookup = closedAccountLookup;
         this.resourceGroupsServices = resourceGroupsServices;
         this.launchTemplateSelections = launchTemplateSelections;
         this.regionResolver = regionResolver;
@@ -1308,6 +1408,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         this.amiImageResolver = amiImageResolver;
         this.imageCatalog = imageCatalog;
         this.instanceTypeCatalog = instanceTypeCatalog;
+        this.gpuResolver = new Ec2GpuResolver(config, instanceTypeCatalog);
         this.vpcs = vpcs;
         this.dhcpOptions = dhcpOptions;
         this.subnets = subnets;
@@ -1318,6 +1419,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         this.keyPairs = keyPairs;
         this.addresses = addresses;
         this.instances = instances;
+        this.gpuDeviceHolds = new Ec2GpuDeviceHolds(instances, config.defaultAccountId(), containerManager,
+                instanceTypeCatalog);
         this.volumes = volumes;
         this.registeredImages = registeredImages;
         this.snapshots = snapshots;
@@ -1361,7 +1464,26 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             containerManager.setGuestShutdownHandler(this::applyGuestShutdown);
             instanceRoutes = new Ec2InstanceRoutes(this, containerManager,
                     () -> config.services().ec2().vpcRouteProgramming() && !config.services().ec2().mock());
-            containerManager.setNamespaceListener(instanceRoutes);
+            containerManager.setNamespaceListener(new Ec2ContainerManager.NamespaceListener() {
+                @Override
+                public void namespaceReady(Instance instance, boolean mayHoldRoutes) {
+                    instanceRoutes.namespaceReady(instance, mayHoldRoutes);
+                    notifyVpcTargetsChanged(instance);
+                    notifyInstanceNetworkReady(instance);
+                }
+
+                @Override
+                public void namespaceGone(Instance instance) {
+                    instanceRoutes.namespaceGone(instance);
+                    notifyVpcTargetsChanged(instance);
+                    notifyInstanceNetworkGone(instance);
+                }
+
+                @Override
+                public void namespaceRestarting(Instance instance) {
+                    instanceRoutes.namespaceRestarting(instance);
+                }
+            });
             addRouteTableListener(instanceRoutes);
         }
         stampUntimedTerminatedRecords();
@@ -1371,6 +1493,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
         restoreVpcNetworks();
         restorePeeringRouters();
+        restoreTransitGatewayRouters();
 
         int restored = 0;
         Set<String> registered = new HashSet<>();
@@ -1578,32 +1701,41 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         if (instanceRoutes != null) {
             instanceRoutes.restored(instance);
         }
+        notifyVpcTargetsChanged(instance);
+        notifyInstanceNetworkReady(instance);
         return true;
     }
 
     private void restoreAttachedVolumesOnStartup() {
-        Map<String, Volume> allVolumes;
-        if (volumes instanceof AccountAwareStorageBackend<?> rawAccountAware) {
-            @SuppressWarnings("unchecked")
-            AccountAwareStorageBackend<Volume> accountAware = (AccountAwareStorageBackend<Volume>) rawAccountAware;
-            allVolumes = accountAware.scanAllAccountsAsMap();
-        } else {
-            allVolumes = new LinkedHashMap<>();
-            for (String k : volumes.keys()) {
-                volumes.get(k).ifPresent(v -> allVolumes.put(k, v));
+        for (BlockDeviceAttachment attachment : blockDeviceAttachments()) {
+            Instance inst = attachment.instance();
+            if (inst.getDockerContainerId() != null
+                    && containerManager.isContainerRunning(inst.getDockerContainerId())) {
+                restoreVolumeDevice(attachment.volume(), inst, attachment.device());
             }
         }
+    }
 
-        for (Volume vol : allVolumes.values()) {
-            if (vol == null || !"in-use".equals(vol.getState()) || vol.getAttachments().isEmpty()) {
+    /** A volume attached to an instance as a block device, at {@code device}. */
+    private record BlockDeviceAttachment(Volume volume, String device, Instance instance) {
+    }
+
+    /**
+     * The attachments of every account's volumes to an instance that exists, except root volumes. Each instance is read
+     * in its volume's account, as that account's requests read it (see {@link #findInstanceInAccount}), so it runs
+     * outside any request too: at startup and on the shutdown.
+     */
+    private List<BlockDeviceAttachment> blockDeviceAttachments() {
+        List<BlockDeviceAttachment> attachments = new ArrayList<>();
+        for (AccountAwareStorageBackend.AccountEntry<Volume> entry : entriesOfEveryAccount(volumes)) {
+            Volume vol = entry.value();
+            if (vol == null || !"in-use".equals(vol.getState())) {
                 continue;
             }
-            for (VolumeAttachment att : vol.getAttachments()) {
-                String reg = vol.getRegion() != null ? vol.getRegion() : config.defaultRegion();
-                Instance inst = findAnyInstance(key(reg, att.getInstanceId())).orElse(null);
-                if (inst == null) {
-                    inst = findExternalInstance(defaultAccountId, reg, att.getInstanceId()).orElse(null);
-                }
+            String account = entry.accountId() != null ? entry.accountId() : defaultAccountId;
+            String reg = vol.getRegion() != null ? vol.getRegion() : config.defaultRegion();
+            for (VolumeAttachment att : List.copyOf(vol.getAttachments())) {
+                Instance inst = findInstanceInAccount(account, reg, att.getInstanceId()).orElse(null);
                 if (inst == null) {
                     continue;
                 }
@@ -1612,12 +1744,23 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                         || att.getDevice().equals(inst.getRootDeviceName())) {
                     continue;
                 }
-                if (inst.getDockerContainerId() != null
-                        && containerManager.isContainerRunning(inst.getDockerContainerId())) {
-                    restoreVolumeDevice(vol, inst, att.getDevice());
-                }
+                attachments.add(new BlockDeviceAttachment(vol, att.getDevice(), inst));
             }
         }
+        return attachments;
+    }
+
+    /**
+     * The instance {@code instanceId} of {@code accountId}, read as {@link #getRequiredInstance} reads it for that
+     * account's requests but without a request context: the stored record, a cluster node's copy brought up to date
+     * with the node its cluster serves now (which may have replaced its container), else the node itself.
+     */
+    private Optional<Instance> findInstanceInAccount(String accountId, String region, String instanceId) {
+        Optional<Instance> stored = AccountAwareStorageBackend.readInAccount(instances, accountId, key(region, instanceId));
+        if (stored.isPresent()) {
+            return stored.map(inst -> withCurrentClusterNode(accountId, region, inst));
+        }
+        return findExternalInstance(accountId, region, instanceId);
     }
 
     public void restoreAttachedVolumesForInstance(String region, Instance inst) {
@@ -1972,16 +2115,25 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             capacityGroupInstanceIds.clear();
         }
         seededAccountRegions.clear();
+        gpuDeviceHolds.forgetAll();
         if (instanceRoutes != null) {
             instanceRoutes.clear();
         }
-        if (peeringRouters != null && peeringRouters.enabled()) {
-            peeringRouters.reset();
-            // Their containers on the thread router set-ups run on, after those queued, which the store no longer has.
-            try {
-                peeringRouterUpdates().execute(() -> peeringRouters.retainOnly(Set.of()));
-            } catch (RejectedExecutionException e) {
-                LOG.warnv("Could not remove the VPC peering routers: {0}", e.getMessage());
+        for (VpcRouters routers : Arrays.asList(peeringRouters, transitGatewayRouters)) {
+            if (routers != null && routers.enabled()) {
+                routers.reset();
+                // Their containers on the thread router set-ups run on, after those queued, which the store no longer
+                // has.
+                try {
+                    routerUpdates().execute(() -> {
+                        routers.retainOnly(Set.of());
+                        if (routers instanceof TransitGatewayRouters gatewayRouters) {
+                            gatewayRouters.retainLinks(Set.of());
+                        }
+                    });
+                } catch (RejectedExecutionException e) {
+                    LOG.warnv("Could not remove the VPC routers: {0}", e.getMessage());
+                }
             }
         }
         seedDefaultRegionIfEnabled();
@@ -2017,12 +2169,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // Mark the scope only once it is seeded: a concurrent first call waits here instead of
         // reading a half-built default network (#6247).
         synchronized (seededAccountRegions) {
-            if (seededAccountRegions.contains(seedScope)) {
+            if (seededAccountRegions.contains(seedScope) || accountClosed(ownerAccountId)) {
                 return;
             }
             seedDefaultResources(region, ownerAccountId);
             seededAccountRegions.add(seedScope);
         }
+    }
+
+    /** A closed account gets no default network: it would bring one back after the account's resources are deleted. */
+    private boolean accountClosed(String accountId) {
+        return closedAccountLookup != null && closedAccountLookup.isResolvable()
+                && closedAccountLookup.get().isClosed(accountId);
     }
 
     private void seedDefaultResources(String region, String ownerAccountId) {
@@ -2288,7 +2446,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             }
             List<NetworkAclEntry> next = new ArrayList<>(acl.getEntries());
             next.removeIf(e -> e.getRuleNumber() == ruleNumber && e.isEgress() == egress);
-            NetworkAclEntry entry = naclEntry(ruleNumber, protocol, ruleAction, egress, cidrBlock);
+            NetworkAclEntry entry = naclEntry(ruleNumber, protocol, ruleAction, egress, canonicalizeIpv4Cidr(cidrBlock));
             entry.setIpv6CidrBlock(ipv6CidrBlock);
             // The model documents an ICMP type and code as having no effect on any other protocol,
             // so only ICMP and ICMPv6 entries keep one for DescribeNetworkAcls to return.
@@ -2801,6 +2959,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         return region + "::" + id;
     }
 
+    /** The name of the security group EC2 creates with each VPC, which a launch naming no group takes. */
+    private static final String DEFAULT_SECURITY_GROUP_NAME = "default";
+
     private static final String DEFAULT_ACCOUNT_ID = "000000000000";
 
     // Default resource ids must be derived per account and region (lex00/floci#21, #7307): every
@@ -2818,11 +2979,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     public static List<String> modelledAvailabilityZones(String region) {
-        return Arrays.stream(MODELLED_ZONE_SUFFIXES).map(suffix -> region + suffix).toList();
+        return AvailabilityZones.names(region, MODELLED_ZONE_SUFFIXES.length);
     }
 
     public static boolean isModelledAvailabilityZone(String region, String zone) {
-        return Arrays.stream(MODELLED_ZONE_SUFFIXES).anyMatch(suffix -> (region + suffix).equals(zone));
+        return zone != null && modelledAvailabilityZones(region).contains(zone);
     }
 
     public static String defaultSecurityGroupId(String region, String ownerAccountId) {
@@ -2876,17 +3037,31 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     // may already be on disk. Without this, a region seeded under the old scheme would silently
     // lose its default VPC/security group to every caller that resolves them by computed id.
     public String resolveDefaultVpcId(String region) {
-        String scoped = defaultVpcId(region, callerAccountId());
-        if (vpcs.get(key(region, scoped)).isPresent()) {
+        return defaultVpcIdOnFile(region, callerAccountId(), id -> vpcs.get(key(region, id)).isPresent());
+    }
+
+    /** As {@link #resolveDefaultVpcId}, read without moving a legacy entry, as IAM's reads must. */
+    private String heldDefaultVpcId(String region, String account) {
+        return defaultVpcIdOnFile(region, account,
+                id -> AccountAwareStorageBackend.readInAccount(vpcs, account, key(region, id)).isPresent());
+    }
+
+    /**
+     * The default VPC's account- and region-scoped id where {@code held} holds a VPC under it, else the first legacy
+     * id it holds one under, else the scoped id; {@code held} decides how the store is read.
+     */
+    private static String defaultVpcIdOnFile(String region, String account, Predicate<String> held) {
+        String scoped = defaultVpcId(region, account);
+        if (held.test(scoped)) {
             return scoped;
         }
         // Legacy literals from before ids became account- and region-scoped.
-        for (String legacy : List.of("vpc-" + Ec2Ids.stableHex("vpc::" + region), "vpc-default", "vpc-default-" + region)) {
-            if (vpcs.get(key(region, legacy)).isPresent()) {
-                return legacy;
-            }
-        }
-        return scoped;
+        return legacyDefaultVpcIds(region).stream().filter(held).findFirst().orElse(scoped);
+    }
+
+    /** The default VPC's ids from before ids became account- and region-scoped. */
+    private static List<String> legacyDefaultVpcIds(String region) {
+        return List.of("vpc-" + Ec2Ids.stableHex("vpc::" + region), "vpc-default", "vpc-default-" + region);
     }
 
     public String resolveDefaultSecurityGroupId(String region) {
@@ -2911,6 +3086,14 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     // sharing a monitor on hash collision.
     private static final int LOCK_STRIPES = 512;
     private final Object[] resourceLocks = newLockStripes();
+
+    /**
+     * The locks of transit gateway peering attachments, apart from {@link #resourceLocks}: a peering's lock is taken
+     * inside a Region's {@link #attachmentTopologyLock}, which is one of those, and nothing is locked inside it. Drawn
+     * from the same array, a peering's stripe could be another Region's topology stripe, and two calls in two Regions
+     * could take the same two monitors in opposite orders.
+     */
+    private final Object[] peeringAttachmentLocks = newLockStripes();
 
     /** The AMI state a deregistered image is tombstoned with; one of EC2's documented ImageState values. */
     private static final String DEREGISTERED_STATE = "deregistered";
@@ -2962,6 +3145,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     private Object lockFor(String storeKey) {
         return resourceLocks[stripeOf(storeKey)];
+    }
+
+    private Object peeringAttachmentLock(String attachmentId) {
+        return peeringAttachmentLocks[stripeOf(attachmentId)];
     }
 
     // Stripe index, not key order, is the total order two-lock callers must agree on: distinct
@@ -3166,6 +3353,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         return transitGateways.scan(k -> true).stream()
                 .filter(gateway -> region.equals(gateway.getRegion()))
                 .collect(Collectors.toList());
+    }
+
+    /** The ids of {@link #ownedTransitGateways}: the gateways whose attachments, any account's, the caller manages. */
+    private Set<String> ownedTransitGatewayIds(String region) {
+        return ownedTransitGateways(region).stream()
+                .map(TransitGateway::getTransitGatewayId).collect(Collectors.toSet());
     }
 
     private static AwsException transitGatewayNotFound(String transitGatewayId) {
@@ -3390,7 +3583,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             TransitGateway gateway = getRequiredTransitGateway(region, transitGatewayId);
             // AWS refuses while anything is still attached, naming the attachments in the message.
             List<String> attached = allTransitGatewayVpcAttachments().stream()
-                    .filter(attachment -> !"deleted".equals(attachment.getState()))
+                    .filter(Ec2Service::holdsItsVpc)
                     .filter(attachment -> region.equals(attachment.getRegion()))
                     .filter(attachment -> transitGatewayId.equals(attachment.getTransitGatewayId()))
                     .map(TransitGatewayVpcAttachment::getTransitGatewayAttachmentId)
@@ -3429,9 +3622,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                         // What the table owned goes with it, or the propagations and routes
                         // outlive the table they belong to and nothing can reach them again.
                         String routeTableId = routeTable.getTransitGatewayRouteTableId();
-                        propagationsOf(region, routeTableId).forEach(propagation -> transitGatewayPropagations
-                                .delete(propagationKey(region, routeTableId,
-                                        propagation.getTransitGatewayAttachmentId())));
+                        deletePropagationsInto(region, routeTableId);
                         routesOf(region, routeTableId).forEach(route -> transitGatewayRoutes
                                 .delete(routeKey(region, routeTableId, route.getDestinationCidrBlock())));
                         transitGatewayRouteTables.delete(key(region, routeTableId));
@@ -3440,19 +3631,38 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             transitGateways.delete(key(region, transitGatewayId));
             removeTags(region, transitGatewayId);
             gateway.setState("deleted");
+            updateTransitGatewayRouter(region, transitGatewayId);
             return gateway;
         }
         }
     }
 
+    /**
+     * Every account's VPC attachments, each once, as {@link AccountAwareStorageBackend#entriesOnceInEveryAccount}
+     * reads them.
+     */
     private List<TransitGatewayVpcAttachment> allTransitGatewayVpcAttachments() {
-        if (transitGatewayVpcAttachments instanceof AccountAwareStorageBackend<?> rawAccountAware) {
-            @SuppressWarnings("unchecked")
-            AccountAwareStorageBackend<TransitGatewayVpcAttachment> byAccount =
-                    (AccountAwareStorageBackend<TransitGatewayVpcAttachment>) rawAccountAware;
-            return byAccount.scanAllAccounts();
-        }
-        return transitGatewayVpcAttachments.scan(k -> true);
+        return entriesOnceInEveryAccount(transitGatewayVpcAttachments, defaultAccountId, storeKey -> true).stream()
+                .map(AccountAwareStorageBackend.AccountEntry::value)
+                .toList();
+    }
+
+    /**
+     * As {@link AccountAwareStorageBackend#entriesOnceInEveryAccount}, the records of {@code region}: under its key
+     * prefix, and naming it.
+     */
+    private <V> List<AccountAwareStorageBackend.AccountEntry<V>> inRegionInEveryAccount(
+            StorageBackend<String, V> store, String region, Function<V, String> regionOf) {
+        return inRegionInEveryAccount(store, region, region + "::", regionOf);
+    }
+
+    /** As {@link #inRegionInEveryAccount(StorageBackend, String, Function)}, under the narrower key prefix given. */
+    private <V> List<AccountAwareStorageBackend.AccountEntry<V>> inRegionInEveryAccount(
+            StorageBackend<String, V> store, String region, String keyPrefix, Function<V, String> regionOf) {
+        return entriesOnceInEveryAccount(store, defaultAccountId, storeKey -> storeKey.startsWith(keyPrefix))
+                .stream()
+                .filter(entry -> region.equals(regionOf.apply(entry.value())))
+                .toList();
     }
 
     private TransitGateway getRequiredTransitGateway(String region, String transitGatewayId) {
@@ -3564,13 +3774,37 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         attachment.setVpcId(vpcId);
         attachment.setVpcOwnerId(callerAccountId());
         attachment.setTransitGatewayOwnerId(gateway.getOwnerId());
-        // AWS reports pending and settles on available; nothing is slow locally, the same
-        // compression createTransitGateway applies.
-        attachment.setState("available");
         attachment.setSubnetIds(new ArrayList<>(subnetIds));
         attachment.setCreationTime(ISO_FMT.format(clock.instant()));
         attachment.setRegion(region);
         attachment.setOptions(resolveAttachmentOptions(requested));
+        if (attachmentTags != null && !attachmentTags.isEmpty()) {
+            attachment.setTags(new ArrayList<>(attachmentTags));
+            putTags(region, attachmentId, new ArrayList<>(attachmentTags));
+        }
+        AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                new AccountAwareStorageBackend.AccountEntry<>(callerAccountId(), key(region, attachmentId), attachment);
+        // Another account's VPC waits for the gateway's owner to accept it unless the gateway accepts shared
+        // attachments on its own, which it doesn't by default; the owner's own VPC is accepted at once.
+        boolean ownersVpc = gateway.getOwnerId() == null || gateway.getOwnerId().equals(callerAccountId());
+        if (ownersVpc || "enable".equals(gateway.getOptions().getAutoAcceptSharedAttachments())) {
+            makeAvailable(region, gateway, entry);
+        } else {
+            attachment.setState("pendingAcceptance");
+            putAttachment(entry);
+        }
+        return attachment;
+    }
+
+    /**
+     * Makes an accepted attachment available, under the gateway's default association and propagation, and routes
+     * it. AWS reports pending and settles on available; nothing is slow locally, the same compression
+     * createTransitGateway applies.
+     */
+    private void makeAvailable(String region, TransitGateway gateway,
+                               AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry) {
+        TransitGatewayVpcAttachment attachment = entry.value();
+        attachment.setState("available");
         // Both halves together: an association state without a table would be a shape AWS never
         // serves, and the gateway's own validation keeps the pair in step.
         if ("enable".equals(gateway.getOptions().getDefaultRouteTableAssociation())
@@ -3578,20 +3812,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             attachment.setAssociationRouteTableId(gateway.getOptions().getAssociationDefaultRouteTableId());
             attachment.setAssociationState("associated");
         }
-        if (attachmentTags != null && !attachmentTags.isEmpty()) {
-            attachment.setTags(new ArrayList<>(attachmentTags));
-            putTags(region, attachmentId, new ArrayList<>(attachmentTags));
-        }
-        transitGatewayVpcAttachments.put(key(region, attachmentId), attachment);
+        putAttachment(entry);
         String propagationTableId = gateway.getOptions().getPropagationDefaultRouteTableId();
         if ("enable".equals(gateway.getOptions().getDefaultRouteTablePropagation()) && propagationTableId != null) {
-            storePropagation(region, propagationTableId, attachmentId, vpcId);
+            // In the account of the attachment, its VPC owner's, as enabling a propagation stores it.
+            storePropagation(entry.accountId(), region, propagationTableId, attachment.getTransitGatewayAttachmentId(),
+                    attachment.getVpcId());
         }
-        return attachment;
+        updateTransitGatewayRouter(region, gateway.getTransitGatewayId());
     }
 
     private TransitGatewayRouteTablePropagation storePropagation(
-            String region, String routeTableId, String attachmentId, String vpcId) {
+            String accountId, String region, String routeTableId, String attachmentId, String vpcId) {
         TransitGatewayRouteTablePropagation propagation = new TransitGatewayRouteTablePropagation();
         propagation.setTransitGatewayRouteTableId(routeTableId);
         propagation.setTransitGatewayAttachmentId(attachmentId);
@@ -3601,7 +3833,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // reports associating first.
         propagation.setState("enabled");
         propagation.setRegion(region);
-        transitGatewayPropagations.put(propagationKey(region, routeTableId, attachmentId), propagation);
+        putInRecordAccount(transitGatewayPropagations, accountId, propagationKey(region, routeTableId, attachmentId),
+                propagation);
         return propagation;
     }
 
@@ -3687,6 +3920,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         List<TransitGatewayVpcAttachment> all = transitGatewayVpcAttachments.scan(k -> true).stream()
                 .filter(attachment -> region.equals(attachment.getRegion()))
                 .collect(Collectors.toList());
+        // The owner of a gateway shared through RAM sees the attachments other accounts made to it, the ones waiting
+        // for it to accept them among them.
+        Set<String> ownedGateways = ownedTransitGatewayIds(region);
+        if (!ownedGateways.isEmpty()) {
+            Set<String> own = all.stream().map(TransitGatewayVpcAttachment::getTransitGatewayAttachmentId)
+                    .collect(Collectors.toSet());
+            inRegionInEveryAccount(transitGatewayVpcAttachments, region, TransitGatewayVpcAttachment::getRegion)
+                    .stream()
+                    .filter(entry -> ownedGateways.contains(entry.value().getTransitGatewayId()))
+                    .filter(entry -> !own.contains(entry.value().getTransitGatewayAttachmentId()))
+                    .forEach(entry -> all.add(gatewayOwnersView(region, entry)));
+        }
         for (String attachmentId : attachmentIds) {
             if (all.stream().noneMatch(a -> a.getTransitGatewayAttachmentId().equals(attachmentId))) {
                 throw new AwsException("InvalidTransitGatewayAttachmentID.NotFound",
@@ -3725,6 +3970,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             TransitGatewayVpcAttachmentOptions changes) {
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayVpcAttachment attachment = getRequiredVpcAttachment(region, attachmentId);
+            // Only an available attachment is modified, not one still waiting for the gateway's owner or rejected by
+            // it (AWS's attachment lifecycle).
+            requireAvailable(attachment);
             List<String> subnetIds = new ArrayList<>(attachment.getSubnetIds());
             if (removeSubnetIds != null) {
                 for (String subnetId : removeSubnetIds) {
@@ -3746,6 +3994,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             attachment.setSubnetIds(subnetIds);
             applyAttachmentOptionChanges(attachment.getOptions(), changes);
             transitGatewayVpcAttachments.put(key(region, attachmentId), attachment);
+            updateTransitGatewayRouter(region, attachment.getTransitGatewayId());
             return attachment;
         }
     }
@@ -3778,24 +4027,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     public TransitGatewayVpcAttachment deleteTransitGatewayVpcAttachment(String region, String attachmentId) {
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayVpcAttachment attachment = getRequiredVpcAttachment(region, attachmentId);
-            transitGatewayPropagations.scan(k -> true).stream()
-                    .filter(propagation -> region.equals(propagation.getRegion()))
-                    .filter(propagation -> attachmentId.equals(propagation.getTransitGatewayAttachmentId()))
+            // A pending one can be deleted; a rejected one only ages out (AWS's attachment lifecycle).
+            requireAttachmentStateOtherThan(attachment, "rejected");
+            // The gateway's owner may have propagated or routed it in its own route tables, another account's when
+            // the gateway is shared through RAM.
+            inRegionInEveryAccount(transitGatewayPropagations, region, TransitGatewayRouteTablePropagation::getRegion)
+                    .stream()
+                    .filter(entry -> attachmentId.equals(entry.value().getTransitGatewayAttachmentId()))
                     .toList()
-                    .forEach(propagation -> transitGatewayPropagations.delete(propagationKey(region,
-                            propagation.getTransitGatewayRouteTableId(), attachmentId)));
-            transitGatewayRoutes.scan(k -> true).stream()
-                    .filter(route -> region.equals(route.getRegion()))
-                    .filter(route -> attachmentId.equals(route.getTransitGatewayAttachmentId()))
-                    .toList()
-                    .forEach(route -> {
-                        route.setState("blackhole");
-                        route.setTransitGatewayAttachmentId(null);
-                        route.setResourceId(null);
-                        route.setResourceType(null);
-                        transitGatewayRoutes.put(routeKey(region, route.getTransitGatewayRouteTableId(),
-                                route.getDestinationCidrBlock()), route);
-                    });
+                    .forEach(entry -> deleteInRecordAccount(transitGatewayPropagations, entry.accountId(),
+                            entry.key()));
+            blackholeRoutesTo(region, attachmentId);
             // The record stays, as on AWS: the provider's delete waiter polls Describe for state
             // "deleted", and a vanished attachment fails it with "couldn't find resource".
             attachment.setState("deleted");
@@ -3804,8 +4046,101 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             attachment.setTags(List.of());
             transitGatewayVpcAttachments.put(key(region, attachmentId), attachment);
             removeTags(region, attachmentId);
+            updateTransitGatewayRouter(region, attachment.getTransitGatewayId());
             return attachment;
         }
+    }
+
+    /**
+     * The gateway's owner accepts another account's VPC attachment waiting for it, which then takes up the gateway's
+     * default association and propagation, as one accepted at creation does, and carries traffic.
+     */
+    public TransitGatewayVpcAttachment acceptTransitGatewayVpcAttachment(String region, String attachmentId) {
+        return settlePendingVpcAttachment(region, attachmentId, true);
+    }
+
+    /** The gateway's owner turns down another account's VPC attachment waiting for it; it never carries traffic. */
+    public TransitGatewayVpcAttachment rejectTransitGatewayVpcAttachment(String region, String attachmentId) {
+        return settlePendingVpcAttachment(region, attachmentId, false);
+    }
+
+    private TransitGatewayVpcAttachment settlePendingVpcAttachment(String region, String attachmentId,
+                                                                   boolean accept) {
+        synchronized (attachmentTopologyLock(region)) {
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                    gatewayOwnersVpcAttachmentEntry(region, attachmentId);
+            TransitGatewayVpcAttachment attachment = entry.value();
+            if (!"pendingAcceptance".equals(attachment.getState())) {
+                throw attachmentInInvalidState(attachmentId, attachment.getState());
+            }
+            if (accept) {
+                makeAvailable(region, getRequiredTransitGateway(region, attachment.getTransitGatewayId()), entry);
+            } else {
+                attachment.setState("rejected");
+                putAttachment(entry);
+            }
+            return gatewayOwnersView(region, entry);
+        }
+    }
+
+    /**
+     * A VPC attachment to one of the caller's gateways, from any account: only the gateway's owner accepts or
+     * rejects. Anyone else, the VPC's owner included, is answered as though it did not exist, as
+     * {@link #acceptTransitGatewayPeeringAttachment} answers a requester.
+     */
+    private AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> gatewayOwnersVpcAttachmentEntry(
+            String region, String attachmentId) {
+        requirePeeringAttachmentIdForm(attachmentId);
+        Set<String> ownedGateways = ownedTransitGatewayIds(region);
+        return entryInAnyAccount(transitGatewayVpcAttachments, callerAccountId(), key(region, attachmentId),
+                attachment -> ownedGateways.contains(attachment.getTransitGatewayId())
+                        && !"deleted".equals(attachment.getState()))
+                .orElseThrow(() -> peeringAttachmentNotFound(attachmentId));
+    }
+
+    /**
+     * An attachment as the gateway's owner sees it: another account's carries the owner's own tags, not the VPC
+     * owner's, as tags are each account's.
+     */
+    private TransitGatewayVpcAttachment gatewayOwnersView(
+            String region, AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry) {
+        TransitGatewayVpcAttachment attachment = entry.value();
+        if (callerAccountId().equals(entry.accountId())) {
+            return attachment;
+        }
+        TransitGatewayVpcAttachment view = new TransitGatewayVpcAttachment();
+        view.setTransitGatewayAttachmentId(attachment.getTransitGatewayAttachmentId());
+        view.setTransitGatewayId(attachment.getTransitGatewayId());
+        view.setVpcId(attachment.getVpcId());
+        view.setVpcOwnerId(vpcOwnerOf(entry));
+        view.setTransitGatewayOwnerId(attachment.getTransitGatewayOwnerId());
+        view.setState(attachment.getState());
+        view.setSubnetIds(new ArrayList<>(attachment.getSubnetIds()));
+        view.setCreationTime(attachment.getCreationTime());
+        view.setRegion(attachment.getRegion());
+        view.setOptions(attachment.getOptions());
+        view.setAssociationRouteTableId(attachment.getAssociationRouteTableId());
+        view.setAssociationState(attachment.getAssociationState());
+        view.setTags(new ArrayList<>(tagsOf(region, attachment.getTransitGatewayAttachmentId()).orElse(List.of())));
+        return view;
+    }
+
+    /** Only an available attachment is modified or takes a route table (AWS's attachment lifecycle). */
+    private static void requireAvailable(TransitGatewayVpcAttachment attachment) {
+        if (!"available".equals(attachment.getState())) {
+            throw attachmentInInvalidState(attachment.getTransitGatewayAttachmentId(), attachment.getState());
+        }
+    }
+
+    private static void requireAttachmentStateOtherThan(TransitGatewayVpcAttachment attachment, String state) {
+        if (state.equals(attachment.getState())) {
+            throw attachmentInInvalidState(attachment.getTransitGatewayAttachmentId(), state);
+        }
+    }
+
+    private static AwsException attachmentInInvalidState(String attachmentId, String state) {
+        return new AwsException("IncorrectState", "tgw-attach " + attachmentId + " is in invalid state " + state
+                + ".", 400);
     }
 
     /** The id's presence and form, which AWS checks ahead of a DryRun answered before the lookup. */
@@ -3898,15 +4233,14 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     public TransitGatewayPeeringAttachment acceptTransitGatewayPeeringAttachment(String region, String attachmentId) {
         // The accepter's DeleteTransitGateway declines pending peerings under this region's lock.
         synchronized (attachmentTopologyLock(region)) {
-        synchronized (lockFor(attachmentId)) {
+        synchronized (peeringAttachmentLock(attachmentId)) {
             OwnedPeeringAttachment owned = getRequiredPeeringAttachment(region, attachmentId);
             TransitGatewayPeeringAttachment attachment = owned.attachment();
             if (!isGatewayOf(attachment.getAccepterTgwInfo(), callerAccountId(), region)) {
                 throw peeringAttachmentNotFound(attachmentId);
             }
             if (!"pendingAcceptance".equals(attachment.getState())) {
-                throw new AwsException("IncorrectState", "tgw-attach " + attachmentId
-                        + " is in invalid state " + attachment.getState() + ".", 400);
+                throw attachmentInInvalidState(attachmentId, attachment.getState());
             }
             // The peer gateway was recorded unresolved at create, so anyone could have named someone
             // else's gateway with their own account as the peer. Accepting is where that is settled:
@@ -3914,6 +4248,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             getRequiredTransitGateway(region, attachment.getAccepterTgwInfo().getTransitGatewayId());
             attachment.setState("available");
             savePeeringAttachment(owned);
+            updatePeeredTransitGatewayRouters(attachment);
             return withStoredTags(attachment, region);
         }
         }
@@ -3921,7 +4256,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     /** Re-read under the attachment's lock, so a concurrent delete or accept is not overwritten. */
     private void rejectPendingPeering(String attachmentId) {
-        synchronized (lockFor(attachmentId)) {
+        synchronized (peeringAttachmentLock(attachmentId)) {
             findPeeringAttachment(attachmentId)
                     .filter(owned -> "pendingAcceptance".equals(owned.attachment().getState()))
                     .ifPresent(owned -> {
@@ -3940,27 +4275,76 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
-    /** Either side may delete. AWS reports {@code deleting} first; the settled state is returned. */
+    /**
+     * Either side may delete. AWS reports {@code deleting} first; the settled state is returned. As for a deleted VPC
+     * attachment, each side's static routes to it become blackholes before it is shown deleted, under that side's
+     * Region's attachment lock alone, and its associations go with it. A route written between the two, by a route
+     * change that still found it available, is shown active until the pass after the delete turns it into a blackhole
+     * too; every call, a repeat delete included, makes that pass before it answers. A delete that fails after the
+     * first pass leaves the routes blackholes and the peering available, and one that fails in the second pass leaves
+     * it deleted; either way a repeat delete finishes it. Every call, a repeat delete too, then brings both gateways'
+     * routers up to date and removes the link between them, so a link whose removal failed goes on the next try. The
+     * Region locks aren't held across the delete, as one of them may share a stripe with a lock another Region's call
+     * takes inside its own.
+     */
     public TransitGatewayPeeringAttachment deleteTransitGatewayPeeringAttachment(String region, String attachmentId) {
-        synchronized (lockFor(attachmentId)) {
+        requirePeeringAttachmentIdForm(attachmentId);
+        TransitGatewayPeeringAttachment found = getRequiredPeeringAttachment(region, attachmentId, true).attachment();
+        blackholeRoutesOnBothSides(found);
+        TransitGatewayPeeringAttachment deleteView;
+        TransitGatewayPeeringAttachment attachment;
+        synchronized (peeringAttachmentLock(attachmentId)) {
             OwnedPeeringAttachment owned = getRequiredPeeringAttachment(region, attachmentId, true);
-            if ("deleted".equals(owned.attachment().getState())) {
-                // A repeat delete is a no-op, as on AWS; answer with the caller's own tags, not the stored copy.
-                return withStoredTags(owned.attachment(), region);
+            attachment = owned.attachment();
+            if ("deleted".equals(attachment.getState())) {
+                // A repeat delete leaves the attachment as it is, as on AWS; answer with the caller's own tags.
+                deleteView = withStoredTags(attachment, region);
+            } else {
+                // Kept, like a rejected one, so the provider's delete waiter can still see "deleted".
+                attachment.setState("deleted");
+                attachment.getRequesterTgwInfo().setAssociationRouteTableId(null);
+                attachment.getAccepterTgwInfo().setAssociationRouteTableId(null);
+                savePeeringAttachment(owned);
+                // Read before the tags go, so the caller's own are in the answer.
+                deleteView = withStoredTags(attachment, region);
+                // Tags are per account and per region, so each side keeps its own; both go with the attachment.
+                TransitGatewayPeeringAttachment.TgwInfo requester = attachment.getRequesterTgwInfo();
+                TransitGatewayPeeringAttachment.TgwInfo accepter = attachment.getAccepterTgwInfo();
+                removeTags(requester.getOwnerId(), requester.getRegion(), attachmentId);
+                removeTags(accepter.getOwnerId(), accepter.getRegion(), attachmentId);
             }
-            TransitGatewayPeeringAttachment attachment = owned.attachment();
-            // Kept, like a rejected one, so the provider's delete waiter can still see "deleted".
-            attachment.setState("deleted");
-            savePeeringAttachment(owned);
-            TransitGatewayPeeringAttachment deleteView = withStoredTags(attachment, region);
-            // Tags are per account and per region, so each side keeps its own; both go with the attachment.
-            TransitGatewayPeeringAttachment.TgwInfo requester = attachment.getRequesterTgwInfo();
-            TransitGatewayPeeringAttachment.TgwInfo accepter = attachment.getAccepterTgwInfo();
-            removeTags(requester.getOwnerId(), requester.getRegion(), attachmentId);
-            removeTags(accepter.getOwnerId(), accepter.getRegion(), attachmentId);
-            // Read before the tags above go, so the caller's own are in the answer.
-            return deleteView;
         }
+        blackholeRoutesOnBothSides(found);
+        updatePeeredTransitGatewayRouters(attachment);
+        return deleteView;
+    }
+
+    /** {@link #blackholeRoutesTo} in each side's Region of {@code attachment}, under that Region's lock alone. */
+    private void blackholeRoutesOnBothSides(TransitGatewayPeeringAttachment attachment) {
+        for (String sideRegion : Stream.of(attachment.getRequesterTgwInfo().getRegion(),
+                attachment.getAccepterTgwInfo().getRegion()).distinct().toList()) {
+            synchronized (attachmentTopologyLock(sideRegion)) {
+                blackholeRoutesTo(sideRegion, attachment.getTransitGatewayAttachmentId());
+            }
+        }
+    }
+
+    /**
+     * Turns every static route to the attachment {@code attachmentId} in {@code region}, in any account's route
+     * table, into a blackhole, as AWS shows a route to a deleted attachment.
+     */
+    private void blackholeRoutesTo(String region, String attachmentId) {
+        inRegionInEveryAccount(transitGatewayRoutes, region, TransitGatewayRoute::getRegion).stream()
+                .filter(entry -> attachmentId.equals(entry.value().getTransitGatewayAttachmentId()))
+                .toList()
+                .forEach(entry -> {
+                    TransitGatewayRoute route = entry.value();
+                    route.setState("blackhole");
+                    route.setTransitGatewayAttachmentId(null);
+                    route.setResourceId(null);
+                    route.setResourceType(null);
+                    putInRecordAccount(transitGatewayRoutes, entry.accountId(), entry.key(), route);
+                });
     }
 
     /** A peering attachment together with the account partition its storage entry lives under. */
@@ -4072,16 +4456,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     }
                 }
                 case "TransitGatewayAttachment" -> {
-                    // The caller's own attachment, or one another account made to a gateway the caller owns.
-                    Set<String> ownedGateways = ownedTransitGateways(region).stream()
-                            .map(TransitGateway::getTransitGatewayId).collect(Collectors.toSet());
-                    boolean vpcAttachment = transitGatewayVpcAttachments.get(key(region, id))
-                            .filter(attachment -> !"deleted".equals(attachment.getState())).isPresent()
-                            || allTransitGatewayVpcAttachments().stream().anyMatch(attachment ->
-                                    id.equals(attachment.getTransitGatewayAttachmentId())
-                                            && region.equals(attachment.getRegion())
-                                            && !"deleted".equals(attachment.getState())
-                                            && ownedGateways.contains(attachment.getTransitGatewayId()));
+                    boolean vpcAttachment = holdsVpcAttachment(region, id);
                     boolean peeringAttachment = findPeeringAttachment(id)
                             .filter(owned -> isPartyTo(owned.attachment(), callerAccountId(), region))
                             .filter(owned -> !"deleted".equals(owned.attachment().getState())).isPresent();
@@ -4096,6 +4471,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
+    /** Whether the VPC attachment {@code id}, not deleted, is the caller's, or another account's to its gateway. */
+    private boolean holdsVpcAttachment(String region, String id) {
+        Set<String> ownedGateways = ownedTransitGatewayIds(region);
+        return transitGatewayVpcAttachments.get(key(region, id))
+                .filter(attachment -> !"deleted".equals(attachment.getState())).isPresent()
+                || allTransitGatewayVpcAttachments().stream().anyMatch(attachment ->
+                        id.equals(attachment.getTransitGatewayAttachmentId())
+                                && region.equals(attachment.getRegion())
+                                && !"deleted".equals(attachment.getState())
+                                && ownedGateways.contains(attachment.getTransitGatewayId()));
+    }
+
     private static AwsException peeringAttachmentNotFound(String attachmentId) {
         return new AwsException("InvalidTransitGatewayAttachmentID.NotFound",
                 "Transit Gateway Attachment " + attachmentId + " was deleted or does not exist.", 400);
@@ -4106,17 +4493,40 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     /**
      * An attachment reached through a route table has to hang off the same gateway. Verified on a
      * live account: associating, propagating or routing to an attachment of another gateway is
-     * refused as though the attachment did not exist, rather than with a mismatch of its own.
+     * refused as though the attachment did not exist, rather than with a mismatch of its own. The route table is the
+     * caller's, and so is its gateway: an attachment of another account's VPC to it, shared through RAM, is found too,
+     * as the gateway's owner manages its route tables.
      */
     private TransitGatewayVpcAttachment requireAttachmentOfSameGateway(
             String region, TransitGatewayRouteTable routeTable, String attachmentId) {
-        TransitGatewayVpcAttachment attachment =
-                getRequiredVpcAttachment(region, attachmentId, "Transit Gateway Attachment");
+        return requireAttachmentEntryOfSameGateway(region, routeTable, attachmentId).value();
+    }
+
+    /** As {@link #requireAttachmentOfSameGateway}, with the account that stores the attachment, to write it back. */
+    private AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> requireAttachmentEntryOfSameGateway(
+            String region, TransitGatewayRouteTable routeTable, String attachmentId) {
+        AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry = requiredVpcAttachmentEntry(
+                region, attachmentId, "Transit Gateway Attachment", routeTable.getTransitGatewayId());
+        TransitGatewayVpcAttachment attachment = entry.value();
         if (!routeTable.getTransitGatewayId().equals(attachment.getTransitGatewayId())) {
             throw new AwsException("InvalidTransitGatewayAttachmentID.NotFound",
                     "Transit Gateway Attachment " + attachmentId + " was deleted or does not exist.", 400);
         }
-        return attachment;
+        return entry;
+    }
+
+    /**
+     * As {@link #requireAttachmentEntryOfSameGateway}, for a call that gives the attachment a place in a route table:
+     * associating, propagating or routing to it. Only an available attachment takes one, not one waiting for the
+     * gateway's owner or rejected by it, which carry no traffic; removing it stays open to them.
+     */
+    private AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment>
+            requireAvailableAttachmentEntryOfSameGateway(String region, TransitGatewayRouteTable routeTable,
+                                                         String attachmentId) {
+        AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                requireAttachmentEntryOfSameGateway(region, routeTable, attachmentId);
+        requireAvailable(entry.value());
+        return entry;
     }
 
     public TransitGatewayRouteTable createTransitGatewayRouteTable(
@@ -4187,79 +4597,229 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             if (!associationsOf(region, routeTableId).isEmpty()) {
                 throw new AwsException("IncorrectState", routeTableId + " has associated attachments", 400);
             }
-            propagationsOf(region, routeTableId).forEach(propagation -> transitGatewayPropagations
-                    .delete(propagationKey(region, routeTableId, propagation.getTransitGatewayAttachmentId())));
+            deletePropagationsInto(region, routeTableId);
             routesOf(region, routeTableId).forEach(route -> transitGatewayRoutes
                     .delete(routeKey(region, routeTableId, route.getDestinationCidrBlock())));
             transitGatewayRouteTables.delete(key(region, routeTableId));
             removeTags(region, routeTableId);
             routeTable.setState("deleted");
+            updateTransitGatewayRouter(region, routeTable.getTransitGatewayId());
             return routeTable;
         }
     }
 
-    /** An attachment associates with exactly one route table, so a second attempt is refused. */
-    public TransitGatewayVpcAttachment associateTransitGatewayRouteTable(
+    /**
+     * An attachment associates with exactly one route table, so a second attempt is refused. A peering attachment
+     * associates on each side with a table of that side's gateway, which routes what arrives over the peering.
+     */
+    public TransitGatewayAssociation associateTransitGatewayRouteTable(
             String region, String routeTableId, String attachmentId) {
         return associateTransitGatewayRouteTable(region, routeTableId, attachmentId, false);
     }
 
     /** As above; with {@code dryRun} the checks are made and nothing is associated. */
-    public TransitGatewayVpcAttachment associateTransitGatewayRouteTable(
+    public TransitGatewayAssociation associateTransitGatewayRouteTable(
             String region, String routeTableId, String attachmentId, boolean dryRun) {
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayRouteTable routeTable = getRequiredTransitGatewayRouteTable(region, routeTableId);
-            TransitGatewayVpcAttachment attachment =
-                    requireAttachmentOfSameGateway(region, routeTable, attachmentId);
+            if (peeringEndOf(region, routeTable, attachmentId).isPresent()) {
+                return changePeeringAssociation(region, routeTable, attachmentId, true, dryRun);
+            }
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                    requireAvailableAttachmentEntryOfSameGateway(region, routeTable, attachmentId);
+            TransitGatewayVpcAttachment attachment = entry.value();
             if (attachment.getAssociationRouteTableId() != null) {
-                throw new AwsException("Resource.AlreadyAssociated", "Transit Gateway Attachment "
-                        + attachmentId + " is already associated to a route table.", 400);
+                throw alreadyAssociated(attachmentId);
             }
             if (dryRun) {
                 throw dryRunOperation();
             }
             attachment.setAssociationRouteTableId(routeTableId);
             attachment.setAssociationState("associated");
-            transitGatewayVpcAttachments.put(key(region, attachmentId), attachment);
-            return attachment;
+            putAttachment(entry);
+            updateTransitGatewayRouter(region, attachment.getTransitGatewayId());
+            return association(attachment);
         }
     }
 
-    public TransitGatewayVpcAttachment disassociateTransitGatewayRouteTable(
+    public TransitGatewayAssociation disassociateTransitGatewayRouteTable(
             String region, String routeTableId, String attachmentId) {
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayRouteTable routeTable = getRequiredTransitGatewayRouteTable(region, routeTableId);
-            TransitGatewayVpcAttachment attachment =
-                    requireAttachmentOfSameGateway(region, routeTable, attachmentId);
-            if (!routeTableId.equals(attachment.getAssociationRouteTableId())) {
-                throw new AwsException("InvalidparameterValue", "Transit Gateway Attachment "
-                        + attachmentId + " is not associated with route table " + routeTableId + ".", 400);
+            if (peeringEndOf(region, routeTable, attachmentId).isPresent()) {
+                return changePeeringAssociation(region, routeTable, attachmentId, false, false);
             }
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                    requireAttachmentEntryOfSameGateway(region, routeTable, attachmentId);
+            TransitGatewayVpcAttachment attachment = entry.value();
+            if (!routeTableId.equals(attachment.getAssociationRouteTableId())) {
+                throw notAssociated(attachmentId, routeTableId);
+            }
+            TransitGatewayAssociation association = association(attachment);
             attachment.setAssociationRouteTableId(null);
             attachment.setAssociationState(null);
-            transitGatewayVpcAttachments.put(key(region, attachmentId), attachment);
-            return attachment;
+            putAttachment(entry);
+            updateTransitGatewayRouter(region, attachment.getTransitGatewayId());
+            return association;
         }
     }
 
-    public List<TransitGatewayVpcAttachment> associationsOf(String region, String routeTableId) {
+    /**
+     * Associates the peering attachment {@code attachmentId} with {@code routeTable} on the side of the table's
+     * gateway, or takes that association away, as for a VPC attachment: only an available one is associated, and only
+     * with one table. Under the attachment's lock, as the other side's association changes the same record.
+     */
+    private TransitGatewayAssociation changePeeringAssociation(String region, TransitGatewayRouteTable routeTable,
+                                                               String attachmentId, boolean associate,
+                                                               boolean dryRun) {
+        String routeTableId = routeTable.getTransitGatewayRouteTableId();
+        synchronized (peeringAttachmentLock(attachmentId)) {
+            PeeringEnd end = peeringEndOf(region, routeTable, attachmentId).orElseThrow(() ->
+                    peeringAttachmentNotFound(attachmentId));
+            String associated = end.local().getAssociationRouteTableId();
+            if (associate) {
+                if (!"available".equals(end.owned().attachment().getState())) {
+                    throw attachmentInInvalidState(attachmentId, end.owned().attachment().getState());
+                }
+                if (associated != null) {
+                    throw alreadyAssociated(attachmentId);
+                }
+            } else if (!routeTableId.equals(associated)) {
+                throw notAssociated(attachmentId, routeTableId);
+            }
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            end.local().setAssociationRouteTableId(associate ? routeTableId : null);
+            savePeeringAttachment(end.owned());
+            updateTransitGatewayRouter(region, routeTable.getTransitGatewayId());
+            return peeringAssociation(routeTableId, attachmentId, end.remote());
+        }
+    }
+
+    private static AwsException alreadyAssociated(String attachmentId) {
+        return new AwsException("Resource.AlreadyAssociated", "Transit Gateway Attachment "
+                + attachmentId + " is already associated to a route table.", 400);
+    }
+
+    private static AwsException notAssociated(String attachmentId, String routeTableId) {
+        return new AwsException("InvalidparameterValue", "Transit Gateway Attachment "
+                + attachmentId + " is not associated with route table " + routeTableId + ".", 400);
+    }
+
+    private static TransitGatewayAssociation association(TransitGatewayVpcAttachment attachment) {
+        return new TransitGatewayAssociation(attachment.getAssociationRouteTableId(),
+                attachment.getTransitGatewayAttachmentId(), attachment.getVpcId(), "vpc",
+                attachment.getAssociationState());
+    }
+
+    /** One side's association of a peering attachment: its resource is the other side's gateway. */
+    private static TransitGatewayAssociation peeringAssociation(String routeTableId, String attachmentId,
+                                                                TransitGatewayPeeringAttachment.TgwInfo remote) {
+        return new TransitGatewayAssociation(routeTableId, attachmentId, remote.getTransitGatewayId(), "peering",
+                "associated");
+    }
+
+    /** A peering attachment, the account storing it, and its side of the gateway in question and the other side. */
+    private record PeeringEnd(OwnedPeeringAttachment owned, TransitGatewayPeeringAttachment.TgwInfo local,
+                              TransitGatewayPeeringAttachment.TgwInfo remote) {}
+
+    /** One side of a peering attachment, as the caller's, and the other side. */
+    private record GatewayPeeringSides(TransitGatewayPeeringAttachment.TgwInfo local,
+                                       TransitGatewayPeeringAttachment.TgwInfo remote) {}
+
+    /**
+     * The sides of the peering attachment {@code attachment}, not deleted, that are the caller's: in {@code region},
+     * naming {@code account} as their owner (a request naming the caller's gateway under another peer account is no
+     * peering of the caller's), and of the gateway {@code gatewayId} when it isn't null; the requester's first, both
+     * for a peering of two of the caller's gateways in one Region. The one place a peering's sides are matched to a
+     * caller's gateway, for its associations and routes.
+     */
+    private static Stream<GatewayPeeringSides> callersSides(TransitGatewayPeeringAttachment attachment,
+                                                            String account, String region, String gatewayId) {
+        if ("deleted".equals(attachment.getState())) {
+            return Stream.empty();
+        }
+        return Stream.of(
+                        new GatewayPeeringSides(attachment.getRequesterTgwInfo(), attachment.getAccepterTgwInfo()),
+                        new GatewayPeeringSides(attachment.getAccepterTgwInfo(), attachment.getRequesterTgwInfo()))
+                .filter(sides -> isGatewayOf(sides.local(), account, region)
+                        && (gatewayId == null || gatewayId.equals(sides.local().getTransitGatewayId())));
+    }
+
+    /**
+     * The peering attachment {@code attachmentId}, with its side of the gateway of {@code routeTable} that is the
+     * caller's ({@link #callersSides}); empty for any other attachment, which the VPC attachment lookups then answer
+     * for.
+     */
+    private Optional<PeeringEnd> peeringEndOf(String region, TransitGatewayRouteTable routeTable,
+                                              String attachmentId) {
+        if (attachmentId == null || !TRANSIT_GATEWAY_ATTACHMENT_ID_PATTERN.matcher(attachmentId).matches()) {
+            return Optional.empty();
+        }
+        String gatewayId = routeTable.getTransitGatewayId();
+        if (gatewayId == null) {
+            return Optional.empty();
+        }
+        String account = callerAccountId();
+        return findPeeringAttachment(attachmentId)
+                .flatMap(owned -> callersSides(owned.attachment(), account, region, gatewayId)
+                        .findFirst()
+                        .map(sides -> new PeeringEnd(owned, sides.local(), sides.remote())));
+    }
+
+    /** Writes an attachment back into the account it was read from: another's, for a shared gateway. */
+    private void putAttachment(AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry) {
+        putInRecordAccount(transitGatewayVpcAttachments, entry.accountId(), entry.key(), entry.value());
+    }
+
+    /**
+     * The account owning an attachment's VPC: the one it names, or, for one an older Floci stored without it, the
+     * account storing it, as the VPC owner's account stores its attachments.
+     */
+    private static String vpcOwnerOf(AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry) {
+        String named = entry.value().getVpcOwnerId();
+        return named != null && !named.isBlank() ? named : entry.accountId();
+    }
+
+    /** Whether the route table {@code routeTableId} is the caller's, whose views reach other accounts' attachments. */
+    private boolean ownsRouteTable(String region, String routeTableId) {
+        // Read in place: an unmigrated table is the default account's, and a migrating read would move it into the
+        // caller's account.
+        return routeTableId != null && AccountAwareStorageBackend.readInAccount(transitGatewayRouteTables,
+                callerAccountId(), key(region, routeTableId)).isPresent();
+    }
+
+    public List<TransitGatewayAssociation> associationsOf(String region, String routeTableId) {
         return associationsOf(region, routeTableId, Map.of());
     }
 
     /** The attachments associated with a route table, which is where an association is recorded. */
-    public List<TransitGatewayVpcAttachment> associationsOf(
+    public List<TransitGatewayAssociation> associationsOf(
             String region, String routeTableId, Map<String, List<String>> filters) {
         return associationsOf(region, routeTableId, filterList(filters));
     }
 
-    List<TransitGatewayVpcAttachment> associationsOf(
+    List<TransitGatewayAssociation> associationsOf(
             String region, String routeTableId, List<Map.Entry<String, List<String>>> filters) {
         List<Map.Entry<String, List<String>>> modeledFilters = membershipFilters(filters);
-        // A deleted attachment has had its association cleared, so it never matches here.
-        return transitGatewayVpcAttachments.scan(k -> true).stream()
+        // A deleted attachment has had its association cleared, so it never matches here. Another account's VPC,
+        // attached to the caller's gateway shared through RAM, is associated with the caller's table too.
+        List<TransitGatewayVpcAttachment> attachments = ownsRouteTable(region, routeTableId)
+                ? allTransitGatewayVpcAttachments() : transitGatewayVpcAttachments.scan(k -> true);
+        Stream<TransitGatewayAssociation> vpcAssociations = attachments.stream()
                 .filter(attachment -> region.equals(attachment.getRegion()))
                 .filter(attachment -> routeTableId.equals(attachment.getAssociationRouteTableId()))
-                .filter(attachment -> matchesFilters(attachment, modeledFilters, region))
+                .map(Ec2Service::association);
+        // A peering attachment's side of the caller's gateway, which the table's owner associated.
+        String account = callerAccountId();
+        Stream<TransitGatewayAssociation> peeringAssociations = allPeeringAttachments().stream()
+                .flatMap(attachment -> callersSides(attachment, account, region, null)
+                        .filter(sides -> routeTableId.equals(sides.local().getAssociationRouteTableId()))
+                        .map(sides -> peeringAssociation(routeTableId, attachment.getTransitGatewayAttachmentId(),
+                                sides.remote())));
+        return Stream.concat(vpcAssociations, peeringAssociations)
+                .filter(association -> matchesFilters(association, modeledFilters, region))
                 .collect(Collectors.toList());
     }
 
@@ -4267,13 +4827,19 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             String region, String routeTableId, String attachmentId) {
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayRouteTable routeTable = getRequiredTransitGatewayRouteTable(region, routeTableId);
-            TransitGatewayVpcAttachment attachment =
-                    requireAttachmentOfSameGateway(region, routeTable, attachmentId);
-            if (transitGatewayPropagations.get(propagationKey(region, routeTableId, attachmentId)).isPresent()) {
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> attachment =
+                    requireAvailableAttachmentEntryOfSameGateway(region, routeTable, attachmentId);
+            if (propagationEntries(region, routeTableId).stream()
+                    .anyMatch(entry -> attachmentId.equals(entry.value().getTransitGatewayAttachmentId()))) {
                 throw new AwsException("TransitGatewayRouteTablePropagation.Duplicate", "Propagation "
                         + attachmentId + " already exists in Transit Gateway Route Table " + routeTableId + ".", 400);
             }
-            return storePropagation(region, routeTableId, attachmentId, attachment.getVpcId());
+            // In the account of the attachment, as the propagation its creation enabled: a consumer's, for a gateway
+            // shared through RAM.
+            TransitGatewayRouteTablePropagation propagation = storePropagation(attachment.accountId(), region,
+                    routeTableId, attachmentId, attachment.value().getVpcId());
+            updateTransitGatewayRouter(region, routeTable.getTransitGatewayId());
+            return propagation;
         }
     }
 
@@ -4288,16 +4854,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         synchronized (attachmentTopologyLock(region)) {
             TransitGatewayRouteTable routeTable = getRequiredTransitGatewayRouteTable(region, routeTableId);
             requireAttachmentOfSameGateway(region, routeTable, attachmentId);
-            TransitGatewayRouteTablePropagation propagation = transitGatewayPropagations
-                    .get(propagationKey(region, routeTableId, attachmentId))
-                    .orElseThrow(() -> new AwsException("InvalidparameterValue", "Propagation "
-                            + attachmentId + " does not exist in Transit Gateway Route Table "
-                            + routeTableId + ".", 400));
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayRouteTablePropagation> entry =
+                    propagationEntries(region, routeTableId).stream()
+                            .filter(candidate -> attachmentId.equals(candidate.value().getTransitGatewayAttachmentId()))
+                            .findFirst()
+                            .orElseThrow(() -> new AwsException("InvalidparameterValue", "Propagation "
+                                    + attachmentId + " does not exist in Transit Gateway Route Table "
+                                    + routeTableId + ".", 400));
             if (dryRun) {
                 throw dryRunOperation();
             }
-            transitGatewayPropagations.delete(propagationKey(region, routeTableId, attachmentId));
+            deleteInRecordAccount(transitGatewayPropagations, entry.accountId(), entry.key());
+            TransitGatewayRouteTablePropagation propagation = entry.value();
             propagation.setState("disabled");
+            updateTransitGatewayRouter(region, routeTable.getTransitGatewayId());
             return propagation;
         }
     }
@@ -4314,11 +4884,43 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     List<TransitGatewayRouteTablePropagation> propagationsOf(
             String region, String routeTableId, List<Map.Entry<String, List<String>>> filters) {
         List<Map.Entry<String, List<String>>> modeledFilters = membershipFilters(filters);
-        return transitGatewayPropagations.scan(k -> true).stream()
-                .filter(propagation -> region.equals(propagation.getRegion()))
-                .filter(propagation -> routeTableId.equals(propagation.getTransitGatewayRouteTableId()))
+        return propagationEntries(region, routeTableId).stream()
+                .map(AccountAwareStorageBackend.AccountEntry::value)
                 .filter(propagation -> matchesFilters(propagation, modeledFilters, region))
                 .collect(Collectors.toList());
+    }
+
+    /** Deletes every propagation into the route table {@code routeTableId}, each in the account storing it. */
+    private void deletePropagationsInto(String region, String routeTableId) {
+        propagationEntries(region, routeTableId).forEach(entry -> deleteInRecordAccount(transitGatewayPropagations,
+                entry.accountId(), entry.key()));
+    }
+
+    /**
+     * The propagations into the route table {@code routeTableId}, each with the account storing it. Into the caller's
+     * table, those of every account: an attachment of another account's VPC to the caller's gateway, shared through
+     * RAM, is that account's, and so is the propagation its creation enables.
+     */
+    private List<AccountAwareStorageBackend.AccountEntry<TransitGatewayRouteTablePropagation>> propagationEntries(
+            String region, String routeTableId) {
+        if (routeTableId == null) {
+            return List.of();
+        }
+        // Its propagations' keys, region::table::attachment, start with this, so no other table's are read.
+        String tablePrefix = propagationKey(region, routeTableId, "");
+        List<AccountAwareStorageBackend.AccountEntry<TransitGatewayRouteTablePropagation>> entries =
+                ownsRouteTable(region, routeTableId)
+                        ? inRegionInEveryAccount(transitGatewayPropagations, region, tablePrefix,
+                                TransitGatewayRouteTablePropagation::getRegion)
+                        : transitGatewayPropagations.scan(storeKey -> storeKey.startsWith(tablePrefix)).stream()
+                                .map(propagation -> new AccountAwareStorageBackend.AccountEntry<>(callerAccountId(),
+                                        propagationKey(region, propagation.getTransitGatewayRouteTableId(),
+                                                propagation.getTransitGatewayAttachmentId()), propagation))
+                                .toList();
+        return entries.stream()
+                .filter(entry -> region.equals(entry.value().getRegion())
+                        && routeTableId.equals(entry.value().getTransitGatewayRouteTableId()))
+                .toList();
     }
 
     private static List<Map.Entry<String, List<String>>> membershipFilters(
@@ -4357,16 +4959,13 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             route.setState(blackhole ? "blackhole" : "active");
             route.setRegion(region);
             if (!blackhole) {
-                TransitGatewayVpcAttachment attachment = requireAttachmentOfSameGateway(region,
-                        getRequiredTransitGatewayRouteTable(region, routeTableId), attachmentId);
-                route.setTransitGatewayAttachmentId(attachmentId);
-                route.setResourceId(attachment.getVpcId());
-                route.setResourceType("vpc");
+                target(route, region, getRequiredTransitGatewayRouteTable(region, routeTableId), attachmentId);
             }
             if (dryRun) {
                 throw dryRunOperation();
             }
             transitGatewayRoutes.put(routeKey(region, routeTableId, destinationCidrBlock), route);
+            updateTransitGatewayRouter(region, gatewayOfRouteTable(region, routeTableId));
             return route;
         }
     }
@@ -4400,16 +4999,38 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 route.setResourceId(null);
                 route.setResourceType(null);
             } else {
-                TransitGatewayVpcAttachment attachment =
-                        requireAttachmentOfSameGateway(region, routeTable, attachmentId);
+                target(route, region, routeTable, attachmentId);
                 route.setState("active");
-                route.setTransitGatewayAttachmentId(attachmentId);
-                route.setResourceId(attachment.getVpcId());
-                route.setResourceType("vpc");
             }
             transitGatewayRoutes.put(routeKey(region, routeTableId, destinationCidrBlock), route);
+            updateTransitGatewayRouter(region, routeTable.getTransitGatewayId());
             return route;
         }
+    }
+
+    /**
+     * Points {@code route} at the available attachment {@code attachmentId} of the gateway of {@code routeTable}: a VPC
+     * attachment, or a peering attachment one of whose sides the gateway is, whose resource is the other side's
+     * gateway. A static route is the only way into a peering, which propagates nothing.
+     */
+    private void target(TransitGatewayRoute route, String region, TransitGatewayRouteTable routeTable,
+                        String attachmentId) {
+        Optional<PeeringEnd> peering = peeringEndOf(region, routeTable, attachmentId);
+        if (peering.isPresent()) {
+            String state = peering.get().owned().attachment().getState();
+            if (!"available".equals(state)) {
+                throw attachmentInInvalidState(attachmentId, state);
+            }
+            route.setTransitGatewayAttachmentId(attachmentId);
+            route.setResourceId(peering.get().remote().getTransitGatewayId());
+            route.setResourceType("peering");
+            return;
+        }
+        TransitGatewayVpcAttachment attachment =
+                requireAvailableAttachmentEntryOfSameGateway(region, routeTable, attachmentId).value();
+        route.setTransitGatewayAttachmentId(attachmentId);
+        route.setResourceId(attachment.getVpcId());
+        route.setResourceType("vpc");
     }
 
     public TransitGatewayRoute deleteTransitGatewayRoute(String region, String routeTableId,
@@ -4422,6 +5043,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             + destinationCidrBlock + " does not exist in Transit Gateway Route Table "
                             + routeTableId + ".", 400));
             transitGatewayRoutes.delete(routeKey(region, routeTableId, destinationCidrBlock));
+            updateTransitGatewayRouter(region, gatewayOfRouteTable(region, routeTableId));
             route.setState("deleted");
             route.setTransitGatewayAttachmentId(null);
             route.setResourceId(null);
@@ -4444,13 +5066,24 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                                          List<Map.Entry<String, List<String>>> filters) {
         getRequiredTransitGatewayRouteTable(region, routeTableId);
         List<TransitGatewayRoute> routes = new ArrayList<>(routesOf(region, routeTableId));
-        for (TransitGatewayRouteTablePropagation propagation : propagationsOf(region, routeTableId)) {
-            TransitGatewayVpcAttachment attachment = transitGatewayVpcAttachments
-                    .get(key(region, propagation.getTransitGatewayAttachmentId())).orElse(null);
-            if (attachment == null) {
+        // An attachment, and the propagation its creation enables, are the VPC owner's: another account's, when it
+        // attached its VPC to a gateway shared through RAM, so they are looked up in every account.
+        List<TransitGatewayRouteTablePropagation> propagations = propagationsOf(region, routeTableId);
+        Map<String, AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment>> attachments = new HashMap<>();
+        if (!propagations.isEmpty()) {
+            // Built once, and only for a table something propagates into: a static-only table reads no attachment.
+            inRegionInEveryAccount(transitGatewayVpcAttachments, region, TransitGatewayVpcAttachment::getRegion)
+                    .forEach(entry -> attachments.putIfAbsent(entry.value().getTransitGatewayAttachmentId(), entry));
+        }
+        for (TransitGatewayRouteTablePropagation propagation : propagations) {
+            AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry =
+                    attachments.get(propagation.getTransitGatewayAttachmentId());
+            if (entry == null) {
                 continue;
             }
-            Vpc vpc = vpcs.get(key(region, attachment.getVpcId())).orElse(null);
+            TransitGatewayVpcAttachment attachment = entry.value();
+            Vpc vpc = AccountAwareStorageBackend.readInAccount(vpcs, vpcOwnerOf(entry),
+                    key(region, attachment.getVpcId())).orElse(null);
             if (vpc == null) {
                 continue;
             }
@@ -4661,11 +5294,21 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
-    /** Deleted attachments stay describable but hold nothing: no gateway, VPC, subnet or route table. */
+    /**
+     * Deleted and rejected attachments stay describable but hold nothing: no gateway, VPC, subnet or route table.
+     */
     private List<TransitGatewayVpcAttachment> liveVpcAttachments() {
         return transitGatewayVpcAttachments.scan(k -> true).stream()
-                .filter(attachment -> !"deleted".equals(attachment.getState()))
+                .filter(Ec2Service::holdsItsVpc)
                 .toList();
+    }
+
+    /**
+     * Whether an attachment still holds its gateway, VPC and subnets: a deleted one doesn't, nor a rejected one, which
+     * the gateway's owner turned down and which only ages out.
+     */
+    private static boolean holdsItsVpc(TransitGatewayVpcAttachment attachment) {
+        return !"deleted".equals(attachment.getState()) && !"rejected".equals(attachment.getState());
     }
 
     private TransitGatewayVpcAttachment getRequiredVpcAttachment(String region, String attachmentId) {
@@ -4677,13 +5320,31 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * "Transit Gateway VPC Attachment", the route-table operations keep the generic wording.
      */
     private TransitGatewayVpcAttachment getRequiredVpcAttachment(String region, String attachmentId, String noun) {
+        return requiredVpcAttachmentEntry(region, attachmentId, noun, null).value();
+    }
+
+    /**
+     * As {@link #getRequiredVpcAttachment(String, String, String)}, with the account that stores the attachment; also
+     * finding, when the caller's gateway {@code callersGatewayId} is given, an attachment to it of another account's
+     * VPC, which that account stores.
+     */
+    private AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> requiredVpcAttachmentEntry(
+            String region, String attachmentId, String noun, String callersGatewayId) {
         if (attachmentId == null || attachmentId.isBlank()) {
             throw new AwsException("MissingParameter",
                     "The request must contain the parameter TransitGatewayAttachmentId.", 400);
         }
         requireWellFormedAttachmentId(attachmentId);
-        return transitGatewayVpcAttachments.get(key(region, attachmentId))
-                .filter(attachment -> !"deleted".equals(attachment.getState()))
+        String storeKey = key(region, attachmentId);
+        // Read in place, as the default account's unmigrated record is written back into its account, without its old
+        // copy; another account's read mustn't move it.
+        return AccountAwareStorageBackend.readInAccount(transitGatewayVpcAttachments, callerAccountId(), storeKey)
+                .map(attachment -> new AccountAwareStorageBackend.AccountEntry<>(callerAccountId(), storeKey,
+                        attachment))
+                .or(() -> callersGatewayId == null ? Optional.empty() : entryInAnyAccount(
+                        transitGatewayVpcAttachments, callerAccountId(), storeKey,
+                        attachment -> callersGatewayId.equals(attachment.getTransitGatewayId())))
+                .filter(entry -> !"deleted".equals(entry.value().getState()))
                 .orElseThrow(() -> new AwsException("InvalidTransitGatewayAttachmentID.NotFound",
                         noun + " " + attachmentId + " was deleted or does not exist.", 400));
     }
@@ -4955,11 +5616,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         if (hostId != null && !hostId.isBlank()) {
             Host host = getRequiredAvailableHost(region, hostId);
-            if ((availabilityZone == null || availabilityZone.isBlank())
-                    && (subnetId == null || subnetId.isBlank())
-                    && (networkInterfaceId == null || networkInterfaceId.isBlank())) {
-                availabilityZone = host.getAvailabilityZone();
-            }
+            availabilityZone = launchZone(availabilityZone, subnetId, networkInterfaceId, host::getAvailabilityZone);
             if (tenancy == null || tenancy.isBlank()) {
                 tenancy = "host";
             }
@@ -4984,7 +5641,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // subnet/VPC/security-groups and can only ever back a single instance.
         NetworkInterface suppliedEni = null;
         if (networkInterfaceId != null && !networkInterfaceId.isBlank()) {
-            if (Math.max(minCount, 1) > 1) {
+            if (Math.max(minCount, 1) > 1 || Math.max(maxCount, 1) > 1) {
                 throw new AwsException("InvalidParameterCombination",
                         "Network interfaces may only be specified for a single instance.", 400);
             }
@@ -4994,7 +5651,13 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
         // Resolve subnet
         Subnet subnet = null;
-        if (subnetId != null && !subnetId.isEmpty()) {
+        String authorizedSubnetId = subnetId == null || subnetId.isEmpty()
+                ? pinnedLaunchSubnet(region, availabilityZone) : null;
+        if (authorizedSubnetId != null) {
+            // The subnet the launch's authorization took for a launch naming none, whose VPC's default group it
+            // checked (launchDefaultSecurityGroupId); gone since, the launch is refused rather than placed elsewhere.
+            subnet = requireSubnet(region, authorizedSubnetId);
+        } else if (subnetId != null && !subnetId.isEmpty()) {
             subnet = requireSubnet(region, subnetId);
             if (availabilityZone != null && !availabilityZone.isBlank()
                     && !availabilityZone.equals(subnet.getAvailabilityZone())) {
@@ -5009,15 +5672,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             // Pick the default subnet of the region's first availability zone. Storage order is
             // not the creation order, so a scan's findFirst is whichever entry the map hashes
             // first; the choice has to stay us-east-1a whatever the ids are.
-            subnet = subnets.scan(k -> true).stream()
-                    .filter(s -> s.getRegion().equals(region) && s.isDefaultForAz())
-                    .min(Comparator.comparing(Subnet::getAvailabilityZone))
-                    .orElse(null);
+            subnet = firstDefaultSubnet(subnets.scan(k -> true), region).orElse(null);
         }
 
         String vpcId = subnet != null ? subnet.getVpcId() : resolveDefaultVpcId(region);
         String az = subnet != null ? subnet.getAvailabilityZone()
-                : availabilityZone != null && !availabilityZone.isBlank() ? availabilityZone : region + "a";
+                : availabilityZone != null && !availabilityZone.isBlank() ? availabilityZone : AvailabilityZones.first(region);
         String finalSubnetId = subnet != null ? subnet.getSubnetId() : null;
 
         // Resolve security groups
@@ -5042,11 +5702,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         reservation.setReservationId(reservationId);
         reservation.setOwnerId(callerAccountId());
 
-        String effectiveInstanceType = instanceType != null ? instanceType : "t2.micro";
+        String effectiveInstanceType = instanceType != null ? instanceType : DEFAULT_INSTANCE_TYPE;
         if (hostId != null) {
             validateHostPlacement(getRequiredAvailableHost(region, hostId), az, effectiveInstanceType, tenancy);
         }
         validateArchitectureCompatibility(region, imageId, effectiveInstanceType);
+        requireGpuCapacity(effectiveInstanceType);
+        if (gpuResolver.choosesDevices(effectiveInstanceType)) {
+            // Asks the daemon what only it knows, here because nothing below may wait on Docker
+            // once the launch locks are taken.
+            gpuDeviceHolds.settle();
+        }
         int count = Math.min(maxCount, Math.max(minCount, 1));
         if (privateIpAddress != null) {
             privateIpAddress = validateRequestedPrivateIp(privateIpAddress, subnet, suppliedEni, maxCount);
@@ -5062,11 +5728,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 requested.setRegion(region);
                 requested.setCapacityReservationPlatform(capacityReservationPlatform(region, imageId));
                 requested.setInstanceType(effectiveInstanceType);
-                Placement requestedPlacement = new Placement(az);
-                if (tenancy != null && !tenancy.isBlank()) {
-                    requestedPlacement.setTenancy(tenancy);
-                }
-                requested.setPlacement(requestedPlacement);
+                requested.setPlacement(instancePlacement(region, az, tenancy, null));
                 if (target != null && !matchesCapacityReservation(requested, target)) {
                     throw new AwsException("InsufficientInstanceCapacity",
                             "The targeted Capacity Reservation has no matching available capacity.", 400);
@@ -5117,15 +5779,24 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             // Planned under the lock DeregisterImage deletes snapshots under, so a snapshot a
             // mapping names is still there when its volume is stored.
             Image image = findImageForCapture(region, imageId);
-            String rootDeviceName = image != null && image.getRootDeviceName() != null
-                    ? image.getRootDeviceName() : new Instance().getRootDeviceName();
-            List<LaunchVolume> launchVolumes = planLaunchVolumes(region, image, rootDeviceName, launchMappings);
+            String rootDeviceName = rootDeviceName(image);
+            List<LaunchVolume> launchVolumes = planLaunchVolumes(image, rootDeviceName, launchMappings,
+                    snapshotId -> snapshots.get(key(region, snapshotId)));
+            Ec2EbsEncryptionService.EbsDefaults ebsDefaults = launchEbsDefaults(region);
             if (!config.services().ec2().mock()) {
                 // A CreateImage AMI is not in the catalog, so resolve through its source. The
                 // ancestor supplies the guest runtime (systemd vs minimal, cloud-init), which a
                 // committed layer does not change; the captured file system, when there is one,
                 // then replaces the image to actually run.
-                dockerImage = amiImageResolver.resolveImage(resolveLaunchableImageId(region, imageId));
+                String launchableImageId = resolveLaunchableImageId(region, imageId);
+                dockerImage = amiImageResolver.resolveImage(launchableImageId);
+                if (!config.services().ec2().allowPrivilegedInstances()
+                        && amiImageResolver.needsPrivilegedInstance(launchableImageId)) {
+                    throw new AwsException("UnsupportedOperation", "Image " + imageId + " boots systemd or a kubelet,"
+                            + " which needs a privileged instance container; set"
+                            + " floci.services.ec2.allow-privileged-instances"
+                            + " (FLOCI_SERVICES_EC2_ALLOW_PRIVILEGED_INSTANCES) to launch it.", 400);
+                }
                 String captured = capturedImageFor(region, imageId);
                 if (captured != null) {
                     dockerImage = new ResolvedAmiImage(captured, dockerImage.guestRuntime(),
@@ -5136,6 +5807,14 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 throw dryRunOperation();
             }
             synchronized (attachmentTopologyLock(region)) {
+                if (suppliedEni != null) {
+                    // Re-fetched and re-checked here, before any launch write (including the instance
+                    // tags below): takeNetworkInterfaceForLaunch's own check ran unlocked, so a
+                    // holdNetworkInterfaceForService could have landed on this interface in between.
+                    NetworkInterface current = networkInterfaces
+                            .get(key(region, suppliedEni.getNetworkInterfaceId())).orElse(suppliedEni);
+                    requireNotTaken(current);
+                }
                 if (finalSubnetId != null) {
                     requireSubnet(region, finalSubnetId);
                 }
@@ -5145,6 +5824,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 synchronized (privateIpAllocationLock) {
                     int admitted = !config.services().ec2().enforceVcpuQuotas() || spot || "host".equals(tenancy)
                             ? count : admittedInstanceCount(region, effectiveInstanceType, minCount, capacityMaxCount);
+                    // Chosen under this lock, which every launch holds until its instances are stored,
+                    // so two launches cannot both take the same free device.
+                    List<List<String>> gpuDevices = gpuResolver.reserve(effectiveInstanceType,
+                            Math.min(Math.max(minCount, 1), admitted), admitted, gpuDeviceHolds::held);
+                    admitted = gpuDevices.size();
                     synchronized (hostLock) {
                         if (hostId != null) {
                             // Re-checked under hostLock: a ReleaseHosts or ModifyHosts may have landed
@@ -5170,12 +5854,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             inst.setCapacityReservationPreference(capacityTargetId == null ? capacityPreference : null);
                             inst.setCapacityReservationTarget(capacityTargetId);
                             inst.setCapacityReservationGroupArn(capacityGroupArn);
-                            Placement placement = new Placement(az);
-                            placement.setHostId(hostId);
-                            if (tenancy != null && !tenancy.isBlank()) {
-                                placement.setTenancy(tenancy);
-                            }
-                            inst.setPlacement(placement);
+                            inst.setPlacement(instancePlacement(region, az, tenancy, hostId));
                             inst.setSubnetId(finalSubnetId);
                             inst.setVpcId(vpcId);
                             // AWS precedence (#1984): the launch-time AssociatePublicIpAddress
@@ -5193,6 +5872,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             inst.setLaunchTime(clock.instant());
                             inst.setAmiLaunchIndex(i);
                             inst.setClientToken(clientToken);
+                            if (!gpuDevices.get(i).isEmpty()) {
+                                inst.setGpuDevices(new ArrayList<>(gpuDevices.get(i)));
+                            }
                             inst.setRegion(region);
                             inst.setUserData(userData);
                             inst.setEncodedUserData(encodedUserData);
@@ -5239,6 +5921,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             eni.setDeleteOnTermination(suppliedEni == null);
                             inst.getNetworkInterfaces().add(eni);
                             if (suppliedEni != null) {
+                                // isTaken was already re-checked under attachmentTopologyLock at the top of
+                                // this block, before the tags above were persisted.
                                 // The standalone record stays authoritative rather than being folded into the
                                 // instance: AWS defaults deleteOnTermination to false for an interface the caller
                                 // created and handed to a launch, so it outlives the instance and returns to
@@ -5266,9 +5950,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
                             inst.setRootDeviceName(rootDeviceName);
                             for (LaunchVolume planned : launchVolumes) {
-                                Volume volume = newVolume(region, az, planned.volumeType(), planned.size(),
-                                        planned.encrypted(), planned.kmsKeyId(), planned.iops(), planned.throughput(),
-                                        planned.snapshotId());
+                                Volume volume = withKeyArn(withGp3Baseline(newVolume(region, az,
+                                        planned.volumeType(), planned.size(), planned.encrypted(), planned.kmsKeyId(),
+                                        planned.iops(), planned.throughput(), planned.snapshotId(),
+                                        ebsDefaults.encryptedByDefault(), ebsDefaults::kmsKeyId)), region);
                                 volume.setState("in-use");
                                 VolumeAttachment attachment = new VolumeAttachment();
                                 attachment.setVolumeId(volume.getVolumeId());
@@ -5285,7 +5970,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                 }
                             }
 
+                            inst.setStartBlockDevices(launchVolumes.stream().map(LaunchVolume::deviceName)
+                                    .filter(device -> !isSameDevice(device, rootDeviceName)).sorted().toList());
                             storeInstance(region, inst);
+                            if (inst.getGpuDevices() != null) {
+                                gpuDeviceHolds.add(key(region, instanceId));
+                            }
                             launched.add(inst);
                             reservation.getInstances().add(inst);
                         }
@@ -5497,6 +6187,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
+    /**
+     * Refuses a launch whose GPUs cannot be given. Without a reachable daemon an ordinary instance
+     * still runs, as metadata only, but a GPU instance would then run without its GPU, so it is
+     * refused before any instance exists instead.
+     */
+    private void requireGpuCapacity(String instanceType) {
+        if (gpuResolver.requestsGpu(instanceType) && !containerManager.isDockerAvailable()) {
+            throw new AwsException("InsufficientInstanceCapacity",
+                    "Instance type " + instanceType + " needs a GPU, and no Docker daemon is reachable to "
+                            + "give its container one. Start the daemon, or launch a type without a GPU.",
+                    400);
+        }
+    }
+
     private void validateArchitectureCompatibility(String region, String imageId, String instanceType) {
         Optional<String> imageArchitecture = registeredImages.get(key(region, imageId))
                 .map(Image::getArchitecture)
@@ -5557,14 +6261,301 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     public Subnet resolveSubnetForAvailabilityZone(String region, String availabilityZone) {
         ensureDefaultResources(region);
-        return subnets.scan(k -> true).stream()
-                .filter(subnet -> region.equals(subnet.getRegion()))
-                .filter(subnet -> availabilityZone.equals(subnet.getAvailabilityZone()))
-                .sorted(Comparator.comparing(Subnet::isDefaultForAz).reversed()
-                        .thenComparing(Subnet::getSubnetId))
-                .findFirst()
+        return subnetForZone(subnets.scan(k -> true), region, availabilityZone)
                 .orElseThrow(() -> new AwsException("InvalidAvailabilityZone.NotFound",
                         "The availability zone '" + availabilityZone + "' has no subnet in this region.", 400));
+    }
+
+    /** Of {@code held}, the subnet a launch into the zone takes: the zone's default subnet, else its first by id. */
+    private static Optional<Subnet> subnetForZone(Collection<Subnet> held, String region, String availabilityZone) {
+        return held.stream()
+                .filter(subnet -> region.equals(subnet.getRegion()))
+                .filter(subnet -> availabilityZone.equals(subnet.getAvailabilityZone()))
+                .min(Comparator.comparing(Subnet::isDefaultForAz).reversed()
+                        .thenComparing(Subnet::getSubnetId));
+    }
+
+    /** Of {@code held}, the subnet a launch naming no subnet and no zone takes: the region's first zone's default. */
+    private static Optional<Subnet> firstDefaultSubnet(Collection<Subnet> held, String region) {
+        return held.stream()
+                .filter(subnet -> region.equals(subnet.getRegion()) && subnet.isDefaultForAz())
+                .min(Comparator.comparing(Subnet::getAvailabilityZone));
+    }
+
+    /**
+     * The security group a launch takes where it names none and is placed on no existing network interface
+     * ({@link #runInstances}): the {@code default} group of the VPC it is placed in ({@link #launchPlacement}). Read
+     * without creating defaults or changing what is held: a region not given its default network yet, which the launch
+     * gives it first, has the default group. Empty where the subnet or zone the launch names holds none.
+     */
+    Optional<String> launchDefaultSecurityGroupId(String region, String subnetId, String availabilityZone,
+                                                  String hostId) {
+        String account = callerAccountId();
+        return onLaunchNetwork(region, account, unseeded -> launchPlacement(region, account, subnetId,
+                availabilityZone, hostId, unseeded).flatMap(placement -> placement.seeding()
+                ? Optional.of(defaultSecurityGroupId(region, account))
+                : AccountAwareStorageBackend.readAllInAccount(securityGroups, account,
+                        key -> key.startsWith(region + "::")).stream()
+                .filter(group -> placement.vpcId().equals(group.getVpcId())
+                        && DEFAULT_SECURITY_GROUP_NAME.equals(group.getGroupName()))
+                .map(SecurityGroup::getGroupId)
+                .findFirst()));
+    }
+
+    /**
+     * Where a launch is placed: the subnet it takes, null where the region holds none for it, and that subnet's VPC
+     * and zone; {@code seeding} where the launch gives the region its default network first, which holds none of them
+     * yet.
+     */
+    record LaunchPlacement(String subnetId, String vpcId, String availabilityZone, boolean seeding) {
+    }
+
+    /**
+     * Where a launch is placed ({@link #runInstances}): in the subnet {@code subnetId} names, else in the subnet the
+     * zone it is placed in holds (the one it names, else its dedicated host's, {@link #launchZone}), else in the
+     * region's first zone's default subnet, else in the default VPC. Read without creating defaults or changing what
+     * is held: a region not given its default network yet, which the launch gives it first, is placed in that
+     * network's subnet, unless the launch names a subnet or a zone that network has none in. Empty where the subnet or
+     * zone the launch names holds none. The subnet it takes for a launch naming none is the one the launch then takes
+     * ({@link #pinnedLaunchSubnet}).
+     */
+    Optional<LaunchPlacement> launchPlacement(String region, String subnetId, String availabilityZone, String hostId) {
+        String account = callerAccountId();
+        return onLaunchNetwork(region, account,
+                unseeded -> launchPlacement(region, account, subnetId, availabilityZone, hostId, unseeded));
+    }
+
+    /** {@code read} of the account's network in the region, told whether the region is not given its defaults yet. */
+    private <T> T onLaunchNetwork(String region, String account, Function<Boolean, T> read) {
+        if (seededAccountRegions.contains(account + "::" + region)) {
+            return read.apply(false);
+        }
+        // Seeding holds this lock until the default network is whole (ensureDefaultResources), so the network is read
+        // whole or not at all.
+        synchronized (seededAccountRegions) {
+            return read.apply(!seededAccountRegions.contains(account + "::" + region));
+        }
+    }
+
+    private Optional<LaunchPlacement> launchPlacement(String region, String account, String subnetId,
+                                                      String availabilityZone, String hostId, boolean unseeded) {
+        Predicate<String> inRegion = key -> key.startsWith(region + "::");
+        boolean namesSubnet = subnetId != null && !subnetId.isEmpty();
+        String zone = launchZone(availabilityZone, subnetId, null, () -> hostId == null || hostId.isBlank() ? null
+                : AccountAwareStorageBackend.readInAccount(hosts, account, key(region, hostId))
+                        .map(Host::getAvailabilityZone).orElse(null));
+        boolean namesZone = zone != null && !zone.isBlank();
+        if (unseeded && AccountAwareStorageBackend.readAllInAccount(vpcs, account, inRegion).isEmpty()) {
+            // The launch gives the region its default network first: the default VPC, its default group and a
+            // default subnet in each modelled zone (seedDefaultResources).
+            Optional<String> seeded = Arrays.stream(MODELLED_ZONE_SUFFIXES)
+                    .filter(suffix -> namesSubnet ? subnetId.equals(defaultSubnetId(region, suffix, account))
+                            : !namesZone || zone.equals(region + suffix))
+                    .findFirst();
+            if (!namesSubnet) {
+                seeded.ifPresent(found -> pinLaunchSubnet(region, zone, defaultSubnetId(region, found, account)));
+            }
+            return seeded.map(found -> new LaunchPlacement(defaultSubnetId(region, found, account),
+                    defaultVpcId(region, account), region + found, true));
+        }
+        List<Subnet> held = AccountAwareStorageBackend.readAllInAccount(subnets, account, inRegion);
+        String pinned = namesSubnet ? subnetId : pinnedLaunchSubnet(region, zone);
+        Optional<Subnet> subnet = pinned != null
+                ? held.stream().filter(found -> pinned.equals(found.getSubnetId())).findFirst()
+                : namesZone ? subnetForZone(held, region, zone) : firstDefaultSubnet(held, region);
+        if (subnet.isEmpty() && (pinned != null || namesZone)) {
+            return Optional.empty();
+        }
+        if (!namesSubnet) {
+            subnet.ifPresent(found -> pinLaunchSubnet(region, zone, found.getSubnetId()));
+        }
+        return Optional.of(subnet.map(found -> new LaunchPlacement(found.getSubnetId(), found.getVpcId(),
+                        found.getAvailabilityZone(), false))
+                .orElseGet(() -> new LaunchPlacement(null, heldDefaultVpcId(region, account),
+                        AvailabilityZones.first(region), false)));
+    }
+
+    /**
+     * Where a launch in {@code region} places an instance: in {@code availabilityZone}, null where it is placed
+     * nowhere, of that zone's id ({@link AvailabilityZoneIds#forZoneName}), as a subnet in it reports; of
+     * {@code tenancy}, else default tenancy; on {@code hostId}, null for none.
+     */
+    static Placement instancePlacement(String region, String availabilityZone, String tenancy, String hostId) {
+        Placement placement = new Placement(availabilityZone);
+        if (availabilityZone != null) {
+            placement.setAvailabilityZoneId(AvailabilityZoneIds.forZoneName(region, availabilityZone));
+        }
+        placement.setHostId(hostId);
+        if (tenancy != null && !tenancy.isBlank()) {
+            placement.setTenancy(tenancy);
+        }
+        return placement;
+    }
+
+    /**
+     * An instance a launch of {@code instanceType} makes, as EC2 will hold it, without the id it is given when made: of
+     * that type, else the default one, EBS-optimized where {@code ebsOptimized} is true, and backed by EBS, which every
+     * Floci launch is; placed where the launch places it ({@link #instancePlacement}); of the metadata options the
+     * launch applies ({@code metadataOptions}, null for none) over the launch defaults, as {@link #runInstances} gives
+     * them.
+     */
+    static Instance launchInstance(String instanceType, Boolean ebsOptimized, Placement placement,
+                                   LaunchTemplateData.MetadataOptions metadataOptions) {
+        Instance made = new Instance();
+        made.setInstanceType(instanceType != null ? instanceType : DEFAULT_INSTANCE_TYPE);
+        made.setEbsOptimized(Boolean.TRUE.equals(ebsOptimized));
+        made.setPlacement(placement);
+        made.setMetadataOptions(LaunchTemplateData.MetadataOptions.merge(
+                LaunchTemplateData.MetadataOptions.launchDefaults(), metadataOptions));
+        return made;
+    }
+
+    /**
+     * The network interface a launch placed on no existing one makes where it is placed ({@code placement}), as EC2
+     * will hold it, without the id it is given when made: in the subnet, VPC and zone of the placement.
+     */
+    static NetworkInterface launchInterface(LaunchPlacement placement) {
+        NetworkInterface made = new NetworkInterface();
+        made.setSubnetId(placement.subnetId());
+        made.setVpcId(placement.vpcId());
+        made.setAvailabilityZone(placement.availabilityZone());
+        return made;
+    }
+
+    /**
+     * The volumes a launch of {@code imageId} applying {@code mappings} makes in {@code availabilityZone}, as EC2 will
+     * hold them, without the ids they are given when made ({@link #planLaunchVolumes}): each encrypted where its
+     * mapping or its snapshot is, or the region encrypts new volumes by default. Read without changing what is held.
+     * None where the image's or the launch's mappings refuse the launch, which then makes none. The launch then makes
+     * its volumes with the region's EBS defaults read here ({@link #launchEbsDefaults}), whatever they become between.
+     */
+    List<Volume> launchVolumes(String region, String imageId, List<LaunchTemplateData.BlockDeviceMapping> mappings,
+                               String availabilityZone) {
+        return launchVolumes(region, imageId, mappings, availabilityZone, null);
+    }
+
+    /**
+     * Of the volumes {@link #launchVolumes(String, String, List, String)} gives, those of the devices {@code devices}
+     * maps, "xvdf" for its "/dev/xvdf" included; every one for null: the volumes a fleet's override defines, beside its
+     * image's and its template's.
+     */
+    List<Volume> launchVolumes(String region, String imageId, List<LaunchTemplateData.BlockDeviceMapping> mappings,
+                               String availabilityZone, List<LaunchTemplateData.BlockDeviceMapping> devices) {
+        return plannedVolumes(region, imageId, mappings, availabilityZone, device -> devices == null
+                || devices.stream().anyMatch(mapping -> isSameDevice(mapping.getDeviceName(), device)));
+    }
+
+    /**
+     * Of the volumes {@link #launchVolumes(String, String, List, String)} gives, those of the devices {@code devices}
+     * does not map, "xvdf" for its "/dev/xvdf" included: the volumes a fleet's launch takes from its image and its
+     * template, beside those its override defines.
+     */
+    List<Volume> launchVolumesBeside(String region, String imageId,
+                                     List<LaunchTemplateData.BlockDeviceMapping> mappings, String availabilityZone,
+                                     List<LaunchTemplateData.BlockDeviceMapping> devices) {
+        return plannedVolumes(region, imageId, mappings, availabilityZone, device -> devices.stream()
+                .noneMatch(mapping -> isSameDevice(mapping.getDeviceName(), device)));
+    }
+
+    /**
+     * Of the volumes {@link #launchVolumes(String, String, List, String)} gives, those of each device {@code device}
+     * accepts.
+     */
+    private List<Volume> plannedVolumes(String region, String imageId,
+                                        List<LaunchTemplateData.BlockDeviceMapping> mappings, String availabilityZone,
+                                        Predicate<String> device) {
+        String account = callerAccountId();
+        Image image = imageId == null || imageId.isBlank() ? null
+                : AccountAwareStorageBackend.readInAccount(registeredImages, account, key(region, imageId))
+                .or(() -> imageCatalog.findByIdOrAlias(imageId).map(Ec2ImageCatalog.CatalogImage::toImage))
+                .orElse(null);
+        Ec2EbsEncryptionService.EbsDefaults pinned = launchSelections(selections ->
+                selections.pinnedEbsDefaults(account, region));
+        Ec2EbsEncryptionService.EbsDefaults defaults = pinned != null ? pinned : ebsEncryptionService == null
+                ? Ec2EbsEncryptionService.STARTING_DEFAULTS : ebsEncryptionService.heldEbsDefaults(account, region);
+        launchSelections(selections -> {
+            selections.pinEbsDefaults(account, region, defaults);
+            return null;
+        });
+        List<LaunchVolume> planned;
+        try {
+            planned = planLaunchVolumes(image, rootDeviceName(image), mappings, snapshotId ->
+                    AccountAwareStorageBackend.readInAccount(snapshots, account, key(region, snapshotId)));
+        } catch (AwsException expected) {
+            // The launch refuses the same image and mappings itself, so it makes no volume to check.
+            return List.of();
+        }
+        return planned.stream().filter(volume -> device.test(volume.deviceName())).map(volume -> {
+            Volume made = newVolume(region, availabilityZone, volume.volumeType(), volume.size(), volume.encrypted(),
+                    volume.kmsKeyId(), volume.iops(), volume.throughput(), volume.snapshotId(),
+                    defaults.encryptedByDefault(), defaults::kmsKeyId);
+            made.setVolumeId(null);
+            return made;
+        }).toList();
+    }
+
+    /**
+     * The EBS defaults the volumes a launch makes take: those its authorization read for them
+     * ({@link #launchVolumes}), else the region's.
+     */
+    private Ec2EbsEncryptionService.EbsDefaults launchEbsDefaults(String region) {
+        Ec2EbsEncryptionService.EbsDefaults pinned = launchSelections(selections ->
+                selections.pinnedEbsDefaults(callerAccountId(), region));
+        return pinned != null ? pinned
+                : new Ec2EbsEncryptionService.EbsDefaults(ebsEncryptionByDefault(region), ebsDefaultKmsKeyId(region));
+    }
+
+    /**
+     * The subnet of the network interface {@code networkInterfaceId} a launch is placed on, as the launch reads it
+     * ({@link #requireStandaloneNetworkInterface}), read without changing what is held; empty where the caller holds
+     * none under it.
+     */
+    Optional<String> heldInterfaceSubnetId(String region, String networkInterfaceId) {
+        return AccountAwareStorageBackend.readInAccount(networkInterfaces, callerAccountId(),
+                key(region, networkInterfaceId)).map(NetworkInterface::getSubnetId);
+    }
+
+    /** The device an instance of {@code image} boots from: the image's root device, else the default one. */
+    private static String rootDeviceName(Image image) {
+        return image != null && image.getRootDeviceName() != null
+                ? image.getRootDeviceName() : new Instance().getRootDeviceName();
+    }
+
+    /**
+     * The zone a launch is placed in: the one it names, else, placed on a dedicated host and naming no subnet and no
+     * existing network interface, the host's ({@code hostZone}, null for none).
+     */
+    private static String launchZone(String availabilityZone, String subnetId, String networkInterfaceId,
+                                     Supplier<String> hostZone) {
+        if ((availabilityZone == null || availabilityZone.isBlank()) && (subnetId == null || subnetId.isBlank())
+                && (networkInterfaceId == null || networkInterfaceId.isBlank())) {
+            String host = hostZone.get();
+            return host != null ? host : availabilityZone;
+        }
+        return availabilityZone;
+    }
+
+    /** Records, for the rest of the request, the subnet a launch naming none placed in {@code zone} takes. */
+    private void pinLaunchSubnet(String region, String zone, String subnetId) {
+        launchSelections(selections -> {
+            selections.pinSubnet(callerAccountId(), region, zone, subnetId);
+            return null;
+        });
+    }
+
+    /** The subnet {@link #pinLaunchSubnet} recorded for a launch naming none placed in {@code zone}, or null. */
+    private String pinnedLaunchSubnet(String region, String zone) {
+        return launchSelections(selections -> selections.pinnedSubnet(callerAccountId(), region, zone));
+    }
+
+    /** {@code use} of what the request has pinned for its launch, null outside a request. */
+    private <T> T launchSelections(Function<Ec2LaunchTemplateSelections, T> use) {
+        try {
+            return launchTemplateSelections == null ? null : use.apply(launchTemplateSelections.get());
+        } catch (ContextNotActiveException expected) {
+            LOG.debug("No active request context for launch selections");
+            return null;
+        }
     }
 
     /**
@@ -5903,6 +6894,73 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
+    /**
+     * Runs a RunInstances call holding its {@code clientToken}, so two calls with one token cannot both miss the
+     * other's launch. Only the RunInstances API takes this path: Fleet and Auto Scaling launches pass their own
+     * token to {@link #runInstances} for every instance they start.
+     */
+    public <T> T withRunInstancesClientToken(String region, String clientToken, Supplier<T> call) {
+        return withClientTokenLock(runInstancesClientTokenLocks, region, clientToken, call);
+    }
+
+    /**
+     * Where a RunInstances {@code clientToken} applies. The EC2 idempotency guide makes the token zonal when the
+     * call sets the Availability Zone, through its subnet or {@code Placement}, and regional otherwise, so the
+     * same token launches once in each zone. A subnet that no longer exists scopes by its ID.
+     */
+    public String runInstancesTokenScope(String region, String subnetId, String availabilityZone) {
+        if (isSet(subnetId)) {
+            return subnets.get(key(region, subnetId)).map(Subnet::getAvailabilityZone).orElse(subnetId);
+        }
+        return isSet(availabilityZone) ? availabilityZone : "";
+    }
+
+    /**
+     * The reservation an earlier RunInstances call with {@code clientToken} launched in {@code scope}, with its
+     * instances as they are now, or empty when the token is unset or unused there. {@code request} is the call as
+     * sent; the same token with another request fails with IdempotentParameterMismatch.
+     */
+    public Optional<Reservation> replayRunInstances(String region, String clientToken, String scope,
+                                                    List<String> request) {
+        if (!isSet(clientToken)) {
+            return Optional.empty();
+        }
+        List<Instance> launched = instances.scan(k -> k.startsWith(region + "::"));
+        Optional<Instance> first = Ec2ClientTokens.replay(clientToken,
+                () -> launched.stream().filter(instance -> instance.getRunInstancesRequest() != null
+                        && scope.equals(instance.getRunInstancesRequest().getFirst())),
+                Instance::getClientToken,
+                instance -> request.equals(runInstancesRequestOf(instance)),
+                "Arguments on this idempotent request are inconsistent with arguments used in previous request(s).");
+        return first.map(instance -> groupIntoReservations(launched.stream()
+                .filter(other -> instance.getReservationId().equals(other.getReservationId()))
+                .sorted(Comparator.comparingInt(Instance::getAmiLaunchIndex))
+                .toList()).getFirst());
+    }
+
+    /**
+     * Records on each instance of {@code reservation} the RunInstances {@code request}, as sent, and the
+     * {@code scope} of its token, which a retry with the token must repeat.
+     */
+    public void recordRunInstancesRequest(String region, Reservation reservation, String scope,
+                                          List<String> request) {
+        List<String> recorded = new ArrayList<>();
+        recorded.add(scope);
+        recorded.addAll(request);
+        for (Instance launched : reservation.getInstances()) {
+            launched.setRunInstancesRequest(new ArrayList<>(recorded));
+            instances.get(key(region, launched.getInstanceId())).ifPresent(stored -> {
+                stored.setRunInstancesRequest(new ArrayList<>(recorded));
+                storeInstance(region, stored);
+            });
+        }
+    }
+
+    private static List<String> runInstancesRequestOf(Instance instance) {
+        List<String> recorded = instance.getRunInstancesRequest();
+        return recorded.subList(1, recorded.size());
+    }
+
     public List<Reservation> describeInstances(String region, List<String> instanceIds, Map<String, List<String>> filters) {
         return describeInstances(region, instanceIds, filterList(filters));
     }
@@ -5926,6 +6984,148 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private static final int DESCRIBE_INSTANCES_MAX_MAX_RESULTS = 1000;
 
     /**
+     * The filter names the DescribeInstances API reference lists, plus {@code tag-value}, which it leaves out and AWS
+     * takes (the CLI reference's describe-instances examples filter on it); {@code tag:<key>} rides on tag-key.
+     */
+    private static final Set<String> DESCRIBE_INSTANCES_FILTER_NAMES = Set.of(
+            "affinity",
+            "architecture",
+            "availability-zone",
+            "availability-zone-id",
+            "block-device-mapping.attach-time",
+            "block-device-mapping.delete-on-termination",
+            "block-device-mapping.device-name",
+            "block-device-mapping.status",
+            "block-device-mapping.volume-id",
+            "boot-mode",
+            "capacity-reservation-id",
+            "capacity-reservation-specification.capacity-reservation-preference",
+            "capacity-reservation-specification.capacity-reservation-target.capacity-reservation-id",
+            "capacity-reservation-specification.capacity-reservation-target.capacity-reservation-resource-group-arn",
+            "client-token",
+            "current-instance-boot-mode",
+            "dns-name",
+            "ebs-optimized",
+            "ena-support",
+            "enclave-options.enabled",
+            "hibernation-options.configured",
+            "host-id",
+            "hypervisor",
+            "iam-instance-profile.arn",
+            "iam-instance-profile.id",
+            "image-id",
+            "instance-id",
+            "instance-lifecycle",
+            "instance-state-code",
+            "instance-state-name",
+            "instance-type",
+            "instance.group-id",
+            "instance.group-name",
+            "ip-address",
+            "ipv6-address",
+            "kernel-id",
+            "key-name",
+            "launch-index",
+            "launch-time",
+            "maintenance-options.auto-recovery",
+            "metadata-options.http-endpoint",
+            "metadata-options.http-protocol-ipv4",
+            "metadata-options.http-protocol-ipv6",
+            "metadata-options.http-put-response-hop-limit",
+            "metadata-options.http-tokens",
+            "metadata-options.instance-metadata-tags",
+            "metadata-options.state",
+            "monitoring-state",
+            "network-interface.addresses.association.allocation-id",
+            "network-interface.addresses.association.association-id",
+            "network-interface.addresses.association.carrier-ip",
+            "network-interface.addresses.association.customer-owned-ip",
+            "network-interface.addresses.association.ip-owner-id",
+            "network-interface.addresses.association.public-dns-name",
+            "network-interface.addresses.association.public-ip",
+            "network-interface.addresses.primary",
+            "network-interface.addresses.private-dns-name",
+            "network-interface.addresses.private-ip-address",
+            "network-interface.association.allocation-id",
+            "network-interface.association.association-id",
+            "network-interface.association.carrier-ip",
+            "network-interface.association.customer-owned-ip",
+            "network-interface.association.ip-owner-id",
+            "network-interface.association.public-dns-name",
+            "network-interface.association.public-ip",
+            "network-interface.attachment.attach-time",
+            "network-interface.attachment.attachment-id",
+            "network-interface.attachment.delete-on-termination",
+            "network-interface.attachment.device-index",
+            "network-interface.attachment.instance-id",
+            "network-interface.attachment.instance-owner-id",
+            "network-interface.attachment.network-card-index",
+            "network-interface.attachment.status",
+            "network-interface.availability-zone",
+            "network-interface.deny-all-igw-traffic",
+            "network-interface.description",
+            "network-interface.group-id",
+            "network-interface.group-name",
+            "network-interface.ipv4-prefixes.ipv4-prefix",
+            "network-interface.ipv6-address",
+            "network-interface.ipv6-addresses.ipv6-address",
+            "network-interface.ipv6-addresses.is-primary-ipv6",
+            "network-interface.ipv6-native",
+            "network-interface.ipv6-prefixes.ipv6-prefix",
+            "network-interface.mac-address",
+            "network-interface.network-interface-id",
+            "network-interface.operator.managed",
+            "network-interface.operator.principal",
+            "network-interface.outpost-arn",
+            "network-interface.owner-id",
+            "network-interface.private-dns-name",
+            "network-interface.private-ip-address",
+            "network-interface.public-dns-name",
+            "network-interface.requester-id",
+            "network-interface.requester-managed",
+            "network-interface.status",
+            "network-interface.source-dest-check",
+            "network-interface.subnet-id",
+            "network-interface.tag-key",
+            "network-interface.tag-value",
+            "network-interface.vpc-id",
+            "network-performance-options.bandwidth-weighting",
+            "operator.managed",
+            "operator.principal",
+            "outpost-arn",
+            "owner-id",
+            "placement-group-name",
+            "placement-partition-number",
+            "platform",
+            "platform-details",
+            "private-dns-name",
+            "private-dns-name-options.enable-resource-name-dns-a-record",
+            "private-dns-name-options.enable-resource-name-dns-aaaa-record",
+            "private-dns-name-options.hostname-type",
+            "private-ip-address",
+            "product-code",
+            "product-code.type",
+            "ramdisk-id",
+            "reason",
+            "requester-id",
+            "reservation-id",
+            "root-device-name",
+            "root-device-type",
+            "source-dest-check",
+            "spot-instance-request-id",
+            "state-reason-code",
+            "state-reason-message",
+            "subnet-id",
+            "tag-key",
+            "tag-value",
+            "tenancy",
+            "tpm-support",
+            "usage-operation",
+            "usage-operation-update-time",
+            "virtualization-type",
+            "vpc-id");
+
+    /**
      * The paginated form. {@code MaxResults} counts instances, and a reservation whose instances span a page
      * boundary is returned on both pages with the same reservation ID. {@code MaxResults} cannot be combined
      * with instance IDs, and AWS refuses a value below 5.
@@ -5933,12 +7133,14 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     PaginatedResult<Reservation> describeInstances(String region, List<String> instanceIds,
                                                    List<Map.Entry<String, List<String>>> filters,
                                                    boolean includeManaged, Integer maxResults, String nextToken) {
-        if (maxResults == null && nextToken == null) {
-            return new PaginatedResult<>(describeInstances(region, instanceIds, filters, includeManaged), null);
-        }
         if (maxResults != null && !instanceIds.isEmpty()) {
             throw new AwsException("InvalidParameterCombination",
                     "The parameter instancesSet cannot be used with the parameter maxResults", 400);
+        }
+        // AWS refuses an unknown filter name before it looks at the page size.
+        requireSupportedFilters(filterNames(filters), DESCRIBE_INSTANCES_FILTER_NAMES);
+        if (maxResults == null && nextToken == null) {
+            return new PaginatedResult<>(describeInstances(region, instanceIds, filters, includeManaged), null);
         }
         if (maxResults != null && maxResults < DESCRIBE_INSTANCES_MIN_MAX_RESULTS) {
             throw new AwsException("InvalidParameterValue", "Value ( " + maxResults
@@ -6284,8 +7486,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     public List<Map<String, String>> terminateInstances(String region, List<String> instanceIds, boolean dryRun) {
         ensureDefaultResources(region);
+        // AWS fails the whole request on one bad id and terminates none, so resolve every id
+        // before touching any: a mid-batch throw would leave earlier instances terminated.
+        instanceIds.forEach(id -> requireEc2ManagedInstance(region, id, "terminated"));
         if (dryRun) {
-            instanceIds.forEach(id -> requireEc2ManagedInstance(region, id, "terminated"));
             throw dryRunOperation();
         }
         List<Map<String, String>> result = new ArrayList<>();
@@ -6386,6 +7590,36 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                         inst.getDockerContainerId(), e.getMessage());
             }
         }
+        if (shuttingDown.get() && volumeBlockDeviceManager != null) {
+            reportAttachedVolumesForShutdown();
+        }
+    }
+
+    /**
+     * Tells the volume manager, which tears down after this, which container each attached volume's instance runs in,
+     * so it keeps the loop devices of those still running. A cluster's own node is left out unless EKS keeps its
+     * clusters running on shutdown: EKS removes it only after this teardown, so it still runs here, but it does not
+     * outlive the shutdown, and its loop devices are released with the rest. An inventory that fails, such as a node's
+     * attachments changing while it is read, is not reported: the manager then keeps every loop device rather than
+     * release ones still in use.
+     */
+    private void reportAttachedVolumesForShutdown() {
+        boolean clustersKeepRunning = config.services().eks().keepRunningOnShutdown();
+        Map<String, String> volumeContainers = new HashMap<>();
+        try {
+            for (BlockDeviceAttachment attachment : blockDeviceAttachments()) {
+                Instance inst = attachment.instance();
+                if (inst.getDockerContainerId() == null || (inst.isClusterNodeCopy() && !clustersKeepRunning)) {
+                    continue;
+                }
+                volumeContainers.put(attachment.volume().getVolumeId(), inst.getDockerContainerId());
+            }
+        } catch (RuntimeException e) {
+            LOG.warnv("Could not list the attached EC2 volumes on shutdown, so every loop device is kept: {0}",
+                    e.toString());
+            return;
+        }
+        volumeBlockDeviceManager.attachedAtShutdown(volumeContainers);
     }
 
     /** Whether {@code principal} manages the instance, as its operator says. */
@@ -6543,13 +7777,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 if ("stopped".equals(prev.getName()) || "stopping".equals(prev.getName())) {
                     String prevReasonCode = inst.getStateReasonCode();
                     String prevReasonMessage = inst.getStateReasonMessage();
+                    List<String> prevStartDevices = inst.getStartBlockDevices();
                     inst.setState(InstanceState.pending());
                     inst.setStateReasonCode(null);
                     inst.setStateReasonMessage(null);
+                    inst.setStartBlockDevices(nonRootDevices(inst, instanceVolumeAttachments(List.of(inst))
+                            .getOrDefault(inst.getInstanceId(), List.of())));
                     try {
                         instances.put(key(region, id), inst);
                         acquireCapacity(region, List.of(inst));
                     } catch (RuntimeException failure) {
+                        inst.setStartBlockDevices(prevStartDevices);
                         inst.setState(prev);
                         inst.setStateReasonCode(prevReasonCode);
                         inst.setStateReasonMessage(prevReasonMessage);
@@ -6694,6 +7932,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     || !"terminated".equals(inst.getState().getName())
                     || inst.getTerminatedAt() <= 0
                     || inst.getTerminatedAt() >= cutoff) {
+                continue;
+            }
+            // The record is all that says its devices are taken, so it stays until the container
+            // that has them is gone.
+            if (gpuDeviceHolds.keepsRecord(inst)) {
                 continue;
             }
             // A record that cannot be removed must not keep the others from expiring, so every
@@ -6982,13 +8225,53 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     private Instance getRequiredAssociatedInstance(String region, String associationId) {
         for (Instance inst : instances.scan(k -> true)) {
-            if (region.equals(inst.getRegion()) && inst.getIamInstanceProfileArn() != null
-                    && associationId.equals(iamInstanceProfileAssociationId(inst.getInstanceId()))) {
+            if (associatedBy(inst, region, associationId)) {
                 return inst;
             }
         }
         throw new AwsException("InvalidAssociationID.NotFound",
                 "An invalid association-id of '" + associationId + "' was given", 400);
+    }
+
+    /**
+     * The ARN of the instance the IAM instance profile association {@code associationId} links, held in the caller's
+     * account and Region, a pre-multi-account instance the default account's, read in place without changing it;
+     * empty for an association it does not hold.
+     */
+    Optional<String> iamInstanceProfileAssociationInstanceArn(String region, String associationId) {
+        if (associationId == null || associationId.isBlank()) {
+            return Optional.empty();
+        }
+        String account = callerAccountId();
+        return AccountAwareStorageBackend.readAllInAccount(instances, account, k -> true).stream()
+                .filter(inst -> associatedBy(inst, region, associationId)).findFirst()
+                .map(inst -> AwsArnUtils.Arn.of("ec2", region, account, "instance/" + inst.getInstanceId()).toString());
+    }
+
+    /**
+     * The ARN of the subnet the network ACL association {@code associationId} links, held in the caller's account and
+     * Region, a pre-multi-account network ACL the default account's, read in place without changing it; empty for an
+     * association it does not hold.
+     */
+    Optional<String> networkAclAssociationSubnetArn(String region, String associationId) {
+        if (associationId == null || associationId.isBlank()) {
+            return Optional.empty();
+        }
+        String account = callerAccountId();
+        return AccountAwareStorageBackend.readAllInAccount(networkAcls, account, k -> true).stream()
+                .filter(acl -> region.equals(acl.getRegion()))
+                .flatMap(acl -> acl.getAssociations().stream())
+                .filter(association -> associationId.equals(association.getNetworkAclAssociationId())
+                        && association.getSubnetId() != null)
+                .findFirst()
+                .map(association -> AwsArnUtils.Arn.of("ec2", region, account, "subnet/" + association.getSubnetId())
+                        .toString());
+    }
+
+    /** Whether {@code inst}, of {@code region}, holds a profile through the association {@code associationId}. */
+    private static boolean associatedBy(Instance inst, String region, String associationId) {
+        return region.equals(inst.getRegion()) && inst.getIamInstanceProfileArn() != null
+                && associationId.equals(iamInstanceProfileAssociationId(inst.getInstanceId()));
     }
 
     private IamInstanceProfileAssociation association(Instance inst, String profileArn, String state) {
@@ -7065,6 +8348,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // basic attribute modifications
         switch (attribute) {
             case "instanceType" -> {
+                gpuResolver.validateTypeChange(inst.getInstanceId(), inst.getInstanceType(), value);
                 inst.setInstanceType(value);
                 // A resize onto a burstable type acquires that family's default. A resize away
                 // from one changes nothing, because AWS keeps reporting the unlimited option of
@@ -7350,6 +8634,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         if (source == null) {
             return null;
         }
+        Instance copy = copiedRecord(source);
+        String tagRegion = region != null && !region.isBlank() ? region : source.getRegion();
+        List<Tag> effectiveTags = getTagsForAccount(accountId, tagRegion, source.getInstanceId(), source.getTags());
+        copy.setTags(effectiveTags != null ? new ArrayList<>(effectiveTags) : new ArrayList<>());
+        return copy;
+    }
+
+    /** A copy of a cluster node's record, its interfaces copied too, with the tags it holds itself. */
+    private static Instance copiedRecord(Instance source) {
         Instance copy = new Instance();
         copy.setInstanceId(source.getInstanceId());
         copy.setImageId(source.getImageId());
@@ -7374,6 +8667,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         copy.setLaunchTime(source.getLaunchTime());
         copy.setAmiLaunchIndex(source.getAmiLaunchIndex());
         copy.setClientToken(source.getClientToken());
+        copy.setRunInstancesRequest(source.getRunInstancesRequest());
         copy.setReservationId(source.getReservationId());
         copy.setMonitoring(source.getMonitoring());
         copy.setSourceDestCheck(source.isSourceDestCheck());
@@ -7409,16 +8703,23 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             }
             copy.setNetworkInterfaces(interfaces);
         }
-        String tagRegion = region != null && !region.isBlank() ? region : source.getRegion();
-        List<Tag> effectiveTags = getTagsForAccount(accountId, tagRegion, source.getInstanceId(), source.getTags());
-        copy.setTags(effectiveTags != null ? new ArrayList<>(effectiveTags) : new ArrayList<>());
+        copy.setTags(source.getTags() != null ? new ArrayList<>(source.getTags()) : new ArrayList<>());
         return copy;
     }
 
     private Optional<Instance> findExternalInstance(String accountId, String region, String instanceId) {
+        return clusterInstance(accountId, region, instanceId)
+                .map(inst -> copyExternalInstance(accountId, region, inst));
+    }
+
+    /**
+     * The instance a cluster EC2 answers for holds under {@code instanceId}, as its cluster records it: without the
+     * tags {@link #copyExternalInstance} reads for it, whose lookup moves tags stored before they were regional, so
+     * that a read of it leaves what EC2 holds as it is.
+     */
+    private Optional<Instance> clusterInstance(String accountId, String region, String instanceId) {
         if (testClusterNodeInstanceProvider != null) {
-            return testClusterNodeInstanceProvider.findInstance(accountId, region, instanceId)
-                    .map(inst -> copyExternalInstance(accountId, region, inst));
+            return testClusterNodeInstanceProvider.findInstance(accountId, region, instanceId);
         }
         if (clusterNodeInstanceProviders == null || clusterNodeInstanceProviders.isUnsatisfied()) {
             return Optional.empty();
@@ -7426,7 +8727,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         for (ClusterNodeInstanceProvider provider : clusterNodeInstanceProviders) {
             Optional<Instance> inst = provider.findInstance(accountId, region, instanceId);
             if (inst.isPresent()) {
-                return inst.map(i -> copyExternalInstance(accountId, region, i));
+                return inst;
             }
         }
         return Optional.empty();
@@ -7504,8 +8805,28 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         if (served.isEmpty()) {
             return stored;
         }
-        Instance node = served.get();
-        Instance current = copyExternalInstance(accountId, region, stored);
+        return withNode(copyExternalInstance(accountId, region, stored), served.get());
+    }
+
+    /**
+     * As {@link #withCurrentClusterNode}, for IAM, which reads what EC2 holds without changing it: the copy and the
+     * node its cluster serves now are read without the tag lookup that moves tags stored before they were regional,
+     * and the node's own record is left as its cluster keeps it.
+     */
+    private Instance heldInstance(String accountId, String region, Instance stored) {
+        if (!stored.isClusterNodeCopy()) {
+            return stored;
+        }
+        return clusterInstance(accountId, region, stored.getInstanceId())
+                .map(node -> withNode(copiedRecord(stored), copiedRecord(node)))
+                .orElse(stored);
+    }
+
+    /**
+     * {@code current}, a copy of EC2's record of a cluster node, with the node's network as {@code node}, a copy of
+     * what its cluster serves now, gives it; the interfaces of {@code node} take the changes EC2 made to the copy's.
+     */
+    private static Instance withNode(Instance current, Instance node) {
         current.setState(node.getState());
         current.setPrivateIpAddress(node.getPrivateIpAddress());
         current.setPrivateDnsName(node.getPrivateDnsName());
@@ -8035,6 +9356,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         // A router holds an endpoint on the network, which Docker would refuse to remove.
         removePeeringRoutersOf(callerAccountId(), region, vpcId);
+        removeTransitGatewayRoutersOf(callerAccountId(), region, vpcId);
         if (vpcNetworkManager != null) {
             vpcNetworkManager.deleteVpcNetwork(callerAccountId(), region, vpcId);
         }
@@ -8819,12 +10141,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             return List.of();
         }
         String region = endpoint.getRegion();
+        // Read in place, as IAM's reads of the interface a request names reach here and must leave the store as it is.
+        String account = callerAccountId();
         List<NetworkInterface> result = new ArrayList<>();
         List<EndpointSubnetInterface> subnetInterfaces = new ArrayList<>();
         List<NetworkInterface> fallbackInterfaces = new ArrayList<>();
         Set<Long> usedAddresses = new HashSet<>();
         for (String subnetId : endpoint.getSubnetIds()) {
-            Subnet subnet = subnets.get(key(region, subnetId)).orElse(null);
+            Subnet subnet = AccountAwareStorageBackend.readInAccount(subnets, account, key(region, subnetId))
+                    .orElse(null);
             if (subnet == null) {
                 continue;
             }
@@ -8851,7 +10176,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             for (String securityGroupId : endpoint.getSecurityGroupIds()) {
                 GroupIdentifier group = new GroupIdentifier();
                 group.setGroupId(securityGroupId);
-                securityGroups.get(key(region, securityGroupId))
+                AccountAwareStorageBackend.readInAccount(securityGroups, account, key(region, securityGroupId))
                         .ifPresent(sg -> group.setGroupName(sg.getGroupName()));
                 ni.getGroups().add(group);
             }
@@ -9175,14 +10500,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     private String resolveSubnetZoneName(String region, String availabilityZone, String availabilityZoneId) {
         if (!isSet(availabilityZoneId)) {
-            String zoneName = isSet(availabilityZone) ? availabilityZone : region + "a";
+            String zoneName = isSet(availabilityZone) ? availabilityZone : AvailabilityZones.first(region);
             if (!isModelledAvailabilityZone(region, zoneName)) {
                 throw new AwsException("InvalidParameterValue",
                         "Value (" + zoneName + ") for parameter availabilityZone is invalid. Subnets can "
                                 + "currently only be created in the following availability zones: "
-                                + Arrays.stream(MODELLED_ZONE_SUFFIXES)
-                                        .map(suffix -> region + suffix)
-                                        .collect(Collectors.joining(", ")) + ".", 400);
+                                + String.join(", ", modelledAvailabilityZones(region)) + ".", 400);
             }
             return zoneName;
         }
@@ -9204,7 +10527,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private static String zoneNameForZoneId(String region, String availabilityZoneId) {
         int index = AvailabilityZoneIds.indexOf(region, availabilityZoneId);
         if (index >= 1 && index <= MODELLED_ZONE_SUFFIXES.length) {
-            return region + MODELLED_ZONE_SUFFIXES[index - 1];
+            return AvailabilityZones.name(region, index);
         }
         throw new AwsException("InvalidParameterValue",
                 "Invalid availability zone ID: '" + availabilityZoneId + "'. This region publishes "
@@ -9618,7 +10941,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     public Optional<SecurityGroup> defaultSecurityGroupOf(String region, String vpcId) {
         return getSecurityGroupsForVpc(region, vpcId, List.of()).stream()
-                .filter(sg -> "default".equals(sg.getGroupName()))
+                .filter(sg -> DEFAULT_SECURITY_GROUP_NAME.equals(sg.getGroupName()))
                 .findFirst();
     }
 
@@ -9723,9 +11046,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             synchronized (lockFor(key(region, groupId))) {
                 SecurityGroup sg = getRequiredSecurityGroup(region, groupId);
                 requireKnownPrefixLists(region, permissions);
+                requireNoDuplicateCidrRules(sg.getIpPermissions(), permissions);
                 if (dryRun) {
                     throw dryRunOperation();
                 }
+                canonicalizeCidrs(permissions);
                 requireSecurityGroupRuleQuota(region, sg.getIpPermissions(), permissions);
                 List<IpPermission> next = new ArrayList<>(sg.getIpPermissions());
                 for (IpPermission perm : permissions) {
@@ -9757,9 +11082,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             synchronized (lockFor(key(region, groupId))) {
                 SecurityGroup sg = getRequiredSecurityGroup(region, groupId);
                 requireKnownPrefixLists(region, permissions);
+                requireNoDuplicateCidrRules(sg.getIpPermissionsEgress(), permissions);
                 if (dryRun) {
                     throw dryRunOperation();
                 }
+                canonicalizeCidrs(permissions);
                 requireSecurityGroupRuleQuota(region, sg.getIpPermissionsEgress(), permissions);
                 List<IpPermission> next = new ArrayList<>(sg.getIpPermissionsEgress());
                 for (IpPermission perm : permissions) {
@@ -9929,6 +11256,94 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
     }
 
+    /**
+     * Rewrites every CIDR source in place to the form AWS stores ({@code 100.68.0.18/18} becomes
+     * {@code 100.68.0.0/18}), so the stored permission and the flattened rule carry the same
+     * spelling. Call it only once the request is certain to be written, as it edits the caller's
+     * permissions.
+     */
+    private static void canonicalizeCidrs(List<IpPermission> permissions) {
+        for (IpPermission perm : permissions) {
+            if (perm.getIpRanges() != null) {
+                for (IpRange range : perm.getIpRanges()) {
+                    range.setCidrIp(CidrCanonicalizer.canonicalOrSelf(range.getCidrIp()));
+                }
+            }
+            if (perm.getIpv6Ranges() != null) {
+                for (Ipv6Range range : perm.getIpv6Ranges()) {
+                    range.setCidrIpv6(CidrCanonicalizer.canonicalOrSelf(range.getCidrIpv6()));
+                }
+            }
+        }
+    }
+
+    /**
+     * Rejects a CIDR that does not parse, then a CIDR rule the request names twice, then one the group
+     * already carries in this direction, before anything is written: createRules persists rule
+     * records as it goes, so a throw mid-loop would leave a partial write. Rules are keyed by
+     * canonical block, so two spellings of one block collide as they do on AWS, whichever spelling
+     * a rule stored before canonicalisation was written in. A rule named twice in one request is
+     * InvalidParameterValue "The same permission must not appear multiple times"; only a rule the
+     * group already has is InvalidPermission.Duplicate. Group and prefix-list sources are not
+     * checked. Leaves the request unchanged.
+     */
+    private static void requireNoDuplicateCidrRules(List<IpPermission> existing, List<IpPermission> requested) {
+        for (IpPermission perm : requested) {
+            for (String cidr : cidrSources(perm)) {
+                if (CidrCanonicalizer.canonicalize(cidr).isEmpty()) {
+                    throw new AwsException("InvalidParameterValue",
+                            "CIDR block " + cidr + " is malformed", 400);
+                }
+            }
+        }
+        Set<String> seen = new HashSet<>();
+        for (IpPermission perm : existing) {
+            for (String cidr : cidrSources(perm)) {
+                seen.add(cidrRuleKey(perm, cidr));
+            }
+        }
+        Set<String> named = new HashSet<>();
+        AwsException alreadyThere = null;
+        for (IpPermission perm : requested) {
+            for (String cidr : cidrSources(perm)) {
+                String key = cidrRuleKey(perm, cidr);
+                if (!named.add(key)) {
+                    throw new AwsException("InvalidParameterValue",
+                            "The same permission must not appear multiple times", 400);
+                }
+                if (alreadyThere == null && seen.contains(key)) {
+                    // AWS names an all-traffic rule "ALL" and gives it no ports.
+                    String protocol = String.valueOf(SecurityGroupPolicy.normalizeProtocol(perm.getIpProtocol()));
+                    boolean all = "-1".equals(protocol);
+                    alreadyThere = new AwsException("InvalidPermission.Duplicate",
+                            "the specified rule \"peer: " + CidrCanonicalizer.canonicalOrSelf(cidr) + ", "
+                                    + (all ? "ALL" : protocol.toUpperCase(Locale.ROOT)
+                                    + ", from port: " + perm.getFromPort() + ", to port: " + perm.getToPort())
+                                    + ", ALLOW\" already exists", 400);
+                }
+            }
+        }
+        if (alreadyThere != null) {
+            throw alreadyThere;
+        }
+    }
+
+    private static List<String> cidrSources(IpPermission perm) {
+        List<String> cidrs = new ArrayList<>();
+        if (perm.getIpRanges() != null) {
+            perm.getIpRanges().stream().map(IpRange::getCidrIp).filter(Objects::nonNull).forEach(cidrs::add);
+        }
+        if (perm.getIpv6Ranges() != null) {
+            perm.getIpv6Ranges().stream().map(Ipv6Range::getCidrIpv6).filter(Objects::nonNull).forEach(cidrs::add);
+        }
+        return cidrs;
+    }
+
+    /** Protocol spellings and, for all-traffic, the ports are ignored, as {@link #sameProtocolAndPorts} does. */
+    private static String cidrRuleKey(IpPermission perm, String cidr) {
+        return SecurityGroupPolicy.ruleShape(perm) + "|" + CidrCanonicalizer.canonicalOrSelf(cidr);
+    }
+
     private SecurityGroupRule newRule(String groupId, IpPermission perm, boolean egress) {
         SecurityGroupRule rule = new SecurityGroupRule();
         rule.setSecurityGroupRuleId("sgr-" + randomHex(17));
@@ -9993,6 +11408,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             List<IpPermission> next = revokeSources(new ArrayList<>(sg.getIpPermissions()), permissions);
             sg.setIpPermissions(next);
             securityGroups.put(key(region, groupId), sg);
+            pruneRulesToPermissions(region, groupId, false, next);
         }
         reconcilePublishedPortsForGroup(region, groupId);
     }
@@ -10019,6 +11435,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             List<IpPermission> next = revokeSources(new ArrayList<>(sg.getIpPermissionsEgress()), permissions);
             sg.setIpPermissionsEgress(next);
             securityGroups.put(key(region, groupId), sg);
+            pruneRulesToPermissions(region, groupId, true, next);
         }
         reconcileFirewallPolicies(region);
     }
@@ -10103,6 +11520,21 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 sg.setIpPermissions(next);
             }
             securityGroups.put(key(region, groupId), sg);
+        }
+    }
+
+    /**
+     * A revoke by permission edits the group's permissions; the rules DescribeSecurityGroupRules lists are
+     * stored apart, so the ones of that direction whose source no permission records any more go with them.
+     */
+    private void pruneRulesToPermissions(String region, String groupId, boolean egress,
+                                         List<IpPermission> remaining) {
+        for (SecurityGroupRule rule : securityGroupRules.scan(k -> k.startsWith(region + "::"))) {
+            if (groupId.equals(rule.getGroupId()) && rule.isEgress() == egress
+                    && findRecordedPermission(remaining, rule) == null) {
+                securityGroupRules.delete(key(region, rule.getSecurityGroupRuleId()));
+                removeTags(region, rule.getSecurityGroupRuleId());
+            }
         }
     }
 
@@ -10233,14 +11665,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     dropWholePermission = true;
                     break;
                 }
-                List<String> cidrs = removal.getIpRanges().stream().map(IpRange::getCidrIp).toList();
-                List<String> cidrsV6 = removal.getIpv6Ranges().stream().map(Ipv6Range::getCidrIpv6).toList();
+                // A rule stored before CIDRs were canonicalised keeps its spelling, so compare blocks.
+                List<String> cidrs = removal.getIpRanges().stream().map(IpRange::getCidrIp)
+                        .map(CidrCanonicalizer::canonicalOrSelf).toList();
+                List<String> cidrsV6 = removal.getIpv6Ranges().stream().map(Ipv6Range::getCidrIpv6)
+                        .map(CidrCanonicalizer::canonicalOrSelf).toList();
                 List<String> lists = removal.getPrefixListIds().stream()
                         .map(PrefixListId::getPrefixListId).toList();
                 List<String> groups = removal.getUserIdGroupPairs().stream()
                         .map(UserIdGroupPair::getGroupId).toList();
-                perm.getIpRanges().removeIf(e -> cidrs.contains(e.getCidrIp()));
-                perm.getIpv6Ranges().removeIf(e -> cidrsV6.contains(e.getCidrIpv6()));
+                perm.getIpRanges().removeIf(e -> cidrs.contains(CidrCanonicalizer.canonicalOrSelf(e.getCidrIp())));
+                perm.getIpv6Ranges().removeIf(e -> cidrsV6.contains(CidrCanonicalizer.canonicalOrSelf(e.getCidrIpv6())));
                 perm.getPrefixListIds().removeIf(e -> lists.contains(e.getPrefixListId()));
                 perm.getUserIdGroupPairs().removeIf(e -> groups.contains(e.getGroupId()));
             }
@@ -10545,6 +11980,33 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     /**
+     * The available gateway endpoints of {@code accountId}'s VPC {@code vpcId} in {@code region} for the endpoint
+     * service {@code serviceName} whose route tables include the one that applies to {@code subnetId}: its explicitly
+     * associated table, or else the VPC's main one ({@link VpcRoutes#applicableTables}). "All instances in the subnets
+     * associated with a route table associated with a gateway endpoint automatically use the gateway endpoint to access
+     * the service" (AWS PrivateLink guide, "Gateway endpoints").
+     */
+    public List<VpcEndpoint> gatewayEndpointsRouting(String accountId, String region, String vpcId, String subnetId,
+                                                     String serviceName) {
+        if (accountId == null || region == null || vpcId == null || subnetId == null || serviceName == null) {
+            return List.of();
+        }
+        List<RouteTable> vpcTables = describeRouteTables(accountId, region, List.of(),
+                Map.of("vpc-id", List.of(vpcId)));
+        Set<String> tables = VpcRoutes.applicableTables(vpcId, List.of(subnetId), vpcTables).stream()
+                .map(RouteTable::getRouteTableId)
+                .collect(Collectors.toSet());
+        return AccountAwareStorageBackend.scanInAccount(vpcEndpoints, accountId, k -> true).stream()
+                .filter(endpoint -> region.equals(endpoint.getRegion()) && vpcId.equals(endpoint.getVpcId())
+                        && serviceName.equals(endpoint.getServiceName())
+                        && "Gateway".equalsIgnoreCase(endpoint.getVpcEndpointType())
+                        && "available".equals(endpoint.getState())
+                        && endpoint.getRouteTableIds() != null
+                        && endpoint.getRouteTableIds().stream().anyMatch(tables::contains))
+                .toList();
+    }
+
+    /**
      * The routes {@code instance}'s namespace holds from Floci: those its last program that succeeded reported it set
      * from its subnet's table ({@link Ec2InstanceRoutes}); empty while it isn't running, or Floci programs no routes
      * in instances.
@@ -10613,6 +12075,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         if (instanceRoutes != null) {
             instanceRoutes.namespaceGone(instance);
         }
+        notifyVpcTargetsChanged(instance);
+        notifyInstanceNetworkGone(instance);
     }
 
     /** An instance a previous run left pending or stopping, now settled: running, as restored, or stopped. */
@@ -10622,15 +12086,47 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         if ("running".equals(instance.getState().getName())) {
             instanceRoutes.restored(instance);
+            notifyInstanceNetworkReady(instance);
         } else {
             instanceRoutes.namespaceGone(instance);
+            notifyInstanceNetworkGone(instance);
         }
+        notifyVpcTargetsChanged(instance);
     }
 
     private void instanceRoutesOfVpcChanged(String accountId, String region, String vpcId) {
         if (instanceRoutes != null) {
             instanceRoutes.vpcChanged(accountId, region, vpcId);
         }
+        notifyVpcTargetsChanged(accountId, region, vpcId);
+    }
+
+    /** As below, for each VPC {@code instance} has a network interface in, its own first. */
+    private void notifyVpcTargetsChanged(Instance instance) {
+        Set<String> vpcs = new LinkedHashSet<>();
+        vpcs.add(instance.getVpcId());
+        List<InstanceNetworkInterface> interfaces = instance.getNetworkInterfaces();
+        if (interfaces != null) {
+            // A copy, as an attachment on a request thread may change the list meanwhile.
+            for (Object ni : interfaces.toArray()) {
+                if (ni instanceof InstanceNetworkInterface attached) {
+                    vpcs.add(attached.getVpcId());
+                }
+            }
+        }
+        vpcs.forEach(vpcId -> notifyVpcTargetsChanged(instance.getOwnerId(), instance.getRegion(), vpcId));
+    }
+
+    /**
+     * Tells the route table listeners that a target {@code vpcId}'s routes may go through changed
+     * ({@link VpcRouteTableListener#onVpcTargetsChanged}), as {@link Ec2InstanceRoutes} learns it for the instances.
+     */
+    private void notifyVpcTargetsChanged(String accountId, String region, String vpcId) {
+        if (vpcId == null || region == null || !hasRouteTableListeners()) {
+            return;
+        }
+        tellRouteTableListeners(listener -> listener.onVpcTargetsChanged(accountId, region, vpcId),
+                "the targets of VPC " + vpcId);
     }
 
     @PreDestroy
@@ -10639,8 +12135,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             instanceRoutes.close();
         }
         synchronized (this) {
-            if (peeringRouterUpdates != null) {
-                peeringRouterUpdates.shutdownNow();
+            if (routerUpdates != null) {
+                routerUpdates.shutdownNow();
             }
         }
     }
@@ -10774,6 +12270,16 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     List<Image> describeImages(String region, List<String> imageIds, List<String> owners,
                                List<Map.Entry<String, List<String>>> filters) {
+        return describeImages(region, imageIds, owners, filters, false);
+    }
+
+    /**
+     * As {@link #describeImages(String, List, List, List)}; {@code readOnly} for a read that must leave the store as it
+     * is, as IAM's reads of the image a request names must ({@link #heldResources}): a registered image is answered as
+     * stored, without being stored again with its current tags.
+     */
+    private List<Image> describeImages(String region, List<String> imageIds, List<String> owners,
+                                       List<Map.Entry<String, List<String>>> filters, boolean readOnly) {
         List<Image> catalogImages = imageCatalog.images().stream()
                 .filter(Ec2ImageCatalog.CatalogImage::advertised)
                 .filter(img -> img.matchesIdOrAlias(imageIds))
@@ -10790,7 +12296,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 // A deregistered AMI is retained only as a tombstone, so that ancestry and
                 // repeat-deregistration still resolve; DescribeImages must not report it.
                 .filter(img -> !DEREGISTERED_STATE.equals(img.getState()))
-                .map(this::withCurrentImageTags)
+                .map(img -> readOnly ? img : withCurrentImageTags(img))
                 .filter(img -> matchesImageIds(img, imageIds))
                 .filter(img -> matchesImageOwners(img, owners))
                 .filter(img -> matchesRegisteredImageFilters(img, filters))
@@ -11077,8 +12583,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-block-device-mapping.html">Add block device mappings to Amazon EC2 instance</a>
      * @see <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html">Preserve data when an instance is terminated</a>
      */
-    private List<LaunchVolume> planLaunchVolumes(String region, Image image, String rootDeviceName,
-                                                 List<LaunchTemplateData.BlockDeviceMapping> launchMappings) {
+    private List<LaunchVolume> planLaunchVolumes(Image image, String rootDeviceName,
+                                                 List<LaunchTemplateData.BlockDeviceMapping> launchMappings,
+                                                 Function<String, Optional<Snapshot>> snapshot) {
         requireValidLaunchDevices(launchMappings);
         List<LaunchTemplateData.BlockDeviceMapping> amiMappings = new ArrayList<>();
         if (image != null && image.getBlockDeviceMappings() != null) {
@@ -11126,10 +12633,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             }
             String snapshotId = ebs.getSnapshotId() == null || ebs.getSnapshotId().isBlank()
                     ? null : ebs.getSnapshotId();
-            Snapshot snapshot = snapshotId == null ? null : snapshots.get(key(region, snapshotId))
+            Snapshot source = snapshotId == null ? null : snapshot.apply(snapshotId)
                     .orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound",
                             "The snapshot '" + snapshotId + "' does not exist.", 400));
-            Integer snapshotSize = snapshot == null ? null : snapshot.getVolumeSize();
+            Integer snapshotSize = source == null ? null : source.getVolumeSize();
             // With neither a size nor a sized snapshot, the root gets the default root size and
             // any other device 0, which leaves the size to CreateVolume's default.
             int size = ebs.getVolumeSize() != null ? ebs.getVolumeSize()
@@ -11144,7 +12651,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             int iops = takesIops && ebs.getIops() != null ? ebs.getIops() : 0;
             Integer throughput = "gp3".equals(volumeType) ? ebs.getThroughput() : null;
             planned.add(new LaunchVolume(mapping.getDeviceName(), snapshotId, size, volumeType, iops, throughput,
-                    Boolean.TRUE.equals(ebs.getEncrypted()) || snapshot != null && snapshot.isEncrypted(),
+                    Boolean.TRUE.equals(ebs.getEncrypted()) || source != null && source.isEncrypted(),
                     ebs.getKmsKeyId(), !Boolean.FALSE.equals(ebs.getDeleteOnTermination())));
         }
         return planned;
@@ -11648,14 +13155,28 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         return describeSnapshots(region, snapshotIds, ownerIds, filterList(filters));
     }
 
+    private static final Set<String> DESCRIBE_SNAPSHOTS_FILTER_NAMES = Set.of(
+            "description",
+            "encrypted",
+            "owner-alias",
+            "owner-id",
+            "progress",
+            "snapshot-id",
+            "start-time",
+            "status",
+            "storage-tier",
+            "tag-key",
+            "tag-value",
+            "transfer-type",
+            "volume-id",
+            "volume-size");
+
     List<Snapshot> describeSnapshots(String region, List<String> snapshotIds, List<String> ownerIds,
                                      List<Map.Entry<String, List<String>>> filters) {
+        requireSupportedFilters(filterNames(filters), DESCRIBE_SNAPSHOTS_FILTER_NAMES);
         if (snapshotIds != null && !snapshotIds.isEmpty()) {
             for (String id : snapshotIds) {
-                if (snapshots.get(key(region, id)).isEmpty()) {
-                    throw new AwsException("InvalidSnapshot.NotFound",
-                            "The snapshot '" + id + "' does not exist.", 400);
-                }
+                requireSnapshot(region, id);
             }
         }
         return snapshots.scan(k -> true).stream()
@@ -11718,10 +13239,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private void deleteSnapshotLocked(String region, String snapshotId, boolean dryRun) {
-        if (snapshots.get(key(region, snapshotId)).isEmpty()) {
-            throw new AwsException("InvalidSnapshot.NotFound",
-                    "The snapshot '" + snapshotId + "' does not exist.", 400);
-        }
+        requireSnapshot(region, snapshotId);
         Optional<Image> user = registeredImages.scan(k -> true).stream()
                 .filter(image -> region.equals(image.getRegion()))
                 .filter(image -> !DEREGISTERED_STATE.equals(image.getState()))
@@ -11762,9 +13280,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             throw new AwsException("MissingParameter",
                     "The request must contain the parameter SourceSnapshotId", 400);
         }
-        Snapshot source = snapshots.get(key(sourceRegion, sourceSnapshotId))
-                .orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound",
-                        "The snapshot '" + sourceSnapshotId + "' does not exist.", 400));
+        Snapshot source = requireSnapshot(sourceRegion, sourceSnapshotId);
         if (dryRun) {
             throw dryRunOperation();
         }
@@ -12071,11 +13587,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             ensureLaunchTemplateVersions(launchTemplate);
             String nextDefault = launchTemplate.getDefaultVersionNumber();
             if (defaultVersion != null && !defaultVersion.isBlank()) {
-                String resolved = switch (defaultVersion) {
-                    case "$Latest" -> launchTemplate.getLatestVersionNumber();
-                    case "$Default" -> launchTemplate.getDefaultVersionNumber();
-                    default -> defaultVersion;
-                };
+                String resolved = selectedVersion(launchTemplate, defaultVersion);
                 int requested = parseLaunchTemplateVersion(resolved);
                 int latest = parseLaunchTemplateVersion(launchTemplate.getLatestVersionNumber());
                 if (requested < 1 || requested > latest
@@ -12127,6 +13639,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     /** The caller's stored launch-template ARN, without creating defaults or changing the template. */
     Optional<String> findLaunchTemplateArn(String region, String name) {
+        return findLaunchTemplateId(region, name).map(found -> AwsArnUtils.Arn.of("ec2", region, callerAccountId(),
+                "launch-template/" + found).toString());
+    }
+
+    /** The id of the caller's launch template of the name, without creating defaults or changing the template. */
+    private Optional<String> findLaunchTemplateId(String region, String name) {
         String id;
         try {
             id = launchTemplateSelections == null ? launchTemplateIdByName(region, name)
@@ -12136,14 +13654,70 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             LOG.debug("No active request context for launch-template authorization");
             id = launchTemplateIdByName(region, name);
         }
-        return Optional.ofNullable(id).map(found -> AwsArnUtils.Arn.of("ec2", region, callerAccountId(),
-                "launch-template/" + found).toString());
+        return Optional.ofNullable(id);
+    }
+
+    /**
+     * The data of the version of the caller's launch template, named by its id or else its name, that a launch names
+     * ({@code version}: a number, {@code $Latest} or {@code $Default}, the default where blank), a copy, read without
+     * creating defaults or changing the template; empty when there is no such template or version. The version it
+     * reads is the one the launch then takes ({@link #resolveLaunchTemplateData}), whatever version the template
+     * gains or makes its default in between.
+     */
+    Optional<LaunchTemplateData> heldLaunchTemplateData(String region, String id, String name, String version) {
+        String templateId = id != null && !id.isBlank() ? id
+                : name == null || name.isBlank() ? null : findLaunchTemplateId(region, name).orElse(null);
+        if (templateId == null) {
+            return Optional.empty();
+        }
+        return AccountAwareStorageBackend.readInAccount(launchTemplates, callerAccountId(), key(region, templateId))
+                .flatMap(template -> {
+                    synchronized (template) {
+                        // A version an earlier read of the request pinned stands, as the launch takes it.
+                        String pinned = pinnedLaunchTemplateVersion(region, templateId, version);
+                        String resolved = pinned != null ? pinned : selectedVersion(template,
+                                version == null || version.isBlank() ? template.getDefaultVersionNumber() : version);
+                        pinLaunchTemplateVersion(region, templateId, version, resolved);
+                        // A template stored before its versions were kept holds its latest version's data alone.
+                        LaunchTemplateData data = !template.getVersions().isEmpty()
+                                ? template.getVersions().get(resolved)
+                                : Objects.equals(resolved, template.getLatestVersionNumber())
+                                        ? template.getData() : null;
+                        return Optional.ofNullable(data).map(LaunchTemplateData::new);
+                    }
+                });
     }
 
     private String launchTemplateIdByName(String region, String name) {
         return launchTemplates.scan(k -> true).stream()
                 .filter(template -> region.equals(template.getRegion()) && name.equals(template.getLaunchTemplateName()))
                 .map(LaunchTemplate::getLaunchTemplateId).findFirst().orElse(null);
+    }
+
+    /** Records, for the rest of the request, the version a launch's requested {@code version} resolved to. */
+    private void pinLaunchTemplateVersion(String region, String id, String version, String resolved) {
+        try {
+            if (launchTemplateSelections != null) {
+                launchTemplateSelections.get().pin(callerAccountId(), region, id, requested(version), resolved);
+            }
+        } catch (ContextNotActiveException expected) {
+            LOG.debug("No active request context for launch-template version selection");
+        }
+    }
+
+    /** The version {@link #pinLaunchTemplateVersion} recorded for the request's {@code version}, or null. */
+    private String pinnedLaunchTemplateVersion(String region, String id, String version) {
+        try {
+            return launchTemplateSelections == null ? null
+                    : launchTemplateSelections.get().pinned(callerAccountId(), region, id, requested(version));
+        } catch (ContextNotActiveException expected) {
+            LOG.debug("No active request context for launch-template version selection");
+            return null;
+        }
+    }
+
+    private static String requested(String version) {
+        return version == null || version.isBlank() ? "" : version;
     }
 
     private Ec2LaunchTemplateSelections.Selection selectedLaunchTemplate(String region, String name) {
@@ -12229,9 +13803,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         ensureDefaultResources(region);
         LaunchTemplate launchTemplate = findLaunchTemplate(region, id, name);
         synchronized (launchTemplate) {
+            // The version the launch's authorization read, where it read one (heldLaunchTemplateData).
+            String pinned = pinnedLaunchTemplateVersion(region, launchTemplate.getLaunchTemplateId(), version);
             String resolvedVersion = resolveLaunchTemplateVersion(
                     launchTemplate,
-                    version,
+                    pinned != null ? pinned : version,
                     launchTemplate.getDefaultVersionNumber());
             LaunchTemplateData data = new LaunchTemplateData(versionData(launchTemplate, resolvedVersion));
             if (decodeUserData) {
@@ -12410,11 +13986,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                                 String defaultWhenMissing) {
         ensureLaunchTemplateVersions(launchTemplate);
         String candidate = requestedVersion == null || requestedVersion.isBlank() ? defaultWhenMissing : requestedVersion;
-        String resolved = switch (candidate) {
-            case "$Latest" -> launchTemplate.getLatestVersionNumber();
-            case "$Default" -> launchTemplate.getDefaultVersionNumber();
-            default -> candidate;
-        };
+        String resolved = selectedVersion(launchTemplate, candidate);
         int requested = parseLaunchTemplateVersion(resolved);
         int latest = parseLaunchTemplateVersion(launchTemplate.getLatestVersionNumber());
         if (requested < 1 || requested > latest || !launchTemplate.getVersions().containsKey(resolved)) {
@@ -12422,6 +13994,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     "The specified launch template version does not exist.", 400);
         }
         return resolved;
+    }
+
+    /** The version number {@code version} names: the template's latest or default for those names, else itself. */
+    private static String selectedVersion(LaunchTemplate launchTemplate, String version) {
+        return switch (version) {
+            case "$Latest" -> launchTemplate.getLatestVersionNumber();
+            case "$Default" -> launchTemplate.getDefaultVersionNumber();
+            default -> version;
+        };
     }
 
     private LaunchTemplateData versionData(LaunchTemplate launchTemplate, String version) {
@@ -12838,8 +14419,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             case "tgw" -> getRequiredTransitGateway(region, resourceId);
             case "tgw-rtb" -> getRequiredTransitGatewayRouteTable(region, resourceId);
             case "tgw-attach" -> {
-                if (transitGatewayVpcAttachments.get(key(region, resourceId))
-                        .filter(attachment -> !"deleted".equals(attachment.getState())).isEmpty()) {
+                // The gateway's owner tags another account's attachment to it, in its own account, as it sees it.
+                if (!holdsVpcAttachment(region, resourceId)) {
                     getRequiredPeeringAttachment(region, resourceId);
                 }
             }
@@ -13368,6 +14949,12 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     List<InternetGateway> describeInternetGateways(String region, List<String> igwIds,
                                                    List<Map.Entry<String, List<String>>> filters) {
         ensureDefaultResources(region);
+        for (String igwId : igwIds) {
+            if (internetGateways.get(key(region, igwId)).isEmpty()) {
+                throw new AwsException("InvalidInternetGatewayID.NotFound",
+                        "The internetGateway ID '" + igwId + "' does not exist", 400);
+            }
+        }
         return internetGateways.scan(k -> true).stream()
                 .filter(igw -> igw.getRegion().equals(region))
                 .filter(igw -> igwIds.isEmpty() || igwIds.contains(igw.getInternetGatewayId()))
@@ -13387,6 +14974,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      */
     public void deleteInternetGateway(String region, String igwId, boolean dryRun) {
         ensureDefaultResources(region);
+        if (ZEROED_IGW_ID.matcher(igwId).matches()) {
+            throw new AwsException("InvalidInternetGatewayId.Malformed",
+                    "The internet-gateway ID '" + igwId + "' is malformed", 400);
+        }
         synchronized (attachmentTopologyLock(region)) {
             InternetGateway igw = getRequiredInternetGateway(region, igwId);
             if (!igw.getAttachments().isEmpty()) {
@@ -13413,6 +15004,16 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         synchronized (attachmentTopologyLock(region)) {
             getRequiredVpc(region, vpcId);
             InternetGateway igw = getRequiredInternetGateway(region, igwId);
+            if (!igw.getAttachments().isEmpty()) {
+                throw new AwsException("Resource.AlreadyAssociated", "resource " + igwId
+                        + " is already attached to network " + igw.getAttachments().get(0).getVpcId(), 400);
+            }
+            boolean vpcHasGateway = internetGateways.scan(k -> k.startsWith(region + "::")).stream()
+                    .anyMatch(other -> other.getAttachments().stream().anyMatch(a -> vpcId.equals(a.getVpcId())));
+            if (vpcHasGateway) {
+                throw new AwsException("InvalidParameterValue",
+                        "Network " + vpcId + " already has an internet gateway attached", 400);
+            }
             if (dryRun) {
                 throw dryRunOperation();
             }
@@ -13426,18 +15027,24 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     /**
-     * As above; with {@code dryRun} the gateway must exist, and the request is then answered with
-     * DryRunOperation, nothing detached.
+     * As above; with {@code dryRun} the gateway must exist and be attached to the VPC, and the request is then
+     * answered with DryRunOperation, nothing detached.
      */
     public void detachInternetGateway(String region, String igwId, String vpcId, boolean dryRun) {
         ensureDefaultResources(region);
-        InternetGateway igw = getRequiredInternetGateway(region, igwId);
-        if (dryRun) {
-            throw dryRunOperation();
+        synchronized (attachmentTopologyLock(region)) {
+            InternetGateway igw = getRequiredInternetGateway(region, igwId);
+            getRequiredVpc(region, vpcId);
+            if (igw.getAttachments().stream().noneMatch(a -> a.getVpcId().equals(vpcId))) {
+                throw new AwsException("Gateway.NotAttached",
+                        "resource " + igwId + " is not attached to network " + vpcId, 400);
+            }
+            if (dryRun) {
+                throw dryRunOperation();
+            }
+            igw.getAttachments().removeIf(a -> a.getVpcId().equals(vpcId));
+            internetGateways.put(key(region, igwId), igw);
         }
-
-        igw.getAttachments().removeIf(a -> a.getVpcId().equals(vpcId));
-        internetGateways.put(key(region, igwId), igw);
     }
 
     private InternetGateway getRequiredInternetGateway(String region, String igwId) {
@@ -13811,10 +15418,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             Optional<CapacityReservation> replay = Ec2ClientTokens.replay(clientToken,
                     () -> capacityReservations.scan(k -> k.startsWith(region + "::")).stream()
                             .filter(existing -> callerAccountId().equals(existing.getOwnerId())),
-                    CapacityReservation::getClientToken,
-                    first -> parameters.equals(first.getRequestParameters())
-                            && requestTags.equals(first.getRequestTags()),
-                    "Parameters differ from the previous request with this ClientToken.");
+                    CapacityReservation::getClientToken, parameters, requestTags,
+                    CapacityReservation::getRequestParameters, CapacityReservation::getRequestTags);
             if (replay.isPresent()) {
                 reconcileCapacityMembership(region);
                 return new CapacityReservation(getRequiredCapacityReservation(region,
@@ -14020,7 +15625,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         int index = AvailabilityZoneIds.indexOf(region, reservation.getAvailabilityZoneId());
         return index >= 1 && index <= MODELLED_ZONE_SUFFIXES.length
-                ? region + MODELLED_ZONE_SUFFIXES[index - 1] : null;
+                ? AvailabilityZones.name(region, index) : null;
     }
 
     private CapacityReservation getRequiredCapacityReservation(String region, String capacityReservationId) {
@@ -14266,26 +15871,37 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         List<RouteTable> accountRouteTables = routeTables instanceof AccountAwareStorageBackend<RouteTable> aware
                 ? aware.scanForAccount(safeAccount, k -> true)
                 : routeTables.scan(k -> true);
-        Map<String, String> natRouteStates = new HashMap<>();
+        Map<String, String> targetStates = new HashMap<>();
         return accountRouteTables.stream()
                 .filter(rt -> rt.getRegion().equals(region))
                 .filter(rt -> routeTableIds.isEmpty() || routeTableIds.contains(rt.getRouteTableId()))
-                .map(rt -> resolveNatGatewayRoutes(safeAccount, rt, natRouteStates))
+                .map(rt -> resolveRouteStates(safeAccount, rt, targetStates))
                 .filter(rt -> matchesFilters(rt, filters, region))
                 .collect(Collectors.toList());
     }
 
-    // Route reads and notifications use the same gateway record. A delete never rewrites stored NAT routes.
-    private RouteTable resolveNatGatewayRoutes(String accountId, RouteTable table, Map<String, String> natRouteStates) {
+    /**
+     * The state of each route to a NAT gateway or a transit gateway, read from its target: route reads and
+     * notifications use the same record, and a delete never rewrites the stored routes. A route to a transit gateway
+     * is active while the gateway has an available attachment in the table's VPC, and a blackhole once it has none, as
+     * AWS keeps it after the attachment and the gateway are deleted (measured in us-east-1).
+     */
+    private RouteTable resolveRouteStates(String accountId, RouteTable table, Map<String, String> targetStates) {
         List<Route> routes = table.getRoutes();
         List<Route> updated = null;
         for (int index = 0; index < routes.size(); index++) {
             Route route = routes.get(index);
-            if (!isSet(route.getNatGatewayId())) {
+            String state;
+            if (isSet(route.getNatGatewayId())) {
+                state = targetStates.computeIfAbsent(route.getNatGatewayId(),
+                        id -> natGatewayRouteState(accountId, table.getRegion(), id));
+            } else if (isSet(route.getTransitGatewayId())) {
+                state = targetStates.computeIfAbsent(table.getVpcId() + "/" + route.getTransitGatewayId(),
+                        unused -> transitGatewayAttached(accountId, table.getRegion(), table.getVpcId(),
+                                route.getTransitGatewayId()) ? "active" : "blackhole");
+            } else {
                 continue;
             }
-            String state = natRouteStates.computeIfAbsent(route.getNatGatewayId(),
-                    id -> natGatewayRouteState(accountId, table.getRegion(), id));
             if (!state.equals(route.getState())) {
                 if (updated == null) {
                     updated = new ArrayList<>(routes);
@@ -14432,8 +16048,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * AWS stores an IPv4 CIDR block in canonical form, with every host bit zeroed. The CreateRoute
      * reference states it for DestinationCidrBlock: "We modify the specified CIDR block to its
      * canonical form; for example, if you specify 100.68.0.18/18, we modify it to 100.68.0.0/18."
-     * CreateVpc and CreateSubnet store their CidrBlock the same way, so all three callers run the
-     * requested block through this once, before anything is stored or compared.
+     * CreateVpc, CreateSubnet and CreateNetworkAclEntry store their CidrBlock the same way, so
+     * each of them, and ReplaceNetworkAclEntry, runs the requested block through this once, before
+     * anything is stored or compared.
      *
      * <p>For routes, that is what lets CreateRoute, ReplaceRoute and DeleteRoute agree on "same
      * destination": two spellings of the same network collide as duplicates instead of coexisting
@@ -14493,48 +16110,98 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     /**
-     * An egress-only internet gateway is IPv6-only and is a target in its own right, so it cannot
-     * be combined with the IPv4 targets. Only the newly accepted parameter is validated here:
-     * CreateRoute has never enforced exclusivity between GatewayId and NatGatewayId, and starting
-     * to would be a behaviour change beyond this fix.
+     * A route takes one target: a route naming an egress-only internet gateway, a peering connection, an instance, a
+     * network interface or a transit gateway together with another target is refused, in AWS's wording (measured in
+     * us-east-1). A GatewayId with a NatGatewayId alone stays accepted, as CreateRoute always has: refusing it would be
+     * a behaviour change beyond these targets.
      */
-    private static void requireEgressOnlyGatewayIsTheOnlyTarget(String gatewayId, String natGatewayId,
-                                                                String egressOnlyInternetGatewayId,
-                                                                String vpcPeeringConnectionId,
-                                                                String instanceId,
-                                                                String networkInterfaceId) {
-        if (!isSet(egressOnlyInternetGatewayId)) {
-            return;
-        }
-        if (isSet(gatewayId) || isSet(natGatewayId) || isSet(vpcPeeringConnectionId)
-                || isSet(instanceId) || isSet(networkInterfaceId)) {
-            throw new AwsException("InvalidParameterCombination",
-                    "EgressOnlyInternetGatewayId cannot be combined with another target; "
-                            + "a route takes one target.", 400);
+    public static void requireOneTarget(String gatewayId, String natGatewayId, String egressOnlyInternetGatewayId,
+                                         String vpcPeeringConnectionId, String instanceId, String networkInterfaceId,
+                                         String transitGatewayId) {
+        requireOneTarget(0, gatewayId, natGatewayId, egressOnlyInternetGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId, transitGatewayId);
+    }
+
+    /**
+     * As above; with {@code unmodeledTargets}, the targets the request names that a route here can't hold (a VPC
+     * endpoint, a carrier or local gateway, a core network), counted as AWS counts them rather than dropped first.
+     */
+    private static void requireOneTarget(long unmodeledTargets, String gatewayId, String natGatewayId,
+                                 String egressOnlyInternetGatewayId, String vpcPeeringConnectionId, String instanceId,
+                                 String networkInterfaceId, String transitGatewayId) {
+        // A blank TransitGatewayId is a target AWS counts, and refuses as malformed only when it is the only one. Next
+        // to a target a route can't hold, a blank modeled one counts too, so the request isn't stored with that blank.
+        boolean byPresence = unmodeledTargets > 0;
+        long oneTargetOnly = unmodeledTargets + countTargets(byPresence, egressOnlyInternetGatewayId,
+                vpcPeeringConnectionId, instanceId, networkInterfaceId) + (transitGatewayId != null ? 1 : 0);
+        long others = countTargets(byPresence, gatewayId, natGatewayId);
+        if (oneTargetOnly > 0 && oneTargetOnly + others > 1) {
+            throw new AwsException("InvalidParameterCombination", ONE_TARGET, 400);
         }
     }
 
     /**
-     * A peering connection is a target in its own right, same as an egress-only gateway. Without
-     * this check CreateRoute would silently accept both a gateway/NAT-gateway target and a
-     * VpcPeeringConnectionId on the same route, storing an AWS-invalid multi-target route that
-     * DescribeRouteTables would then echo back and ReplaceRoute could never reconcile.
+     * How many of the targets ReplaceRoute can hold a request names, LocalTarget aside; blank ones too when
+     * {@code byPresence}, as next to LocalTarget or a target a route can't hold, where they always counted.
      */
-    private static void requireVpcPeeringConnectionIsTheOnlyTarget(String gatewayId, String natGatewayId,
-                                                                    String egressOnlyInternetGatewayId,
-                                                                    String vpcPeeringConnectionId,
-                                                                    String instanceId,
-                                                                    String networkInterfaceId) {
-        if (!isSet(vpcPeeringConnectionId)) {
+    private static int replaceRouteTargets(boolean byPresence, String gatewayId, String natGatewayId,
+                                           String vpcPeeringConnectionId, String instanceId, String networkInterfaceId,
+                                           String transitGatewayId) {
+        // A blank TransitGatewayId is a target AWS counts (measured in us-east-1), refused as malformed later.
+        return (int) countTargets(byPresence, gatewayId, natGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId) + (transitGatewayId != null ? 1 : 0);
+    }
+
+    /** The ids given, blank ones included when {@code byPresence}. */
+    private static long countTargets(boolean byPresence, String... ids) {
+        return Stream.of(ids).filter(id -> byPresence ? id != null : isSet(id)).count();
+    }
+
+    /**
+     * ReplaceRoute's answer to a request naming {@code targets} targets, none or several (LocalTarget counted), in AWS's
+     * wording (measured in us-east-1).
+     */
+    private static AwsException replaceRouteTargetCount(int targets) {
+        return new AwsException(targets == 0 ? "MissingParameter" : "InvalidParameterCombination",
+                ONE_TARGET + ", or must have localTarget set to true", 400);
+    }
+
+    /**
+     * A transit gateway is a route's target only while it has an available attachment in the route table's VPC: AWS
+     * answers any other id, an unknown or malformed one, a gateway not attached to the VPC, an attachment still pending
+     * or deleted, as one that doesn't exist (measured in us-east-1). The attachment is the VPC owner's, so it is
+     * looked up in the table owner's account.
+     */
+    private void requireAttachedTransitGateway(String region, RouteTable table, String transitGatewayId) {
+        if (transitGatewayId == null) {
             return;
         }
-        if (isSet(gatewayId) || isSet(natGatewayId) || isSet(egressOnlyInternetGatewayId)
-                || isSet(instanceId) || isSet(networkInterfaceId)) {
-            throw new AwsException("InvalidParameterCombination",
-                    "VpcPeeringConnectionId cannot be combined with GatewayId, NatGatewayId, "
-                            + "EgressOnlyInternetGatewayId, InstanceId or NetworkInterfaceId; a route takes one target.", 400);
+        if (!transitGatewayAttached(table.getOwnerId(), region, table.getVpcId(), transitGatewayId)) {
+            throw new AwsException("InvalidTransitGatewayID.NotFound",
+                    "The transitGateway ID '" + XmlBuilder.cleaned(transitGatewayId) + "' does not exist.", 400);
         }
     }
+
+    /** A blank TransitGatewayId, the request's only target, is refused as malformed (measured as above). */
+    private static void requireTransitGatewayIdForm(String transitGatewayId) {
+        if (transitGatewayId != null && transitGatewayId.isBlank()) {
+            throw new AwsException("InvalidTransitGatewayID.Malformed", "Invalid id: \"" + transitGatewayId + "\"",
+                    400);
+        }
+    }
+
+    /** Whether {@code accountId}'s VPC {@code vpcId} has an available attachment to {@code transitGatewayId}. */
+    private boolean transitGatewayAttached(String accountId, String region, String vpcId, String transitGatewayId) {
+        return AccountAwareStorageBackend.scanInAccount(transitGatewayVpcAttachments, accountId,
+                        k -> k.startsWith(region + "::")).stream()
+                .anyMatch(attachment -> transitGatewayId.equals(attachment.getTransitGatewayId())
+                        && vpcId.equals(attachment.getVpcId()) && "available".equals(attachment.getState()));
+    }
+
+    /** AWS's answer to a route naming several targets (measured in us-east-1). */
+    private static final String ONE_TARGET = "The request must contain exactly one of gatewayId, localGatewayId,"
+            + " carrierGatewayId, natGatewayId, networkInterfaceId, vpcPeeringConnectionId, egressOnlyInternetGatewayId,"
+            + " transitGatewayId, vpcEndpointId, coreNetworkArn or instanceId";
 
     private String resolveInstanceOwnerId(String region, String instanceId) {
         if (!isSet(instanceId)) {
@@ -14542,36 +16209,6 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         getRequiredInstance(region, instanceId);
         return callerAccountId();
-    }
-
-    private static void requireInstanceIsTheOnlyTarget(String gatewayId, String natGatewayId,
-                                                       String egressOnlyInternetGatewayId,
-                                                       String vpcPeeringConnectionId,
-                                                       String networkInterfaceId,
-                                                       String instanceId) {
-        if (!isSet(instanceId)) {
-            return;
-        }
-        if (isSet(gatewayId) || isSet(natGatewayId) || isSet(egressOnlyInternetGatewayId)
-                || isSet(vpcPeeringConnectionId) || isSet(networkInterfaceId)) {
-            throw new AwsException("InvalidParameterCombination",
-                    "InstanceId cannot be combined with another target; a route takes one target.", 400);
-        }
-    }
-
-    private static void requireNetworkInterfaceIsTheOnlyTarget(String gatewayId, String natGatewayId,
-                                                               String egressOnlyInternetGatewayId,
-                                                               String vpcPeeringConnectionId,
-                                                               String instanceId,
-                                                               String networkInterfaceId) {
-        if (!isSet(networkInterfaceId)) {
-            return;
-        }
-        if (isSet(gatewayId) || isSet(natGatewayId) || isSet(egressOnlyInternetGatewayId)
-                || isSet(vpcPeeringConnectionId) || isSet(instanceId)) {
-            throw new AwsException("InvalidParameterCombination",
-                    "NetworkInterfaceId cannot be combined with another target; a route takes one target.", 400);
-        }
     }
 
     public void createRoute(String region, String routeTableId, String destinationCidrBlock,
@@ -14588,16 +16225,38 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                             String gatewayId, String natGatewayId,
                             String egressOnlyInternetGatewayId, String vpcPeeringConnectionId,
                             String instanceId, String networkInterfaceId) {
+        createRoute(region, routeTableId, destinationCidrBlock, destinationIpv6CidrBlock, destinationPrefixListId,
+                gatewayId, natGatewayId, egressOnlyInternetGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId, null);
+    }
+
+    /** As above; with {@code transitGatewayId}, a transit gateway with an available attachment in the table's VPC. */
+    public void createRoute(String region, String routeTableId, String destinationCidrBlock,
+                            String destinationIpv6CidrBlock, String destinationPrefixListId,
+                            String gatewayId, String natGatewayId,
+                            String egressOnlyInternetGatewayId, String vpcPeeringConnectionId,
+                            String instanceId, String networkInterfaceId, String transitGatewayId) {
+        createRoute(region, routeTableId, destinationCidrBlock, destinationIpv6CidrBlock, destinationPrefixListId,
+                gatewayId, natGatewayId, egressOnlyInternetGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId, transitGatewayId, List.of());
+    }
+
+    /**
+     * As above; with {@code unmodeledTargets}, the names of the targets the request gives that a route here can't hold
+     * (VpcEndpointId, CarrierGatewayId, ...): not stored, but counted, so one with another target is refused as AWS
+     * refuses it.
+     */
+    public void createRoute(String region, String routeTableId, String destinationCidrBlock,
+                            String destinationIpv6CidrBlock, String destinationPrefixListId,
+                            String gatewayId, String natGatewayId,
+                            String egressOnlyInternetGatewayId, String vpcPeeringConnectionId,
+                            String instanceId, String networkInterfaceId, String transitGatewayId,
+                            List<String> unmodeledTargets) {
         requireExactlyOneDestination("CreateRoute", destinationCidrBlock, destinationIpv6CidrBlock,
                 destinationPrefixListId);
-        requireEgressOnlyGatewayIsTheOnlyTarget(gatewayId, natGatewayId, egressOnlyInternetGatewayId,
-                vpcPeeringConnectionId, instanceId, networkInterfaceId);
-        requireVpcPeeringConnectionIsTheOnlyTarget(gatewayId, natGatewayId, egressOnlyInternetGatewayId,
-                vpcPeeringConnectionId, instanceId, networkInterfaceId);
-        requireInstanceIsTheOnlyTarget(gatewayId, natGatewayId, egressOnlyInternetGatewayId,
-                vpcPeeringConnectionId, networkInterfaceId, instanceId);
-        requireNetworkInterfaceIsTheOnlyTarget(gatewayId, natGatewayId, egressOnlyInternetGatewayId,
-                vpcPeeringConnectionId, instanceId, networkInterfaceId);
+        requireOneTarget(unmodeledTargets.size(), gatewayId, natGatewayId, egressOnlyInternetGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId, transitGatewayId);
+        requireTransitGatewayIdForm(transitGatewayId);
         final String canonicalDestinationCidrBlock = canonicalizeIpv4Cidr(destinationCidrBlock);
         ensureDefaultResources(region);
         synchronized (lockFor(key(region, routeTableId))) {
@@ -14616,6 +16275,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                 + " already exists", 400);
             }
             String effectiveInstanceOwnerId = resolveInstanceOwnerId(region, instanceId);
+            requireAttachedTransitGateway(region, current, transitGatewayId);
             Route route = new Route(canonicalDestinationCidrBlock, gatewayId, "CreateRoute");
             route.setDestinationIpv6CidrBlock(destinationIpv6CidrBlock);
             route.setDestinationPrefixListId(destinationPrefixListId);
@@ -14625,6 +16285,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             route.setInstanceId(instanceId);
             route.setInstanceOwnerId(effectiveInstanceOwnerId);
             route.setNetworkInterfaceId(networkInterfaceId);
+            route.setTransitGatewayId(transitGatewayId);
             next.add(route);
             current.setRoutes(next);
             routeTables.put(key(region, routeTableId), current);
@@ -14654,22 +16315,57 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                              String gatewayId, String natGatewayId, String vpcPeeringConnectionId,
                              String instanceId, String networkInterfaceId,
                              boolean dryRun) {
+        replaceRoute(region, routeTableId, destinationCidrBlock, destinationIpv6CidrBlock, destinationPrefixListId,
+                gatewayId, natGatewayId, vpcPeeringConnectionId, instanceId, networkInterfaceId, null, dryRun);
+    }
+
+    /** As above; with {@code transitGatewayId}, checked as CreateRoute checks it, after the dry run's answer. */
+    public void replaceRoute(String region, String routeTableId, String destinationCidrBlock,
+                             String destinationIpv6CidrBlock, String destinationPrefixListId,
+                             String gatewayId, String natGatewayId, String vpcPeeringConnectionId,
+                             String instanceId, String networkInterfaceId, String transitGatewayId,
+                             boolean dryRun) {
+        replaceRoute(region, routeTableId, destinationCidrBlock, destinationIpv6CidrBlock, destinationPrefixListId,
+                gatewayId, natGatewayId, vpcPeeringConnectionId, instanceId, networkInterfaceId, transitGatewayId,
+                List.of(), false, dryRun);
+    }
+
+    /**
+     * As above; with {@code unmodeledTargets}, the names of the targets the request gives that a route here can't hold,
+     * counted with the others and, named alone, refused as unsupported, a dry run included; and with
+     * {@code localTarget}, the route reset to the {@code local} gateway the table's built-in route carries.
+     */
+    public void replaceRoute(String region, String routeTableId, String destinationCidrBlock,
+                             String destinationIpv6CidrBlock, String destinationPrefixListId,
+                             String gatewayId, String natGatewayId, String vpcPeeringConnectionId,
+                             String instanceId, String networkInterfaceId, String transitGatewayId,
+                             List<String> unmodeledTargets, boolean localTarget, boolean dryRun) {
         requireExactlyOneDestination("ReplaceRoute", destinationCidrBlock, destinationIpv6CidrBlock,
                 destinationPrefixListId);
         // AWS takes exactly one target. Rejecting both-or-neither also keeps the targets this
-        // emulator cannot model (transit gateway, ...) from silently clearing
+        // emulator cannot model (VPC endpoint, ...) from silently clearing
         // the route and reporting success.
-        boolean hasGateway = isSet(gatewayId);
+        int targets = unmodeledTargets.size() + (localTarget ? 1 : 0) + replaceRouteTargets(
+                localTarget || !unmodeledTargets.isEmpty(), gatewayId, natGatewayId, vpcPeeringConnectionId, instanceId,
+                networkInterfaceId, transitGatewayId);
+        // A dry run is answered before the targets are counted, as AWS answers it (measured in us-east-1).
+        if (targets != 1 && !dryRun) {
+            throw replaceRouteTargetCount(targets);
+        }
+        // A target a route can't hold here, named alone, keeps the UnsupportedOperation it returned before this
+        // action existed, a dry run included, rather than being accepted and quietly clearing the route it was meant
+        // to repoint.
+        if (targets == 1 && !unmodeledTargets.isEmpty()) {
+            throw new AwsException("UnsupportedOperation",
+                    "ReplaceRoute with " + unmodeledTargets.getFirst() + " is not supported.", 400);
+        }
+        String target = localTarget ? "local" : gatewayId;
+        boolean hasGateway = isSet(target);
         boolean hasNatGateway = isSet(natGatewayId);
         boolean hasPeeringConnection = isSet(vpcPeeringConnectionId);
         boolean hasInstance = isSet(instanceId);
         boolean hasNetworkInterface = isSet(networkInterfaceId);
-        if ((hasGateway ? 1 : 0) + (hasNatGateway ? 1 : 0) + (hasPeeringConnection ? 1 : 0)
-                + (hasInstance ? 1 : 0) + (hasNetworkInterface ? 1 : 0) != 1) {
-            throw new AwsException("InvalidParameterCombination",
-                    "ReplaceRoute takes exactly one target, and only GatewayId, NatGatewayId, "
-                            + "VpcPeeringConnectionId, InstanceId or NetworkInterfaceId is supported.", 400);
-        }
+        boolean hasTransitGateway = transitGatewayId != null;
         final String canonicalDestinationCidrBlock = canonicalizeIpv4Cidr(destinationCidrBlock);
 
         ensureDefaultResources(region);
@@ -14686,17 +16382,21 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                             destinationPrefixListId)
                                     + " does not exist", 400));
 
-            String effectiveInstanceOwnerId = hasInstance
+            // A dry run naming several targets is answered without looking the instance up, as AWS answers it
+            // before checking any target (measured in us-east-1).
+            String effectiveInstanceOwnerId = hasInstance && targets == 1
                     ? resolveInstanceOwnerId(region, instanceId)
                     : null;
 
             if (dryRun) {
                 throw dryRunOperation();
             }
+            requireTransitGatewayIdForm(transitGatewayId);
+            requireAttachedTransitGateway(region, current, transitGatewayId);
 
             // The target the request does not name is cleared rather than carried over from the
             // route being replaced.
-            Route replacement = new Route(canonicalDestinationCidrBlock, hasGateway ? gatewayId : null, existing.getOrigin());
+            Route replacement = new Route(canonicalDestinationCidrBlock, hasGateway ? target : null, existing.getOrigin());
             replacement.setDestinationIpv6CidrBlock(destinationIpv6CidrBlock);
             replacement.setDestinationPrefixListId(destinationPrefixListId);
             replacement.setNatGatewayId(hasNatGateway ? natGatewayId : null);
@@ -14704,6 +16404,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             replacement.setInstanceId(hasInstance ? instanceId : null);
             replacement.setInstanceOwnerId(effectiveInstanceOwnerId);
             replacement.setNetworkInterfaceId(hasNetworkInterface ? networkInterfaceId : null);
+            replacement.setTransitGatewayId(hasTransitGateway ? transitGatewayId : null);
             next.set(next.indexOf(existing), replacement);
             current.setRoutes(next);
             routeTables.put(key(region, routeTableId), current);
@@ -14978,14 +16679,29 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     /**
      * The peering connections {@code caller} sees from {@code region} ({@link #visibleToAccount},
-     * {@link #visibleFromRegion}), those under {@code ids} when it names any, read across every account's store.
+     * {@link #visibleFromRegion}), those under {@code ids} when it names any, each read by its id from whichever
+     * account's store holds it, and otherwise every account's store scanned.
      */
     private Stream<VpcPeeringConnection> visibleVpcPeeringConnections(String caller, String region,
                                                                       Collection<String> ids) {
-        return allVpcPeeringConnections().stream()
-                .filter(pcx -> visibleToAccount(pcx, caller))
-                .filter(pcx -> visibleFromRegion(pcx, region))
-                .filter(pcx -> ids.isEmpty() || ids.contains(pcx.getVpcPeeringConnectionId()));
+        Stream<VpcPeeringConnection> named = ids.isEmpty() ? allVpcPeeringConnections().stream()
+                : new LinkedHashSet<>(ids).stream().flatMap(this::storedVpcPeeringConnections);
+        return named.filter(pcx -> visibleToAccount(pcx, caller))
+                .filter(pcx -> visibleFromRegion(pcx, region));
+    }
+
+    /**
+     * The peering connection stored under {@code id}, in whichever account's store holds it, read with one lookup per
+     * account and without moving an entry stored before accounts were kept apart, as a read must not.
+     */
+    private Stream<VpcPeeringConnection> storedVpcPeeringConnections(String id) {
+        if (vpcPeeringConnections instanceof AccountAwareStorageBackend<?> rawAccountAware) {
+            @SuppressWarnings("unchecked")
+            AccountAwareStorageBackend<VpcPeeringConnection> accountAware =
+                    (AccountAwareStorageBackend<VpcPeeringConnection>) rawAccountAware;
+            return accountAware.findAllAccountEntries(id).stream().map(AccountAwareStorageBackend.AccountEntry::value);
+        }
+        return vpcPeeringConnections.get(id).stream();
     }
 
     /**
@@ -15143,7 +16859,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         }
         String id = pcx.getVpcPeeringConnectionId();
         try {
-            peeringRouterUpdates().execute(() -> {
+            routerUpdates().execute(() -> {
                 Optional<VpcPeeringConnection> current = Optional.empty();
                 try {
                     current = allVpcPeeringConnections().stream()
@@ -15255,20 +16971,275 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 new VpcPeeringRouters.Side(accepter.getOwnerId(), accepter.getRegion(), accepter.getVpcId())));
     }
 
-    private synchronized ExecutorService peeringRouterUpdates() {
-        if (peeringRouterUpdates == null) {
-            peeringRouterUpdates = Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, "ec2-vpc-peering-routers");
+    // ─── Transit gateway data plane ───────────────────────────────────────────
+
+    /**
+     * The address of the router of the transit gateway {@code transitGatewayId} on the network of {@code accountId}'s
+     * (any account's, when null) VPC {@code vpcId} in {@code region}, which a route to the gateway goes through
+     * ({@link TransitGatewayRouters}); empty while the gateway has none, or routes nothing of that VPC: it has no
+     * available attachment in it, or neither two attachments to route between nor one and a peering.
+     */
+    public Optional<String> transitGatewayRouterAddress(String transitGatewayId, String accountId, String region,
+                                                        String vpcId) {
+        return transitGatewayRouters == null ? Optional.empty()
+                : transitGatewayRouters.address(transitGatewayId, accountId, region, vpcId);
+    }
+
+    /**
+     * Whether the router of the transit gateway {@code transitGatewayId} carries a packet from {@code address} in the
+     * VPC of {@code side} to {@code otherAddress} in the VPC of {@code other}, and one back, by the gateway's route
+     * tables as the router's last update that succeeded configured it with them
+     * ({@link TransitGatewayRouters#carriesBothWays}).
+     */
+    public boolean transitGatewayCarriesBothWays(String transitGatewayId, VpcRouters.Side side, long address,
+                                                 VpcRouters.Side other, long otherAddress) {
+        return transitGatewayRouters != null
+                && transitGatewayRouters.carriesBothWays(transitGatewayId, side, address, other, otherAddress);
+    }
+
+    /**
+     * As {@link #transitGatewayCarriesBothWays}, from the VPC of {@code side}, attached to {@code transitGatewayId}, to
+     * that of {@code other}, attached to {@code peerTransitGatewayId}, over their peering attachment
+     * {@code attachmentId}, by both gateways' route tables as their routers run them
+     * ({@link TransitGatewayRouters#carriesBothWaysOverPeering}).
+     */
+    public boolean transitGatewayCarriesBothWaysOverPeering(String transitGatewayId, VpcRouters.Side side,
+                                                            long address, String attachmentId,
+                                                            String peerTransitGatewayId, VpcRouters.Side other,
+                                                            long otherAddress) {
+        return transitGatewayRouters != null && transitGatewayRouters.carriesBothWaysOverPeering(transitGatewayId,
+                side, address, attachmentId, peerTransitGatewayId, other, otherAddress);
+    }
+
+    /**
+     * The available peering attachments between the transit gateway {@code transitGatewayId} in {@code region} and
+     * {@code peerTransitGatewayId} in {@code peerRegion}, whichever requested it, in any account.
+     */
+    public List<String> availableTransitGatewayPeerings(String region, String transitGatewayId, String peerRegion,
+                                                        String peerTransitGatewayId) {
+        return allPeeringAttachments().stream()
+                .filter(attachment -> "available".equals(attachment.getState()))
+                .filter(attachment -> isGateway(attachment.getRequesterTgwInfo(), region, transitGatewayId)
+                        && isGateway(attachment.getAccepterTgwInfo(), peerRegion, peerTransitGatewayId)
+                        || isGateway(attachment.getAccepterTgwInfo(), region, transitGatewayId)
+                        && isGateway(attachment.getRequesterTgwInfo(), peerRegion, peerTransitGatewayId))
+                .map(TransitGatewayPeeringAttachment::getTransitGatewayAttachmentId)
+                .toList();
+    }
+
+    /** The transit gateway of the route table {@code routeTableId}, which exists. */
+    private String gatewayOfRouteTable(String region, String routeTableId) {
+        return getRequiredTransitGatewayRouteTable(region, routeTableId).getTransitGatewayId();
+    }
+
+    /**
+     * Brings the router of the transit gateway {@code transitGatewayId} to the gateway's attachments, associations,
+     * propagations and static routes as they are when the update runs, off the request thread: set up while it has
+     * attachments to route between, removed once it has not, or is deleted. Then the instances and EKS clusters of
+     * every VPC whose tables route to the gateway, in any account, are programmed again.
+     */
+    private void updateTransitGatewayRouter(String region, String transitGatewayId) {
+        if (transitGatewayRouters == null || !transitGatewayRouters.enabled() || transitGatewayId == null) {
+            return;
+        }
+        try {
+            routerUpdates().execute(() -> {
+                try {
+                    Optional<TransitGatewayRouters.Topology> topology = transitGatewayTopology(region,
+                            transitGatewayId);
+                    if (topology.isPresent()) {
+                        transitGatewayRouters.ensure(transitGatewayId, topology.get());
+                    } else {
+                        transitGatewayRouters.remove(transitGatewayId);
+                    }
+                } catch (RuntimeException e) {
+                    LOG.warnv("Could not update the router of transit gateway {0}: {1}", transitGatewayId,
+                            e.getMessage());
+                }
+                reprogramTransitGatewayRoutes(region, transitGatewayId);
+            });
+        } catch (RejectedExecutionException e) {
+            LOG.warnv("Could not update the router of transit gateway {0}: {1}", transitGatewayId, e.getMessage());
+        }
+    }
+
+    /**
+     * What the transit gateway {@code transitGatewayId} routes, read from every account: an attachment is its VPC
+     * owner's, and the gateway, its route tables and routes are the gateway owner's. Only available attachments of
+     * VPCs that still exist count; empty when the gateway is gone.
+     */
+    Optional<TransitGatewayRouters.Topology> transitGatewayTopology(String region, String transitGatewayId) {
+        boolean exists = inRegionInEveryAccount(transitGateways, region, TransitGateway::getRegion).stream()
+                .anyMatch(gateway -> transitGatewayId.equals(gateway.value().getTransitGatewayId()));
+        if (!exists) {
+            return Optional.empty();
+        }
+        Set<String> routeTableIds = inRegionInEveryAccount(transitGatewayRouteTables, region,
+                TransitGatewayRouteTable::getRegion).stream()
+                .map(AccountAwareStorageBackend.AccountEntry::value)
+                .filter(routeTable -> transitGatewayId.equals(routeTable.getTransitGatewayId()))
+                .map(TransitGatewayRouteTable::getTransitGatewayRouteTableId)
+                .collect(Collectors.toSet());
+        List<TransitGatewayRouters.Attachment> attachments = new ArrayList<>();
+        for (AccountAwareStorageBackend.AccountEntry<TransitGatewayVpcAttachment> entry : inRegionInEveryAccount(
+                transitGatewayVpcAttachments, region, TransitGatewayVpcAttachment::getRegion)) {
+            TransitGatewayVpcAttachment attachment = entry.value();
+            if (!transitGatewayId.equals(attachment.getTransitGatewayId())
+                    || !"available".equals(attachment.getState())) {
+                continue;
+            }
+            String owner = vpcOwnerOf(entry);
+            if (owner == null || AccountAwareStorageBackend.readInAccount(vpcs, owner,
+                    key(region, attachment.getVpcId())).isEmpty()) {
+                continue;
+            }
+            String associated = routeTableIds.contains(attachment.getAssociationRouteTableId())
+                    ? attachment.getAssociationRouteTableId() : null;
+            attachments.add(new TransitGatewayRouters.Attachment(attachment.getTransitGatewayAttachmentId(),
+                    new VpcRouters.Side(owner, region, attachment.getVpcId()), associated));
+        }
+        List<TransitGatewayRouters.StaticRoute> routes = inRegionInEveryAccount(transitGatewayRoutes, region,
+                TransitGatewayRoute::getRegion).stream()
+                .map(AccountAwareStorageBackend.AccountEntry::value)
+                .filter(route -> routeTableIds.contains(route.getTransitGatewayRouteTableId())
+                        && ("active".equals(route.getState()) || "blackhole".equals(route.getState())))
+                .map(route -> new TransitGatewayRouters.StaticRoute(route.getTransitGatewayRouteTableId(),
+                        route.getDestinationCidrBlock(),
+                        "blackhole".equals(route.getState()) ? null : route.getTransitGatewayAttachmentId()))
+                .toList();
+        List<TransitGatewayRouters.Propagation> propagations = inRegionInEveryAccount(transitGatewayPropagations,
+                region, TransitGatewayRouteTablePropagation::getRegion).stream()
+                .map(AccountAwareStorageBackend.AccountEntry::value)
+                .filter(propagation -> routeTableIds.contains(propagation.getTransitGatewayRouteTableId()))
+                .map(propagation -> new TransitGatewayRouters.Propagation(
+                        propagation.getTransitGatewayRouteTableId(), propagation.getTransitGatewayAttachmentId()))
+                .toList();
+        // Its available peering attachments, either side of which it may be, with the table its side associated.
+        List<TransitGatewayRouters.Peering> peerings = new ArrayList<>();
+        for (TransitGatewayPeeringAttachment peering : allPeeringAttachments()) {
+            if (!"available".equals(peering.getState())) {
+                continue;
+            }
+            for (TransitGatewayPeeringAttachment.TgwInfo side
+                    : List.of(peering.getRequesterTgwInfo(), peering.getAccepterTgwInfo())) {
+                if (isGateway(side, region, transitGatewayId)) {
+                    String associated = routeTableIds.contains(side.getAssociationRouteTableId())
+                            ? side.getAssociationRouteTableId() : null;
+                    peerings.add(new TransitGatewayRouters.Peering(peering.getTransitGatewayAttachmentId(),
+                            side == peering.getRequesterTgwInfo(), associated));
+                }
+            }
+        }
+        return Optional.of(new TransitGatewayRouters.Topology(attachments, routes, propagations, peerings));
+    }
+
+    /**
+     * Brings the routers of both gateways of the peering attachment {@code attachment} up to date, as it became
+     * available or was deleted, each in its own Region; once it is deleted, then removes the network that linked
+     * them, on the thread the updates run on, after them.
+     */
+    private void updatePeeredTransitGatewayRouters(TransitGatewayPeeringAttachment attachment) {
+        updateTransitGatewayRouter(attachment.getRequesterTgwInfo().getRegion(),
+                attachment.getRequesterTgwInfo().getTransitGatewayId());
+        updateTransitGatewayRouter(attachment.getAccepterTgwInfo().getRegion(),
+                attachment.getAccepterTgwInfo().getTransitGatewayId());
+        if (transitGatewayRouters == null || !transitGatewayRouters.enabled()
+                || !"deleted".equals(attachment.getState())) {
+            return;
+        }
+        String attachmentId = attachment.getTransitGatewayAttachmentId();
+        try {
+            routerUpdates().execute(() -> transitGatewayRouters.removeLink(attachmentId));
+        } catch (RejectedExecutionException e) {
+            LOG.warnv("Could not remove the link of transit gateway peering attachment {0}: {1}", attachmentId,
+                    e.getMessage());
+        }
+    }
+
+    /**
+     * Tells the route table listeners (EC2 instances, EKS clusters) of every VPC, in any account, with a table routing
+     * to the transit gateway {@code transitGatewayId} that it changed, as the router its routes go through did; once
+     * per VPC, as they program a whole VPC.
+     */
+    private void reprogramTransitGatewayRoutes(String region, String transitGatewayId) {
+        Set<String> programmed = new HashSet<>();
+        for (AccountAwareStorageBackend.AccountEntry<RouteTable> entry
+                : inRegionInEveryAccount(routeTables, region, RouteTable::getRegion)) {
+            RouteTable table = entry.value();
+            if (table.getRoutes() == null || table.getRoutes().stream()
+                    .noneMatch(route -> transitGatewayId.equals(route.getTransitGatewayId()))
+                    || !programmed.add(entry.accountId() + "/" + table.getVpcId())) {
+                continue;
+            }
+            try {
+                RequestScopes.runAs(entry.accountId(), region, () -> notifyRouteTableUpdated(region, table));
+            } catch (RuntimeException e) {
+                LOG.warnv("Could not program the routes of VPC {0} to transit gateway {1}: {2}", table.getVpcId(),
+                        transitGatewayId, e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Adopts the routers of the transit gateways still attached to VPCs, as a previous run of Floci left them, and
+     * removes the rest.
+     */
+    void restoreTransitGatewayRouters() {
+        if (transitGatewayRouters == null) {
+            return;
+        }
+        Map<String, String> regions = new LinkedHashMap<>();
+        Map<String, TransitGatewayRouters.Topology> active = new LinkedHashMap<>();
+        Set<String> peerings = new HashSet<>();
+        if (transitGatewayRouters.enabled()) {
+            for (TransitGateway gateway : entriesOnceInEveryAccount(transitGateways, defaultAccountId,
+                    storeKey -> true).stream().map(AccountAwareStorageBackend.AccountEntry::value).toList()) {
+                transitGatewayTopology(gateway.getRegion(), gateway.getTransitGatewayId())
+                        .filter(topology -> !topology.attachments().isEmpty())
+                        .ifPresent(topology -> {
+                            regions.put(gateway.getTransitGatewayId(), gateway.getRegion());
+                            active.put(gateway.getTransitGatewayId(), topology);
+                            topology.peerings().forEach(peering -> peerings.add(peering.attachmentId()));
+                        });
+            }
+        }
+        transitGatewayRouters.retainOnly(active.keySet());
+        transitGatewayRouters.retainLinks(peerings);
+        active.forEach(transitGatewayRouters::restoring);
+        regions.forEach((transitGatewayId, region) -> updateTransitGatewayRouter(region, transitGatewayId));
+    }
+
+    /**
+     * Removes the transit gateway routers joined to {@code accountId}'s VPC {@code vpcId} in {@code region}, deleted
+     * already, before its network goes, and then brings them up again without it.
+     */
+    private void removeTransitGatewayRoutersOf(String accountId, String region, String vpcId) {
+        if (transitGatewayRouters == null || !transitGatewayRouters.enabled()) {
+            return;
+        }
+        transitGatewayRouters.retire(new VpcRouters.Side(accountId, region, vpcId))
+                .forEach(transitGatewayId -> updateTransitGatewayRouter(region, transitGatewayId));
+    }
+
+    /** Gives the service transit gateway routers; for tests built without CDI. */
+    void setTransitGatewayRouters(TransitGatewayRouters transitGatewayRouters) {
+        this.transitGatewayRouters = transitGatewayRouters;
+    }
+
+    private synchronized ExecutorService routerUpdates() {
+        if (routerUpdates == null) {
+            routerUpdates = Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "ec2-vpc-routers");
                 thread.setDaemon(true);
                 return thread;
             });
         }
-        return peeringRouterUpdates;
+        return routerUpdates;
     }
 
     /** Waits until the peering router updates queued so far have run; for tests. */
-    void awaitPeeringRouterUpdates() throws Exception {
-        peeringRouterUpdates().submit(() -> { }).get(120, TimeUnit.SECONDS);
+    void awaitRouterUpdates() throws Exception {
+        routerUpdates().submit(() -> { }).get(120, TimeUnit.SECONDS);
     }
 
     /** Gives the service peering routers; for tests built without CDI. */
@@ -15438,10 +17409,40 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                        List<String> secondaryPrivateIpAddresses,
                                        String secondaryPrivateIpAddressCount,
                                        List<Tag> natGatewayTags, boolean dryRun) {
+        return createNatGateway(region, subnetId, allocationId, connectivityType, privateIpAddress,
+                secondaryAllocationIds, secondaryPrivateIpAddresses, secondaryPrivateIpAddressCount, natGatewayTags,
+                null, dryRun);
+    }
+
+    /**
+     * As above, with the request's ClientToken. A retry with the token and the request the first call made returns
+     * the gateway that call created, while it is stored; the token with another request fails with
+     * IdempotentParameterMismatch. The request is compared as it was sent, so tags added later do not count.
+     */
+    public NatGateway createNatGateway(String region, String subnetId, String allocationId,
+                                       String connectivityType, String privateIpAddress,
+                                       List<String> secondaryAllocationIds,
+                                       List<String> secondaryPrivateIpAddresses,
+                                       String secondaryPrivateIpAddressCount,
+                                       List<Tag> natGatewayTags, String clientToken, boolean dryRun) {
         ensureDefaultResources(region);
+        List<String> secondaryEips = secondaryAllocationIds == null ? List.of() : secondaryAllocationIds;
+        String token = isSet(clientToken) ? clientToken : null;
+        String connectivity = isSet(connectivityType) ? connectivityType : "public";
+        List<String> requestParameters = Arrays.asList(subnetId, allocationId, connectivity, privateIpAddress,
+                String.join(",", secondaryEips),
+                String.join(",", secondaryPrivateIpAddresses == null ? List.of() : secondaryPrivateIpAddresses),
+                secondaryPrivateIpAddressCount);
+        Map<String, String> requestTags = tagMap(natGatewayTags);
+        // Looked up before the subnet and the Elastic IPs, so a retry still finds a failed gateway, which holds
+        // neither, after they were deleted or released.
+        Optional<NatGateway> earlier = dryRun ? Optional.empty()
+                : natGatewayReplay(region, token, requestParameters, requestTags);
+        if (earlier.isPresent()) {
+            return earlier.get();
+        }
         Subnet subnet = requireSubnet(region, subnetId);
         boolean privateGateway = "private".equalsIgnoreCase(connectivityType);
-        List<String> secondaryEips = secondaryAllocationIds == null ? List.of() : secondaryAllocationIds;
         if (dryRun) {
             if (isSet(allocationId)) {
                 getRequiredAddress(region, allocationId);
@@ -15473,10 +17474,18 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         natGateway.setSubnetId(subnetId);
         natGateway.setVpcId(subnet.getVpcId());
         natGateway.setAllocationId(allocationId);
-        natGateway.setConnectivityType(connectivityType != null && !connectivityType.isBlank() ? connectivityType : "public");
+        natGateway.setConnectivityType(connectivity);
         natGateway.setCreateTime(clock.instant());
         natGateway.setRegion(region);
+        natGateway.setClientToken(token);
+        natGateway.setRequestParameters(requestParameters);
+        natGateway.setRequestTags(requestTags);
         synchronized (privateIpAllocationLock) {
+            // Again under the lock the create below stores under, so concurrent calls with one token make one gateway.
+            Optional<NatGateway> replay = natGatewayReplay(region, token, requestParameters, requestTags);
+            if (replay.isPresent()) {
+                return replay.get();
+            }
             // Checked under the same lock that writes the association below, so two gateways
             // cannot both see the allocation free. As on AWS, an allocation already held by an
             // instance or another gateway does not fail the call: the gateway is created in state
@@ -15507,6 +17516,19 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             natGateways.put(key(region, natGateway.getNatGatewayId()), natGateway);
         }
         return natGateway;
+    }
+
+    /**
+     * The stored gateway an earlier CreateNatGateway made with {@code token}, compared with that call's request as it
+     * was sent. A record marked deleted, which a stale tag write can store back, no longer holds its token.
+     */
+    private Optional<NatGateway> natGatewayReplay(String region, String token, List<String> requestParameters,
+                                                  Map<String, String> requestTags) {
+        return Ec2ClientTokens.replay(token,
+                () -> natGateways.scan(k -> k.startsWith(region + "::")).stream()
+                        .filter(existing -> !"deleted".equals(existing.getState())),
+                NatGateway::getClientToken, requestParameters, requestTags,
+                NatGateway::getRequestParameters, NatGateway::getRequestTags);
     }
 
     /**
@@ -15784,7 +17806,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             throw new AwsException("MissingParameter", "The request must contain the parameter SubnetId", 400);
         }
         Subnet subnet = requireSubnet(region, subnetId);
-        String type = ipAddressType == null || ipAddressType.isBlank() ? "ipv4" : ipAddressType;
+        // AWS: unspecified follows the subnet's families (both -> dualstack, IPv6 only -> ipv6).
+        boolean subnetHasIpv6 = !associatedIpv6Blocks(subnet).isEmpty();
+        String subnetType = subnet.getCidrBlock() == null ? "ipv6" : subnetHasIpv6 ? "dualstack" : "ipv4";
+        String type = ipAddressType == null || ipAddressType.isBlank() ? subnetType : ipAddressType;
         if (!INSTANCE_CONNECT_ENDPOINT_IP_TYPES.contains(type)) {
             throw new AwsException("InvalidParameterValue",
                     "Value (" + type + ") for parameter IpAddressType is invalid.", 400);
@@ -15838,6 +17863,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         endpoint.setState("create-complete");
         endpoint.setDnsName(id + "." + INSTANCE_CONNECT_ENDPOINT_DNS_SUFFIX);
         endpoint.setFipsDnsName(id + "-fips." + INSTANCE_CONNECT_ENDPOINT_DNS_SUFFIX);
+        // Single-label names: the TLS SAN is *.localhost.floci.io and a wildcard matches one label.
+        endpoint.setDualstackDnsName(id + "-dualstack." + INSTANCE_CONNECT_ENDPOINT_DNS_SUFFIX);
+        endpoint.setDualstackFipsDnsName(id + "-fips-dualstack." + INSTANCE_CONNECT_ENDPOINT_DNS_SUFFIX);
         endpoint.setNetworkInterfaceIds(new ArrayList<>(List.of("eni-" + randomHex(17))));
         endpoint.setVpcId(subnet.getVpcId());
         endpoint.setSubnetId(subnetId);
@@ -15851,7 +17879,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         endpoint.setClientToken(token);
         endpoint.setCreationTags(InstanceConnectEndpoint.copyTags(tagList == null ? List.of() : tagList));
         synchronized (privateIpAllocationLock) {
-            endpoint.setPrivateIpAddress(assignPrivateIp(region, subnetId));
+            // An IPv6-only subnet has no IPv4 range, so no IPv4 address is taken (assignPrivateIp
+            // would hand out one from the synthetic fallback range, outside the subnet).
+            if (subnet.getCidrBlock() != null) {
+                endpoint.setPrivateIpAddress(assignPrivateIp(region, subnetId));
+            }
             instanceConnectEndpoints.put(key(region, id), endpoint);
         }
         if (tagList != null && !tagList.isEmpty()) {
@@ -16274,54 +18306,57 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                     "Specify either InstanceId or NetworkInterfaceId, but not both.", 400);
         }
         ensureDefaultResources(region);
-        synchronized (privateIpAllocationLock) {
-            NetworkInterface networkInterface = networkInterfaces.get(key(region, networkInterfaceId)).orElse(null);
-            if (networkInterface == null) {
-                networkInterface = describeNetworkInterfaces(region, List.of(networkInterfaceId), Map.of())
-                        .networkInterfaces().getFirst();
-            }
-            networkInterface = releaseIfHostIsGone(region, networkInterface);
-            NetworkInterfaceAttachment attachment = networkInterface.getAttachment();
-            if (attachment != null) {
-                if (attachment.getDeviceIndex() != 0) {
+        // Topology lock first, the order a launch takes them: reconciling a gone host takes it inside.
+        synchronized (attachmentTopologyLock(region)) {
+            synchronized (privateIpAllocationLock) {
+                NetworkInterface networkInterface = networkInterfaces.get(key(region, networkInterfaceId)).orElse(null);
+                if (networkInterface == null) {
+                    networkInterface = describeNetworkInterfaces(region, List.of(networkInterfaceId), Map.of())
+                            .networkInterfaces().getFirst();
+                }
+                networkInterface = releaseIfHostIsGone(region, networkInterface);
+                NetworkInterfaceAttachment attachment = networkInterface.getAttachment();
+                if (attachment != null) {
+                    if (attachment.getDeviceIndex() != 0) {
+                        throw new AwsException("Unsupported",
+                                "Elastic IP association to a non-primary attached interface is not supported.", 400);
+                    }
+                    return associateAddress(region, allocationId, attachment.getInstanceId(), privateIpAddress);
+                }
+                if (!"available".equals(networkInterface.getStatus())) {
                     throw new AwsException("Unsupported",
-                            "Elastic IP association to a non-primary attached interface is not supported.", 400);
+                            "Elastic IP association to a service-managed interface is not supported.", 400);
                 }
-                return associateAddress(region, allocationId, attachment.getInstanceId(), privateIpAddress);
-            }
-            if (!"available".equals(networkInterface.getStatus())) {
-                throw new AwsException("Unsupported",
-                        "Elastic IP association to a service-managed interface is not supported.", 400);
-            }
-            String selectedPrivateIp = isSet(privateIpAddress)
-                    ? privateIpAddress : networkInterface.getPrivateIpAddress();
-            if (networkInterface.getPrivateIpAddresses().stream()
-                    .noneMatch(ip -> selectedPrivateIp.equals(ip.getPrivateIpAddress()))) {
-                throw new AwsException("InvalidParameterValue",
-                        "The private IP address is not assigned to the selected network interface.", 400);
-            }
-            Address address = getRequiredAddress(region, allocationId);
-            if (isHeldByNatGateway(region, allocationId)) {
-                throw new AwsException("Resource.AlreadyAssociated",
-                        "The Elastic IP address is already associated with a NAT gateway.", 400);
-            }
-            if (address.getAssociationId() != null) {
-                disassociateAddress(region, address.getAssociationId());
-            }
-            for (Address previous : addresses.scan(k -> k.startsWith(region + "::"))) {
-                if (previous.getAssociationId() != null
-                        && networkInterfaceId.equals(previous.getNetworkInterfaceId())
-                        && selectedPrivateIp.equals(previous.getPrivateIpAddress())) {
-                    disassociateAddress(region, previous.getAssociationId());
+                String selectedPrivateIp = isSet(privateIpAddress)
+                        ? privateIpAddress : networkInterface.getPrivateIpAddress();
+                if (networkInterface.getPrivateIpAddresses().stream()
+                        .noneMatch(ip -> selectedPrivateIp.equals(ip.getPrivateIpAddress()))) {
+                    throw new AwsException("InvalidParameterValue",
+                            "The private IP address is not assigned to the selected network interface.", 400);
                 }
+                Address address = getRequiredAddress(region, allocationId);
+                if (isHeldByNatGateway(region, allocationId)) {
+                    throw new AwsException("Resource.AlreadyAssociated",
+                            "The Elastic IP address is already associated with a NAT gateway.", 400);
+                }
+                if (address.getAssociationId() != null) {
+                    disassociateAddress(region, address.getAssociationId());
+                }
+                for (Address previous : addresses.scan(k -> k.startsWith(region + "::"))) {
+                    if (previous.getAssociationId() != null
+                            && networkInterfaceId.equals(previous.getNetworkInterfaceId())
+                            && selectedPrivateIp.equals(previous.getPrivateIpAddress())) {
+                        disassociateAddress(region, previous.getAssociationId());
+                    }
+                }
+                address.setInstanceId(null);
+                address.setNetworkInterfaceId(networkInterfaceId);
+                address.setPrivateIpAddress(selectedPrivateIp);
+                address.setAssociationId("eipassoc-" + randomHex(17));
+                updateStoredAddressAssociation(address);
+                addresses.put(key(region, allocationId), address);
+                return address;
             }
-            address.setInstanceId(null);
-            address.setNetworkInterfaceId(networkInterfaceId);
-            address.setPrivateIpAddress(selectedPrivateIp);
-            address.setAssociationId("eipassoc-" + randomHex(17));
-            updateStoredAddressAssociation(address);
-            addresses.put(key(region, allocationId), address);
-            return address;
         }
     }
 
@@ -16822,16 +18857,40 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 .orElse(region) + " 1";
     }
 
+    /** The regions DescribeRegions lists for {@code partition} with no filter. */
+    public List<AwsPartition.Region> describeRegions(AwsPartition partition, boolean allRegions) {
+        return describeRegions(partition, allRegions, List.of());
+    }
+
     /**
      * The regions DescribeRegions lists for {@code partition}: the enabled ones by default, which
      * on AWS means every region that needs no opt-in, or all published regions with
-     * {@code AllRegions}. Nothing in this emulator opts a region in, so the opt-in ones only ever
-     * report {@code not-opted-in}.
+     * {@code AllRegions}, narrowed to the ones every filter ({@code endpoint}, {@code opt-in-status},
+     * {@code region-name}) admits. Nothing in this emulator opts a region in, so the opt-in ones
+     * only ever report {@code not-opted-in}.
      */
-    public List<AwsPartition.Region> describeRegions(AwsPartition partition, boolean allRegions) {
+    public List<AwsPartition.Region> describeRegions(AwsPartition partition, boolean allRegions,
+                                                     List<Map.Entry<String, List<String>>> filters) {
+        requireSupportedFilters(filters.stream().map(Map.Entry::getKey).toList(), REGION_FILTERS);
         return partition.regions().stream()
                 .filter(region -> allRegions || !region.optIn())
+                .filter(region -> filters.stream().allMatch(filter -> regionMatchesFilter(partition, region, filter)))
                 .toList();
+    }
+
+    /** The {@code optInStatus} DescribeRegions reports for {@code region}. */
+    static String regionOptInStatus(AwsPartition.Region region) {
+        return region.optIn() ? "not-opted-in" : "opt-in-not-required";
+    }
+
+    private boolean regionMatchesFilter(AwsPartition partition, AwsPartition.Region region,
+                                        Map.Entry<String, List<String>> filter) {
+        return switch (filter.getKey()) {
+            case "endpoint" -> matchesValue(partition.regionalHostname("ec2", region.id()), filter.getValue());
+            case "opt-in-status" -> matchesValue(regionOptInStatus(region), filter.getValue());
+            case "region-name" -> matchesValue(region.id(), filter.getValue());
+            default -> false;
+        };
     }
 
     public Map<String, String> describeAccountAttributes(String region) {
@@ -16845,17 +18904,87 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     // ─── Instance Types ────────────────────────────────────────────────────────
 
     public List<Map<String, Object>> describeInstanceTypes(List<String> instanceTypeNames) {
-        if (instanceTypeNames.isEmpty()) {
-            return instanceTypeCatalog.instanceTypes().stream()
-                    .map(Ec2InstanceTypeCatalog.CatalogInstanceType::toResponseMap)
-                    .collect(Collectors.toList());
+        return describeInstanceTypes(instanceTypeNames, List.of());
+    }
+
+    List<Map<String, Object>> describeInstanceTypes(List<String> instanceTypeNames,
+                                                   List<Map.Entry<String, List<String>>> filters) {
+        Stream<CatalogInstanceType> types = instanceTypeNames.isEmpty()
+                ? instanceTypeCatalog.instanceTypes().stream()
+                : instanceTypeNames.stream().distinct().map(instanceTypeCatalog::find).flatMap(Optional::stream);
+        List<List<String>> nameFilters = filterValues(filters, "instance-type");
+        if (!nameFilters.isEmpty()) {
+            types = types.filter(type -> everyFilterAdmits(nameFilters, type.instanceType));
         }
-        return instanceTypeNames.stream()
-                .distinct()
-                .map(instanceTypeCatalog::find)
-                .flatMap(Optional::stream)
-                .map(Ec2InstanceTypeCatalog.CatalogInstanceType::toResponseMap)
-                .collect(Collectors.toList());
+        List<List<String>> currentGeneration = filterValues(filters, "current-generation");
+        List<List<String>> burstable = filterValues(filters, "burstable-performance-supported");
+        if (!currentGeneration.isEmpty() || !burstable.isEmpty()) {
+            types = types.filter(type ->
+                    everyFilterAdmits(currentGeneration, Boolean.toString(type.isCurrentGeneration()))
+                    && everyFilterAdmits(burstable, Boolean.toString(type.supportsBurstablePerformance())));
+        }
+        types = filterByNetworkLimit(types, filterValues(filters, "network-info.maximum-network-cards"),
+                CatalogInstanceType::maximumNetworkCards);
+        types = filterByNetworkLimit(types, filterValues(filters, "network-info.maximum-network-interfaces"),
+                CatalogInstanceType::maximumNetworkInterfaces);
+        List<List<String>> ipv4Capacity = filterValues(filters, "network-info.ipv4-addresses-per-interface");
+        List<List<String>> transitEncryption = filterValues(filters, "network-info.encryption-in-transit-supported");
+        if (!ipv4Capacity.isEmpty() || !transitEncryption.isEmpty()) {
+            types = types.filter(type ->
+                    everyFilterAdmits(ipv4Capacity, type.ipv4AddressesPerInterface.toString())
+                    && everyFilterAdmits(transitEncryption, type.encryptionInTransitSupported.toString()));
+        }
+        types = filterBySupportedValues(types, filterValues(filters, "processor-info.supported-architecture"),
+                type -> type.supportedArchitectures.stream());
+        types = filterBySupportedValues(types, filterValues(filters, "supported-usage-class"),
+                type -> type.supportedUsageClasses.stream());
+        List<List<String>> defaultVcpus = filterValues(filters, "vcpu-info.default-vcpus");
+        if (!defaultVcpus.isEmpty()) {
+            types = types.filter(type -> everyFilterAdmits(defaultVcpus, Integer.toString(type.vcpu)));
+        }
+        List<List<String>> memoryMiB = filterValues(filters, "memory-info.size-in-mib");
+        if (!memoryMiB.isEmpty()) {
+            types = types.filter(type -> everyFilterAdmits(memoryMiB, Integer.toString(type.memoryMib)));
+        }
+        List<List<String>> storageSupported = filterValues(filters, "instance-storage-supported");
+        List<List<String>> totalSize = filterValues(filters, "instance-storage-info.total-size-in-gb");
+        if (!storageSupported.isEmpty() || !totalSize.isEmpty()) {
+            types = types.filter(type -> {
+                int sizeGB = type.instanceStorageSizeInGB();
+                return everyFilterAdmits(storageSupported, Boolean.toString(sizeGB > 0))
+                        && everyFilterAdmits(totalSize, sizeGB > 0 ? Integer.toString(sizeGB) : null);
+            });
+        }
+        List<List<String>> nvmeSupport = filterValues(filters, "instance-storage-info.nvme-support");
+        if (!nvmeSupport.isEmpty()) {
+            types = types.filter(type -> everyFilterAdmits(nvmeSupport, type.instanceStoreNvmeSupport));
+        }
+        types = filterBySupportedValues(types, filterValues(filters, "instance-storage-info.disk.count"),
+                type -> type.disks.stream().map(disk -> Integer.toString(disk.count())));
+        types = filterBySupportedValues(types, filterValues(filters, "instance-storage-info.disk.size-in-gb"),
+                type -> type.disks.stream().map(disk -> Integer.toString(disk.sizeInGB())));
+        types = filterBySupportedValues(types, filterValues(filters, "instance-storage-info.disk.type"),
+                type -> type.disks.stream().map(CatalogDisk::type));
+        return types.map(CatalogInstanceType::toResponseMap).collect(Collectors.toList());
+    }
+
+    private static Stream<CatalogInstanceType> filterByNetworkLimit(Stream<CatalogInstanceType> types,
+            List<List<String>> filters, ToIntFunction<CatalogInstanceType> limit) {
+        if (filters.isEmpty()) {
+            return types;
+        }
+        return types.filter(type -> everyFilterAdmits(filters, Integer.toString(limit.applyAsInt(type))));
+    }
+
+    private static Stream<CatalogInstanceType> filterBySupportedValues(Stream<CatalogInstanceType> types,
+            List<List<String>> filters, Function<CatalogInstanceType, Stream<String>> supportedValues) {
+        for (List<String> values : filters) {
+            if (values != null && !values.isEmpty()) {
+                types = types.filter(type -> supportedValues.apply(type)
+                        .anyMatch(value -> matchesFilterValue(values, value)));
+            }
+        }
+        return types;
     }
 
     public PaginatedResult<Map<String, String>> describeInstanceTypeOfferings(String region, List<String> instanceTypeNames,
@@ -16893,10 +19022,11 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         String effectiveLocationType = locationType != null && !locationType.isBlank()
                 ? locationType
                 : "availability-zone";
+        String zoneKey = "availability-zone-id".equals(effectiveLocationType) ? "zoneId" : "zoneName";
         List<String> locations = "region".equals(effectiveLocationType)
                 ? List.of(region)
                 : describeAvailabilityZones(region, List.of(), List.of(), null).stream()
-                        .map(zone -> zone.get("zoneName"))
+                        .map(zone -> zone.get(zoneKey))
                         .toList();
         List<List<String>> locationFilters = filterValues(filters, "location");
 
@@ -16957,6 +19087,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private static List<String> filterNames(List<Map.Entry<String, List<String>>> filters) {
+        if (filters == null) {
+            return List.of();
+        }
         return filters.stream().map(Map.Entry::getKey).toList();
     }
 
@@ -17131,6 +19264,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 default -> true;
             };
         }
+        if (resource instanceof TransitGatewayAssociation association) {
+            return switch (filterName) {
+                case "transit-gateway-attachment-id" ->
+                        matchesValue(values, association.getTransitGatewayAttachmentId());
+                case "resource-id" -> matchesValue(values, association.getResourceId());
+                case "resource-type" -> matchesValue(values, association.getResourceType());
+                default -> true;
+            };
+        }
         if (resource instanceof TransitGatewayPeeringAttachment attachment) {
             return switch (filterName) {
                 case "transit-gateway-attachment-id" -> matchesValue(values, attachment.getTransitGatewayAttachmentId());
@@ -17215,7 +19357,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 case "instance-type" -> matchesValue(values, inst.getInstanceType());
                 case "vpc-id" -> matchesValue(values, inst.getVpcId());
                 case "subnet-id" -> matchesValue(values, inst.getSubnetId());
-                case "availabilityZone", "availability-zone" -> inst.getPlacement() != null
+                case "availability-zone" -> inst.getPlacement() != null
                         && matchesValue(values, inst.getPlacement().getAvailabilityZone());
                 // "image-id" is a documented DescribeInstances filter matching the AMI the
                 // instance was launched from; it previously fell through the default arm and
@@ -17264,6 +19406,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                         .anyMatch(r -> r.getInstanceId() != null && matchesValue(values, r.getInstanceId()));
                 case "route.network-interface-id" -> rt.getRoutes().stream()
                         .anyMatch(r -> r.getNetworkInterfaceId() != null && matchesValue(values, r.getNetworkInterfaceId()));
+                case "route.transit-gateway-id" -> rt.getRoutes().stream()
+                        .anyMatch(r -> r.getTransitGatewayId() != null && matchesValue(values, r.getTransitGatewayId()));
                 default -> true;
             };
         }
@@ -17498,8 +19642,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     public Volume createVolume(String region, String availabilityZone, String volumeType,
                                int size, boolean encrypted, String kmsKeyId, int iops, Integer throughput,
                                String snapshotId, List<Tag> volumeTags) {
-        return createVolume(region, availabilityZone, volumeType, size, encrypted, kmsKeyId, iops, throughput,
-                snapshotId, volumeTags, null);
+        return createVolume(region, availabilityZone, volumeType, size, encrypted ? Boolean.TRUE : null, kmsKeyId,
+                iops, throughput, snapshotId, volumeTags, null);
     }
 
     /**
@@ -17508,35 +19652,49 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * creation tags fails with IdempotentParameterMismatch. The EC2 idempotency guide exempts the
      * Availability Zone from that check, so the same token in another zone gets that zone's own volume.
      * Parameters are compared as requested, so a later ModifyVolume or CreateTags does not turn a
-     * retry into a mismatch.
+     * retry into a mismatch. {@code encrypted} is {@code null} when the request leaves Encrypted out.
      */
     public Volume createVolume(String region, String availabilityZone, String volumeType,
-                               int size, boolean encrypted, String kmsKeyId, int iops, Integer throughput,
+                               int size, Boolean encrypted, String kmsKeyId, int iops, Integer throughput,
                                String snapshotId, List<Tag> volumeTags, String clientToken) {
         String token = isSet(clientToken) ? clientToken : null;
         // Held from the replay scan to the save, so two creates with one token see each other.
-        return withResourceLock(volumeClientTokenLocks,
-                token == null ? null : callerAccountId() + "::" + key(region, token), () -> {
+        return withClientTokenLock(volumeClientTokenLocks, region, token, () -> {
             ensureDefaultResources(region);
-            Volume vol = newVolume(region, availabilityZone, volumeType, size, encrypted, kmsKeyId, iops,
-                    throughput, snapshotId);
-            List<String> parameters = Arrays.asList(volumeType, String.valueOf(size), String.valueOf(encrypted),
-                    kmsKeyId, String.valueOf(iops), String.valueOf(throughput), snapshotId);
+            String zone = availabilityZone != null ? availabilityZone : AvailabilityZones.first(region);
+            // An omitted Size is recorded as 8, as volumes stored before it took a snapshot's size were, so their
+            // retries still match.
+            boolean asksEncrypted = Boolean.TRUE.equals(encrypted);
+            List<String> parameters = Arrays.asList(volumeType, String.valueOf(size > 0 ? size : 8),
+                    String.valueOf(asksEncrypted), kmsKeyId, String.valueOf(iops), String.valueOf(throughput), snapshotId);
             Map<String, String> requestTags = tagMap(volumeTags);
+            // Refused before a retry is answered: a retry that changes Encrypted to false would otherwise get the
+            // first, encrypted volume, its recorded parameters not telling an omitted Encrypted from false.
+            if (isSet(snapshotId)) {
+                snapshots.get(key(region, snapshotId)).ifPresent(source -> refuseUnencrypted(source, encrypted));
+            }
             // The zone's volume with this token, settled as a read would settle it, so the answer is
             // the same whether or not something read the volume since its instance terminated.
             Optional<Volume> replay = Ec2ClientTokens.replay(token,
                     () -> volumes.scan(k -> k.startsWith(region + "::")).stream()
-                            .filter(existing -> vol.getAvailabilityZone().equals(existing.getAvailabilityZone())
+                            .filter(existing -> zone.equals(existing.getAvailabilityZone())
                                     && token.equals(existing.getClientToken()))
                             .flatMap(existing -> settleEndedHolders(region, existing).stream()),
-                    Volume::getClientToken,
-                    first -> parameters.equals(first.getRequestParameters())
-                            && requestTags.equals(first.getRequestTags()),
-                    "Parameters differ from the previous request with this ClientToken.");
+                    Volume::getClientToken, parameters, requestTags,
+                    Volume::getRequestParameters, Volume::getRequestTags);
             if (replay.isPresent()) {
                 return replay.get();
             }
+            // A volume from a snapshot is at least the snapshot's size: a smaller Size, or none, is raised to it
+            // rather than refused (measured). It is encrypted when the snapshot is. Looked up only once the request
+            // makes a volume, so a retry still gets the first one after the snapshot is deleted.
+            Snapshot source = isSet(snapshotId) ? requireVolumeSnapshot(region, snapshotId, encrypted) : null;
+            int volumeSize = source == null || source.getVolumeSize() == null ? size
+                    : Math.max(size, source.getVolumeSize());
+            Volume vol = withGp3Baseline(newVolume(region, zone, volumeType, volumeSize,
+                    asksEncrypted || source != null && source.isEncrypted(), kmsKeyId, iops, throughput, snapshotId));
+            // Only once the request makes a volume: a retry answered with the first, or refused, makes none.
+            withKeyArn(vol, region);
             vol.setClientToken(token);
             vol.setRequestParameters(parameters);
             vol.setRequestTags(requestTags);
@@ -17555,6 +19713,48 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     /**
+     * The snapshot {@code snapshotId} names in the caller's Region, for a volume made from it. CreateVolume refuses one
+     * it cannot find before anything else, a dry run included, and with its own message, not DescribeSnapshots' (both
+     * measured).
+     */
+    public Snapshot requireVolumeSnapshot(String region, String snapshotId, Boolean encrypted) {
+        Snapshot source = requireSnapshot(region, snapshotId, "Snapshot does not exist");
+        refuseUnencrypted(source, encrypted);
+        return source;
+    }
+
+    /** A volume from an encrypted snapshot asked to be unencrypted is refused, as AWS refuses it. */
+    private static void refuseUnencrypted(Snapshot source, Boolean encrypted) {
+        if (source.isEncrypted() && Boolean.FALSE.equals(encrypted)) {
+            throw new AwsException("InvalidParameterCombination",
+                    "EncryptedVolume parameter [false] is inconsistent with snapshot encryption state [true]", 400);
+        }
+    }
+
+    /** The snapshot {@code snapshotId} names in {@code region}, refused as most calls refuse one it does not hold. */
+    private Snapshot requireSnapshot(String region, String snapshotId) {
+        return requireSnapshot(region, snapshotId, "The snapshot '" + snapshotId + "' does not exist.");
+    }
+
+    /** As above, refused with {@code message}. */
+    private Snapshot requireSnapshot(String region, String snapshotId, String message) {
+        return snapshots.get(key(region, snapshotId))
+                .orElseThrow(() -> new AwsException("InvalidSnapshot.NotFound", message, 400));
+    }
+
+    /**
+     * {@code volume}, which is being made, with its key named by the key's ARN, as AWS reports it whichever way it was
+     * named. Not in {@link #newVolume}: the volumes a launch's authorization checks are built there too, and a request
+     * that makes no volume (a dry run, a ClientToken retry) must not make KMS's managed keys.
+     */
+    private Volume withKeyArn(Volume volume, String region) {
+        if (ebsEncryptionService != null && volume.getKmsKeyId() != null) {
+            volume.setKmsKeyId(ebsEncryptionService.volumeKeyArn(volume.getKmsKeyId(), region));
+        }
+        return volume;
+    }
+
+    /**
      * A new, unattached volume record, not yet stored, with the defaults CreateVolume and a
      * launch's block device mappings share. An encrypted volume keeps {@code kmsKeyId}, or gets
      * the region's default key when it names none; a volume that is not encrypted has no key.
@@ -17562,22 +19762,33 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private Volume newVolume(String region, String availabilityZone, String volumeType, int size,
                              boolean encrypted, String kmsKeyId, int iops, Integer throughput,
                              String snapshotId) {
+        return newVolume(region, availabilityZone, volumeType, size, encrypted, kmsKeyId, iops, throughput,
+                snapshotId, ebsEncryptionByDefault(region), () -> ebsDefaultKmsKeyId(region));
+    }
+
+    /**
+     * As above, the Region encrypting new volumes by default where {@code encryptedByDefault} says so, with the key
+     * {@code defaultKmsKeyId} gives.
+     */
+    private Volume newVolume(String region, String availabilityZone, String volumeType, int size,
+                             boolean encrypted, String kmsKeyId, int iops, Integer throughput,
+                             String snapshotId, boolean encryptedByDefault, Supplier<String> defaultKmsKeyId) {
         String effectiveType = volumeType != null ? volumeType : "gp2";
         Volume vol = new Volume();
         vol.setVolumeId("vol-" + randomHex(17));
-        vol.setAvailabilityZone(availabilityZone != null ? availabilityZone : region + "a");
+        vol.setAvailabilityZone(availabilityZone != null ? availabilityZone : AvailabilityZones.first(region));
         vol.setVolumeType(effectiveType);
         vol.setSize(size > 0 ? size : 8);
         // With encryption by default on, AWS encrypts every new volume and the Encrypted parameter
         // cannot opt out of it.
-        vol.setEncrypted(encrypted || ebsEncryptionByDefault(region));
+        vol.setEncrypted(encrypted || encryptedByDefault);
         if (vol.isEncrypted()) {
-            vol.setKmsKeyId(kmsKeyId != null && !kmsKeyId.isBlank() ? kmsKeyId : ebsDefaultKmsKeyId(region));
+            vol.setKmsKeyId(kmsKeyId != null && !kmsKeyId.isBlank() ? kmsKeyId : defaultKmsKeyId.get());
         }
         vol.setIops(iops > 0 ? iops : (volumeType != null && volumeType.startsWith("io") ? iops : 0));
         // Throughput is a gp3-only attribute; AWS reports 125 MiB/s by default for gp3.
         if ("gp3".equals(effectiveType)) {
-            vol.setThroughput(throughput != null && throughput > 0 ? throughput : 125);
+            vol.setThroughput(throughput != null && throughput > 0 ? throughput : GP3_BASELINE_THROUGHPUT);
         } else {
             vol.setThroughput(throughput);
         }
@@ -17586,6 +19797,22 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         vol.setState("available");
         vol.setRegion(region);
         return vol;
+    }
+
+    /** The IOPS and throughput (MiB/s) AWS gives a {@code gp3} volume that names none (measured). */
+    static final int GP3_BASELINE_IOPS = 3000;
+    static final int GP3_BASELINE_THROUGHPUT = 125;
+
+    /**
+     * Gives {@code volume}, made to be stored, AWS's 3000 IOPS baseline when it is {@code gp3} and names none (measured),
+     * as ModifyVolume gives a volume changed to gp3. The volumes a launch's IAM check plans are left without it, so
+     * their {@code ec2:VolumeIops} stays the request's, as CreateVolume's does.
+     */
+    private static Volume withGp3Baseline(Volume volume) {
+        if ("gp3".equals(volume.getVolumeType()) && volume.getIops() <= 0) {
+            volume.setIops(GP3_BASELINE_IOPS);
+        }
+        return volume;
     }
 
     private static final Set<String> DESCRIBE_VOLUMES_FILTER_NAMES = Set.of(
@@ -17688,12 +19915,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     private final ConcurrentHashMap<String, RefCountedLock> volumeLocks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, RefCountedLock> volumeClientTokenLocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, RefCountedLock> runInstancesClientTokenLocks = new ConcurrentHashMap<>();
     private final Set<VolumeDevice> pendingVolumeAttachments = ConcurrentHashMap.newKeySet();
 
     private record VolumeDevice(String accountId, String region, String instanceId, String device) {}
 
     private <T> T withVolumeLock(String volumeId, Supplier<T> action) {
         return withResourceLock(volumeLocks, volumeId, action);
+    }
+
+    /** Runs {@code action} holding the caller's {@code clientToken} in {@code region}, or unlocked without one. */
+    private <T> T withClientTokenLock(ConcurrentHashMap<String, RefCountedLock> locks, String region,
+                                      String clientToken, Supplier<T> action) {
+        return withResourceLock(locks, isSet(clientToken) ? callerAccountId() + "::" + key(region, clientToken) : null,
+                action);
     }
 
     private <T> T withResourceLock(ConcurrentHashMap<String, RefCountedLock> locks, String resourceId, Supplier<T> action) {
@@ -17833,10 +20068,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
             if ("gp3".equals(targetVolumeType)) {
                 if (targetIops == null) {
-                    targetIops = 3000;
+                    targetIops = GP3_BASELINE_IOPS;
                 }
                 if (targetThroughput == null) {
-                    targetThroughput = 125;
+                    targetThroughput = GP3_BASELINE_THROUGHPUT;
                 }
             } else if ("io1".equals(targetVolumeType) || "io2".equals(targetVolumeType)) {
                 if (targetIops == null) {
@@ -17914,6 +20149,44 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 .filter(m -> volumeIds == null || volumeIds.isEmpty() || volumeIds.contains(m.getVolumeId()))
                 .filter(m -> matchesFilters(m, filters, region))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * The instance metadata's {@code block-device-mapping/} entries, in listing order (measured on AWS, 12-2026):
+     * {@code ami}, the root device without {@code /dev/}; {@code ebs1} and on, the device of each other EBS volume
+     * attached when the instance last launched or started, as named then, without {@code /dev/}; and {@code root}, the
+     * root device's full name. The list is the one recorded at that launch or start: a volume attached or detached
+     * since changes it only at the next start, as on AWS. An instance with no record (an EKS cluster or EMR node, or one
+     * stored before Floci recorded it, until its next start) lists only {@code ami} and {@code root}.
+     */
+    public Map<String, String> blockDeviceMetadata(Instance registered) {
+        // The instance as stored now: the one the metadata server registered may predate the last start.
+        String account = accountOrDefault(registered.getOwnerId());
+        Instance instance = account == null || registered.getRegion() == null ? registered
+                : findInstanceForAccount(account, registered.getRegion(), registered.getInstanceId()).orElse(registered);
+        Map<String, String> entries = new LinkedHashMap<>();
+        String root = instance.getRootDeviceName();
+        if (root != null) {
+            entries.put("ami", withoutDevPrefix(root));
+        }
+        int index = 0;
+        for (String device : instance.getStartBlockDevices()) {
+            entries.put("ebs" + ++index, withoutDevPrefix(device));
+        }
+        if (root != null) {
+            entries.put("root", root);
+        }
+        return entries;
+    }
+
+    /** The devices of {@code attachments} other than the instance's root, in their order. */
+    private static List<String> nonRootDevices(Instance instance, List<VolumeAttachment> attachments) {
+        return attachments.stream().map(VolumeAttachment::getDevice)
+                .filter(device -> device != null && !isSameDevice(device, instance.getRootDeviceName())).toList();
+    }
+
+    private static String withoutDevPrefix(String device) {
+        return device.startsWith("/dev/") ? device.substring("/dev/".length()) : device;
     }
 
     /**
@@ -18157,26 +20430,49 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                                                          List<String> networkInterfaceIds,
                                                          List<Map.Entry<String, List<String>>> filters,
                                                          int maxResults, String nextToken) {
-        return describeNetworkInterfaces(accountId, region, networkInterfaceIds, filters, maxResults, nextToken, true);
+        return describeNetworkInterfaces(accountId, region, networkInterfaceIds, filters, maxResults, nextToken, false);
     }
 
     /**
      * The resources of {@code type} EC2 holds for the caller under {@code ids}, keyed by id, as its Describe operation
      * answers them, which the IAM condition keys the request-resources table reads from a resource's members are
      * valued from: a network interface of any kind, stored, held by an instance or owned by an endpoint or a NAT
-     * gateway, and a peering connection the caller is a party to, seen from the Region of either side. All of them
-     * come from one pass over the stores, so a request naming many costs no more lookups than one naming a single
-     * resource. Empty for a type it does not answer for. An id it holds nothing under is absent, and the request fails
-     * on it. Reads only: it creates no default resources.
+     * gateway, a peering connection the caller is a party to, seen from the Region of either side, an image under
+     * the id a request names it by, one a launch takes the catalog's default image for included, and the caller's
+     * record of each other type EC2 keeps one of in the Region by its id ({@link #heldStore}), an instance a cluster
+     * EC2 answers for included. All of them come from one pass over the stores, so a request naming many costs no
+     * more lookups than one naming a single resource. Empty for a type it does not answer for. An id it holds nothing
+     * under is absent, and the request fails on it. Reads only: it creates no default resources, moves no record kept
+     * before records were the account's, and an interface still recorded on an instance that has ended is answered
+     * released, as Describe answers it, without the release being written.
      */
     public Map<String, Object> heldResources(String region, String type, Collection<String> ids) {
         if (ids.isEmpty()) {
             return Map.of();
         }
+        StorageBackend<String, ?> store = heldStore(type);
+        if (store != null) {
+            String account = callerAccountId();
+            Map<String, Object> held = new HashMap<>();
+            for (String id : ids) {
+                AccountAwareStorageBackend.readInAccount(store, account, key(region, id))
+                        .<Object>map(found -> found instanceof Instance inst
+                                ? heldInstance(account, region, inst) : found)
+                        .or(() -> "instance".equals(type) ? clusterInstance(account, region, id) : Optional.empty())
+                        .ifPresent(found -> held.put(id, found));
+            }
+            return held;
+        }
         if ("vpc-peering-connection".equals(type)) {
             Map<String, Object> held = new HashMap<>();
             visibleVpcPeeringConnections(callerAccountId(), region, ids)
                     .forEach(pcx -> held.put(pcx.getVpcPeeringConnectionId(), pcx));
+            return held;
+        }
+        if ("image".equals(type)) {
+            Map<String, Object> held = new HashMap<>();
+            describeImages(region, List.copyOf(ids), List.of(), List.of(), true)
+                    .forEach(image -> held.putIfAbsent(image.getImageId(), image));
             return held;
         }
         if (!"network-interface".equals(type)) {
@@ -18186,18 +20482,50 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
         // lacks would fail the whole lookup with InvalidNetworkInterfaceID.NotFound.
         Map<String, Object> held = new HashMap<>();
         describeNetworkInterfaces(callerAccountId(), region, List.of(),
-                List.of(Map.entry("network-interface-id", List.copyOf(ids))), 0, null, false)
+                List.of(Map.entry("network-interface-id", List.copyOf(ids))), 0, null, true)
                 .networkInterfaces().stream()
                 .filter(ni -> ids.contains(ni.getNetworkInterfaceId()))
                 .forEach(ni -> held.put(ni.getNetworkInterfaceId(), ni));
         return held;
     }
 
+    /**
+     * The store holding the records of the resource type {@code type}, as the Service Reference names the type, under
+     * the Region and id of each ({@link #key}), its records being what Describe answers for it; null for a type kept
+     * otherwise or not at all. A network interface, a peering connection and an image are answered as their Describe
+     * operations build them ({@link #heldResources}), and a transit gateway attachment is kept apart by kind and read
+     * from either side of it.
+     */
+    private StorageBackend<String, ?> heldStore(String type) {
+        return switch (type) {
+            case "capacity-reservation" -> capacityReservations;
+            case "dhcp-options" -> dhcpOptions;
+            case "instance" -> instances;
+            case "internet-gateway" -> internetGateways;
+            case "launch-template" -> launchTemplates;
+            case "network-acl" -> networkAcls;
+            case "route-table" -> routeTables;
+            case "security-group" -> securityGroups;
+            case "snapshot" -> snapshots;
+            case "subnet" -> subnets;
+            case "transit-gateway" -> transitGateways;
+            case "transit-gateway-route-table" -> transitGatewayRouteTables;
+            case "volume" -> volumes;
+            case "vpc" -> vpcs;
+            default -> null;
+        };
+    }
+
+    /**
+     * As {@link #describeNetworkInterfaces(String, String, List, List, int, String)}; {@code readOnly} for a read that
+     * must leave the store as it is, as IAM's reads of the interface a request names must ({@link #heldResources}): it
+     * makes no default resources, and answers an interface whose instance has ended released without writing it.
+     */
     private NetworkInterfaceListResult describeNetworkInterfaces(String accountId, String region,
                                                                  List<String> networkInterfaceIds,
                                                                  List<Map.Entry<String, List<String>>> filters,
                                                                  int maxResults, String nextToken,
-                                                                 boolean createDefaults) {
+                                                                 boolean readOnly) {
         // Validate pagination parameters
         if (maxResults > 0 && !networkInterfaceIds.isEmpty()) {
             throw new AwsException("InvalidParameterCombination",
@@ -18218,7 +20546,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             }
         }
 
-        if (createDefaults) {
+        if (!readOnly) {
             ensureDefaultResources(region);
         }
         String safeAccount = accountId != null ? accountId : callerAccountId();
@@ -18289,7 +20617,8 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 ? aware.scanForAccount(safeAccount, k -> k.startsWith(region + "::"))
                 : networkInterfaces.scan(k -> k.startsWith(region + "::"));
         for (NetworkInterface standalone : standaloneInterfaces) {
-            NetworkInterface ni = releaseIfHostIsGone(safeAccount, region, standalone);
+            NetworkInterface ni = readOnly ? releasedIfHostIsGone(safeAccount, region, standalone)
+                    : releaseIfHostIsGone(safeAccount, region, standalone);
             if (foundIds.contains(ni.getNetworkInterfaceId())) {
                 continue;
             }
@@ -19253,17 +21582,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * leaves no attachment behind, so the status is what says the interface is spoken for.
      */
     public void deleteNetworkInterface(String region, String networkInterfaceId) {
-        synchronized (privateIpAllocationLock) {
-            NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
-            if (ni.getAttachment() != null || "in-use".equals(ni.getStatus())) {
-                throw new AwsException("InvalidParameterValue",
-                        "Network interface '" + networkInterfaceId + "' is currently in use", 400);
+        // Topology lock first, the order a launch takes them: reconciling a gone host takes it inside.
+        synchronized (attachmentTopologyLock(region)) {
+            synchronized (privateIpAllocationLock) {
+                NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
+                if (isTaken(ni)) {
+                    throw new AwsException("InvalidParameterValue",
+                            "Network interface '" + networkInterfaceId + "' is currently in use.", 400);
+                }
+                releaseInterfaceAddresses(region, networkInterfaceId, true);
+                networkInterfaces.delete(key(region, networkInterfaceId));
+                removeTags(region, networkInterfaceId);
+                releasePrivateIps(region, ni.getSubnetId(), ni.getPrivateIpAddresses().stream()
+                        .map(NetworkInterfacePrivateIpAddress::getPrivateIpAddress).toList());
             }
-            releaseInterfaceAddresses(region, networkInterfaceId, true);
-            networkInterfaces.delete(key(region, networkInterfaceId));
-            removeTags(region, networkInterfaceId);
-            releasePrivateIps(region, ni.getSubnetId(), ni.getPrivateIpAddresses().stream()
-                    .map(NetworkInterfacePrivateIpAddress::getPrivateIpAddress).toList());
         }
     }
 
@@ -19280,13 +21612,15 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
      * instance in the account to name there.
      */
     public void holdNetworkInterfaceForService(String region, String networkInterfaceId) {
-        NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
-        if (ni.getAttachment() != null) {
-            throw new AwsException("InvalidNetworkInterface.InUse",
-                    "Interface: '" + networkInterfaceId + "' is currently in use.", 400);
+        synchronized (attachmentTopologyLock(region)) {
+            NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
+            if (ni.getAttachment() != null) {
+                throw new AwsException("InvalidNetworkInterface.InUse",
+                        "Interface: '" + networkInterfaceId + "' is currently in use.", 400);
+            }
+            ni.setStatus("in-use");
+            networkInterfaces.put(key(region, networkInterfaceId), ni);
         }
-        ni.setStatus("in-use");
-        networkInterfaces.put(key(region, networkInterfaceId), ni);
     }
 
     /**
@@ -19321,10 +21655,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private NetworkInterfaceAttachment attachNetworkInterfaceLocked(String region, String networkInterfaceId,
                                                                     String instanceId, int deviceIndex) {
         NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
-        if (ni.getAttachment() != null) {
-            throw new AwsException("InvalidNetworkInterface.InUse",
-                    "Interface: '" + networkInterfaceId + "' is currently in use.", 400);
-        }
+        requireNotTaken(ni);
         Instance inst = getRequiredInstance(region, instanceId);
         if (!List.of("running", "stopped").contains(inst.getState().getName())) {
             throw new AwsException("IncorrectInstanceState",
@@ -19640,17 +21971,17 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             synchronized (attachmentTopologyLock(region)) {
                 inst.getNetworkInterfaces().remove(e);
                 NetworkInterface ni = networkInterfaces.get(key(region, e.getNetworkInterfaceId())).orElse(null);
-                if (ni == null) {
-                    continue;
-                }
-                if (deleted) {
+                if (ni != null && deleted) {
                     networkInterfaces.delete(key(region, ni.getNetworkInterfaceId()));
-                    continue;
+                } else if (ni != null) {
+                    ni.setAttachment(null);
+                    ni.setStatus("available");
+                    networkInterfaces.put(key(region, ni.getNetworkInterfaceId()), ni);
                 }
-                ni.setAttachment(null);
-                ni.setStatus("available");
-                networkInterfaces.put(key(region, ni.getNetworkInterfaceId()), ni);
             }
+            // Once the instance no longer has the interface, so a reprogram of its VPC, which may be another than
+            // the instance's, finds it gone; the instance's own VPC is told as the instance goes.
+            notifyVpcTargetsChanged(inst.getOwnerId(), region, e.getVpcId());
         }
     }
 
@@ -19785,21 +22116,25 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     private NetworkInterface releaseIfHostIsGone(String accountId, String region, NetworkInterface ni) {
+        String safeAccount = interfaceAccount(accountId, ni);
+        if (!hostIsGone(safeAccount, region, ni)) {
+            return ni;
+        }
+        // Cleared under the topology lock, after a second look: runInstances writes the attachment
+        // and stores the instance inside that lock, so an unlocked clear could see the attachment
+        // with no instance yet and wipe a launch that is about to succeed.
+        synchronized (attachmentTopologyLock(region)) {
+            NetworkInterface fresh = networkInterfaces.get(key(region, ni.getNetworkInterfaceId())).orElse(ni);
+            if (!hostIsGone(safeAccount, region, fresh)) {
+                return fresh;
+            }
+            return clearGoneHost(safeAccount, region, fresh);
+        }
+    }
+
+    private NetworkInterface clearGoneHost(String safeAccount, String region, NetworkInterface ni) {
         NetworkInterfaceAttachment attachment = ni.getAttachment();
-        if (attachment == null || attachment.getInstanceId() == null) {
-            return ni;
-        }
-        String safeAccount = accountId != null ? accountId : (ni.getOwnerId() != null ? ni.getOwnerId() : callerAccountId());
-        Instance host = instances instanceof AccountAwareStorageBackend<Instance> aware
-                ? aware.getForAccount(safeAccount, key(region, attachment.getInstanceId())).orElse(null)
-                : instances.get(key(region, attachment.getInstanceId())).orElse(null);
-        boolean hostIsGone = host == null || host.getState() == null
-                || "terminated".equals(host.getState().getName());
-        if (!hostIsGone) {
-            return ni;
-        }
-        ni.setAttachment(null);
-        ni.setStatus("available");
+        markReleased(ni);
         if (networkInterfaces instanceof AccountAwareStorageBackend<NetworkInterface> aware) {
             aware.putForAccount(safeAccount, key(region, ni.getNetworkInterfaceId()), ni);
         } else {
@@ -19814,17 +22149,73 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     }
 
     /**
+     * As {@link #releaseIfHostIsGone}, for a read that must leave the store as it is: the interface as releasing it
+     * leaves it, in a copy, with nothing written. Describing or using the interface writes the release.
+     */
+    private NetworkInterface releasedIfHostIsGone(String accountId, String region, NetworkInterface ni) {
+        if (!hostIsGone(interfaceAccount(accountId, ni), region, ni)) {
+            return ni;
+        }
+        NetworkInterface released = ni.copy();
+        markReleased(released);
+        return released;
+    }
+
+    /** An interface as a release leaves it, stored by {@link #releaseIfHostIsGone} or answered by a read. */
+    private static void markReleased(NetworkInterface ni) {
+        ni.setAttachment(null);
+        ni.setStatus("available");
+    }
+
+    private String interfaceAccount(String accountId, NetworkInterface ni) {
+        return accountId != null ? accountId : (ni.getOwnerId() != null ? ni.getOwnerId() : callerAccountId());
+    }
+
+    /** Whether {@code ni} is attached to an instance {@code accountId} holds no live record of. */
+    private boolean hostIsGone(String accountId, String region, NetworkInterface ni) {
+        NetworkInterfaceAttachment attachment = ni.getAttachment();
+        if (attachment == null || attachment.getInstanceId() == null) {
+            return false;
+        }
+        Instance host = instances instanceof AccountAwareStorageBackend<Instance> aware
+                ? aware.getForAccount(accountId, key(region, attachment.getInstanceId())).orElse(null)
+                : instances.get(key(region, attachment.getInstanceId())).orElse(null);
+        return host == null || host.getState() == null
+                || "terminated".equals(host.getState().getName());
+    }
+
+    /**
      * Looks up a standalone ENI for use as an instance's launch-time primary interface (the
      * override-default-eni pattern, RunInstances' {@code NetworkInterface.1.NetworkInterfaceId}).
      * Package-private: called from {@link #runInstances} only.
      */
     NetworkInterface takeNetworkInterfaceForLaunch(String region, String networkInterfaceId) {
-        NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
-        if (ni.getAttachment() != null) {
-            throw new AwsException("InvalidNetworkInterface.InUse",
-                    "Interface: '" + networkInterfaceId + "' is currently in use.", 400);
+        // Locked: requireStandaloneNetworkInterface's releaseIfHostIsGone reconciliation writes
+        // (it clears a stale attachment whose instance it can't find yet), so an unlocked call
+        // here could clear another in-flight launch's just-written attachment before that launch
+        // has stored its instance.
+        synchronized (attachmentTopologyLock(region)) {
+            NetworkInterface ni = requireStandaloneNetworkInterface(region, networkInterfaceId);
+            requireNotTaken(ni);
+            return ni;
         }
-        return ni;
+    }
+
+    /**
+     * Whether an instance holds the interface, or a service does ({@link #holdNetworkInterfaceForService}
+     * leaves no attachment, only the status). AWS lets the account neither attach a service's
+     * requester-managed interface nor launch an instance with it, but documents no error code for
+     * either; callers answer with Floci's existing {@code InvalidNetworkInterface.InUse}.
+     */
+    private static void requireNotTaken(NetworkInterface ni) {
+        if (isTaken(ni)) {
+            throw new AwsException("InvalidNetworkInterface.InUse",
+                    "Interface: '" + ni.getNetworkInterfaceId() + "' is currently in use.", 400);
+        }
+    }
+
+    private static boolean isTaken(NetworkInterface ni) {
+        return ni.getAttachment() != null || "in-use".equals(ni.getStatus());
     }
 
     // ─── Pagination token encoding / decoding ──────────────────────────────────

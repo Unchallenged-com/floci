@@ -5,6 +5,7 @@ import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.IamEnforcementProfile;
 import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
+import io.floci.aws.testutil.UrlEncodedTagSets;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -484,26 +485,30 @@ class IamTagOnCreateEnforcementIntegrationTest {
     }
 
     /**
-     * IAM's handler reads every index a request numbers, bare or under {@code member}, so the tags its create is
-     * checked with are the tags the role gets. A tag numbered only at 2 meets a policy that requires it, where a
-     * reading that stopped at the first gap saw none and refused a create the handler would have tagged.
+     * A create is checked with the tags an SDK sends, numbered under {@code member} from 1: a tag numbered only at 2
+     * under the bare list is no tag an SDK sends, so the create is checked with none as well, and a policy requiring
+     * the tag refuses it. Sent as an SDK sends it, the tag meets the policy.
      */
     @Test
-    void anIamTagPastAGapMeetsAPolicyRequiringIt() {
+    void anIamTagPastAGapDoesNotMeetAPolicyRequiringIt() {
         User user = user("tag-role-gap");
         String role = "tag-role-gap-" + suffix();
         user.policy("{\"Effect\":\"Allow\",\"Action\":\"iam:CreateRole\",\"Resource\":\"*\","
                 + "\"Condition\":{\"StringEquals\":{\"aws:RequestTag/team\":\"blue\"}}}," + allow("iam:TagRole"));
 
+        refused(user.query("iam", "CreateRole").formParam("RoleName", role)
+                .formParam("AssumeRolePolicyDocument", TRUST).formParam("Tags.2.Key", "team")
+                .formParam("Tags.2.Value", "blue").post("/").then(), "iam:CreateRole");
         user.query("iam", "CreateRole").formParam("RoleName", role).formParam("AssumeRolePolicyDocument", TRUST)
-                .formParam("Tags.2.Key", "team").formParam("Tags.2.Value", "blue").post("/").then().statusCode(200);
+                .formParam("Tags.member.1.Key", "team").formParam("Tags.member.1.Value", "blue").post("/").then()
+                .statusCode(200);
         deleteRoleLater(role);
         admin("iam").formParam("Action", "ListRoleTags").formParam("RoleName", role).post("/").then()
                 .statusCode(200).body(containsString("team"));
     }
 
     /**
-     * Tags split across the two spellings are one list to the handler, so they are one set to the policy: a deny
+     * Tags split across two spellings may be one list to a handler, so they are checked together as well: a deny
      * naming both keys holds, where a set per spelling matched neither and let the create through with both tags.
      */
     @Test
@@ -610,6 +615,36 @@ class IamTagOnCreateEnforcementIntegrationTest {
         user.policy(allow("access-analyzer:CreateAnalyzer"));
         user.rest("access-analyzer").body(analyzer(name + "-untagged", null)).put("/analyzer").then().statusCode(200);
         cleanup.register(() -> admin("access-analyzer").delete("/analyzer/{name}", name + "-untagged"));
+    }
+
+    /**
+     * IoT's CreateTopicRule sends a rule's tags in the {@code x-amz-tagging} header, "For URI Request parameters use
+     * format: ...key1=value1&key2=value2...": a rule created with them needs {@code iot:TagResource} too, and
+     * {@code CreateTopicRule} is checked with them, past S3's 10 as well, since IoT takes up to 50 on a resource.
+     */
+    @Test
+    void aTopicRuleCreatedWithTagsInItsHeaderNeedsTagResourceAndIsCheckedWithThem() {
+        User user = user("tag-topic-rule");
+        String name = "tagRule_" + suffix();
+        String rule = "{\"topicRulePayload\":{\"sql\":\"SELECT * FROM 'iam/tagged'\",\"actions\":[]}}";
+        String eleven = UrlEncodedTagSets.header(UrlEncodedTagSets.numbered(Map.of("team", "blue"), 10));
+        user.policy(allow("iot:CreateTopicRule"));
+        refusedRest(user.rest("iot").header("x-amz-tagging", "team=blue").body(rule).post("/rules/" + name).then(),
+                "iot:TagResource");
+
+        user.policy(allow("iot:CreateTopicRule") + "," + allow("iot:TagResource") + ","
+                + denyTeam("iot:CreateTopicRule", "red"));
+        refusedRest(user.rest("iot").header("x-amz-tagging", "k=v&team=red").body(rule).post("/rules/" + name).then(),
+                "iot:CreateTopicRule");
+        user.rest("iot").header("x-amz-tagging", eleven).body(rule).post("/rules/" + name).then()
+                .statusCode(200);
+        cleanup.register(() -> admin("iot").delete("/rules/" + name));
+        admin("iot").queryParam("resourceArn", "arn:aws:iot:us-east-1:" + ACCOUNT + ":rule/" + name).get("/tags")
+                .then().statusCode(200).body("tags.size()", equalTo(11));
+
+        user.policy(allow("iot:CreateTopicRule"));
+        user.rest("iot").body(rule).post("/rules/" + name + "_untagged").then().statusCode(200);
+        cleanup.register(() -> admin("iot").delete("/rules/" + name + "_untagged"));
     }
 
     /**

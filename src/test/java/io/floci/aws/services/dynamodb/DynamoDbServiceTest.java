@@ -1,9 +1,11 @@
 package io.floci.aws.services.dynamodb;
 
+import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
+import io.floci.aws.core.storage.StorageFactory;
 import io.floci.aws.services.dynamodb.model.AttributeDefinition;
 import io.floci.aws.services.dynamodb.model.ConditionalCheckFailedException;
 import io.floci.aws.services.dynamodb.model.ExportDescription;
@@ -69,6 +71,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -800,6 +803,27 @@ class DynamoDbServiceTest {
 
         assertEquals(1, results.items().size());
         assertEquals("2024-01-15", results.items().getFirst().get("orderId").get("S").asString());
+    }
+
+    @Test
+    void queryOrdersStringSortKeysByUtf8Bytes() {
+        String region = "eu-west-1";
+        createOrdersTable(region);
+        // U+FF21 is EF BC A1 in UTF-8; U+1F600 is F0 9F 98 80, but its UTF-16 lead unit 0xD83D sorts first.
+        service.putItem("Orders", item("customerId", "c1", "orderId", "😀"), region);
+        service.putItem("Orders", item("customerId", "c1", "orderId", "Ａ"), region);
+        service.putItem("Orders", item("customerId", "c1", "orderId", "a"), region);
+
+        ObjectNode exprValues = mapper.createObjectNode();
+        exprValues.set(":pk", attributeValue("S", "c1"));
+        List<String> ordered = service.query("Orders", null, exprValues, "customerId = :pk", null, null, region)
+                .items().stream().map(found -> found.get("orderId").get("S").asString()).toList();
+        assertEquals(List.of("a", "Ａ", "😀"), ordered);
+
+        exprValues.set(":v", attributeValue("S", "Ａ"));
+        List<String> below = service.query("Orders", null, exprValues, "customerId = :pk AND orderId < :v",
+                null, null, region).items().stream().map(found -> found.get("orderId").get("S").asString()).toList();
+        assertEquals(List.of("a"), below);
     }
 
     @Test
@@ -4897,11 +4921,11 @@ class DynamoDbServiceTest {
 
     private static S3Service s3With(S3Object... objects) {
         S3Service s3 = mock(S3Service.class);
+        when(s3.getBucketOwnerAccountId("bucket")).thenReturn("000000000000");
         when(s3.listObjects("bucket", "imp/", null, Integer.MAX_VALUE)).thenReturn(List.of(objects));
         for (S3Object object : objects) {
-            when(s3.getObjectMetadata("bucket", object.getKey(), null)).thenReturn(object);
-            when(s3.openObjectStream("bucket", object.getKey(), null))
-                    .thenAnswer(invocation -> new ByteArrayInputStream(object.getData()));
+            when(s3.openObject("bucket", object.getKey(), null))
+                    .thenAnswer(invocation -> new S3Service.ObjectRead(object, new ByteArrayInputStream(object.getData())));
         }
         return s3;
     }
@@ -5081,7 +5105,7 @@ class DynamoDbServiceTest {
     @Test
     void runImport_missingBucket_failsWithS3NoSuchBucket() {
         S3Service s3 = mock(S3Service.class);
-        when(s3.listObjects("missing", "imp/", null, Integer.MAX_VALUE))
+        when(s3.getBucketOwnerAccountId("missing"))
                 .thenThrow(new AwsException("NoSuchBucket", "The specified bucket does not exist.", 404));
         DynamoDbService svc = serviceWithS3(s3, new InMemoryStorage<>());
         createUsersTableInCreating(svc);
@@ -5990,6 +6014,26 @@ class DynamoDbServiceTest {
 
         assertThrows(TransactionCanceledException.class,
                 () -> service.validateTransactMemberKeysAndSizes(List.of(check), region));
+    }
+
+    @Test
+    void constructor_readsTheTtlChangeIntervalFromConfig() {
+        EmulatorConfig config = mock(EmulatorConfig.class, RETURNS_DEEP_STUBS);
+        when(config.services().dynamodb().ttlChangeIntervalMs()).thenReturn(Duration.ofHours(1).toMillis());
+        StorageFactory storageFactory = mock(StorageFactory.class);
+        when(storageFactory.create(anyString(), anyString(), any(TypeReference.class))).thenAnswer(
+                invocation -> new AccountAwareStorageBackend<>(new InMemoryStorage<>(), null, "000000000000"));
+        DynamoDbService configured = new DynamoDbService(storageFactory,
+                new RegionResolver("us-east-1", "000000000000"), null, null, null, mapper, config);
+        configured.createTable("Users", List.of(new KeySchemaElement("userId", "HASH")),
+                List.of(new AttributeDefinition("userId", "S")), 5L, 5L, "us-east-1");
+        configured.updateTimeToLive("Users", "ttl", true, "us-east-1");
+
+        AwsException e = assertThrows(AwsException.class,
+                () -> configured.updateTimeToLive("Users", "ttl", false, "us-east-1"));
+
+        assertEquals("ValidationException", e.getErrorCode());
+        assertEquals("Time to live has been modified multiple times within a fixed interval", e.getMessage());
     }
 
     private static List<String> userIds(DynamoDbService.PointInTimeState state) {

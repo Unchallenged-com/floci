@@ -326,9 +326,9 @@ public class ServiceCatalogJsonHandler {
                     ServiceCatalogService.DESCRIBE_PORTFOLIO_SHARE_TYPES);
         }
         // The type and principal together are what the share store keys a row under, so they are the only
-        // cursor unique per row: this emulator takes any OrganizationNode.Value without a format check, so
-        // one id can sit under two share types, and either half alone would put two shares on one cursor
-        // and drop the second past every page.
+        // cursor unique per row: the modeled OrganizationNode.Value pattern takes an account id under every
+        // node type, so one id can sit under two share types, and either half alone would put two shares
+        // on one cursor and drop the second past every page.
         // The filter the token was minted under belongs in the namespace for the same reason: a cursor
         // read back against a different filter names a position in a listing the caller is not walking,
         // and every ACCOUNT cursor sorts before an ORGANIZATIONAL_UNIT one, so the resume would answer an
@@ -664,14 +664,7 @@ public class ServiceCatalogJsonHandler {
             pageSize = Math.max(0, Math.min(20, JsonNodes.asInt(pageSizeNode, 0)));
         }
         String pageToken = text(request, "PageToken");
-        int offset = 0;
-        if (pageToken != null && !pageToken.isBlank()) {
-            try {
-                offset = Integer.parseInt(pageToken);
-            } catch (NumberFormatException e) {
-                throw new AwsException("InvalidParametersException", "Invalid PageToken: " + pageToken, 400);
-            }
-        }
+        int offset = parsePageToken(pageToken);
 
         List<ObjectNode> all = service.listProvisionedProductPlans(provisionProductId);
         List<ObjectNode> page = all.stream().skip(offset).limit(pageSize).toList();
@@ -693,6 +686,21 @@ public class ServiceCatalogJsonHandler {
             response.put("NextPageToken", String.valueOf(nextOffset));
         }
         return Response.ok(response).build();
+    }
+
+    private static int parsePageToken(String pageToken) {
+        if (pageToken == null || pageToken.isBlank()) {
+            return 0;
+        }
+        try {
+            int offset = Integer.parseInt(pageToken);
+            if (offset < 0) {
+                throw new AwsException("InvalidParametersException", "Invalid PageToken: " + pageToken, 400);
+            }
+            return offset;
+        } catch (NumberFormatException e) {
+            throw new AwsException("InvalidParametersException", "Invalid PageToken: " + pageToken, 400);
+        }
     }
 
     private Response listProvisioningArtifactsForServiceAction(JsonNode request) {
@@ -795,15 +803,8 @@ public class ServiceCatalogJsonHandler {
     private Response scanProvisionedProducts(JsonNode request) {
         List<ObjectNode> all = service.scanProvisionedProducts();
         int pageSize = JsonNodes.asInt(request.path("PageSize"), 0);
-        int offset = 0;
         String pageToken = text(request, "PageToken");
-        if (pageToken != null && !pageToken.isBlank()) {
-            try {
-                offset = Integer.parseInt(pageToken);
-            } catch (NumberFormatException e) {
-                throw new AwsException("InvalidParametersException", "Invalid PageToken: " + pageToken, 400);
-            }
-        }
+        int offset = parsePageToken(pageToken);
         int start = Math.min(offset, all.size());
         int end = pageSize > 0 ? Math.min(start + pageSize, all.size()) : all.size();
         ObjectNode response = objectMapper.createObjectNode();

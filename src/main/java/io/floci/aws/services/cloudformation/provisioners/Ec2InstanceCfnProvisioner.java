@@ -1,11 +1,14 @@
 package io.floci.aws.services.cloudformation.provisioners;
 
+import io.floci.aws.core.common.ApiShapeConverter;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
+import io.floci.aws.core.common.Sleeper;
 import io.floci.aws.services.cloudformation.CloudFormationTemplateEngine;
 import io.floci.aws.services.cloudformation.model.StackResource;
+import io.floci.aws.services.ec2.Ec2LaunchTemplateInputs;
 import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.ec2.model.GroupIdentifier;
 import io.floci.aws.services.ec2.model.Instance;
@@ -21,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -29,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * CloudFormation provisioning for {@code AWS::EC2::Instance}. It delegates to {@link Ec2Service} so
@@ -67,14 +72,22 @@ public class Ec2InstanceCfnProvisioner implements CfnResourceProvisioner {
     private static final String DECLARED_PREFIX = "__FlociDeclared";
     private static final ObjectMapper MAPPER = JacksonConfig.jsonMapper();
 
+    private static final Duration TERMINATE_TIMEOUT = Duration.ofSeconds(90);
+    private static final Duration TERMINATE_POLL = Duration.ofMillis(250);
+
     private final Ec2Service ec2Service;
-    /** How long {@link #delete} waits for a terminated instance; package-visible so tests can shorten it. */
-    long terminateTimeoutMillis = 90_000L;
-    long terminatePollMillis = 250L;
+    private final LongSupplier nanoTime;
+    private final Sleeper sleeper;
 
     @Inject
     public Ec2InstanceCfnProvisioner(Ec2Service ec2Service) {
+        this(ec2Service, System::nanoTime, Thread::sleep);
+    }
+
+    Ec2InstanceCfnProvisioner(Ec2Service ec2Service, LongSupplier nanoTime, Sleeper sleeper) {
         this.ec2Service = ec2Service;
+        this.nanoTime = nanoTime;
+        this.sleeper = sleeper;
     }
 
     @Override
@@ -194,7 +207,6 @@ public class Ec2InstanceCfnProvisioner implements CfnResourceProvisioner {
             putOrRemove(r, DECLARED_IAM_PROFILE_ATTR, iamInstanceProfileArn);
             putOrRemove(r, DECLARED_METADATA_OPTIONS_ATTR, Ec2CfnMetadataOptions.declaredMembers(metadataOptions));
             Ec2Tags.recordKeys(r, DECLARED_TAG_KEYS_ATTR, desiredTags);
-            ReplacementCleanup.record(r, ctx, attributesBefore);
             return;
         }
 
@@ -220,10 +232,13 @@ public class Ec2InstanceCfnProvisioner implements CfnResourceProvisioner {
         // while the prior instance still holds it, as on AWS, which creates the replacement first.
         String encodedUserData = userData == null ? null
                 : Base64.getEncoder().encodeToString(userData.getBytes(StandardCharsets.UTF_8));
+        if (ltData != null && !props.has("SecurityGroupIds")) {
+            securityGroupIds = ltData.getSecurityGroupIds();
+        }
         Reservation reservation = ec2Service.runInstances(region, imageId, instanceType, 1, 1, keyName,
                 securityGroupIds, subnetId, null, tags, userData, iamInstanceProfileArn,
-                associatePublicIp, null, 0, null, metadataOptions, null, encodedUserData, false, null, null, null,
-                false, privateIpAddress);
+                associatePublicIp, null, 0, null, metadataOptions, null, encodedUserData, false, null, null,
+                blockDeviceMappings(props, engine, ltData), false, privateIpAddress);
         Instance instance = reservation.getInstances().get(0);
         r.setPhysicalId(instance.getInstanceId());
         r.getAttributes().put("InstanceId", instance.getInstanceId());
@@ -238,9 +253,28 @@ public class Ec2InstanceCfnProvisioner implements CfnResourceProvisioner {
         putOrRemove(r, DECLARED_IAM_PROFILE_ATTR, iamInstanceProfileArn);
         putOrRemove(r, DECLARED_METADATA_OPTIONS_ATTR, Ec2CfnMetadataOptions.declaredMembers(metadataOptions));
         Ec2Tags.recordKeys(r, DECLARED_TAG_KEYS_ATTR, desiredTags);
-        // A createOnly change that landed a new instance id replaced the prior one: record it so
-        // the stack cleans the displaced instance up after the update commits.
-        ReplacementCleanup.record(r, ctx, attributesBefore);
+    }
+
+    private static List<LaunchTemplateData.BlockDeviceMapping> blockDeviceMappings(
+            JsonNode props, CloudFormationTemplateEngine engine, LaunchTemplateData template) {
+        CfnPropertyTypes.Reader types = new CfnPropertyTypes.Reader(engine);
+        JsonNode mappings = types.readProperty(INSTANCE, props, "BlockDeviceMappings");
+        types.finish();
+        if (mappings == null && template == null) {
+            return null;
+        }
+        List<LaunchTemplateData.BlockDeviceMapping> devices = new ArrayList<>();
+        if (mappings != null) {
+            for (JsonNode mapping : mappings) {
+                ObjectNode device = (ObjectNode) ApiShapeConverter.convert(mapping, ApiShapeConverter.OMIT_NULL_PROPERTIES);
+                if (device.has("noDevice")) {
+                    // CloudFormation uses an empty map for the empty string EC2 expects.
+                    device.put("noDevice", "");
+                }
+                devices.add(MAPPER.treeToValue(device, LaunchTemplateData.BlockDeviceMapping.class));
+            }
+        }
+        return Ec2LaunchTemplateInputs.launchMappings(template, devices);
     }
 
     private Instance findInstance(String region, String instanceId) {
@@ -663,17 +697,17 @@ public class Ec2InstanceCfnProvisioner implements CfnResourceProvisioner {
     }
 
     private void awaitTerminated(String region, String instanceId) {
-        long deadline = System.currentTimeMillis() + terminateTimeoutMillis;
+        long started = nanoTime.getAsLong();
         while (true) {
             if (isTerminatedOrGone(region, instanceId)) {
                 return;
             }
-            if (System.currentTimeMillis() >= deadline) {
+            if (nanoTime.getAsLong() - started >= TERMINATE_TIMEOUT.toNanos()) {
                 throw new AwsException("ValidationError", "Instance " + instanceId
-                        + " did not reach terminated within " + (terminateTimeoutMillis / 1000) + "s", 400);
+                        + " did not reach terminated within " + TERMINATE_TIMEOUT.toSeconds() + "s", 400);
             }
             try {
-                Thread.sleep(terminatePollMillis);
+                sleeper.sleep(TERMINATE_POLL);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new AwsException("ValidationError",

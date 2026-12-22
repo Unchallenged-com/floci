@@ -50,9 +50,20 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -82,6 +93,9 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     private static final Set<String> GET_PARAMETERS_BY_PATH_FILTER_KEYS = Set.of("Type", "KeyId", "Label");
     private static final String DEFAULT_SSM_KEY_ID = "alias/aws/ssm";
     private static final int STANDARD_TIER_MAX_VALUE_BYTES = 4096;
+    private static final Set<String> PARAMETER_DATA_TYPES = Set.of("text", "aws:ec2:image", "aws:ssm:integration",
+            "aws:region", "aws:account:id", "boolean", "integer", "float", "binary", "hostname", "email",
+            "ipv4-address", "ipv6-address", "url", "json", "jsonc");
     private static final Set<String> PARAMETER_TIERS = Set.of("Standard", "Advanced", "Intelligent-Tiering");
     private static final int MAX_ALLOWED_PATTERN_LENGTH = 1024;
     private static final long ALLOWED_PATTERN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -290,6 +304,15 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     public long putParameter(String name, String value, String type, String description,
                              boolean overwrite, Map<String, String> tags, String keyId, String allowedPattern,
                              String tier, List<JsonNode> policies, String lastModifiedUser, String region) {
+        return putParameter(name, value, type, description, overwrite, tags, keyId, allowedPattern, tier, policies,
+                null, lastModifiedUser, region);
+    }
+
+    /** As above, with the {@code DataType} of the request, null when it names none so an overwrite keeps the stored one. */
+    public long putParameter(String name, String value, String type, String description,
+                             boolean overwrite, Map<String, String> tags, String keyId, String allowedPattern,
+                             String tier, List<JsonNode> policies, String dataType, String lastModifiedUser,
+                             String region) {
         // Validation reads only the request, so it runs before the lock: an AllowedPattern match can take up
         // to ALLOWED_PATTERN_TIMEOUT_NANOS and must not stall other SSM writers.
         if (tier != null && !PARAMETER_TIERS.contains(tier)) {
@@ -297,11 +320,15 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
                     "Value '" + tier + "' at 'tier' failed to satisfy constraint: "
                             + "Member must satisfy enum value set: [Standard, Advanced, Intelligent-Tiering]");
         }
+        if (dataType != null && !PARAMETER_DATA_TYPES.contains(dataType)) {
+            throw new AwsException("ValidationException", "The following data type is not supported: " + dataType
+                    + " (Data type names are all lowercase.)", 400);
+        }
         validateTagKeys(tags);
         name = withoutSurroundingSpaces(name);
         rejectInvalidName(name);
         return writeParameter(name, value, type, description, overwrite, tags, keyId, allowedPattern, tier, policies,
-                lastModifiedUser, region);
+                dataType, lastModifiedUser, region);
     }
 
     /**
@@ -312,12 +339,13 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     public long restoreParameter(String name, String value, String type, String description, String keyId,
                                  String allowedPattern, String tier, List<JsonNode> policies, String region) {
         return writeParameter(name, value, type, description, true, null, keyId, allowedPattern, tier, policies,
-                null, region);
+                null, null, region);
     }
 
     private long writeParameter(String name, String value, String type, String description,
                                 boolean overwrite, Map<String, String> tags, String keyId, String allowedPattern,
-                                String tier, List<JsonNode> policies, String lastModifiedUser, String region) {
+                                String tier, List<JsonNode> policies, String dataType, String lastModifiedUser,
+                                String region) {
         if (overwrite && tags != null && !tags.isEmpty()) {
             throw new AwsException("ValidationException",
                     "Invalid request: tags and overwrite can't be used together. To create a "
@@ -362,7 +390,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         // Same monitor as the other synchronized SSM writers: the version read and the write are one step.
         synchronized (this) {
             stored = storeParameter(name, value, type, description, overwrite, tags, keyId, allowedPattern,
-                    tier, policies, lastModifiedUser, region);
+                    tier, policies, dataType, lastModifiedUser, region);
         }
         // A new parameter starts at version 1, an overwrite never does.
         eventPublisher.parameterChanged(stored.getVersion() == 1 ? "Create" : "Update", stored, region);
@@ -371,7 +399,8 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
 
     private Parameter storeParameter(String name, String value, String type, String description,
                                 boolean overwrite, Map<String, String> tags, String keyId, String allowedPattern,
-                                String tier, List<JsonNode> policies, String lastModifiedUser, String region) {
+                                String tier, List<JsonNode> policies, String dataType, String lastModifiedUser,
+                                String region) {
         String storageKey = regionKey(region, name);
         Parameter existing = parameterStore.get(storageKey).orElse(null);
 
@@ -389,6 +418,11 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         }
         Parameter parameter = new Parameter(name, value, type);
         parameter.setVersion(version);
+        if (dataType != null) {
+            parameter.setDataType(dataType);
+        } else if (existing != null && existing.getDataType() != null) {
+            parameter.setDataType(existing.getDataType());
+        }
         parameter.setDescription(description);
         parameter.setKeyId(keyIdOf(parameter.getType(), keyId));
         parameter.setAllowedPattern(allowedPattern);
@@ -407,7 +441,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         // AWS never moves an Advanced parameter back to Standard behind an overwrite that omits the tier
         // or asks for Intelligent-Tiering.
         parameter.setTier(tier != null ? tier : existing != null ? tierOf(existing) : "Standard");
-        parameter.setArn(regionResolver.buildArn("ssm", region, parameterResource(name)));
+        parameter.setArn(parameterArn(name, region));
         parameter.setEncryptedValue(encryptedValueOf(parameter, region));
         parameter.setLastModifiedDate(Instant.now());
         parameter.setLastModifiedUser(lastModifiedUser);
@@ -440,14 +474,24 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         }
         try {
             byte[] ciphertext = kmsService.encrypt(parameter.getKeyId(),
-                    parameter.getValue().getBytes(StandardCharsets.UTF_8),
-                    Map.of("PARAMETER_ARN", parameter.getArn()), region);
+                    parameter.getValue().getBytes(StandardCharsets.UTF_8), encryptionContext(parameter.getArn()),
+                    region);
             return Base64.getEncoder().encodeToString(ciphertext);
         } catch (AwsException e) {
             LOG.warnv("Storing SecureString {0} without a ciphertext: KMS cannot encrypt under {1}: {2}",
                     parameter.getArn(), parameter.getKeyId(), e.getMessage());
             return null;
         }
+    }
+
+    /** The encryption context AWS encrypts and decrypts the SecureString values of a parameter with. */
+    static Map<String, String> encryptionContext(String parameterArn) {
+        return Map.of("PARAMETER_ARN", parameterArn);
+    }
+
+    /** The ARN of the caller's parameter {@code name} in {@code region}. */
+    String parameterArn(String name, String region) {
+        return regionResolver.buildArn("ssm", region, parameterResource(name));
     }
 
     /** AWS's form is {@code parameter/<name>} whether or not the name starts with a slash. */
@@ -664,7 +708,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         parameter.setKeyId(history.getKeyId() != null ? history.getKeyId()
                 : history.getVersion() == current.getVersion() ? current.getKeyId() : null);
         parameter.setArn(current.getArn());
-        parameter.setDataType(current.getDataType());
+        parameter.setDataType(history.getDataType() != null ? history.getDataType() : current.getDataType());
         return parameter;
     }
 
@@ -831,7 +875,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         boolean tag = key != null && key.startsWith("tag:") && key.length() > "tag:".length();
         // Set.of rejects a null lookup, so an absent key is checked before the membership test.
         if (!tag && (key == null || !DESCRIBE_PARAMETERS_FILTER_KEYS.contains(key))) {
-            throw new AwsException("InvalidFilterKey", "The specified key isn't valid.", 400);
+            throw invalidFilterKey();
         }
         if (filter.option() != null) {
             Set<String> options = "Path".equals(key) ? Set.of("Recursive", "OneLevel")
@@ -853,7 +897,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     private static void validateGetParametersByPathFilter(ParameterStringFilter filter) {
         String key = filter.key();
         if (key == null || !GET_PARAMETERS_BY_PATH_FILTER_KEYS.contains(key)) {
-            throw new AwsException("InvalidFilterKey", "The specified key isn't valid.", 400);
+            throw invalidFilterKey();
         }
         if (!"Label".equals(key)) {
             validateDescribeParametersFilter(filter);
@@ -866,6 +910,11 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
             throw new AwsException("InvalidFilterValue",
                     "The filter value isn't valid. Verify the value and try again.", 400);
         }
+    }
+
+    /** The refusal of a filter key an SSM list operation does not take. */
+    static AwsException invalidFilterKey() {
+        return new AwsException("InvalidFilterKey", "The specified key isn't valid.", 400);
     }
 
     private static AwsException invalidFilterOption() {
@@ -1666,12 +1715,14 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     }
 
     /**
-     * The document an association runs: the caller's by its name or ARN, or, by its ARN, one another account shared
-     * with the caller. A document of another account not shared with the caller does not exist for it.
+     * The document an association runs: an AWS-managed Command document by its name, the caller's by its
+     * name or ARN, or, by its ARN, one another account shared with the caller. A document of another
+     * account not shared with the caller does not exist for it.
      */
     private SsmDocument associatedDocument(String nameOrArn, String region) {
         if (!AwsArnUtils.looksLikeArn(nameOrArn)) {
-            return requireOwnedDocument(nameOrArn, region);
+            return BuiltinAwsDocuments.findAssociable(nameOrArn)
+                    .orElseGet(() -> requireOwnedDocument(nameOrArn, region));
         }
         AwsArnUtils.Arn arn;
         try {
@@ -1702,7 +1753,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     }
 
     public Optional<SsmDocument> findDocument(String name, String region) {
-        return BuiltinSessionDocuments.find(name).or(() -> findOwnedDocument(name, region));
+        return BuiltinAwsDocuments.find(name).or(() -> findOwnedDocument(name, region));
     }
 
     /**
@@ -1731,7 +1782,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     }
 
     public static String documentArn(String region, String accountId, String name) {
-        String owner = BuiltinSessionDocuments.contains(name) ? "" : accountId;
+        String owner = BuiltinAwsDocuments.contains(name) ? "" : accountId;
         return AwsArnUtils.Arn.of("ssm", region, owner, DOCUMENT_PREFIX + name).toString();
     }
 
@@ -1759,7 +1810,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
     public synchronized SsmDocument createDocument(String name, String content, String documentType,
                                                    Map<String, String> tags, String region) {
         validateTagKeys(tags);
-        if (BuiltinSessionDocuments.contains(name)) {
+        if (BuiltinAwsDocuments.contains(name)) {
             throw new AwsException("InvalidDocumentName", "Document name " + name + " is reserved.", 400);
         }
         String storageKey = regionKey(region, name);
@@ -1841,7 +1892,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
                 d.setOwner(accountId);
             }
         }
-        docs.addAll(BuiltinSessionDocuments.list());
+        docs.addAll(BuiltinAwsDocuments.list());
         if (filters == null || filters.isEmpty()) {
             return docs;
         }
@@ -1869,7 +1920,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         return switch (filterValue.toLowerCase(Locale.ROOT)) {
             case "all" -> true;
             case "self", "private" -> accountId.equals(documentOwner);
-            case "amazon" -> BuiltinSessionDocuments.OWNER.equals(documentOwner);
+            case "amazon" -> BuiltinAwsDocuments.OWNER.equals(documentOwner);
             case "public", "thirdparty" -> false;
             default -> filterValue.equals(documentOwner);
         };
@@ -2338,7 +2389,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
         AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
         return !parsed.accountId().isEmpty() && !parsed.accountId().equals(accountId)
                 && parsed.resource().startsWith(DOCUMENT_PREFIX)
-                && parsed.partition().equals(regionResolver.partitionForRegion(parsed.region()))
+                && regionResolver.inRegionPartition(parsed)
                 && AccountAwareStorageBackend.readInAccount(documentStore, parsed.accountId(),
                         regionKey(parsed.region(), parsed.resource().substring(DOCUMENT_PREFIX.length()))).isPresent();
     }
@@ -2361,7 +2412,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
      * The {@code parameter/<name>} ARN a legacy {@code parameter<name>} ARN of the caller's partition, Region and
      * account names, which the tagging operations act on as {@link #parameterTagName} reads it, the account-less ARN
      * of a public image-catalog parameter or path under {@code /aws/service} that no stored parameter takes, or the ARN
-     * of an AWS-owned Session document. Other resource identifiers use their regular ARN template.
+     * of an AWS-owned managed document. Other resource identifiers use their regular ARN template.
      */
     @Override
     public Optional<String> find(String type, List<String> names, String region) {
@@ -2369,7 +2420,7 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
             return Optional.empty();
         }
         String name = names.getFirst();
-        if ("document".equals(type) && BuiltinSessionDocuments.contains(name)) {
+        if ("document".equals(type) && BuiltinAwsDocuments.contains(name)) {
             return Optional.of(documentArn(region, regionResolver.getAccountId(), name));
         }
         if (!"parameter".equals(type)) {
@@ -2400,12 +2451,6 @@ public class SsmService implements ResourceProvider, StoredResourceArns, PassedR
                 ? Optional.of(regionResolver.buildArn("ssm", region,
                         DOCUMENT_PREFIX + SessionDocumentResolver.DEFAULT_DOCUMENT_NAME))
                 : Optional.empty();
-    }
-
-    @Override
-    public Optional<String> findImplicitDefault(String type, String region) {
-        // Only a request with a declared default can select the shell document by omitting its name.
-        return Optional.empty();
     }
 
     @Override

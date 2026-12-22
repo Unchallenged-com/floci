@@ -6,7 +6,6 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Error responses a filter answers with before any controller runs, built in the envelope the caller's wire protocol
@@ -40,6 +39,11 @@ public final class ProtocolErrorResponses {
 
     /** {@link #queryXml(String, String, int)} with the error's {@code Type}, {@code Receiver} for a server fault. */
     public static Response queryXml(String code, String message, int status, String type) {
+        return queryXml(code, message, status, type, AwsRequestIds.current());
+    }
+
+    /** {@link #queryXml(String, String, int, String)} naming {@code requestId}, the request's ID in its own shape. */
+    public static Response queryXml(String code, String message, int status, String type, String requestId) {
         String xml = new XmlBuilder()
                 .start("ErrorResponse")
                   .start("Error")
@@ -47,7 +51,7 @@ public final class ProtocolErrorResponses {
                     .elem("Code", code)
                     .elem("Message", message)
                   .end("Error")
-                  .elem("RequestId", UUID.randomUUID().toString())
+                  .elem("RequestId", requestId)
                 .end("ErrorResponse")
                 .build();
         return Response.status(status).type(MediaType.APPLICATION_XML).entity(xml).build();
@@ -63,7 +67,7 @@ public final class ProtocolErrorResponses {
         if (resourcePath != null && !resourcePath.isBlank()) {
             xml.elem("Resource", resourcePath);
         }
-        xml.elem("RequestId", UUID.randomUUID().toString())
+        xml.elem("RequestId", AwsRequestIds.s3())
            .end("Error");
         return Response.status(status).type(MediaType.APPLICATION_XML).entity(xml.build()).build();
     }
@@ -80,6 +84,17 @@ public final class ProtocolErrorResponses {
         error.put("code", status);
         return Response.status(status).type(MediaType.APPLICATION_JSON)
                 .entity(Map.of(errorWrapperMember, error)).build();
+    }
+
+    /**
+     * A REST-JSON error AWS's front end answers before any service sees the request, naming it in the
+     * {@code x-amzn-ErrorType} header alone, as the {@code Missing Authentication Token} an unsigned request gets:
+     * the body carries its {@code message} and no {@code __type}.
+     */
+    public static Response restJson(String errorType, String message, int status) {
+        return Response.status(status).type(MediaType.APPLICATION_JSON)
+                .header("x-amzn-ErrorType", errorType)
+                .entity(Map.of("message", message)).build();
     }
 
     /** A JSON error in the shape {@link AwsExceptionMapper} gives every other JSON failure. */

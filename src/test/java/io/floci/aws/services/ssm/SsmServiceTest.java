@@ -1390,18 +1390,18 @@ class SsmServiceTest {
         ssmService.createDocument("Doc3", "{}", "Command", "us-west-2");
 
         List<SsmDocument> eastDocs = ssmService.listDocuments("us-east-1", null);
-        assertEquals(5, eastDocs.size());
+        assertEquals(6, eastDocs.size());
         assertTrue(eastDocs.stream().anyMatch(d -> "Doc1".equals(d.getName())));
         assertTrue(eastDocs.stream().anyMatch(d -> "Doc2".equals(d.getName())));
 
         List<SsmDocument> westDocs = ssmService.listDocuments("us-west-2", Map.of());
-        assertEquals(4, westDocs.size());
+        assertEquals(5, westDocs.size());
         assertTrue(westDocs.stream().anyMatch(d -> "Doc3".equals(d.getName())));
         assertFalse(westDocs.stream().anyMatch(d -> "Doc1".equals(d.getName()) || "Doc2".equals(d.getName())));
 
-        // Filter by DocumentType
+        // Filter by DocumentType, which the AWS-managed agent document now also answers to.
         List<SsmDocument> commandDocs = ssmService.listDocuments("us-east-1", Map.of("DocumentType", List.of("Command")));
-        assertEquals(1, commandDocs.size());
+        assertEquals(2, commandDocs.size());
         assertEquals("Doc1", commandDocs.get(0).getName());
 
         // Filter by Name
@@ -1417,16 +1417,16 @@ class SsmServiceTest {
         List<SsmDocument> selfDocs = ssmService.listDocuments("us-east-1", Map.of("Owner", List.of("Self")));
         assertEquals(2, selfDocs.size());
         List<SsmDocument> allDocs = ssmService.listDocuments("us-east-1", Map.of("Owner", List.of("All")));
-        assertEquals(5, allDocs.size());
+        assertEquals(6, allDocs.size());
 
         // Amazon selects the built-in documents.
         List<SsmDocument> amazonDocs = ssmService.listDocuments("us-east-1", Map.of("Owner", List.of("Amazon")));
-        assertEquals(3, amazonDocs.size());
+        assertEquals(4, amazonDocs.size());
         assertTrue(amazonDocs.stream().allMatch(d -> "Amazon".equals(d.getOwner())));
 
         // Filter by PlatformTypes (all documents default to Windows/Linux/MacOS)
         List<SsmDocument> windowsDocs = ssmService.listDocuments("us-east-1", Map.of("PlatformTypes", List.of("Windows")));
-        assertEquals(5, windowsDocs.size());
+        assertEquals(6, windowsDocs.size());
         List<SsmDocument> aixDocs = ssmService.listDocuments("us-east-1", Map.of("PlatformTypes", List.of("AIX")));
         assertTrue(aixDocs.isEmpty());
     }
@@ -1439,7 +1439,7 @@ class SsmServiceTest {
         List<SsmDocument> documents = ssmService.listDocuments("us-west-2", null);
 
         assertEquals(List.of("AWS-StartPortForwardingSession", "AWS-StartPortForwardingSessionToRemoteHost",
-                        "AWS-StartSSHSession", "WestDoc"),
+                        "AWS-StartSSHSession", "AWS-UpdateSSMAgent", "WestDoc"),
                 documents.stream().map(SsmDocument::getName).sorted().toList());
     }
 
@@ -1463,7 +1463,7 @@ class SsmServiceTest {
         assertEquals("123456789012", accountDocs.get(0).getOwner());
 
         List<SsmDocument> unfilteredDocs = service.listDocuments("us-east-1", null);
-        assertEquals(4, unfilteredDocs.size());
+        assertEquals(5, unfilteredDocs.size());
         assertEquals("123456789012", unfilteredDocs.stream()
                 .filter(d -> "LegacyDoc".equals(d.getName())).findFirst().orElseThrow().getOwner());
 
@@ -2054,6 +2054,51 @@ class SsmServiceTest {
         assertEquals(List.of("/secret"),
                 describedNames(List.of(new ParameterStringFilter("tag:Env", null, List.of())), region));
         assertTrue(describedNames(List.of(filter("tag:Env", null, "dev")), region).isEmpty());
+    }
+
+    @Test
+    void putParameterStoresTheDataTypeItIsGiven() {
+        String region = "us-east-1";
+        ssmService.putParameter("/image", "ami-0123456789abcdef0", "String", null, false, null, null, null, null,
+                null, "aws:ec2:image", null, region);
+        ssmService.putParameter("/plain", "v", "String", null, false, region);
+
+        assertEquals("aws:ec2:image", ssmService.getParameter("/image", false, region).getDataType());
+        assertEquals("text", ssmService.getParameter("/plain", false, region).getDataType());
+        assertEquals(List.of("/image"), describedNames(List.of(filter("DataType", null, "aws:ec2:image")), region));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text", "aws:ec2:image", "aws:ssm:integration", "aws:region", "aws:account:id",
+            "boolean", "integer", "float", "binary", "hostname", "email", "ipv4-address", "ipv6-address", "url",
+            "json", "jsonc"})
+    void putParameterAcceptsEveryDataTypeAWSOffers(String dataType) {
+        ssmService.putParameter("/typed", "v", "String", null, false, null, null, null, null, null, dataType, null,
+                "us-east-1");
+
+        assertEquals(dataType, ssmService.getParameter("/typed", false, "us-east-1").getDataType());
+    }
+
+    @Test
+    void putParameterKeepsTheStoredDataTypeWhenAnOverwriteNamesNone() {
+        String region = "us-east-1";
+        ssmService.putParameter("/image", "ami-0123456789abcdef0", "String", null, false, null, null, null, null,
+                null, "aws:ec2:image", null, region);
+        ssmService.putParameter("/image", "ami-0fedcba9876543210", "String", null, true, region);
+
+        assertEquals("aws:ec2:image", ssmService.getParameter("/image", false, region).getDataType());
+    }
+
+    @Test
+    void putParameterRefusesADataTypeAWSDoesNotOffer() {
+        AwsException e = assertThrows(AwsException.class, () -> ssmService.putParameter("/p", "v", "String", null,
+                false, null, null, null, null, null, "bogus", null, "us-east-1"));
+
+        assertEquals("ValidationException", e.getErrorCode());
+        assertEquals(400, e.getHttpStatus());
+        assertEquals("The following data type is not supported: bogus (Data type names are all lowercase.)",
+                e.getMessage());
+        assertTrue(ssmService.getParameters(List.of("/p"), false, "us-east-1").isEmpty());
     }
 
     @Test
