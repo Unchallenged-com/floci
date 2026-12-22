@@ -12,6 +12,7 @@ import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.eventbridgev2.EventBridgeV2CloudTrailEvents;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -189,12 +190,15 @@ public class EventBridgeCloudTrailEvents implements ManagementEventSource {
      * The record of a call IAM enforcement refused with {@code refusal} before EventBridge ran it, with
      * {@code "requestParameters": null}, the message the refusal answered with and no {@code apiVersion},
      * as 2024 records of refused DeleteRule, DisableRule, ListRules and RemoveTargets calls show; null for
-     * a call that is not a management event.
+     * a call that is not a management event, and for a Custom Event Bus call, which signs as {@code events} too
+     * and shares operation names with EventBridge ({@code CreateEventBus}) but is recorded under
+     * {@code eventsv2.amazonaws.com} ({@link EventBridgeV2CloudTrailEvents}).
      */
     @Override
     public CloudTrailService.ManagementEventInput refused(String operation, String accessKeyId, String region,
                                                           RoutingContext routingContext, Response refusal) {
-        if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)) {
+        if (!CloudTrailEventCatalog.of(SERVICE).isManagementEvent(operation)
+                || EventBridgeV2CloudTrailEvents.isCustomEventBusCall(routingContext)) {
             return null;
         }
         return event(operation, null, accessKeyId, region, routingContext, null, REFUSED, refusalMessage(refusal),
