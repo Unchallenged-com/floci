@@ -60,9 +60,6 @@ public final class RuleSqlEvaluator {
     /** The string forms AWS converts to a number when an ordering operator meets a string. */
     private static final Pattern NUMERIC_STRING = Pattern.compile("-?\\d+(\\.\\d+)?([eE]-?\\d+)?");
 
-    /** What {@code clientid()} returns for a message that did not arrive over MQTT, as AWS documents. */
-    private static final String NO_MQTT_CLIENT = "N/A";
-
     private final ObjectMapper objectMapper;
     private final ObjectReader payloadReader;
     private final Clock clock;
@@ -175,7 +172,7 @@ public final class RuleSqlEvaluator {
     private JsonNode call(Call call, RuleSqlContext context, JsonNode document) {
         return switch (call.function()) {
             case "topic" -> topic(call, context);
-            case "clientid" -> StringNode.valueOf(context.clientId() == null ? NO_MQTT_CLIENT : context.clientId());
+            case "clientid" -> StringNode.valueOf(RuleSqlContext.reportedClientId(context.clientId()));
             case "timestamp" -> LongNode.valueOf(clock.millis());
             case "accountid" -> StringNode.valueOf(context.accountId());
             case "newuuid" -> StringNode.valueOf(UUID.randomUUID().toString());

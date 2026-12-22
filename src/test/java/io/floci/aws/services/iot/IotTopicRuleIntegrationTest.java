@@ -16,6 +16,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.matchesRegex;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -257,7 +258,10 @@ class IotTopicRuleIntegrationTest {
         receiveMessage(errorQueueUrl, "us-east-1")
             .body(containsString("phase8IsolationRule"))
             .body(containsString("SqsAction"))
-            .body(containsString("phase8-missing-queue"));
+            .body(containsString("phase8-missing-queue"))
+            .body("ReceiveMessageResponse.ReceiveMessageResult.Message.Body", containsString("\"clientId\":\"N/A\""))
+            .body("ReceiveMessageResponse.ReceiveMessageResult.Message.Body",
+                matchesRegex(".*\"cloudwatchTraceId\":\"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\".*"));
     }
 
     @Test

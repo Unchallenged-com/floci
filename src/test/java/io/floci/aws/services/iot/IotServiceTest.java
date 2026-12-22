@@ -53,11 +53,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import static io.floci.aws.testing.InlineMocks.inlineMock;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,6 +96,7 @@ class IotServiceTest {
     private static final String QUEUE_URL = "http://localhost:4566/000000000000/metrics";
     private static final String FUNCTION_ARN = "arn:aws:lambda:us-east-1:000000000000:function:handler";
     private static final String ERROR_FUNCTION_ARN = "arn:aws:lambda:us-east-1:000000000000:function:errors";
+    private static final Pattern TRACE_ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final String SHADOW_QUEUE_URL = "http://localhost:4566/000000000000/shadow-events";
     private static final String CLASSIC_QUEUE_URL = "http://localhost:4566/000000000000/classic-shadow-events";
     private static final String BUILDING_RULE_SQL = "SELECT *, topic() AS topic, clientid() AS cid "
@@ -401,6 +404,43 @@ class IotServiceTest {
         assertEquals("SqsAction", failures.get(0).get("failedAction").asString());
         assertEquals("DynamoDBv2Action", failures.get(1).get("failedAction").asString());
         assertEquals("metrics", failures.get(1).get("failedResource").asString());
+    }
+
+    @Test
+    void theFailureDocumentNamesTheMqttClientThatPublishedAndATraceId() throws Exception {
+        createRule("metricsRule", sqsThenLambdaRule(lambdaErrorAction()));
+        queueIsMissing();
+
+        service.handlePublish(TOPIC, "{\"v\":1}".getBytes(StandardCharsets.UTF_8), true, REGION, "sensor-1", Runnable::run);
+
+        JsonNode document = capturedInvocationPayload(ERROR_FUNCTION_ARN);
+        assertEquals("sensor-1", document.get("clientId").asString());
+        assertTrue(TRACE_ID.matcher(document.get("cloudwatchTraceId").asString()).matches(), document.toString());
+    }
+
+    @Test
+    void theFailureDocumentOfAMessageNotSentOverMqttNamesTheClientAsClientidReportsIt() throws Exception {
+        createRule("metricsRule", sqsThenLambdaRule(lambdaErrorAction()));
+        queueIsMissing();
+
+        publish("{\"v\":1}");
+
+        assertEquals("N/A", capturedInvocationPayload(ERROR_FUNCTION_ARN).get("clientId").asString());
+    }
+
+    @Test
+    void eachFailureDocumentHasItsOwnTraceId() throws Exception {
+        createRule("metricsRule", sqsThenLambdaRule(lambdaErrorAction()));
+        queueIsMissing();
+
+        publish("{\"v\":1}");
+        publish("{\"v\":2}");
+
+        ArgumentCaptor<byte[]> payloads = ArgumentCaptor.forClass(byte[].class);
+        verify(lambda, times(2)).invoke(eq(REGION), eq(ERROR_FUNCTION_ARN), payloads.capture(), eq(InvocationType.Event));
+        String first = mapper.readTree(payloads.getAllValues().get(0)).get("cloudwatchTraceId").asString();
+        String second = mapper.readTree(payloads.getAllValues().get(1)).get("cloudwatchTraceId").asString();
+        assertNotEquals(first, second);
     }
 
     private static String firehoseRule(String separator, boolean batchMode) {

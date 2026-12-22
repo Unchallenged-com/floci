@@ -1828,7 +1828,7 @@ public class IotService {
             for (IotTopicRule rule : rulesForPublish(region)) {
                 if (!rule.isRuleDisabled()) {
                     matchAndProject(rule, topic, clientId, eventPayload)
-                            .ifPresent(document -> executeTopicRule(rule, topic, eventPayload, document));
+                            .ifPresent(document -> executeTopicRule(rule, topic, clientId, eventPayload, document));
                 }
             }
         });
@@ -2042,9 +2042,10 @@ public class IotService {
      * Runs the actions of a matching rule on the document its SQL produced. One failing action never
      * fails the publish or the actions after it, as on AWS: the failure is logged, and once every
      * action ran the rule's error action, if it has one, receives the failure document listing every
-     * action that failed, with the original payload as published.
+     * action that failed, with the original payload as published and the client that published it.
      */
-    private void executeTopicRule(IotTopicRule rule, String topic, byte[] originalPayload, byte[] document) {
+    private void executeTopicRule(IotTopicRule rule, String topic, String clientId, byte[] originalPayload,
+                                  byte[] document) {
         String ruleRegion = regionResolver.regionOf(rule.getRuleArn());
         List<ObjectNode> failures = new ArrayList<>();
         for (JsonNode action : storedJson(rule.getRuleName(), rule.getActionsJson())) {
@@ -2071,7 +2072,7 @@ public class IotService {
             return;
         }
         try {
-            runAction(rule, type, errorAction.get(type), failureDocument(rule, topic, originalPayload, failures), ruleRegion);
+            runAction(rule, type, errorAction.get(type), failureDocument(rule, topic, clientId, originalPayload, failures), ruleRegion);
         } catch (RuntimeException e) {
             LOG.warnv(e, "Error action {0} of topic rule {1} failed", type, rule.getRuleName());
         }
@@ -2194,10 +2195,17 @@ public class IotService {
         };
     }
 
-    private byte[] failureDocument(IotTopicRule rule, String topic, byte[] payload, List<ObjectNode> failures) {
+    /**
+     * The error action's input, with AWS's members in AWS's order. Floci writes no rule error log for the
+     * trace ID to refer to, so it only tells one failure document from another.
+     */
+    private byte[] failureDocument(IotTopicRule rule, String topic, String clientId, byte[] payload,
+                                   List<ObjectNode> failures) {
         ObjectNode document = objectMapper.createObjectNode();
         document.put("ruleName", rule.getRuleName());
         document.put("topic", topic);
+        document.put("cloudwatchTraceId", UUID.randomUUID().toString());
+        document.put("clientId", RuleSqlContext.reportedClientId(clientId));
         document.put("base64OriginalPayload", Base64.getEncoder().encodeToString(payload));
         ArrayNode list = document.putArray("failures");
         failures.forEach(list::add);
