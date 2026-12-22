@@ -81,7 +81,9 @@ its volume, for you to remove with `docker volume rm`, unless
 `FLOCI_STORAGE_PRUNE_VOLUMES_ON_DELETE=true`; a directory under the host path is always kept. A
 create or restore that fails leaves no volume behind. A cluster created again under a deleted one's
 identifier starts on a new, empty volume. In `memory`
-mode a cluster's data lasts only as long as its container.
+mode a cluster's data lasts only as long as its container. The anonymous volumes the MongoDB image
+declares (`/data/configdb`, and `/data/db` without a volume of the cluster's own) go with the
+container, when the cluster is deleted and when Floci stops.
 
 Snapshots taken with a MongoDB backend preserve documents, collection indexes, users and roles.
 Floci restores collection data and indexes before replacing the target's users and roles. If the

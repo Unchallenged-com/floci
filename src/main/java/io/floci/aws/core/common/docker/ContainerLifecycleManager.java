@@ -945,6 +945,12 @@ public class ContainerLifecycleManager {
      *        SIGTERM before Docker sends SIGKILL. Must be a non-negative integer.
      */
     public void stopAndRemove(String containerId, Closeable logStream, int stopTimeoutSeconds) {
+        stopAndRemove(containerId, logStream, stopTimeoutSeconds, false);
+    }
+
+    /** Best-effort teardown that can also reclaim the container's anonymous volumes. */
+    public void stopAndRemove(String containerId, Closeable logStream, int stopTimeoutSeconds,
+                              boolean removeAnonymousVolumes) {
         boolean stoppedOrMissing = stop(containerId, stopTimeoutSeconds);
         readLastLogLines(logStream);
 
@@ -952,7 +958,11 @@ public class ContainerLifecycleManager {
         // terminates the follow-log transport, allowing its terminal callback to drain the final tail.
         boolean removedOrMissing = false;
         try {
-            dockerClient.removeContainerCmd(containerId).withForce(true).exec();
+            RemoveContainerCmd remove = dockerClient.removeContainerCmd(containerId).withForce(true);
+            if (removeAnonymousVolumes) {
+                remove.withRemoveVolumes(true);
+            }
+            remove.exec();
             removedOrMissing = true;
             LOG.debugv("Removed container {0}", containerId);
         } catch (NotFoundException e) {

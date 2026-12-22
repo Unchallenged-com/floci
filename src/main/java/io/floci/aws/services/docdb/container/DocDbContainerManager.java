@@ -38,6 +38,7 @@ public class DocDbContainerManager implements ShutdownHook {
     private static final int BACKEND_READY_DEADLINE_MS = 60_000;
     private static final int BACKEND_READY_RETRY_MS = 200;
     private static final int BACKEND_PROBE_CONNECT_MS = 2_000;
+    private static final int STOP_TIMEOUT_SECONDS = 5;
 
     private final ContainerBuilder containerBuilder;
     private final ContainerLifecycleManager lifecycleManager;
@@ -152,7 +153,7 @@ public class DocDbContainerManager implements ShutdownHook {
 
 
         ContainerSpec spec = specBuilder.build();
-        ContainerInfo info = lifecycleManager.createAndStart(spec);
+        ContainerInfo info = lifecycleManager.createAndStartEphemeral(spec);
         DocDbContainerHandle handle = null;
         try {
             EndpointInfo endpoint = info.getEndpoint(MONGO_PORT);
@@ -185,7 +186,8 @@ public class DocDbContainerManager implements ShutdownHook {
             // The caller gets no container, so the one started goes, and with it its hold on the volume.
             activeContainers.remove(info.containerId());
             try {
-                lifecycleManager.stopAndRemove(info.containerId(), handle != null ? handle.getLogStream() : null);
+                lifecycleManager.stopAndRemove(info.containerId(), handle != null ? handle.getLogStream() : null,
+                        STOP_TIMEOUT_SECONDS, true);
             } catch (RuntimeException cleanup) {
                 e.addSuppressed(cleanup);
             }
@@ -193,13 +195,18 @@ public class DocDbContainerManager implements ShutdownHook {
         }
     }
 
+    /**
+     * Stops and removes the cluster's container with the anonymous volumes the image declares, which hold nothing
+     * of the cluster's: its data is in its own volume or host directory, or, without one, lasts only as long as
+     * the container.
+     */
     public void stop(DocDbContainerHandle handle) {
         if (handle == null) {
             return;
         }
         DocDbContainerHandle active = activeContainers.remove(handle.getContainerId());
         lifecycleManager.stopAndRemove(handle.getContainerId(),
-                active == null ? handle.getLogStream() : active.getLogStream());
+                active == null ? handle.getLogStream() : active.getLogStream(), STOP_TIMEOUT_SECONDS, true);
     }
 
     /**

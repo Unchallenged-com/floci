@@ -39,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -59,7 +61,7 @@ class DocDbContainerManagerTest {
         // Floci running inside Docker without a mounted daemon socket: the DocumentDB control
         // plane must keep working, so the failure is reported rather than propagated.
         ContainerLifecycleManager lifecycleManager = mock(ContainerLifecycleManager.class);
-        when(lifecycleManager.createAndStart(any()))
+        when(lifecycleManager.createAndStartEphemeral(any()))
                 .thenThrow(new RuntimeException("java.net.SocketException: No such file or directory"));
         when(lifecycleManager.isDockerReachable()).thenReturn(false);
 
@@ -77,7 +79,7 @@ class DocDbContainerManagerTest {
         // A reachable daemon that cannot start the container is a genuine failure, not a
         // degraded mode: CreateDBCluster must still surface it.
         ContainerLifecycleManager lifecycleManager = mock(ContainerLifecycleManager.class);
-        when(lifecycleManager.createAndStart(any()))
+        when(lifecycleManager.createAndStartEphemeral(any()))
                 .thenThrow(new RuntimeException("no such image: mongo:7.0"));
         when(lifecycleManager.isDockerReachable()).thenReturn(true);
 
@@ -105,7 +107,7 @@ class DocDbContainerManagerTest {
             acceptor.start();
 
             ContainerLifecycleManager lifecycleManager = mock(ContainerLifecycleManager.class);
-            when(lifecycleManager.createAndStart(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
+            when(lifecycleManager.createAndStartEphemeral(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
                     "container-id", Map.of(27017, new ContainerLifecycleManager.EndpointInfo(
                             "127.0.0.1", serverSocket.getLocalPort()))));
 
@@ -133,7 +135,7 @@ class DocDbContainerManagerTest {
             acceptor.start();
 
             ContainerLifecycleManager lifecycleManager = mock(ContainerLifecycleManager.class);
-            when(lifecycleManager.createAndStart(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
+            when(lifecycleManager.createAndStartEphemeral(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
                     "container-id", Map.of(27017,
                             new ContainerLifecycleManager.EndpointInfo(
                                     "127.0.0.1", serverSocket.getLocalPort()))));
@@ -177,7 +179,7 @@ class DocDbContainerManagerTest {
                 names.add(call.getArgument(0));
                 return null;
             }).when(lifecycle).removeIfExists(anyString());
-            when(lifecycle.createAndStart(any())).thenAnswer(call ->
+            when(lifecycle.createAndStartEphemeral(any())).thenAnswer(call ->
                     new ContainerLifecycleManager.ContainerInfo("container-" + names.size(), Map.of(27017,
                             new ContainerLifecycleManager.EndpointInfo("127.0.0.1", backend.getLocalPort()))));
             RegionResolver resolver = mock(RegionResolver.class);
@@ -194,10 +196,10 @@ class DocDbContainerManagerTest {
             // Delete reconstructs the handle from persisted metadata, outside its original scope.
             DocDbContainerHandle first = handles.getFirst();
             manager.stop(new DocDbContainerHandle(first.getContainerId(), "shared", first.getHost(), first.getPort()));
-            verify(lifecycle, never()).stopAndRemove(eq(handles.get(1).getContainerId()), any());
+            verify(lifecycle, never()).stopAndRemove(eq(handles.get(1).getContainerId()), any(), anyInt(), anyBoolean());
             manager.stopAll();
             for (DocDbContainerHandle handle : handles) {
-                verify(lifecycle, times(1)).stopAndRemove(handle.getContainerId(), handle.getLogStream());
+                verify(lifecycle, times(1)).stopAndRemove(handle.getContainerId(), handle.getLogStream(), 5, true);
             }
         }
     }
@@ -276,9 +278,34 @@ class DocDbContainerManagerTest {
             assertThrows(IllegalStateException.class,
                     () -> manager.start("cluster1", "mongo:7.0", "admin", "secret", "us-east-1", "vol-1"));
 
-            verify(lifecycle).stopAndRemove("container-id", null);
+            verify(lifecycle).stopAndRemove("container-id", null, 5, true);
             manager.stopAll();
-            verify(lifecycle, times(1)).stopAndRemove(anyString(), any());
+            verify(lifecycle, times(1)).stopAndRemove(anyString(), any(), anyInt(), anyBoolean());
+            verify(lifecycle, never()).removeVolume(anyString());
+        }
+    }
+
+    @Test
+    void aClustersContainerGoesWithItsAnonymousVolumesOnDeleteAndAtShutdown() throws IOException {
+        try (ServerSocket backend = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            ContainerLifecycleManager lifecycle = mock(ContainerLifecycleManager.class);
+            when(lifecycle.createAndStartEphemeral(any())).thenReturn(
+                    new ContainerLifecycleManager.ContainerInfo("deleted", Map.of(27017,
+                            new ContainerLifecycleManager.EndpointInfo("127.0.0.1", backend.getLocalPort()))),
+                    new ContainerLifecycleManager.ContainerInfo("running", Map.of(27017,
+                            new ContainerLifecycleManager.EndpointInfo("127.0.0.1", backend.getLocalPort()))));
+            DocDbContainerManager manager = newManager(lifecycle, mock(ContainerBuilder.Builder.class, Mockito.RETURNS_SELF),
+                    storage("persistent", null, false));
+            DocDbContainerHandle deleted = manager.start("deleted", "mongo:7.0", "admin", "secret", "us-east-1", "vol-1");
+            DocDbContainerHandle running = manager.start("running", "mongo:7.0", "admin", "secret", "us-east-1", "vol-2");
+
+            manager.stop(new DocDbContainerHandle(deleted.getContainerId(), "deleted", deleted.getHost(),
+                    deleted.getPort()));
+            manager.stopAll();
+
+            verify(lifecycle).stopAndRemove("deleted", deleted.getLogStream(), 5, true);
+            verify(lifecycle).stopAndRemove("running", running.getLogStream(), 5, true);
+            verify(lifecycle, never()).stopAndRemove(anyString(), any());
             verify(lifecycle, never()).removeVolume(anyString());
         }
     }
@@ -293,7 +320,7 @@ class DocDbContainerManagerTest {
         assertTrue(manager.isShuttingDown());
         assertThrows(IllegalStateException.class,
                 () -> manager.start("cluster1", "mongo:7.0", "admin", "secret", "us-east-1", null));
-        verify(lifecycle, never()).createAndStart(any());
+        verify(lifecycle, never()).createAndStartEphemeral(any());
     }
 
     @Test
@@ -301,7 +328,7 @@ class DocDbContainerManagerTest {
         try (ServerSocket backend = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
             ContainerLifecycleManager lifecycle = mock(ContainerLifecycleManager.class);
             AtomicReference<DocDbContainerManager> shutDownBy = new AtomicReference<>();
-            when(lifecycle.createAndStart(any())).thenAnswer(call -> {
+            when(lifecycle.createAndStartEphemeral(any())).thenAnswer(call -> {
                 shutDownBy.get().stopAll();
                 return new ContainerLifecycleManager.ContainerInfo("container-id", Map.of(27017,
                         new ContainerLifecycleManager.EndpointInfo("127.0.0.1", backend.getLocalPort())));
@@ -312,9 +339,9 @@ class DocDbContainerManagerTest {
             assertThrows(IllegalStateException.class,
                     () -> manager.start("cluster1", "mongo:7.0", "admin", "secret", "us-east-1", null));
 
-            verify(lifecycle).stopAndRemove(eq("container-id"), any());
+            verify(lifecycle).stopAndRemove(eq("container-id"), any(), eq(5), eq(true));
             manager.stopAll();
-            verify(lifecycle, times(1)).stopAndRemove(anyString(), any());
+            verify(lifecycle, times(1)).stopAndRemove(anyString(), any(), anyInt(), anyBoolean());
         }
     }
 
@@ -391,7 +418,7 @@ class DocDbContainerManagerTest {
 
     private static ContainerLifecycleManager backedBy(ServerSocket backend) {
         ContainerLifecycleManager lifecycle = mock(ContainerLifecycleManager.class);
-        when(lifecycle.createAndStart(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
+        when(lifecycle.createAndStartEphemeral(any())).thenReturn(new ContainerLifecycleManager.ContainerInfo(
                 "container-id", Map.of(27017, new ContainerLifecycleManager.EndpointInfo(
                         "127.0.0.1", backend.getLocalPort()))));
         return lifecycle;

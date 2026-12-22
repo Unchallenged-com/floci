@@ -63,6 +63,31 @@ class ContainerLifecycleManagerTeardownTest {
         verify(logStream).close();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void bestEffortRemovalReclaimsAnonymousVolumesOnlyWhenAsked(boolean removeAnonymousVolumes) throws Exception {
+        DockerClient docker = mock(DockerClient.class);
+        ContainerLifecycleManager manager = new ContainerLifecycleManager(docker, docker, null, null, null);
+        StopContainerCmd stop = mock(StopContainerCmd.class);
+        when(docker.stopContainerCmd("owned")).thenReturn(stop);
+        when(stop.withTimeout(5)).thenReturn(stop);
+        RemoveContainerCmd remove = mock(RemoveContainerCmd.class);
+        when(docker.removeContainerCmd("owned")).thenReturn(remove);
+        when(remove.withForce(true)).thenReturn(remove);
+        when(remove.withRemoveVolumes(true)).thenReturn(remove);
+        Closeable logStream = mock(Closeable.class);
+
+        if (removeAnonymousVolumes) {
+            manager.stopAndRemove("owned", logStream, 5, true);
+            verify(remove).withRemoveVolumes(true);
+        } else {
+            manager.stopAndRemove("owned", logStream);
+            verify(remove, never()).withRemoveVolumes(true);
+        }
+        verify(remove).exec();
+        verify(logStream).close();
+    }
+
     @Test
     void confirmedRemovalAnswersWhetherTheContainerIsGoneAndKeepsTheLogStreamUntilItIs() throws Exception {
         DockerClient docker = mock(DockerClient.class);
