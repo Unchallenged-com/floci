@@ -81,6 +81,7 @@ final class IotServiceTestSupport {
                 mock(LambdaService.class),
                 mock(FirehoseService.class),
                 mock(CloudWatchLogsService.class),
+                mock(IotRuleActionRole.class),
                 certificateAuthority,
                 new IamPolicyEvaluator(objectMapper), () -> fleetIndexing);
     }

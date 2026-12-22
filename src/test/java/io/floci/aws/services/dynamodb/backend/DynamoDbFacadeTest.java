@@ -22,6 +22,7 @@ import io.floci.aws.services.firehose.FirehoseService;
 import io.floci.aws.services.iam.IamPolicyEvaluator;
 import io.floci.aws.services.iot.IotMqttBrokerService;
 import io.floci.aws.services.iot.IotPublishEventRecorder;
+import io.floci.aws.services.iot.IotRuleActionRole;
 import io.floci.aws.services.iot.IotService;
 import io.floci.aws.services.kinesis.KinesisService;
 import io.floci.aws.services.lambda.LambdaService;
@@ -202,7 +203,7 @@ class DynamoDbFacadeTest {
         return new IotService(storageFactory, config, regionResolver, mapper, new IotPublishEventRecorder(),
                 mock(IotMqttBrokerService.class), mock(SqsService.class), mock(SnsService.class),
                 mock(S3Service.class), mock(KinesisService.class), facade, mock(LambdaService.class),
-                mock(FirehoseService.class), mock(CloudWatchLogsService.class),
+                mock(FirehoseService.class), mock(CloudWatchLogsService.class), mock(IotRuleActionRole.class),
                 inlineMock(FlociCertificateAuthority.class), new IamPolicyEvaluator(mapper), null);
     }
 }

@@ -499,6 +499,25 @@ Floci holds on a policy, a topic rule, an authorizer, a domain configuration, a 
 rule's payload sent wrapped under `topicRulePayload`, which Floci also takes, is checked as the body AWS's wire form
 sends.
 
+A topic rule action acts as its `roleArn`. With enforcement on, the action fails before it calls anything, and the
+rule's `errorAction` receives the failure, when IoT may not assume the role (it does not exist, belongs to another
+account than the rule, or its trust policy does not let `iot.amazonaws.com` assume it for the rule's ARN and account)
+or when the role may not make the calls the action makes, each checked as the same request made directly:
+
+| Action | Calls the role needs |
+|---|---|
+| `republish` | `iot:Publish` on the target topic |
+| `sqs` | `sqs:SendMessage` |
+| `sns` | `sns:Publish` |
+| `s3` | `s3:PutObject` |
+| `kinesis` | `kinesis:PutRecord` |
+| `dynamoDBv2` | `dynamodb:PutItem` |
+| `firehose` | `firehose:PutRecord`, or `firehose:PutRecordBatch` for a `batchMode` array |
+| `cloudwatchLogs` | `logs:CreateLogStream`, `logs:DescribeLogStreams` and `logs:PutLogEvents` |
+
+The `errorAction` acts as its own role the same way, and a refused one is only logged. The `lambda` action takes no
+role. With enforcement off, no action's role is checked.
+
 The IoT Data plane signs as `iotdata` and the Jobs Data plane as `iot-jobs-data`, neither an IAM namespace, so each is
 checked under the namespace the Service Authorization Reference lists its actions in: the IoT Data plane's requests as
 `iot:` actions (`Publish` on its topic, a shadow on its thing), and the Jobs Data plane's as `iotjobsdata:` actions on
