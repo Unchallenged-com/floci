@@ -69,7 +69,8 @@ public class CloudFrontController {
     private static final Logger LOG = Logger.getLogger(CloudFrontController.class);
 
     private static final String NS = AwsNamespaces.CLOUDFRONT;
-    private static final String XML = "application/xml";
+    /** CloudFront's media type for its API's answers, those with no body included, with no {@code charset}. */
+    private static final String XML = "text/xml";
     private static final String OCTET_STREAM = "application/octet-stream";
     private static final String GEO_RESTRICTION = "GeoRestriction";
     private static final String ORIGIN_GROUPS = "OriginGroups";
@@ -109,6 +110,9 @@ public class CloudFrontController {
     public Response createDistribution(@Context UriInfo uriInfo, String body) {
         try {
             boolean withTags = uriInfo.getQueryParameters().containsKey("WithTags");
+            if (body == null || body.isBlank()) {
+                throw missingMember(withTags ? "distributionConfigWithTags" : "distributionConfig");
+            }
             validateRequestXml(body, withTags ? "DistributionConfigWithTags" : "DistributionConfig");
             DistributionConfig config = parseDistributionConfig(body);
             Map<String, String> tags = withTags ? parseTags(body) : Map.of();
@@ -185,7 +189,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteDistribution(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -297,7 +301,7 @@ public class CloudFrontController {
                                           @HeaderParam("If-Match") String ifMatch) {
         try {
             service.deleteConnectionGroup(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -527,7 +531,7 @@ public class CloudFrontController {
                                              @HeaderParam("If-Match") String ifMatch) {
         try {
             service.deleteDistributionTenant(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -812,7 +816,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteCachePolicy(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -925,7 +929,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteOriginRequestPolicy(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1039,7 +1043,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteResponseHeadersPolicy(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1163,7 +1167,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteOriginAccessControl(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1272,7 +1276,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteCloudFrontOriginAccessIdentity(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1426,7 +1430,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteFunction(name, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1557,7 +1561,7 @@ public class CloudFrontController {
                                         @HeaderParam("If-Match") String ifMatch) {
         try {
             service.deleteKeyValueStore(name, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1602,7 +1606,7 @@ public class CloudFrontController {
             } else {
                 throw new AwsException("InvalidArgument", "Unknown tagging operation.", 400);
             }
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1668,7 +1672,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteContinuousDeploymentPolicy(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1803,7 +1807,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deletePublicKey(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -1911,7 +1915,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteKeyGroup(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -2013,7 +2017,7 @@ public class CloudFrontController {
             String name = XmlParser.extractFirst(body, "Name", null);
             String arn = XmlParser.extractFirst(body, "ARN", null);
             service.deleteRealtimeLogConfig(name, arn);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -2120,7 +2124,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteStreamingDistribution(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -2198,7 +2202,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteFieldLevelEncryptionConfig(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -2304,7 +2308,7 @@ public class CloudFrontController {
                         "The If-Match version is missing or not valid for the resource.", 400);
             }
             service.deleteFieldLevelEncryptionProfile(id, ifMatch);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -2369,7 +2373,7 @@ public class CloudFrontController {
     public Response deleteMonitoringSubscription(@PathParam("DistributionId") String distributionId) {
         try {
             service.deleteMonitoringSubscription(distributionId);
-            return Response.noContent().build();
+            return Response.noContent().type(XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -4314,19 +4318,19 @@ public class CloudFrontController {
     public static Invalidation parseInvalidation(String body) {
         XmlParser.XmlElement batch = XmlParser.extractElementTree(body, "InvalidationBatch");
         if (batch == null) {
-            throw missingInvalidationMember("invalidationBatch");
+            throw missingMember("invalidationBatch");
         }
         String callerReference = directChildText(batch, "CallerReference");
         if (callerReference == null) {
-            throw missingInvalidationMember("invalidationBatch.callerReference");
+            throw missingMember("invalidationBatch.callerReference");
         }
         XmlParser.XmlElement paths = batch.child("Paths");
         if (paths == null) {
-            throw missingInvalidationMember("invalidationBatch.paths");
+            throw missingMember("invalidationBatch.paths");
         }
         String quantity = directChildText(paths, "Quantity");
         if (quantity == null) {
-            throw missingInvalidationMember("invalidationBatch.paths.quantity");
+            throw missingMember("invalidationBatch.paths.quantity");
         }
         XmlParser.XmlElement items = paths.child("Items");
         List<String> pathItems = items == null ? List.of() : items.children().stream()
@@ -4349,7 +4353,8 @@ public class CloudFrontController {
         return inv;
     }
 
-    private static AwsException missingInvalidationMember(String member) {
+    /** CloudFront's refusal of a request missing a required member, named by its path in the input. */
+    private static AwsException missingMember(String member) {
         return new AwsException("MalformedXML", "1 validation error detected: Value null at '" + member
                 + "' failed to satisfy constraint: Member must not be null", 400);
     }

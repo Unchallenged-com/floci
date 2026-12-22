@@ -414,6 +414,11 @@ These operations store what they are given and return it, so code that manages t
 - Public key IDs are `K` followed by 13 uppercase alphanumeric characters (e.g. `K2JCJMDEHXQW5F`),
   the value a signed URL carries as `Key-Pair-Id`. Key group, cache policy, origin request policy and
   response headers policy IDs are UUIDs, as they are on AWS.
+- API answers are `text/xml`, as CloudFront sends them, the `204` answers with no body included; `GetFunction`'s
+  code is `application/octet-stream`.
+- `CreateDistribution` and `CreateDistributionWithTags` with no body are `MalformedXML` ("1 validation error detected:
+  Value null at 'distributionConfig' failed to satisfy constraint: Member must not be null", `distributionConfigWithTags`
+  for the latter).
 - ARNs are global — no region segment: `arn:aws:cloudfront::{accountId}:distribution/{id}`.
 - Invalidations are immediately marked `Completed`.
 - `CreateInvalidation` and `CreateInvalidationForDistributionTenant` check the batch as AWS does: a missing
