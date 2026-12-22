@@ -24,6 +24,11 @@ carries, so it stays in SERVICES below, as the guide lists them:
 - EventBridge (https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html):
   "All Amazon EventBridge API operations except PutEvents and PutPartnerEvents are control plane
   operations", so every other operation of botocore's EventBridge model (`events/2015-10-07/`).
+- EventBridge's Custom Event Bus API (the same page): "CloudTrail records Custom Event Bus API calls with
+  the event source `eventsv2.amazonaws.com`. `PutEvents` and `PutRawEvents` publish events to a bus.
+  Every other Custom Event Bus API operation is a management event", so every other operation of
+  botocore's EventBridge V2 model (`eventbridgev2/2025-05-15/`). Its actions are EventBridge's, in the
+  `events` service reference.
 - Lambda (https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html): "Lambda supports
   logging the following actions as management events in CloudTrail log files", followed by the list.
   A record names most of them with the API version they are served under (`CreateFunction20150331`),
@@ -83,6 +88,8 @@ class Service:
     reference_actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The name a call's record gives it, where it is not the call's own.
     event_names: dict[str, str] = field(default_factory=dict)
+    # The service reference the calls' actions are in, where it is not the service's own.
+    reference: str | None = None
 
 
 SERVICES: dict[str, Service] = {
@@ -136,6 +143,20 @@ SERVICES: dict[str, Service] = {
             "UpdateEndpoint", "UpdateEventBus",
         ),
         read_only_anchors={"DescribeRule": True, "ListRules": True, "DeleteRule": False},
+    ),
+    "eventsv2": Service(
+        guide="https://docs.aws.amazon.com/eventbridge/latest/userguide/logging-using-cloudtrail.html",
+        # Every operation of botocore's EventBridge V2 model but PutEvents and PutRawEvents, which publish.
+        management_events=(
+            "CreateEventBus", "CreateEventSource", "CreateSubscriber", "DeleteEventBus", "DeleteEventSource",
+            "DeleteResourcePolicy", "DeleteSubscriber", "DescribeEventBus", "DescribeEventSource",
+            "DescribeSubscriber", "GetResourcePolicy", "ListEventBuses", "ListEventSources",
+            "ListResourcePolicies", "ListSubscribers", "ListTagsForResource", "PutResourcePolicy",
+            "RevokeResource", "RotateWebhookCredentials", "TagResource", "UntagResource", "UpdateEventBus",
+            "UpdateEventSource", "UpdateSubscriber",
+        ),
+        read_only_anchors={"DescribeEventBus": True, "ListEventBuses": True, "PutResourcePolicy": False},
+        reference="events",
     ),
     "kms": Service(
         guide="https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
@@ -299,7 +320,7 @@ def fetch_reference(service: str, source: Path | None) -> tuple[dict, str]:
     """AWS's service reference for `service` and a provenance label for where it came from."""
     if source is not None:
         return json.loads(source.read_text(encoding="utf-8")), f"--source {source}"
-    url = REFERENCE_URL.format(service=service)
+    url = REFERENCE_URL.format(service=SERVICES[service].reference or service)
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
         payload = response.read().decode("utf-8")
