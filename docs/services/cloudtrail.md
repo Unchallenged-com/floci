@@ -102,7 +102,8 @@ with such a `GetSessionToken` session). The role session's own requests still pu
 `false`: "CloudTrail logging is separate from what IAM requires when API calls are made with the assumed role's
 credentials". A session opened with a source identity names it in `sessionContext.sourceIdentity`. An EC2 instance's role
 credentials name the IMDS version that delivered them in `sessionContext.ec2RoleDelivery`, `1.0` for IMDSv1 and `2.0` for
-IMDSv2. A long-term key carries no `sessionContext`.
+IMDSv2. A long-term key carries no `sessionContext`. Credentials `GetDelegatedAccessToken` exchanged for a delegation
+request's token name the product provider account that redeemed it in `userIdentity.invokedByDelegate.accountId`.
 
 A request IAM enforcement refuses names the same caller in its `errorMessage`.
 

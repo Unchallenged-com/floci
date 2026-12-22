@@ -1412,6 +1412,7 @@ class StsQueryHandlerTest {
         request.setOwnerAccountId("000000000002");
         request.setOwnerId("arn:aws:iam::000000000002:user/claimant");
         request.setApproverId("arn:aws:iam::000000000002:user/admin");
+        request.setRequestorId("000000000001");
         Instant expiry = Instant.parse("2026-01-01T02:00:00Z");
         IamService iamService = mock(IamService.class);
         DelegationRequestService delegation = mock(DelegationRequestService.class);
@@ -1429,10 +1430,11 @@ class StsQueryHandlerTest {
                 "<AssumedPrincipal>arn:aws:iam::000000000002:user/admin</AssumedPrincipal>"),
                 (String) response.getEntity());
         // The eighth argument is what the request restricts a role to, which is nothing here: no
-        // partner boundary is registered in this fixture.
+        // partner boundary is registered in this fixture. The ninth is the partner that redeemed the
+        // token, which CloudTrail names as the delegate on every call the session makes.
         verify(iamService).registerDelegatedSession(anyString(), anyString(), anyString(),
                 eq("arn:aws:iam::000000000002:user/admin"), eq(expiry), isNull(),
-                eq("000000000002"), eq(List.of()));
+                eq("000000000002"), eq(List.of()), eq("000000000001"));
         verify(iamService, never()).registerIssuedSession(anyString(), anyString(), anyString(),
                 anyString(), any(), any(), anyString(), any());
     }

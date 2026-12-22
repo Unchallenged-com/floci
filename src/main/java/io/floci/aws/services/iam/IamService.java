@@ -5746,7 +5746,8 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
         return currentSession(accessKeyId).map(session -> new SessionOrigin(session.getIssuerArn(),
                 issuedByRoot(session) ? AwsArnUtils.parse(session.getIssuerArn()).accountId()
                         : issuingUser(session).map(IamUser::getUserId).orElse(null),
-                session.getWebIdentityProvider(), session.isAssumedWithMfa(), session.getEc2RoleDelivery()));
+                session.getWebIdentityProvider(), session.isAssumedWithMfa(), session.getEc2RoleDelivery(),
+                session.getDelegateAccountId()));
     }
 
     /**
@@ -5754,10 +5755,11 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
      * root's or the user's ARN and ID, the root's ID being its account's, and null for a session no
      * key minted; {@code webIdentityProvider} is null for a session no web identity token opened;
      * {@code assumedWithMfa} is {@link SessionCredential#isAssumedWithMfa}; {@code ec2RoleDelivery}
-     * is null for a session no instance metadata service delivered.
+     * is null for a session no instance metadata service delivered; {@code delegateAccountId} is
+     * {@link SessionCredential#getDelegateAccountId}, null for a session no exchange token minted.
      */
     public record SessionOrigin(String issuerArn, String issuerId, String webIdentityProvider,
-                                boolean assumedWithMfa, String ec2RoleDelivery) {
+                                boolean assumedWithMfa, String ec2RoleDelivery, String delegateAccountId) {
     }
 
     /**
@@ -6516,23 +6518,25 @@ public class IamService implements SessionAccountLookup, ResourceProvider {
                                          String delegatedApproverArn, Instant expiration,
                                          String sessionPolicyDocument, String ownerAccountId) {
         registerDelegatedSession(sessionAccessKeyId, secretAccessKey, sessionToken, delegatedApproverArn,
-                expiration, sessionPolicyDocument, ownerAccountId, List.of());
+                expiration, sessionPolicyDocument, ownerAccountId, List.of(), null);
     }
 
     /**
      * The same with the boundaries the delegation request restricts a role to, which the guide
      * calls the long-term half of the feature: they "limit the permissions of any roles that are
      * created or managed through temporary access", so the session carries them and a role created
-     * with it takes one.
+     * with it takes one. {@code delegateAccountId} is the product provider account that redeemed the
+     * token, which CloudTrail records as the delegate of every call the session makes.
      */
     public void registerDelegatedSession(String sessionAccessKeyId, String secretAccessKey, String sessionToken,
                                          String delegatedApproverArn, Instant expiration,
                                          String sessionPolicyDocument, String ownerAccountId,
-                                         List<String> roleBoundaryArns) {
+                                         List<String> roleBoundaryArns, String delegateAccountId) {
         SessionCredential session = new SessionCredential(sessionAccessKeyId, secretAccessKey, sessionToken,
                 null, expiration, sessionPolicyDocument, ownerAccountId);
         session.setDelegatedApproverArn(delegatedApproverArn);
         session.setDelegatedRoleBoundaryArns(roleBoundaryArns);
+        session.setDelegateAccountId(delegateAccountId);
         sessions.put(sessionAccessKeyId, issuedNow(session));
     }
 

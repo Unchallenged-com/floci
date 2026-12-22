@@ -71,6 +71,12 @@ public class SessionCredential {
      */
     private List<String> delegatedRoleBoundaryArns = new ArrayList<>();
     /**
+     * The product provider account that redeemed the exchange token these credentials came from,
+     * which CloudTrail names in {@code userIdentity.invokedByDelegate} on every call they make. Null
+     * for every other session, and for one stored before Floci recorded it.
+     */
+    private String delegateAccountId;
+    /**
      * When the identity behind these credentials last authenticated with an MFA device, which is
      * what {@code aws:MultiFactorAuthAge} counts from and what makes
      * {@code aws:MultiFactorAuthPresent} true. Null for a session minted without MFA, which is a
@@ -245,6 +251,14 @@ public class SessionCredential {
                 ? new ArrayList<>() : new ArrayList<>(delegatedRoleBoundaryArns);
     }
     public void setDelegatedApproverArn(String arn) { this.delegatedApproverArn = arn; }
+
+    public String getDelegateAccountId() {
+        return delegateAccountId;
+    }
+
+    public void setDelegateAccountId(String delegateAccountId) {
+        this.delegateAccountId = delegateAccountId;
+    }
 
     public Instant getMfaAuthenticatedAt() {
         return mfaAuthenticatedAt;

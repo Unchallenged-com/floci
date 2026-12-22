@@ -1291,14 +1291,14 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             if (type.equals(IamService.CallerArns.TYPE_ACCOUNT)) {
                 rootIdentity(identity, callerAccount, accessKeyId);
                 sessionContext(identity, caller, origin, null);
-                return identity;
+                return invokedByDelegate(identity, origin);
             }
             if (type.equals(IamService.CallerArns.TYPE_USER)) {
                 principal(identity, "IAMUser", caller.userId(), caller.callerArn(), callerAccount,
                         accessKeyId);
                 identity.put("userName", caller.userName());
                 sessionContext(identity, caller, origin, null);
-                return identity;
+                return invokedByDelegate(identity, origin);
             }
             if (type.equals(IamService.CallerArns.TYPE_ASSUMED_ROLE)) {
                 principal(identity, "AssumedRole", caller.userId(), caller.callerArn(), callerAccount,
@@ -1316,19 +1316,32 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                     federation.put("federatedProvider", origin.webIdentityProvider());
                     federation.putObject("attributes");
                 }
-                return identity;
+                return invokedByDelegate(identity, origin);
             }
             if (type.equals(IamService.CallerArns.TYPE_FEDERATED_USER)) {
                 principal(identity, "FederatedUser", caller.userId(), caller.callerArn(), callerAccount,
                         accessKeyId);
                 sessionContext(identity, caller, origin, origin == null ? null : federationIssuer(origin));
-                return identity;
+                return invokedByDelegate(identity, origin);
             }
         }
 
         principal(identity, "IAMUser", "AIDA" + repeat('A', 17),
                 regionResolver.buildGlobalArn("iam", accountId, "user/anonymous"), accountId, accessKeyId);
         identity.put("userName", "anonymous");
+        return identity;
+    }
+
+    /**
+     * The product provider that acted with delegated credentials, after the rest of the identity:
+     * "CloudTrail events include a new field called invokedByDelegate under the userIdentity element.
+     * This field contains the AWS account ID of the product provider"
+     * (https://docs.aws.amazon.com/IAM/latest/UserGuide/temporary-delegation-cloudtrail.html).
+     */
+    private static ObjectNode invokedByDelegate(ObjectNode identity, IamService.SessionOrigin origin) {
+        if (origin != null && origin.delegateAccountId() != null) {
+            identity.putObject("invokedByDelegate").put("accountId", origin.delegateAccountId());
+        }
         return identity;
     }
 

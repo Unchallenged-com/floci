@@ -404,7 +404,10 @@ class CloudTrailUserIdentityIntegrationTest {
      * session, and are recorded as it, with the role's ID: the temporary delegation guide's example of
      * a delegated action records "principalId": "AIDACKCEVSQ6C2EXAMPLE:Role-Session-Name" for
      * "assumed-role/Role-Name/Role-Session-Name", and the role's ID as its {@code sessionIssuer}'s
-     * (https://docs.aws.amazon.com/IAM/latest/UserGuide/temporary-delegation-cloudtrail.html).
+     * (https://docs.aws.amazon.com/IAM/latest/UserGuide/temporary-delegation-cloudtrail.html). The
+     * record also names the partner in {@code invokedByDelegate}, which "contains the AWS account ID of
+     * the product provider who performed the action using delegated access"; the approver's own session
+     * acts for no one and carries none.
      */
     @Test
     void delegatedCredentialsAreRecordedAsTheRoleSessionThatApprovedThem() {
@@ -443,6 +446,9 @@ class CloudTrailUserIdentityIntegrationTest {
         assertThat(issuer.path("principalId").asString(), equalTo(roleId));
         assertThat(issuer.path("arn").asString(), equalTo(roleArn));
         assertThat(issuer.path("userName").asString(), equalTo(role));
+        assertThat(identity.path("invokedByDelegate").path("accountId").asString(), equalTo(PARTNER));
+        assertThat(historyIdentity(approver.accessKeyId(), approver.sessionToken()).has("invokedByDelegate"),
+                equalTo(false));
     }
 
     private JsonNode federatedIdentity(String callerKey, String name) {

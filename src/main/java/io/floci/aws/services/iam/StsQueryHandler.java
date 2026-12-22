@@ -1584,7 +1584,7 @@ public class StsQueryHandler {
         // redeemed the token.
         iamService.registerDelegatedSession(accessKeyId, secretKey, sessionToken, request.getApproverId(),
                 redeemed.credentialExpiry(), request.getPermissionPolicy(),
-                request.getOwnerAccountId(), request.getRolePermissionRestrictionArns());
+                request.getOwnerAccountId(), request.getRolePermissionRestrictionArns(), request.getRequestorId());
 
         String result = new XmlBuilder()
                 .raw(credentialsXml(accessKeyId, secretKey, sessionToken, redeemed.credentialExpiry()))
