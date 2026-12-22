@@ -110,9 +110,7 @@ public class CloudFrontController {
     public Response createDistribution(@Context UriInfo uriInfo, String body) {
         try {
             boolean withTags = uriInfo.getQueryParameters().containsKey("WithTags");
-            if (body == null || body.isBlank()) {
-                throw missingMember(withTags ? "distributionConfigWithTags" : "distributionConfig");
-            }
+            requirePayload(body, withTags ? "distributionConfigWithTags" : "distributionConfig");
             validateRequestXml(body, withTags ? "DistributionConfigWithTags" : "DistributionConfig");
             DistributionConfig config = parseDistributionConfig(body);
             Map<String, String> tags = withTags ? parseTags(body) : Map.of();
@@ -745,6 +743,7 @@ public class CloudFrontController {
     @Path("/cache-policy")
     public Response createCachePolicy(String body) {
         try {
+            requirePayload(body, "cachePolicyConfig");
             CachePolicy policy = parseCachePolicy(body);
             policy = service.createCachePolicy(policy);
             String xml = xmlCachePolicyResponse(policy);
@@ -858,6 +857,7 @@ public class CloudFrontController {
     @Path("/origin-request-policy")
     public Response createOriginRequestPolicy(String body) {
         try {
+            requirePayload(body, "originRequestPolicyConfig");
             OriginRequestPolicy policy = parseOriginRequestPolicy(body);
             policy = service.createOriginRequestPolicy(policy);
             String xml = xmlOriginRequestPolicyResponse(policy);
@@ -971,6 +971,7 @@ public class CloudFrontController {
     @Path("/response-headers-policy")
     public Response createResponseHeadersPolicy(String body) {
         try {
+            requirePayload(body, "responseHeadersPolicyConfig");
             ResponseHeadersPolicy policy = parseResponseHeadersPolicy(body);
             policy = service.createResponseHeadersPolicy(policy);
             String xml = xmlResponseHeadersPolicyResponse(policy);
@@ -1093,6 +1094,7 @@ public class CloudFrontController {
     @Path("/origin-access-control")
     public Response createOriginAccessControl(String body) {
         try {
+            requirePayload(body, "originAccessControlConfig");
             OriginAccessControl oac = parseOriginAccessControl(body);
             oac = service.createOriginAccessControl(oac);
             String xml = xmlOriginAccessControlResponse(oac);
@@ -1206,6 +1208,7 @@ public class CloudFrontController {
     @Path("/origin-access-identity/cloudfront")
     public Response createCloudFrontOriginAccessIdentity(String body) {
         try {
+            requirePayload(body, "cloudFrontOriginAccessIdentityConfig");
             CloudFrontOriginAccessIdentity oai = parseOai(body);
             oai = service.createCloudFrontOriginAccessIdentity(oai);
             String xml = xmlOaiResponse(oai);
@@ -1618,6 +1621,7 @@ public class CloudFrontController {
     @Path("/continuous-deployment-policy")
     public Response createContinuousDeploymentPolicy(String body) {
         try {
+            requirePayload(body, "continuousDeploymentPolicyConfig");
             ContinuousDeploymentPolicy policy = parseContinuousDeploymentPolicy(body);
             policy = service.createContinuousDeploymentPolicy(policy);
             String xml = xmlContinuousDeploymentPolicyResponse(policy);
@@ -1736,6 +1740,7 @@ public class CloudFrontController {
     @Path("/public-key")
     public Response createPublicKey(String body) {
         try {
+            requirePayload(body, "publicKeyConfig");
             PublicKey key = parsePublicKey(body);
             key = service.createPublicKey(key);
             String xml = xmlPublicKeyResponse(key);
@@ -1844,6 +1849,7 @@ public class CloudFrontController {
     @Path("/key-group")
     public Response createKeyGroup(String body) {
         try {
+            requirePayload(body, "keyGroupConfig");
             KeyGroup group = parseKeyGroup(body);
             group = service.createKeyGroup(group);
             String xml = xmlKeyGroupResponse(group);
@@ -2056,9 +2062,10 @@ public class CloudFrontController {
     @Path("/streaming-distribution")
     public Response createStreamingDistribution(@Context UriInfo uriInfo, String body) {
         try {
+            boolean withTags = uriInfo.getQueryParameters().containsKey("WithTags");
+            requirePayload(body, withTags ? "streamingDistributionConfigWithTags" : "streamingDistributionConfig");
             StreamingDistribution sd = parseStreamingDistribution(body);
-            Map<String, String> tags = uriInfo.getQueryParameters().containsKey("WithTags")
-                    ? parseTags(body) : Map.of();
+            Map<String, String> tags = withTags ? parseTags(body) : Map.of();
             sd = service.createStreamingDistribution(sd, tags);
             String xml = xmlStreamingDistributionResponse(sd);
             return Response.created(URI.create("/2020-05-31/streaming-distribution/" + sd.getId()))
@@ -2136,6 +2143,7 @@ public class CloudFrontController {
     @Path("/field-level-encryption")
     public Response createFieldLevelEncryptionConfig(String body) {
         try {
+            requirePayload(body, "fieldLevelEncryptionConfig");
             FieldLevelEncryptionConfig cfg = parseFieldLevelEncryptionConfig(body);
             cfg = service.createFieldLevelEncryptionConfig(cfg);
             String xml = xmlFieldLevelEncryptionConfigResponse(cfg);
@@ -2241,6 +2249,7 @@ public class CloudFrontController {
     @Path("/field-level-encryption-profile")
     public Response createFieldLevelEncryptionProfile(String body) {
         try {
+            requirePayload(body, "fieldLevelEncryptionProfileConfig");
             FieldLevelEncryptionProfile profile = parseFieldLevelEncryptionProfile(body);
             profile = service.createFieldLevelEncryptionProfile(profile);
             String xml = xmlFieldLevelEncryptionProfileResponse(profile);
@@ -2348,6 +2357,7 @@ public class CloudFrontController {
     public Response createMonitoringSubscription(@PathParam("DistributionId") String distributionId,
                                                   String body) {
         try {
+            requirePayload(body, "monitoringSubscription");
             MonitoringSubscription sub = parseMonitoringSubscription(body);
             sub = service.createMonitoringSubscription(distributionId, sub);
             String xml = xmlMonitoringSubscriptionResponse(sub);
@@ -4351,6 +4361,13 @@ public class CloudFrontController {
         inv.setCallerReference(callerReference);
         inv.setPaths(pathItems);
         return inv;
+    }
+
+    /** Refuses a request with no body whose input is the required payload {@code member}, as CloudFront does. */
+    private static void requirePayload(String body, String member) {
+        if (body == null || body.isBlank()) {
+            throw missingMember(member);
+        }
     }
 
     /** CloudFront's refusal of a request missing a required member, named by its path in the input. */
