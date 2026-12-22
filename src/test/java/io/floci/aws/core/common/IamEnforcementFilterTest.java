@@ -3680,6 +3680,21 @@ class IamEnforcementFilterTest {
         assertTrue(newFilter().signedCallerRefusal(null, "execute-api:Invoke", METHOD_ARN, SOURCE_IP).isEmpty());
     }
 
+    @Test
+    void aSignedCallerUsingTheTestCredentialWhileItIsOffIsAKeyIamDoesNotHold() {
+        when(accountResolver.extractAccessKeyId(anyString())).thenReturn("test");
+        when(accountResolver.resolve(anyString())).thenReturn("000000000000");
+        String auth = "AWS4-HMAC-SHA256 Credential=test/20260629/us-east-1/execute-api/aws4_request, "
+                + "SignedHeaders=host;x-amz-date, Signature=abc";
+        IamEnforcementFilter filter = filterWithPolicy(METHOD_POLICY, "111122223333");
+
+        AwsException refused = assertThrows(AwsException.class,
+                () -> filter.signedCallerRefusal(auth, "execute-api:Invoke", METHOD_ARN, SOURCE_IP));
+        assertEquals("UnrecognizedClientException", refused.getErrorCode());
+        // Not the unchecked creator the test credential stands for while it is on
+        assertTrue(filter.signedCaller(auth).isEmpty());
+    }
+
     /** A header signed for execute-api by a session key IAM knows, of account 111122223333, holding no policy. */
     private String signedForExecuteApi(String akid) {
         when(accountResolver.extractAccessKeyId(anyString())).thenReturn(akid);

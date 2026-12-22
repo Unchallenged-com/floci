@@ -2649,9 +2649,10 @@ FLOCI_AUTH_TEST_CREDENTIAL_ENABLED=false
 
 `test` is then a key Floci does not know, refused as any other by every check that used to accept
 it: `403 InvalidClientTokenId` (Query) or `UnrecognizedClientException` (JSON) under signature
-validation or IAM enforcement, `403 InvalidAccessKeyId` from S3, and the unknown-key answers of the
-API Gateway, AppSync, Lambda Web, EC2 Instance Connect, Session Manager channel, RDS, ElastiCache
-and Aurora DSQL signature checks. A CloudTrail record no longer reports it as the account root.
+validation or IAM enforcement, `403 InvalidAccessKeyId` from S3 (a `DeleteObjects` under IAM
+enforcement alone included), and the unknown-key answers of the API Gateway (its resource policies
+included), AppSync, Lambda Web, EC2 Instance Connect, Session Manager channel, OpenSearch, RDS,
+ElastiCache and Aurora DSQL signature checks and of Amazon Bedrock short-term API keys. Neither a CloudTrail record nor an S3 server access log reports it as the account root.
 
 The setting only authenticates callers together with `FLOCI_AUTH_VALIDATE_SIGNATURES=true`: without
 it, a request names any access key Floci knows without proving its secret, and a bare 12-digit

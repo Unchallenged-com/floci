@@ -149,8 +149,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 @ApplicationScoped
 public class S3Service implements Resettable, ResourceProvider {
     private static final int MAX_LIST_BUCKETS = 10000;
@@ -1946,9 +1944,9 @@ public class S3Service implements Resettable, ResourceProvider {
             return isKnownAccessKey(authorization);
         }
         String accessKeyId = authorization.accessKeyId();
-        return accessKeyId != null && (LEGACY_ACCESS_KEY_ID.equals(accessKeyId)
-                || AccountResolver.isAccountId(accessKeyId)
-                || iamService != null && iamService.isKnownAccessKey(accessKeyId));
+        return accessKeyId != null && (AccountResolver.isAccountId(accessKeyId)
+                || iamService != null && (iamService.isTestCredential(accessKeyId)
+                || iamService.isKnownAccessKey(accessKeyId)));
     }
 
     private boolean publicBucketAclAllowsWrite(Bucket bucket) {

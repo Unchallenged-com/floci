@@ -80,6 +80,16 @@ class BedrockApiKeysTest {
     }
 
     @Test
+    void aShortTermKeySignedWithTheTestCredentialIsAcceptedOnlyWhileItIsEnabled() {
+        String key = shortTermKey("test", "test", "us-east-1", Duration.ofHours(12), Instant.now());
+
+        assertFalse(apiKeys.resolve("Bearer " + key).isPresent(), "turned off, test is a key Floci does not know");
+
+        when(iamService.isTestCredential("test")).thenReturn(true);
+        assertTrue(apiKeys.resolve("Bearer " + key).isPresent());
+    }
+
+    @Test
     void aShortTermKeySignedWithAnotherSecretIsRefused() {
         assertFalse(apiKeys.resolve("Bearer " + shortTermKey(ACCESS_KEY_ID, "another-secret", "us-east-1",
                 Duration.ofHours(12), Instant.now())).isPresent());

@@ -52,6 +52,28 @@ class UnsignedTestCredentialDisabledIntegrationTest {
     }
 
     @Test
+    void s3DeleteObjectsRefusesTheTestCredentialAsAKeyItDoesNotHold() {
+        // An account's ID used as its access key acts as that account's root, as Floci takes it.
+        given()
+                .header("Authorization", TEST_KEY_AUTH.replace("test/", "000000000000/").formatted("s3"))
+        .when()
+                .put("/test-credential-delete-objects")
+        .then()
+                .statusCode(200);
+
+        // IAM enforcement leaves the key of a DeleteObjects to S3, which refuses one IAM does not hold.
+        given()
+                .header("Authorization", TEST_KEY_AUTH.formatted("s3"))
+                .contentType("application/xml")
+                .body("<Delete><Object><Key>a.txt</Key></Object></Delete>")
+        .when()
+                .post("/test-credential-delete-objects?delete")
+        .then()
+                .statusCode(403)
+                .body(containsString("<Code>InvalidAccessKeyId</Code>"));
+    }
+
+    @Test
     void anIamManagementCallSignedWithTheTestCredentialIsRefused() {
         given()
                 .contentType("application/x-www-form-urlencoded")
@@ -65,4 +87,5 @@ class UnsignedTestCredentialDisabledIntegrationTest {
                 .statusCode(403)
                 .body(containsString("<Code>InvalidClientTokenId</Code>"));
     }
+
 }

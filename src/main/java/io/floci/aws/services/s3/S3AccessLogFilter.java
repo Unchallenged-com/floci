@@ -34,8 +34,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 /**
  * Records each request to a bucket that logs in that bucket's server access log ({@link S3AccessLogs}), under the
  * name S3 records its operation under ({@link S3AccessLogOperations}). A copy is also recorded in the log of the
@@ -223,8 +221,8 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
 
     /**
      * The caller's ARN, or the canonical user ID of an account's root, which the S3 User Guide names the requester:
-     * root credentials, an account ID used as the access key, as Floci takes it, and Floci's local {@code test} key,
-     * the request's own account. Null for an unsigned request.
+     * root credentials, an account ID used as the access key, as Floci takes it, and Floci's local {@code test} key
+     * while it is enabled, the request's own account. Null for an unsigned request.
      */
     private String requester(String authorization, MultivaluedMap<String, String> query) {
         String accessKeyId = authorization != null && !authorization.isBlank()
@@ -235,7 +233,7 @@ public class S3AccessLogFilter implements ContainerRequestFilter, ContainerRespo
         if (AccountResolver.isAccountId(accessKeyId)) {
             return AwsCanonicalUserId.forAccount(accessKeyId);
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(accessKeyId)) {
+        if (iamService.isTestCredential(accessKeyId)) {
             return AwsCanonicalUserId.forAccount(regionResolver.getAccountId());
         }
         return iamService.resolveCallerArns(accessKeyId)

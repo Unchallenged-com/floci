@@ -249,7 +249,7 @@ public final class SigV4RequestValidator {
                 return Optional.empty();
             }
             String sessionToken = findParam(parameters, "X-Amz-Security-Token");
-            Optional<IamService.OwnedSecretKey> key = LEGACY_ACCESS_KEY_ID.equals(scope[0])
+            Optional<IamService.OwnedSecretKey> key = iamService.isTestCredential(scope[0])
                     ? Optional.of(new IamService.OwnedSecretKey(LEGACY_SECRET_KEY, null))
                     : iamService.findSecretKeyInAnyAccount(scope[0], sessionToken);
             if (key.isEmpty()) {

@@ -76,8 +76,6 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_ACCESS_KEY_ID;
-
 /**
  * JAX-RS filter that enforces IAM policies on every incoming request when
  * {@code floci.services.iam.enforcement-enabled = true}
@@ -1844,7 +1842,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             throw new AwsException("InvalidSignatureException",
                     "Credential should be scoped to correct service: '" + credentialScope + "'.", 403);
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (iamService.isTestCredential(akid)) {
             return Optional.empty();
         }
         String accountId = resolveCredentialAccountId(akid, signedCredential);
@@ -1870,7 +1868,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         if (akid == null) {
             return Optional.empty();
         }
-        if (LEGACY_ACCESS_KEY_ID.equals(akid)) {
+        if (iamService.isTestCredential(akid)) {
             return Optional.of(TokenCreator.unchecked());
         }
         String accountId = resolveCredentialAccountId(akid, signedCredential);
