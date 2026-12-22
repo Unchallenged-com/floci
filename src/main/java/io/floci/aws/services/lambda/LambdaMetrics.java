@@ -20,17 +20,22 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The {@code AWS/Lambda} metrics Floci publishes: {@code Invocations} for each run of a function's code and
  * {@code Errors} for one that ended in a function error, both stamped with the minute the run started;
+ * {@code Throttles} for an invocation request refused for want of concurrency; {@code Duration}, in milliseconds, for
+ * the time a run's code spent on its event, stamped like {@code Invocations};
  * {@code AsyncEventsDropped} when Lambda stops retrying an asynchronous event that never ran successfully;
  * {@code DeadLetterErrors} when an asynchronous invocation's dead-letter queue or topic refuses the event, and
  * {@code DestinationDeliveryFailures} when an asynchronous invocation's destination, or a stream event source
  * mapping's {@code OnFailure} destination, refuses its record. Each counts 1 on the function's
- * {@code FunctionName}, under the function's account and Region, and the shared minute publisher sends a
+ * {@code FunctionName} and on no dimension, the aggregate across all functions, under the function's account and
+ * Region, and the shared minute publisher sends a
  * minute's counts once it ends, as Lambda sends its metrics every minute.
  */
 @ApplicationScoped
@@ -46,18 +51,36 @@ public class LambdaMetrics {
     static final String DROPPED_EVENT_COUNT = "DroppedEventCount";
     /** The {@code MetricsConfig} group an event source mapping names to get its event counts. */
     static final String EVENT_COUNT_GROUP = "EventCount";
+    static final String THROTTLES = "Throttles";
+    static final String DURATION = "Duration";
 
     private record Scope(String accountId, String region) {
     }
 
     /**
-     * A metric of one function or event source mapping, the {@code dimension} names, in the minute starting at
-     * {@code minuteSeconds}, in seconds since the epoch.
+     * A metric of one function or event source mapping, or of all the account's functions in the Region, on the
+     * {@code dimensions} that say which (none for all functions), in the minute starting at {@code minuteSeconds},
+     * in seconds since the epoch.
      */
-    private record Counter(String metricName, Dimension dimension, long minuteSeconds) {
+    private record Counter(String metricName, List<Dimension> dimensions, long minuteSeconds) {
     }
 
-    private record Batch(Scope scope, Map<Counter, Long> counts) {
+    /** The {@code Duration} samples of one function in one minute: their number, sum and bounds. */
+    private static final class Samples {
+        private long count;
+        private double sum;
+        private double minimum = Double.POSITIVE_INFINITY;
+        private double maximum = Double.NEGATIVE_INFINITY;
+
+        private void add(double value) {
+            count++;
+            sum += value;
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+        }
+    }
+
+    private record Batch(Scope scope, Map<Counter, Long> counts, Map<Counter, Samples> durations) {
     }
 
     private final boolean enabled;
@@ -65,6 +88,8 @@ public class LambdaMetrics {
     private final MinuteMetricsPublisher<Batch> publisher;
     /** The counts since the last publication, by account and Region; guarded by this. */
     private Map<Scope, Map<Counter, Long>> counts = new HashMap<>();
+    /** The {@code Duration} samples since the last publication, by account and Region; guarded by this. */
+    private Map<Scope, Map<Counter, Samples>> durations = new HashMap<>();
 
     @Inject
     public LambdaMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
@@ -85,12 +110,21 @@ public class LambdaMetrics {
             protected List<MetricDatum> collectDatums(Batch batch, long timestampSeconds) {
                 List<MetricDatum> datums = new ArrayList<>();
                 batch.counts().forEach((counter, count) -> {
-                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count,
-                            List.of(counter.dimension()), counter.minuteSeconds());
+                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count, counter.dimensions(),
+                            counter.minuteSeconds());
                     datum.setSampleCount(count);
                     datum.setSum(count);
                     datum.setMinimum(1);
                     datum.setMaximum(1);
+                    datums.add(datum);
+                });
+                batch.durations().forEach((counter, samples) -> {
+                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Milliseconds", samples.sum,
+                            counter.dimensions(), counter.minuteSeconds());
+                    datum.setSampleCount(samples.count);
+                    datum.setSum(samples.sum);
+                    datum.setMinimum(samples.minimum);
+                    datum.setMaximum(samples.maximum);
                     datums.add(datum);
                 });
                 return datums;
@@ -151,19 +185,42 @@ public class LambdaMetrics {
 
         private final String functionArn;
         private final Instant startedAt;
+        private volatile double runningMillis;
 
         private Invocation(String functionArn, Instant startedAt) {
             this.functionArn = functionArn;
             this.startedAt = startedAt;
         }
 
-        /** Counts the run, and in {@code Errors} too when {@code error} says it ended in a function error. */
+        /**
+         * The time the function's code spent on the event, from the runtime taking it to its result or timeout;
+         * a run whose code never got the event (its container or runtime failed to start) has none.
+         */
+        void ranFor(double millis) {
+            runningMillis = millis;
+        }
+
+        /**
+         * Counts the run, in {@code Errors} too when {@code error} says it ended in a function error, and its
+         * time in {@code Duration} when its code got the event.
+         */
         void ended(boolean error) {
             count(INVOCATIONS, functionArn, startedAt);
             if (error) {
                 count(ERRORS, functionArn, startedAt);
             }
+            if (runningMillis > 0) {
+                duration(functionArn, startedAt, runningMillis);
+            }
         }
+    }
+
+    /**
+     * An invocation request Lambda refused for want of concurrency: a synchronous one answered
+     * {@code TooManyRequestsException}, or an attempt of an asynchronous event.
+     */
+    void throttled(String functionArn) {
+        count(THROTTLES, functionArn, clock.instant());
     }
 
     /** An asynchronous event Lambda stopped retrying without running the function successfully. */
@@ -193,7 +250,7 @@ public class LambdaMetrics {
         }
         count(delivered ? ON_FAILURE_DESTINATION_DELIVERED_EVENT_COUNT : DROPPED_EVENT_COUNT,
                 new Scope(esm.getAccountId(), esm.getRegion()),
-                new Dimension("EventSourceMappingUUID", esm.getUuid()), clock.instant(), events);
+                List.of(new Dimension("EventSourceMappingUUID", esm.getUuid())), clock.instant(), events);
     }
 
     /**
@@ -209,24 +266,51 @@ public class LambdaMetrics {
         if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
             return;
         }
-        count(metricName, new Scope(arn.accountId(), arn.region()), new Dimension("FunctionName", resource[1]), at,
-                1);
+        Scope scope = new Scope(arn.accountId(), arn.region());
+        count(metricName, scope, List.of(new Dimension("FunctionName", resource[1])), at, 1);
+        count(metricName, scope, List.of(), at, 1);
     }
 
-    private void count(String metricName, Scope scope, Dimension dimension, Instant at, long samples) {
+    private void count(String metricName, Scope scope, List<Dimension> dimensions, Instant at, long samples) {
         if (!enabled) {
             return;
         }
-        Counter counter = new Counter(metricName, dimension, at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
+        Counter counter = new Counter(metricName, dimensions, at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
         synchronized (this) {
             counts.computeIfAbsent(scope, ignored -> new HashMap<>()).merge(counter, samples, Long::sum);
         }
     }
 
+    /** One {@code Duration} sample of {@code millis} on the function {@code functionArn} names. */
+    private void duration(String functionArn, Instant at, double millis) {
+        if (!enabled || !AwsArnUtils.isArnFor(functionArn, "lambda")) {
+            return;
+        }
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(functionArn);
+        String[] resource = arn.resource().split(":");
+        if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
+            return;
+        }
+        long minute = at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond();
+        synchronized (this) {
+            Map<Counter, Samples> scoped = durations.computeIfAbsent(new Scope(arn.accountId(), arn.region()),
+                    ignored -> new HashMap<>());
+            scoped.computeIfAbsent(new Counter(DURATION, List.of(new Dimension("FunctionName", resource[1])), minute),
+                    ignored -> new Samples()).add(millis);
+            scoped.computeIfAbsent(new Counter(DURATION, List.of(), minute), ignored -> new Samples()).add(millis);
+        }
+    }
+
     private synchronized List<Batch> drain() {
         List<Batch> batches = new ArrayList<>();
-        counts.forEach((scope, scoped) -> batches.add(new Batch(scope, scoped)));
+        Set<Scope> scopes = new HashSet<>(counts.keySet());
+        scopes.addAll(durations.keySet());
+        for (Scope scope : scopes) {
+            batches.add(new Batch(scope, counts.getOrDefault(scope, Map.of()),
+                    durations.getOrDefault(scope, Map.of())));
+        }
         counts = new HashMap<>();
+        durations = new HashMap<>();
         return batches;
     }
 }

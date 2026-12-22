@@ -12,6 +12,7 @@ public class PendingInvocation {
     private final String functionArn;
     private final CompletableFuture<InvokeResult> resultFuture;
     private final CompletableFuture<Void> dispatchedFuture = new CompletableFuture<>();
+    private volatile long dispatchedAtNanos;
     private volatile String clientContext;
     private volatile String traceId;
     private volatile ResponseStreamListener responseStreamListener;
@@ -31,6 +32,7 @@ public class PendingInvocation {
     }
 
     public void markDispatched() {
+        dispatchedAtNanos = System.nanoTime();
         resultFuture.orTimeout(Math.max(0, deadlineMs - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
         dispatchedFuture.complete(null);
     }
@@ -47,4 +49,9 @@ public class PendingInvocation {
     public void setResponseStreamListener(ResponseStreamListener listener) { this.responseStreamListener = listener; }
     public CompletableFuture<InvokeResult> getResultFuture() { return resultFuture; }
     public CompletableFuture<Void> getDispatchedFuture() { return dispatchedFuture; }
+
+    /** How long the function's code has had the invocation, in milliseconds; 0 until the runtime takes it. */
+    public double getRunningMillis() {
+        return dispatchedFuture.isDone() ? (System.nanoTime() - dispatchedAtNanos) / 1_000_000.0 : 0;
+    }
 }

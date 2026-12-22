@@ -332,6 +332,8 @@ Lambda Developer Guide describes:
 |---|---|
 | `Invocations` | A run of the function's code, synchronous, asynchronous or from an event source mapping, whether it succeeded or ended in a function error |
 | `Errors` | A run that ended in a function error: an exception the handler threw, a timeout, a runtime that could not start |
+| `Throttles` | An invocation request refused for want of concurrency (reserved concurrency used up or 0, the Region's unreserved concurrency used up, or Floci's Docker budget for Lambda full): a synchronous invoke answered `TooManyRequestsException`, each throttled attempt of an asynchronous event, an event source mapping's throttled invoke |
+| `Duration` | The time a run's code spent on its event, in milliseconds, from the runtime taking the event to its result or timeout, so without the cold start; a run whose code never got the event (its container or runtime failed to start) has none |
 | `AsyncEventsDropped` | An asynchronous event Lambda stopped retrying without a successful run (retries exhausted, maximum event age reached, reserved concurrency of 0), counted whether or not its dead-letter queue or `OnFailure` destination then takes it |
 | `DeadLetterErrors` | An asynchronous invocation's event that its `DeadLetterConfig` queue or topic refused |
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
@@ -339,21 +341,23 @@ Lambda Developer Guide describes:
 | `DroppedEventCount` | A record of a batch a Kinesis or DynamoDB Streams event source mapping discarded (retries exhausted or `MaximumRecordAgeInSeconds` passed) without an `OnFailure` destination, or which its destination refused |
 
 A queue, topic, bus or function that does not exist, a FIFO queue, or a message over the queue's size limit
-refuses a record. A throttled invoke, and an invoke refused before the function runs (a function that does not
+refuses a record. A throttled invoke counts in `Throttles` only; it, and an invoke refused before the function runs (a function that does not
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
 Each count is one sample of `1`, unit `Count`, so `Sum` is the number of events. The event source mapping
 metrics are published on the `EventSourceMappingUUID` dimension, and only for a mapping whose `MetricsConfig`
-names `EventCount`, as on AWS; the others on the `FunctionName` dimension.
-`Invocations` and `Errors` are stamped with the minute the run started, the others with the minute they happened;
+names `EventCount`, as on AWS; the others on the `FunctionName` dimension and on no dimension (the aggregate
+across all functions of the account and Region).
+`Duration` is one sample per run, unit `Milliseconds`, on the same two, published as a statistic set
+(`SampleCount`, `Sum`, `Minimum`, `Maximum`) per minute, so `Average` and `Maximum` read as on AWS.
+`Invocations`, `Errors` and `Duration` are stamped with the minute the run started, the others with the minute they happened;
 a minute's counts are published just after it ends, and a minute without any publishes nothing. Alarms,
 `GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no `PutMetricData`. Publication stops when
 the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an
 asynchronous invocation) is dropped with a warning and not counted.
 
 Not published: Lambda's other metrics (among them the other event source mapping metrics of `EventCount`,
-`ErrorCount` and `KafkaMetrics`), and these on the `Resource` and `ExecutedVersion` dimensions or across all
-functions.
+`ErrorCount` and `KafkaMetrics`), and these on the `Resource` and `ExecutedVersion` dimensions.
 
 ### Durable Functions
 
