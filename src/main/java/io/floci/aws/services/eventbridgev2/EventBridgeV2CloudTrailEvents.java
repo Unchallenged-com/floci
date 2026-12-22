@@ -137,6 +137,14 @@ public class EventBridgeV2CloudTrailEvents implements ManagementEventSource {
         return event(named, null, accessKeyId, region, routingContext, null, REFUSED, refusalMessage(refusal));
     }
 
+    /**
+     * Whether {@code context} is a call to the Custom Event Bus API, named by its RPC v2 path: it signs as
+     * {@code events}, as EventBridge's calls do, and is recorded here only.
+     */
+    public static boolean isCustomEventBusCall(RoutingContext context) {
+        return pathOperation(context) != null;
+    }
+
     private static String pathOperation(RoutingContext context) {
         if (context == null || context.request() == null || context.request().path() == null) {
             return null;
