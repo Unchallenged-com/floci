@@ -257,6 +257,50 @@ class EventBridgeTargetRolePermissionsIntegrationTest {
         assertRefused(deadLetters);
     }
 
+    /**
+     * The role's {@code ecs:RunTask} is decided with {@code ecs:cluster}, the ARN of the cluster the target names, as a
+     * direct RunTask naming it is, the key the guide's example role scopes {@code ecs:RunTask} by ("IAM roles for
+     * sending events to targets in Amazon EventBridge").
+     */
+    @Test
+    void anEcsTargetRunsATaskWhenItsRoleMayRunTasksOnItsCluster() throws Exception {
+        EcsClient ecs = client(EcsClient.builder());
+        String clusterArn = cluster(ecs);
+        String taskDefinitionArn = taskDefinition(ecs, null);
+        SqsTestQueue deadLetters = deadLetterQueue();
+        target("ecs", clusterArn, role("on-cluster", TRUSTS_EVENTBRIDGE, allowRunTaskOn(clusterArn)),
+                deadLetters.arn(), target -> target.ecsParameters(EcsParameters.builder()
+                        .taskDefinitionArn(taskDefinitionArn).taskCount(1).build()));
+
+        send();
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (ecs.listTasks(request -> request.cluster(clusterArn)).taskArns().isEmpty()
+                && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        List<String> tasks = ecs.listTasks(request -> request.cluster(clusterArn)).taskArns();
+        cleanup.register(() -> tasks.forEach(task -> ecs.stopTask(request -> request.cluster(clusterArn).task(task))));
+        assertEquals(1, tasks.size());
+        assertEquals(List.of(), deadLetters.receive());
+    }
+
+    @Test
+    void anEcsTargetRunsNoTaskWhenItsRoleMayRunTasksOnAnotherClusterOnly() {
+        EcsClient ecs = client(EcsClient.builder());
+        String clusterArn = cluster(ecs);
+        String taskDefinitionArn = taskDefinition(ecs, null);
+        SqsTestQueue deadLetters = deadLetterQueue();
+        target("ecs", clusterArn, role("other-cluster", TRUSTS_EVENTBRIDGE, allowRunTaskOn(clusterArn + "-other")),
+                deadLetters.arn(), target -> target.ecsParameters(EcsParameters.builder()
+                        .taskDefinitionArn(taskDefinitionArn).taskCount(1).build()));
+
+        send();
+
+        assertRefused(deadLetters);
+        assertEquals(0, ecs.listTasks(request -> request.cluster(clusterArn)).taskArns().size());
+    }
+
     @Test
     void aBatchTargetSubmitsNoJobWhenItsRoleMayNotSubmitJobs() {
         BatchClient batch = client(BatchClient.builder());
@@ -318,6 +362,13 @@ class EventBridgeTargetRolePermissionsIntegrationTest {
         return """
                 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"%s","Resource":"%s"}]}"""
                 .formatted(action, resource);
+    }
+
+    /** {@code ecs:RunTask} on any task definition, for a request whose {@code ecs:cluster} is {@code clusterArn}. */
+    private static String allowRunTaskOn(String clusterArn) {
+        return """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ecs:RunTask","Resource":"*",
+                 "Condition":{"ArnEquals":{"ecs:cluster":"%s"}}}]}""".formatted(clusterArn);
     }
 
     private String grantEventBridge(String action, String resource) {

@@ -4,12 +4,8 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.PassedRoleLookups;
-import io.floci.aws.core.common.RequestChecks;
 import io.floci.aws.core.common.RequestChecks.Check;
 import io.floci.aws.core.common.ServicePrincipals;
-import io.floci.aws.core.common.StoredResourceArns;
-import io.floci.aws.services.batch.BatchStoredResourceArns;
-import io.floci.aws.services.ecs.EcsService;
 import io.floci.aws.services.eventbridge.model.BatchParameters;
 import io.floci.aws.services.eventbridge.model.EcsParameters;
 import io.floci.aws.services.eventbridge.model.Target;
@@ -20,7 +16,6 @@ import jakarta.inject.Inject;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,18 +46,14 @@ public class TargetRoleAuthorizer {
     private final ServiceRoleAuthorizer trust;
     private final RoleResourceAccessAuthorizer access;
     private final PassedRoleLookups passedRoles;
-    private final StoredResourceArns ecs;
-    private final StoredResourceArns batch;
 
     @Inject
     public TargetRoleAuthorizer(EmulatorConfig config, ServiceRoleAuthorizer trust, RoleResourceAccessAuthorizer access,
-                                PassedRoleLookups passedRoles, EcsService ecs, BatchStoredResourceArns batch) {
+                                PassedRoleLookups passedRoles) {
         this.config = config;
         this.trust = trust;
         this.access = access;
         this.passedRoles = passedRoles;
-        this.ecs = ecs;
-        this.batch = batch;
     }
 
     /**
@@ -76,14 +67,22 @@ public class TargetRoleAuthorizer {
             return;
         }
         AwsArnUtils.Arn rule = AwsArnUtils.parse(ruleArn);
-        List<Check> checks = checks(target, rule.accountId());
-        if (checks.isEmpty()) {
+        AwsArnUtils.Arn targetArn = AwsArnUtils.parse(target.getArn());
+        List<Check> checks = checks(target);
+        Optional<Call> call = call(target, targetArn);
+        if (checks.isEmpty() && call.isEmpty()) {
             return;
         }
         refuse(trust.refusal(roleArn, rule.accountId(), EVENTS, ruleArn, List.of()));
-        String region = AwsArnUtils.parse(target.getArn()).region();
+        String region = targetArn.region();
         for (Check check : checks) {
             refuse(access.refusal(roleArn, check.action(), check.resource(), region, check.context()));
+        }
+        // The request is checked as the same request made directly is, with the condition keys it carries, such as
+        // the ecs:cluster of the cluster an ECS target names.
+        if (call.isPresent()) {
+            refuse(access.requestRefusal(roleArn, call.get().operation(), call.get().request(), targetArn.partition(),
+                    region, rule.accountId(), passedRoles));
         }
     }
 
@@ -93,7 +92,7 @@ public class TargetRoleAuthorizer {
         }
     }
 
-    private List<Check> checks(Target target, String accountId) {
+    private static List<Check> checks(Target target) {
         String arn = target.getArn();
         AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
         String resource = parsed.resource();
@@ -106,10 +105,6 @@ public class TargetRoleAuthorizer {
             case "events" -> resource.startsWith("event-bus/") ? single("events:PutEvents", arn)
                     : resource.startsWith("api-destination/") ? single("events:InvokeApiDestination", arn)
                     : List.of();
-            case "ecs" -> resource.startsWith("cluster/") && target.getEcsParameters() != null
-                    ? runTask(arn, target.getEcsParameters(), parsed, accountId) : List.of();
-            case "batch" -> resource.startsWith("job-queue/") && target.getBatchParameters() != null
-                    ? submitJob(target.getBatchParameters(), parsed, accountId) : List.of();
             default -> List.of();
         };
     }
@@ -118,37 +113,34 @@ public class TargetRoleAuthorizer {
         return List.of(new Check(action, resourceArn, Map.of()));
     }
 
+    /** A request EventBridge sends as the role, for {@code operation} as {@code <namespace>:<Operation>}. */
+    private record Call(String operation, ObjectNode request) {
+    }
+
     /**
-     * The checks of the {@code RunTask} request EventBridge makes, as the same request made directly gets them:
-     * {@code ecs:RunTask} on the task definition revision, and {@code iam:PassRole} on the roles it passes, the
-     * task definition's task and execution roles. The guide's example scopes {@code ecs:RunTask} with
-     * {@code ecs:cluster}, the cluster the target names.
+     * The request EventBridge sends to an ECS cluster or a Batch job queue target: a {@code RunTask} of the target's
+     * task definition on the cluster, or a {@code SubmitJob} of its job to the queue, which needs the checks the same
+     * request made directly does ({@code ecs:RunTask} on the task definition revision, {@code iam:PassRole} on its
+     * task and execution roles, {@code batch:SubmitJob}). The guide's example scopes {@code ecs:RunTask} with
+     * {@code ecs:cluster}, which the request carries as the cluster the target names.
      */
-    private List<Check> runTask(String clusterArn, EcsParameters parameters, AwsArnUtils.Arn cluster,
-                                String accountId) {
-        ObjectNode request = JsonNodeFactory.instance.objectNode()
-                .put("cluster", clusterArn)
-                .put("taskDefinition", parameters.getTaskDefinitionArn());
-        return RequestChecks.of("ecs:RunTask", request, cluster.partition(), cluster.region(), accountId, ecs,
-                        passedRoles).stream()
-                .map(check -> "ecs:RunTask".equals(check.action()) ? withCluster(check, clusterArn) : check)
-                .toList();
-    }
-
-    private static Check withCluster(Check check, String clusterArn) {
-        Map<String, List<String>> context = new HashMap<>(check.context());
-        context.put("ecs:cluster", List.of(clusterArn));
-        return new Check(check.action(), check.resource(), Map.copyOf(context));
-    }
-
-    /** The checks of the {@code SubmitJob} request EventBridge makes, as the same request made directly gets them. */
-    private List<Check> submitJob(BatchParameters parameters, AwsArnUtils.Arn queue, String accountId) {
-        // SubmitJob takes the queue by name or ARN; the name is what the request-resource table fills the ARN with.
-        ObjectNode request = JsonNodeFactory.instance.objectNode()
-                .put("jobQueue", queue.resource().substring("job-queue/".length()))
-                .put("jobDefinition", parameters.getJobDefinition())
-                .put("jobName", parameters.getJobName());
-        return RequestChecks.of("batch:SubmitJob", request, queue.partition(), queue.region(), accountId, batch,
-                passedRoles);
+    private static Optional<Call> call(Target target, AwsArnUtils.Arn arn) {
+        String resource = arn.resource();
+        if ("ecs".equals(arn.service()) && resource.startsWith("cluster/") && target.getEcsParameters() != null) {
+            EcsParameters parameters = target.getEcsParameters();
+            return Optional.of(new Call("ecs:RunTask", JsonNodeFactory.instance.objectNode()
+                    .put("cluster", target.getArn())
+                    .put("taskDefinition", parameters.getTaskDefinitionArn())));
+        }
+        if ("batch".equals(arn.service()) && resource.startsWith("job-queue/") && target.getBatchParameters() != null) {
+            BatchParameters parameters = target.getBatchParameters();
+            // SubmitJob takes the queue by name or ARN; the name is what the request-resource table fills the ARN
+            // with.
+            return Optional.of(new Call("batch:SubmitJob", JsonNodeFactory.instance.objectNode()
+                    .put("jobQueue", resource.substring("job-queue/".length()))
+                    .put("jobDefinition", parameters.getJobDefinition())
+                    .put("jobName", parameters.getJobName())));
+        }
+        return Optional.empty();
     }
 }
