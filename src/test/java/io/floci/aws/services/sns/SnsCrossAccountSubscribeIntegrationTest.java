@@ -299,4 +299,34 @@ class SnsCrossAccountSubscribeIntegrationTest {
                     .attributes().get("PendingConfirmation"));
         }
     }
+    @Test
+    void aFirehoseSubscriptionRoleOfAnotherAccountIsRefusedAsACrossAccountPassRole() {
+        try (SnsClient ownerSns = AwsTestClients.create(SnsClient.builder(), TOPIC_OWNER, Region.US_EAST_1);
+             SnsClient subscriberSns = AwsTestClients.create(SnsClient.builder(), SUBSCRIBER, Region.US_EAST_1)) {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            String ownTopicArn = subscriberSns.createTopic(r -> r.name("xacct-xfh-own-" + suffix)).topicArn();
+            String foreignTopicArn = ownerSns.createTopic(r -> r.name("xacct-xfh-" + suffix)).topicArn();
+            String ownStream = "arn:aws:firehose:us-east-1:" + SUBSCRIBER + ":deliverystream/xfh-" + suffix;
+            String tenantStream = "arn:aws:firehose:us-east-1:" + OTHER_TENANT + ":deliverystream/xfh-" + suffix;
+            String ownerRole = "arn:aws:iam::" + TOPIC_OWNER + ":role/xfh-" + suffix;
+            String tenantRole = "arn:aws:iam::" + OTHER_TENANT + ":role/xfh-" + suffix;
+
+            // The role is checked against the caller's account, whoever owns the topic, and before the endpoint's
+            // owner: a stream of another account with that account's role is refused for the role.
+            for (String[] request : List.of(new String[] {ownTopicArn, ownStream, ownerRole},
+                    new String[] {foreignTopicArn, ownStream, ownerRole},
+                    new String[] {foreignTopicArn, tenantStream, tenantRole})) {
+                SnsException refused = assertThrows(SnsException.class, () -> subscriberSns.subscribe(
+                        r -> r.topicArn(request[0]).protocol("firehose").endpoint(request[1])
+                                .attributes(Map.of("SubscriptionRoleArn", request[2]))));
+
+                assertEquals(403, refused.statusCode());
+                assertEquals("AuthorizationError", refused.awsErrorDetails().errorCode());
+                assertEquals("Cross-account pass role is not allowed.", refused.awsErrorDetails().errorMessage());
+            }
+            String ownRole = "arn:aws:iam::" + SUBSCRIBER + ":role/xfh-" + suffix;
+            subscriberSns.subscribe(r -> r.topicArn(foreignTopicArn).protocol("firehose").endpoint(ownStream)
+                    .attributes(Map.of("SubscriptionRoleArn", ownRole)));
+        }
+    }
 }

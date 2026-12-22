@@ -1115,6 +1115,9 @@ public class SnsService implements Resettable, ResourceProvider {
             throw new AwsException("NotFound", "Topic does not exist.", 404);
         }
         String subscriber = regionResolver.getAccountId();
+        if ("firehose".equals(protocol)) {
+            requireRoleOfCaller(attributes == null ? null : attributes.get(SUBSCRIPTION_ROLE_ARN), subscriber);
+        }
         requireEndpointOfSubscriber(protocol, endpoint, subscriber, topicArn, attributes);
         // A subscription belongs to the topic, so it is stored with the topic's account, where the
         // topic's own fan-out looks for it, whichever account asked to subscribe.
@@ -1841,6 +1844,17 @@ public class SnsService implements Resettable, ResourceProvider {
             }
             sub.getAttributes().put(attributeName, attributeValue);
             subscriptionStore.put(key, sub);
+        }
+    }
+
+    /**
+     * IAM lets a role be passed only to a service of its own account, so a role of another account is refused
+     * whatever the caller's policies say; SNS checks it before whose endpoint the subscription names.
+     */
+    private static void requireRoleOfCaller(String roleArn, String caller) {
+        if (roleArn != null && IAM_ROLE_ARN.matcher(roleArn).matches()
+                && !caller.equals(AwsArnUtils.parse(roleArn).accountId())) {
+            throw new AwsException("AuthorizationError", "Cross-account pass role is not allowed.", 403);
         }
     }
 

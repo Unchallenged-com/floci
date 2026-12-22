@@ -155,7 +155,9 @@ Supported subscription protocols:
 - `sqs`: delivers to a Floci SQS queue
 - `lambda`: invokes a Floci Lambda function
 - `firehose`: puts records to a Floci Firehose delivery stream; `Subscribe` requires a valid IAM
-  `SubscriptionRoleArn` attribute, which is returned by `GetSubscriptionAttributes`
+  `SubscriptionRoleArn` attribute, which is returned by `GetSubscriptionAttributes`. A role of
+  another account than the caller's is refused with `403 AuthorizationError` "Cross-account pass
+  role is not allowed.", before the endpoint's owner is checked
 - `http` / `https`: posts to an HTTP endpoint
 - `application`: fans out to a mobile push platform endpoint (see [Mobile push](#mobile-push-mock))
 
