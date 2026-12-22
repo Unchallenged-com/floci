@@ -401,6 +401,13 @@ records a secret: a token, a client secret, an assertion or a credential is eith
   `"eventType": "AwsServiceEvent"` with `"requestParameters": null` and `"responseElements": null`: the role
   credentials are never recorded. `ListAccountRoles` carries `"serviceEventDetails": {"account_id": ...}` and
   `GetRoleCredentials` `{"role_name": ..., "account_id": ...}`.
+- The unsigned calls (sign-in's, `CreateToken` and the portal's) are recorded in the Region of the endpoint the
+  client called, `awsRegion` being "the AWS Region that the request was made to"
+  ([record contents](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html)):
+  `eu-west-1.signin.aws.amazon.com`, `oidc.eu-west-1.amazonaws.com` and `portal.sso.eu-west-1.amazonaws.com` give
+  `eu-west-1`. A client that reaches Floci at an address carrying no Region (an endpoint URL such as
+  `http://localhost:4566`) has its calls recorded in the default Region. `CreateTokenWithIAM` is in the Region it is
+  signed for.
 - The user behind an IAM Identity Center token is `"type": "IdentityCenterUser"` with the account, `onBehalfOf`
   (`userId`, `identityStoreArn`) and `credentialId`, as AWS
   [names it](https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-cloudtrail-use-cases.html#user-session-iam-identity-center)

@@ -1,6 +1,7 @@
 package io.floci.aws.core.common;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -79,6 +80,26 @@ public final class AwsEndpoints {
      */
     public static String rdsProxyEndpointHost(String endpointName, String accountId, String region) {
         return rdsClusterEndpointHost(endpointName + ".endpoint", "proxy", accountId, region);
+    }
+
+    /**
+     * The Region of the regional endpoint {@code host} names for {@code service}, the label botocore's endpoint rules
+     * write {@code {Region}} beside the service's own ({@code oidc.eu-west-1.amazonaws.com},
+     * {@code portal.sso.eu-west-1.amazonaws.com}, {@code eu-west-1.signin.aws.amazon.com}), its {@code -fips} form
+     * included. Null when {@code host} has no {@code service} label or names no published Region, as Floci's own
+     * address does, for a caller to fall back on the default Region.
+     */
+    public static String regionOfHost(String host, String service) {
+        if (host == null || host.isBlank() || host.startsWith("[")) {
+            return null;
+        }
+        int port = host.indexOf(':');
+        List<String> labels = List.of((port < 0 ? host : host.substring(0, port)).toLowerCase(Locale.ROOT)
+                .split("\\."));
+        if (!labels.contains(service) && !labels.contains(service + "-fips")) {
+            return null;
+        }
+        return labels.stream().filter(AwsRegions::isRegionId).findFirst().orElse(null);
     }
 
     /** {@code <apiId>.execute-api.<region>.<dnsSuffix>}. */

@@ -30,6 +30,30 @@ class AwsEndpointsTest {
     }
 
     /**
+     * The Region a client called, from the endpoint name it sent: botocore's endpoint rules name the Region beside the
+     * service's label ({@code oidc.{Region}}, {@code portal.sso.{Region}}, {@code {Region}.signin}); a name that
+     * carries none, or that is another service's, gives none.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "oidc.eu-west-1.amazonaws.com,            oidc,   eu-west-1",
+            "oidc.ap-southeast-2.amazonaws.com:443,   oidc,   ap-southeast-2",
+            "oidc-fips.us-gov-west-1.amazonaws.com,   oidc,   us-gov-west-1",
+            "portal.sso.eu-central-1.amazonaws.com,   sso,    eu-central-1",
+            "us-east-2.signin.aws.amazon.com,         signin, us-east-2",
+            "cn-north-1.signin.amazonaws.cn,          signin, cn-north-1",
+            "OIDC.EU-WEST-1.AMAZONAWS.COM,            oidc,   eu-west-1",
+            "localhost:4566,                          oidc,   null",
+            "oidc.localhost:4566,                     oidc,   null",
+            "sts.eu-west-1.amazonaws.com,             oidc,   null",
+            "eu-west-1.example.com,                   signin, null",
+            "null,                                    oidc,   null"
+    })
+    void regionOfHostReadsTheRegionBesideTheServicesLabel(String host, String service, String region) {
+        assertEquals(region, AwsEndpoints.regionOfHost(host, service));
+    }
+
+    /**
      * The nine regions before the CDK's {@code RULE_S3_WEBSITE_REGIONAL_SUBDOMAIN} keep the
      * dash form; everything after it uses the dot form. CloudFormation's own {@code WebsiteURL}
      * example ends with a slash ({@code http://mystack-mybucket-kdwwxmddtr2g.s3-website-us-east-2.amazonaws.com/}).

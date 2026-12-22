@@ -1,6 +1,7 @@
 package io.floci.aws.services.ssooidc;
 
 import io.floci.aws.core.common.AccountResolver;
+import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
@@ -66,6 +67,12 @@ import java.util.Set;
  * </ul>
  *
  * <p>Who the user is, and the token's {@code credentialId}, is {@link IdentityCenterCallers}'.
+ *
+ * <p>CreateToken is unsigned, so its Region is the one of the OIDC endpoint ({@code oidc.<region>.amazonaws.com})
+ * the client called, CloudTrail's {@code awsRegion} being "the AWS Region that the request was made to"
+ * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html); a
+ * name that carries no Region, such as Floci's own address, gives the default Region. CreateTokenWithIAM's is the
+ * Region it is signed for.
  */
 @Provider
 @Priority(Priorities.USER + 100)
@@ -143,7 +150,7 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
             if (call.withIam()) {
                 recordCreateTokenWithIam(request, response, call.body(), failed ? null : answer);
             } else if (!failed && answer != null) {
-                recordCreateToken(call.body(), answer);
+                recordCreateToken(request, call.body(), answer);
             }
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
@@ -151,7 +158,7 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
         }
     }
 
-    private void recordCreateToken(JsonNode body, JsonNode answer) {
+    private void recordCreateToken(ContainerRequestContext request, JsonNode body, JsonNode answer) {
         String accessToken = JsonNodes.asText(answer.path("accessToken"), null);
         ObjectNode identity = callers.userIdentity(accessToken);
         if (identity == null) {
@@ -163,8 +170,9 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
                 .put("type", "IdentityStoreId")
                 .put("ARN", callers.identityStoreId());
         RoutingContext context = currentRequest.getCurrent();
+        String region = AwsEndpoints.regionOfHost(request.getHeaderString(HttpHeaders.HOST), "oidc");
         cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(CREATE_TOKEN_SOURCE,
-                "CreateToken", null, null, members(body, CREATE_TOKEN_REQUEST, HIDDEN_REQUEST),
+                "CreateToken", region, null, members(body, CREATE_TOKEN_REQUEST, HIDDEN_REQUEST),
                 members(answer, CREATE_TOKEN_RESPONSE, HIDDEN_RESPONSE), false, sourceIp(context),
                 userAgent(context), null, null, null, false, identity, null, resources));
     }

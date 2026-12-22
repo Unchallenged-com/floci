@@ -1,5 +1,6 @@
 package io.floci.aws.services.ssoportal;
 
+import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.RoutedResource;
 import io.floci.aws.core.common.ServicePrincipals;
@@ -16,6 +17,7 @@ import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.Provider;
 import org.jboss.logging.Logger;
@@ -38,6 +40,12 @@ import java.util.Map;
  * {@code "responseElements": null}, so neither the token nor the role credentials are recorded; ListAccountRoles
  * carries the account in {@code "serviceEventDetails": {"account_id": ...}} and GetRoleCredentials the role and
  * account in {@code {"role_name": ..., "account_id": ...}}.
+ *
+ * <p>The calls carry a bearer token rather than a signature, so their Region is the one of the portal endpoint
+ * ({@code portal.sso.<region>.amazonaws.com}) the client called, CloudTrail's {@code awsRegion} being "the AWS Region
+ * that the request was made to"
+ * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html); a
+ * name that carries no Region, such as Floci's own address, gives the default Region.
  */
 @Provider
 @Priority(Priorities.USER + 100)
@@ -94,7 +102,8 @@ public class SsoPortalCloudTrailEvents implements ContainerResponseFilter {
                         .put("account_id", query.getFirst("account_id"));
             }
             RoutingContext context = currentRequest.getCurrent();
-            cloudTrail.emitServiceEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, null,
+            String region = AwsEndpoints.regionOfHost(request.getHeaderString(HttpHeaders.HOST), "sso");
+            cloudTrail.emitServiceEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, region,
                     null, null, null, true, sourceIp(context), userAgent(context), null, null, null, false,
                     identity, null, null), details);
         } catch (RuntimeException e) {
