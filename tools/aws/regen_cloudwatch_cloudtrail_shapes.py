@@ -11,8 +11,9 @@ CloudWatch's management events are the calls its guide lists, its other calls (P
 GetMetricData, ...) being data events, so only those operations' shapes are vendored (`OPERATIONS`).
 
 Two of the model's error shapes answer one code (DashboardNotFoundError and ResourceNotFound both
-answer ResourceNotFound); a record keeps the code answered, which names neither shape, so that code
-is left out of `errors` rather than mapped to one of them. Beside the shape a member names, a
+answer ResourceNotFound), so that code is left out of `errors`, which maps a code to one shape, and given
+under `operationErrors` as the shape each operation declares for it: GetDashboard's DashboardNotFoundError,
+SetAlarmState's ResourceNotFound. Beside the shape a member names, a
 deprecation, `box` and `idempotencyToken` say nothing of how a record names, types or redacts a
 member. Any other stops the generation.
 
