@@ -6,6 +6,7 @@ import io.floci.aws.testing.LambdaCodeFixtures;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.cloudwatch.CloudWatchClient;
@@ -15,21 +16,26 @@ import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.lambda.model.InvocationType;
 import software.amazon.awssdk.services.lambda.model.InvokeResponse;
 import software.amazon.awssdk.services.lambda.model.Runtime;
+import software.amazon.awssdk.services.lambda.model.TooManyRequestsException;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Each run of a function's code counts in its {@code Invocations} metric, a run that ends in a function error also
  * in {@code Errors}, and an asynchronous event Lambda stops retrying without a successful run in
- * {@code AsyncEventsDropped}, as the Lambda Developer Guide describes.
+ * {@code AsyncEventsDropped}, and an invocation request refused for want of concurrency in {@code Throttles}, as the
+ * Lambda Developer Guide describes.
  */
 @QuarkusTest
 class LambdaInvocationMetricsIntegrationTest {
@@ -82,6 +88,36 @@ class LambdaInvocationMetricsIntegrationTest {
             assertEquals(1.0, sum(cloudWatch, "Invocations", "lambda-metrics-async"));
             assertEquals(1.0, sum(cloudWatch, "Errors", "lambda-metrics-async"));
             assertEquals(1.0, sum(cloudWatch, "AsyncEventsDropped", "lambda-metrics-async"));
+        }
+    }
+
+    @Test
+    void throttledInvocationRequestsAreCountedOnTheFunction() {
+        // Each retry of a throttled request is one more throttled request, so the client sends it once.
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder()
+                .overrideConfiguration(override -> override.retryStrategy(AwsRetryStrategy.doNotRetry())),
+                ACCOUNT, Region.US_EAST_1);
+             CloudWatchClient cloudWatch = AwsTestClients.create(CloudWatchClient.builder(), ACCOUNT,
+                     Region.US_EAST_1)) {
+            createFunction(lambda, "lambda-metrics-throttled");
+            lambda.putFunctionConcurrency(request -> request.functionName("lambda-metrics-throttled")
+                    .reservedConcurrentExecutions(0));
+
+            TooManyRequestsException throttled = assertThrows(TooManyRequestsException.class,
+                    () -> lambda.invoke(request -> request.functionName("lambda-metrics-throttled")
+                            .payload(SdkBytes.fromUtf8String("{}"))));
+            assertEquals(429, throttled.statusCode());
+            lambda.invoke(request -> request.functionName("lambda-metrics-throttled")
+                    .invocationType(InvocationType.EVENT)
+                    .payload(SdkBytes.fromUtf8String("{}")));
+
+            await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+                publishTheEndedMinute();
+                assertEquals(1.0, sum(cloudWatch, "AsyncEventsDropped", "lambda-metrics-throttled"));
+            });
+            assertEquals(2.0, sum(cloudWatch, "Throttles", "lambda-metrics-throttled"));
+            assertEquals(0.0, sum(cloudWatch, "Invocations", "lambda-metrics-throttled"));
+            assertEquals(0.0, sum(cloudWatch, "Errors", "lambda-metrics-throttled"));
         }
     }
 

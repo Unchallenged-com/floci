@@ -25,6 +25,7 @@ import java.util.Map;
 /**
  * The {@code AWS/Lambda} metrics Floci publishes: {@code Invocations} for each run of a function's code and
  * {@code Errors} for one that ended in a function error, both stamped with the minute the run started;
+ * {@code Throttles} for an invocation request refused for want of concurrency;
  * {@code AsyncEventsDropped} when Lambda stops retrying an asynchronous event that never ran successfully;
  * {@code DeadLetterErrors} when an asynchronous invocation's dead-letter queue or topic refuses the event, and
  * {@code DestinationDeliveryFailures} when an asynchronous invocation's destination, or a stream event source
@@ -41,6 +42,7 @@ public class LambdaMetrics {
     static final String INVOCATIONS = "Invocations";
     static final String ERRORS = "Errors";
     static final String ASYNC_EVENTS_DROPPED = "AsyncEventsDropped";
+    static final String THROTTLES = "Throttles";
 
     private record Scope(String accountId, String region) {
     }
@@ -156,6 +158,14 @@ public class LambdaMetrics {
                 count(ERRORS, functionArn, startedAt);
             }
         }
+    }
+
+    /**
+     * An invocation request Lambda refused for want of concurrency: a synchronous one answered
+     * {@code TooManyRequestsException}, or an attempt of an asynchronous event.
+     */
+    void throttled(String functionArn) {
+        count(THROTTLES, functionArn, clock.instant());
     }
 
     /** An asynchronous event Lambda stopped retrying without running the function successfully. */

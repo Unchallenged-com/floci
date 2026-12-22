@@ -332,12 +332,13 @@ Lambda Developer Guide describes:
 |---|---|
 | `Invocations` | A run of the function's code, synchronous, asynchronous or from an event source mapping, whether it succeeded or ended in a function error |
 | `Errors` | A run that ended in a function error: an exception the handler threw, a timeout, a runtime that could not start |
+| `Throttles` | An invocation request refused for want of concurrency (reserved concurrency used up or 0, the Region's unreserved concurrency used up, or Floci's Docker budget for Lambda full): a synchronous invoke answered `TooManyRequestsException`, each throttled attempt of an asynchronous event, an event source mapping's throttled invoke |
 | `AsyncEventsDropped` | An asynchronous event Lambda stopped retrying without a successful run (retries exhausted, maximum event age reached, reserved concurrency of 0), counted whether or not its dead-letter queue or `OnFailure` destination then takes it |
 | `DeadLetterErrors` | An asynchronous invocation's event that its `DeadLetterConfig` queue or topic refused |
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
 
 A queue, topic, bus or function that does not exist, a FIFO queue, or a message over the queue's size limit
-refuses a record. A throttled invoke, and an invoke refused before the function runs (a function that does not
+refuses a record. A throttled invoke counts in `Throttles` only; it, and an invoke refused before the function runs (a function that does not
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
 Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension, so `Sum` is the number of events.

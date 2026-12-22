@@ -332,11 +332,21 @@ public class LambdaExecutorService implements Resettable {
             return new InvokeResult(202, null, new byte[0], null, requestId);
         }
 
-        LambdaConcurrencyLimiter.Permit permit = concurrencyLimiter.acquire(latest(lambdaService, fn));
+        LambdaConcurrencyLimiter.Permit permit = acquire(latest(lambdaService, fn));
         try {
             return executeSync(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail);
         } finally {
             permit.close();
+        }
+    }
+
+    /** A concurrency permit for a run of {@code fn}; a refusal counts in its {@code Throttles} metric. */
+    private LambdaConcurrencyLimiter.Permit acquire(LambdaFunction fn) {
+        try {
+            return concurrencyLimiter.acquire(fn);
+        } catch (AwsException throttled) {
+            metrics.throttled(fn.getFunctionArn());
+            throw throttled;
         }
     }
 
@@ -395,7 +405,7 @@ public class LambdaExecutorService implements Resettable {
         }
         LambdaConcurrencyLimiter.Permit permit;
         try {
-            permit = concurrencyLimiter.acquire(function);
+            permit = acquire(function);
         } catch (AwsException throttled) {
             if (Objects.equals(function.getReservedConcurrentExecutions(), 0)) {
                 // This Floci-only placeholder covers an event a zero reservation turns away; AWS documents no payload.
@@ -504,13 +514,20 @@ public class LambdaExecutorService implements Resettable {
 
     /**
      * Runs the function's code once and counts the run in its {@code Invocations} and, on a function error,
-     * {@code Errors} metrics, stamped with the run's start. A throttle throws and counts nothing, as on AWS.
+     * {@code Errors} metrics, stamped with the run's start. A throttle (Lambda's Docker budget full) throws and
+     * counts in {@code Throttles} alone, as on AWS.
      */
     private InvokeResult executeSync(LambdaFunction fn, byte[] payload, String requestId,
                                      String clientContext, String invokedQualifier,
                                      ResponseStreamListener listener, String traceId, boolean logTail) {
         LambdaMetrics.Invocation invocation = metrics.invocationStarted(fn.getFunctionArn());
-        InvokeResult result = run(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail);
+        InvokeResult result;
+        try {
+            result = run(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail);
+        } catch (DockerCapacityExceededException throttled) {
+            metrics.throttled(fn.getFunctionArn());
+            throw throttled;
+        }
         invocation.ended(result.getFunctionError() != null);
         return result;
     }
