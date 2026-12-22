@@ -56,6 +56,7 @@ public class KinesisEventSourcePoller implements Resettable {
     private final long pollIntervalMs;
     private final ObjectMapper objectMapper;
     private final PipesFilterMatcher filterMatcher;
+    private final LambdaMetrics metrics;
     private final StreamBatchFailures batchFailures;
     private final LongSupplier clock;
     private final ConcurrentHashMap<String, Long> timerIds = new ConcurrentHashMap<>();
@@ -82,9 +83,10 @@ public class KinesisEventSourcePoller implements Resettable {
                                      EsmStore esmStore, EmulatorConfig config,
                                      ObjectMapper objectMapper,
                                      PipesFilterMatcher filterMatcher,
-                                     StreamBatchFailures batchFailures) {
+                                     StreamBatchFailures batchFailures,
+                                     LambdaMetrics metrics) {
         this(vertx, kinesisService, executorService, targetResolver, esmStore, config, objectMapper,
-                filterMatcher, batchFailures, System::currentTimeMillis);
+                filterMatcher, batchFailures, metrics, System::currentTimeMillis);
     }
 
     KinesisEventSourcePoller(Vertx vertx, KinesisService kinesisService,
@@ -94,6 +96,7 @@ public class KinesisEventSourcePoller implements Resettable {
                              ObjectMapper objectMapper,
                              PipesFilterMatcher filterMatcher,
                              StreamBatchFailures batchFailures,
+                             LambdaMetrics metrics,
                              LongSupplier clock) {
         this.vertx = vertx;
         this.kinesisService = kinesisService;
@@ -104,6 +107,7 @@ public class KinesisEventSourcePoller implements Resettable {
         this.objectMapper = objectMapper;
         this.filterMatcher = filterMatcher;
         this.batchFailures = batchFailures;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -218,6 +222,7 @@ public class KinesisEventSourcePoller implements Resettable {
                 esm.getAccountId(), iterator, Math.min(esm.getBatchSize(), StreamBatchFailures.bisectLimit(esm, bisectLimits, batchKey)),
                 esm.getRegion());
         List<KinesisRecord> records = (List<KinesisRecord>) result.get("Records");
+        metrics.eventCount(esm, LambdaMetrics.POLLED_EVENT_COUNT, records.size());
 
         if (records.isEmpty()) {
             return;
@@ -240,6 +245,7 @@ public class KinesisEventSourcePoller implements Resettable {
             }
             matched = EsmFilterCriteriaUtils.selectMatched(
                     records, filterNodes, filterMatcher.applyFilterCriteria(filterNodes, filterParams));
+            metrics.eventCount(esm, LambdaMetrics.FILTERED_OUT_EVENT_COUNT, records.size() - matched.size());
         }
 
         if (matched.isEmpty()) {
@@ -251,12 +257,14 @@ public class KinesisEventSourcePoller implements Resettable {
 
         String eventJson = buildKinesisEvent(matched, esm, shardId);
         InvokeResult invokeResult;
+        metrics.eventCount(esm, LambdaMetrics.INVOKED_EVENT_COUNT, matched.size());
         try {
             String qualifier = LambdaTargetResolver.mappingQualifier(esm);
             invokeResult = qualifier == null
                     ? executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse)
                     : executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse, 0, qualifier);
         } catch (AwsException e) {
+            metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, matched.size());
             if (!"TooManyRequestsException".equals(e.getErrorCode())) {
                 throw e;
             }
@@ -298,6 +306,7 @@ public class KinesisEventSourcePoller implements Resettable {
         // function is not retried at once.
         long now = clock.getAsLong();
         List<KinesisRecord> failed = failedRecords(records, matched, outcome.lowestFailedIndex());
+        metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, failed.size());
         if (StreamBatchFailures.splitsOnFunctionError(esm, invokeResult, failed.size())
                 && !StreamBatchFailures.maximumRecordAgeExceeded(esm, failed.get(0).getApproximateArrivalTimestamp(), now)) {
             bisect(esm, shardId, retryKey, records.size());

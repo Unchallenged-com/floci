@@ -54,6 +54,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
     private final EsmStore esmStore;
     private final ObjectMapper objectMapper;
     private final PipesFilterMatcher filterMatcher;
+    private final LambdaMetrics metrics;
     private final StreamBatchFailures batchFailures;
     private final long pollIntervalMs;
     private final LongSupplier clock;
@@ -81,9 +82,10 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
                                             ObjectMapper objectMapper,
                                             EmulatorConfig config,
                                             PipesFilterMatcher filterMatcher,
-                                            StreamBatchFailures batchFailures) {
+                                            StreamBatchFailures batchFailures,
+                                            LambdaMetrics metrics) {
         this(vertx, streamReader, executorService, targetResolver, esmStore, objectMapper, config,
-                filterMatcher, batchFailures, System::currentTimeMillis);
+                filterMatcher, batchFailures, metrics, System::currentTimeMillis);
     }
 
     DynamoDbStreamsEventSourcePoller(Vertx vertx, DynamoDbStreamReader streamReader,
@@ -94,6 +96,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
                                      EmulatorConfig config,
                                      PipesFilterMatcher filterMatcher,
                                      StreamBatchFailures batchFailures,
+                                     LambdaMetrics metrics,
                                      LongSupplier clock) {
         this.vertx = vertx;
         this.streamReader = streamReader;
@@ -104,6 +107,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
         this.pollIntervalMs = config.services().lambda().pollIntervalMs();
         this.filterMatcher = filterMatcher;
         this.batchFailures = batchFailures;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -305,6 +309,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
         List<DynamoDbStreamReader.Record> records = page.records();
 
         if (records.isEmpty()) {
+            metrics.eventCount(esm, LambdaMetrics.POLLED_EVENT_COUNT, 0);
             if (page.closed()) {
                 finishedShards.add(finishedShardKey(esm.getUuid(), shardId));
             }
@@ -337,6 +342,13 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
         }
 
         String batchKey = StreamBatchFailures.batchStateKey(esm.getUuid(), shardId, checkpointTrimmed ? null : lastSeq);
+        // A batch waiting out its retry backoff is read again on each poll; only its first read counts.
+        if (clock.getAsLong() >= retryNotBefore.getOrDefault(batchKey, 0L)) {
+            metrics.eventCount(esm, LambdaMetrics.POLLED_EVENT_COUNT, records.size());
+            if (filterParams != null) {
+                metrics.eventCount(esm, LambdaMetrics.FILTERED_OUT_EVENT_COUNT, records.size() - matched.size());
+            }
+        }
         if (matched.isEmpty()) {
             clearBatchState(batchKey);
             advanceCheckpoint(esm, shardId, newestFetchedSeq);
@@ -368,12 +380,14 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
 
         String eventJson = buildDynamoDbEvent(matched, esm);
         InvokeResult invokeResult;
+        metrics.eventCount(esm, LambdaMetrics.INVOKED_EVENT_COUNT, matched.size());
         try {
             String qualifier = LambdaTargetResolver.mappingQualifier(esm);
             invokeResult = qualifier == null
                     ? executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse)
                     : executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse, 0, qualifier);
         } catch (AwsException e) {
+            metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, matched.size());
             if ("TooManyRequestsException".equals(e.getErrorCode())) {
                 LOG.infov("DynamoDB Streams ESM {0}: function {1} throttled, shard iterator not advanced",
                         esm.getUuid(), fn.getFunctionName());
@@ -414,6 +428,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
             if (failedRecords.isEmpty()) {
                 failedRecords = records.subList(outcome.lowestFailedIndex(), records.size());
             }
+            metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, failedRecords.size());
 
             if (hasExceededMaximumRecordAge(esm, failedRecords, now)) {
                 LOG.warnv("DynamoDB Streams ESM {0}: maximum record age exceeded for batch ending at {1}",
@@ -432,6 +447,7 @@ public class DynamoDbStreamsEventSourcePoller implements Resettable {
                 advanceCheckpoint(esm, shardId, nextCheckpoint);
             }
         } else {
+            metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, matched.size());
             int currentRetries = retryCounts.getOrDefault(batchKey, 0) + 1;
             if (hasExceededMaximumRecordAge(esm, matched, now)) {
                 LOG.warnv("DynamoDB Streams ESM {0}: maximum record age exceeded for batch ending at {1}",

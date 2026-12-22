@@ -51,6 +51,11 @@ public class LambdaMetrics {
     static final String DROPPED_EVENT_COUNT = "DroppedEventCount";
     /** The {@code MetricsConfig} group an event source mapping names to get its event counts. */
     static final String EVENT_COUNT_GROUP = "EventCount";
+    static final String POLLED_EVENT_COUNT = "PolledEventCount";
+    static final String FILTERED_OUT_EVENT_COUNT = "FilteredOutEventCount";
+    static final String INVOKED_EVENT_COUNT = "InvokedEventCount";
+    static final String FAILED_INVOKE_EVENT_COUNT = "FailedInvokeEventCount";
+    static final String DELETED_EVENT_COUNT = "DeletedEventCount";
     static final String THROTTLES = "Throttles";
     static final String DURATION = "Duration";
 
@@ -65,7 +70,10 @@ public class LambdaMetrics {
     private record Counter(String metricName, List<Dimension> dimensions, long minuteSeconds) {
     }
 
-    /** The {@code Duration} samples of one function in one minute: their number, sum and bounds. */
+    /**
+     * The samples of one sampled metric ({@code Duration}, a mapping's event counts) in one minute: their number,
+     * sum and bounds.
+     */
     private static final class Samples {
         private long count;
         private double sum;
@@ -80,7 +88,7 @@ public class LambdaMetrics {
         }
     }
 
-    private record Batch(Scope scope, Map<Counter, Long> counts, Map<Counter, Samples> durations) {
+    private record Batch(Scope scope, Map<Counter, Long> counts, Map<Counter, Samples> samples) {
     }
 
     private final boolean enabled;
@@ -88,8 +96,8 @@ public class LambdaMetrics {
     private final MinuteMetricsPublisher<Batch> publisher;
     /** The counts since the last publication, by account and Region; guarded by this. */
     private Map<Scope, Map<Counter, Long>> counts = new HashMap<>();
-    /** The {@code Duration} samples since the last publication, by account and Region; guarded by this. */
-    private Map<Scope, Map<Counter, Samples>> durations = new HashMap<>();
+    /** The sampled metrics ({@code Duration}, the event counts of a mapping's polls) since the last publication, by account and Region; guarded by this. */
+    private Map<Scope, Map<Counter, Samples>> samples = new HashMap<>();
 
     @Inject
     public LambdaMetrics(CloudWatchMetricsService cloudWatch, EmulatorConfig config) {
@@ -118,8 +126,9 @@ public class LambdaMetrics {
                     datum.setMaximum(1);
                     datums.add(datum);
                 });
-                batch.durations().forEach((counter, samples) -> {
-                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Milliseconds", samples.sum,
+                batch.samples().forEach((counter, samples) -> {
+                    String unit = DURATION.equals(counter.metricName()) ? "Milliseconds" : "Count";
+                    MetricDatum datum = MetricDatum.of(counter.metricName(), unit, samples.sum,
                             counter.dimensions(), counter.minuteSeconds());
                     datum.setSampleCount(samples.count);
                     datum.setSum(samples.sum);
@@ -243,6 +252,29 @@ public class LambdaMetrics {
      * destination took when {@code delivered}, and which it dropped otherwise: it had none, or the destination
      * refused them. Counted only for a mapping whose {@code MetricsConfig} names {@code EventCount}.
      */
+    /**
+     * One sample of {@code events} in the event source mapping's {@code metricName}, one of its
+     * {@code EventCount} group's metrics, counted only for a mapping whose {@code MetricsConfig} names
+     * {@code EventCount}. A sample of 0 is published as well, as AWS does for an empty poll.
+     */
+    void eventCount(EventSourceMapping esm, String metricName, int events) {
+        if (!countsEvents(esm) || events < 0 || !enabled) {
+            return;
+        }
+        long minute = clock.instant().truncatedTo(ChronoUnit.MINUTES).getEpochSecond();
+        Counter counter = new Counter(metricName, List.of(new Dimension("EventSourceMappingUUID", esm.getUuid())),
+                minute);
+        synchronized (this) {
+            samples.computeIfAbsent(new Scope(esm.getAccountId(), esm.getRegion()), ignored -> new HashMap<>())
+                    .computeIfAbsent(counter, ignored -> new Samples()).add(events);
+        }
+    }
+
+    private static boolean countsEvents(EventSourceMapping esm) {
+        return esm.getMetrics() != null && esm.getMetrics().contains(EVENT_COUNT_GROUP) && esm.getUuid() != null
+                && esm.getAccountId() != null && esm.getRegion() != null;
+    }
+
     void discardedEvents(EventSourceMapping esm, int events, boolean delivered) {
         if (esm.getMetrics() == null || !esm.getMetrics().contains(EVENT_COUNT_GROUP) || esm.getUuid() == null
                 || esm.getAccountId() == null || esm.getRegion() == null || events <= 0) {
@@ -293,7 +325,7 @@ public class LambdaMetrics {
         }
         long minute = at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond();
         synchronized (this) {
-            Map<Counter, Samples> scoped = durations.computeIfAbsent(new Scope(arn.accountId(), arn.region()),
+            Map<Counter, Samples> scoped = samples.computeIfAbsent(new Scope(arn.accountId(), arn.region()),
                     ignored -> new HashMap<>());
             scoped.computeIfAbsent(new Counter(DURATION, List.of(new Dimension("FunctionName", resource[1])), minute),
                     ignored -> new Samples()).add(millis);
@@ -304,13 +336,13 @@ public class LambdaMetrics {
     private synchronized List<Batch> drain() {
         List<Batch> batches = new ArrayList<>();
         Set<Scope> scopes = new HashSet<>(counts.keySet());
-        scopes.addAll(durations.keySet());
+        scopes.addAll(samples.keySet());
         for (Scope scope : scopes) {
             batches.add(new Batch(scope, counts.getOrDefault(scope, Map.of()),
-                    durations.getOrDefault(scope, Map.of())));
+                    samples.getOrDefault(scope, Map.of())));
         }
         counts = new HashMap<>();
-        durations = new HashMap<>();
+        samples = new HashMap<>();
         return batches;
     }
 }

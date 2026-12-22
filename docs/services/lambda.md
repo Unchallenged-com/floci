@@ -339,13 +339,19 @@ Lambda Developer Guide describes:
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
 | `OnFailureDestinationDeliveredEventCount` | A record of a batch a Kinesis or DynamoDB Streams event source mapping discarded, which its `OnFailure` destination took |
 | `DroppedEventCount` | A record of a batch a Kinesis or DynamoDB Streams event source mapping discarded (retries exhausted or `MaximumRecordAgeInSeconds` passed) without an `OnFailure` destination, or which its destination refused |
+| `PolledEventCount` | The events an SQS, Kinesis or DynamoDB Streams event source mapping read from its source in one poll, `0` for an empty poll |
+| `FilteredOutEventCount` | The events of a poll that the mapping's `FilterCriteria` left out, `0` when every event matched; only for a mapping with filter criteria |
+| `InvokedEventCount` | The events the mapping invoked the function with, counted again on each retry |
+| `FailedInvokeEventCount` | The events of an invocation that failed: the whole batch when the invoke was refused (throttled included) or ended in a function error, the reported records of a partial batch response |
+| `DeletedEventCount` | The messages an SQS mapping deleted from its queue after the function processed them, `0` when none could be deleted |
 
 A queue, topic, bus or function that does not exist, a FIFO queue, or a message over the queue's size limit
 refuses a record. A throttled invoke counts in `Throttles` only; it, and an invoke refused before the function runs (a function that does not
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
-Each count is one sample of `1`, unit `Count`, so `Sum` is the number of events. The event source mapping
-metrics are published on the `EventSourceMappingUUID` dimension, and only for a mapping whose `MetricsConfig`
+Each count is one sample of `1`, unit `Count`, so `Sum` is the number of events; `PolledEventCount`,
+`FilteredOutEventCount`, `InvokedEventCount`, `FailedInvokeEventCount` and `DeletedEventCount` are one sample per
+poll or invocation, of its number of events. The event source mapping metrics are published on the `EventSourceMappingUUID` dimension, and only for a mapping whose `MetricsConfig`
 names `EventCount`, as on AWS; the others on the `FunctionName` dimension and on no dimension (the aggregate
 across all functions of the account and Region).
 `Duration` is one sample per run, unit `Milliseconds`, on the same two, published as a statistic set
@@ -356,8 +362,8 @@ a minute's counts are published just after it ends, and a minute without any pub
 the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an
 asynchronous invocation) is dropped with a warning and not counted.
 
-Not published: Lambda's other metrics (among them the other event source mapping metrics of `EventCount`,
-`ErrorCount` and `KafkaMetrics`), and these on the `Resource` and `ExecutedVersion` dimensions.
+Not published: Lambda's other metrics (among them `CommittedEventCount` and the `ErrorCount` and `KafkaMetrics` groups, which
+AWS publishes for Kafka sources only), and these on the `Resource` and `ExecutedVersion` dimensions.
 
 ### Durable Functions
 
@@ -1627,7 +1633,9 @@ For Kinesis mappings, a function error leaves the shard checkpoint in place and 
 
 `MetricsConfig` (`Metrics`: up to three of `EventCount`, `ErrorCount` and `KafkaMetrics`) is stored, returned, and
 replaced by `UpdateEventSourceMapping`; an empty `Metrics` list turns the groups off. With `EventCount`, a stream
-mapping publishes `OnFailureDestinationDeliveredEventCount` and `DroppedEventCount` (see
+mapping publishes `PolledEventCount`, `FilteredOutEventCount`, `InvokedEventCount`, `FailedInvokeEventCount`,
+`OnFailureDestinationDeliveredEventCount` and `DroppedEventCount`, and an SQS mapping `PolledEventCount`,
+`FilteredOutEventCount`, `InvokedEventCount`, `FailedInvokeEventCount` and `DeletedEventCount` (see
 [CloudWatch metrics](#cloudwatch-metrics)).
 
 For both stream sources, the first retry waits twice `FLOCI_SERVICES_LAMBDA_POLL_INTERVAL_MS` (2 seconds by default), and each later retry waits twice as long as the one before, up to 60 seconds.

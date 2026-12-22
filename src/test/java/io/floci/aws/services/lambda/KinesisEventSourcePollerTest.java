@@ -130,7 +130,7 @@ class KinesisEventSourcePollerTest {
                 new LambdaTargetResolver(functionStore, aliasStore), esmStore, config, MAPPER,
                 new PipesFilterMatcher(MAPPER), new StreamBatchFailures(sqsService, snsService, s3Service,
                         LambdaMetrics.disabled(), MAPPER, config),
-                clock::get);
+                LambdaMetrics.disabled(), clock::get);
     }
 
     @Test

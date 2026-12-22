@@ -64,6 +64,7 @@ public class SqsEventSourcePoller implements Resettable {
     private final String baseUrl;
     private final ObjectMapper objectMapper;
     private final PipesFilterMatcher filterMatcher;
+    private final LambdaMetrics metrics;
     private final ConcurrentHashMap<String, Long> timerIds = new ConcurrentHashMap<>();
     // Tracks ESMs with an in-flight poll to prevent concurrent deliveries of the same message
     private final ConcurrentHashMap<String, Boolean> activePolls = new ConcurrentHashMap<>();
@@ -84,7 +85,8 @@ public class SqsEventSourcePoller implements Resettable {
                                 LambdaTargetResolver targetResolver,
                                 EsmStore esmStore, EmulatorConfig config,
                                 ObjectMapper objectMapper,
-                                PipesFilterMatcher filterMatcher) {
+                                PipesFilterMatcher filterMatcher,
+                                LambdaMetrics metrics) {
         this.vertx = vertx;
         this.sqsService = sqsService;
         this.executorService = executorService;
@@ -95,6 +97,7 @@ public class SqsEventSourcePoller implements Resettable {
         this.baseUrl = config.effectiveBaseUrl();
         this.objectMapper = objectMapper;
         this.filterMatcher = filterMatcher;
+        this.metrics = metrics;
     }
 
     public void startPersistedPollers() {
@@ -208,6 +211,7 @@ public class SqsEventSourcePoller implements Resettable {
 
                 List<Message> received = sqsService.receiveMessage(
                         esm.getQueueUrl(), Math.min(10, wanted), visibilityTimeout, 0, esm.getRegion());
+                metrics.eventCount(esm, LambdaMetrics.POLLED_EVENT_COUNT, received.size());
 
                 List<Message> messages;
                 Map<String, ReceivedMessage> receivedById;
@@ -275,6 +279,7 @@ public class SqsEventSourcePoller implements Resettable {
                             }
                         }
                     }
+                    metrics.eventCount(esm, LambdaMetrics.FILTERED_OUT_EVENT_COUNT, messages.size() - matched.size());
                     if (matched.isEmpty()) {
                         return;
                     }
@@ -283,12 +288,14 @@ public class SqsEventSourcePoller implements Resettable {
                 String eventJson = buildSqsEvent(matched, esm);
                 LOG.infov("ESM {0}: invoking function {1}", esm.getUuid(), fn.getFunctionName());
                 InvokeResult result;
+                metrics.eventCount(esm, LambdaMetrics.INVOKED_EVENT_COUNT, matched.size());
                 try {
                     String qualifier = LambdaTargetResolver.mappingQualifier(esm);
                     result = qualifier == null
                             ? executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse)
                             : executorService.invoke(fn, eventJson.getBytes(), InvocationType.RequestResponse, 0, qualifier);
                 } catch (AwsException e) {
+                    metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, matched.size());
                     if ("TooManyRequestsException".equals(e.getErrorCode())) {
                         LOG.infov("ESM {0}: function {1} throttled, messages will return to queue after visibility timeout",
                                 esm.getUuid(), fn.getFunctionName());
@@ -306,15 +313,22 @@ public class SqsEventSourcePoller implements Resettable {
                             : matched.stream().filter(m -> !failedIds.contains(m.getMessageId())).toList();
                     LOG.infov("ESM {0}: Lambda succeeded, deleting {1} of {2} delivered message(s) ({3} reported as failed)",
                             esm.getUuid(), toDelete.size(), matched.size(), failedIds.size());
+                    if (!failedIds.isEmpty()) {
+                        metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT,
+                                matched.size() - toDelete.size());
+                    }
+                    int deleted = 0;
                     for (Message msg : toDelete) {
                         try {
                             sqsService.deleteMessage(esm.getQueueUrl(),
                                     msg.getReceiptHandle(), esm.getRegion());
+                            deleted++;
                         } catch (Exception e) {
                             LOG.warnv("Failed to delete message {0}: {1}",
                                     msg.getMessageId(), e.getMessage());
                         }
                     }
+                    metrics.eventCount(esm, LambdaMetrics.DELETED_EVENT_COUNT, deleted);
                     // Reported partial-batch failures are not deleted; return them to the
                     // queue immediately so they can be retried/redriven rather than sitting
                     // in-flight for the full execution-cover visibility window.
@@ -324,6 +338,7 @@ public class SqsEventSourcePoller implements Resettable {
                         returnMessagesToQueue(esm, toReturn, receivedById);
                     }
                 } else {
+                    metrics.eventCount(esm, LambdaMetrics.FAILED_INVOKE_EVENT_COUNT, matched.size());
                     LOG.warnv("ESM {0}: Lambda returned error [{1}], returning {2} delivered message(s) to queue for retry/redrive",
                             esm.getUuid(), result.getFunctionError(), matched.size());
                     returnMessagesToQueue(esm, matched, receivedById);

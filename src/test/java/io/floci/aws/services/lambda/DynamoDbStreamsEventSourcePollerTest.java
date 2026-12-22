@@ -147,7 +147,8 @@ class DynamoDbStreamsEventSourcePollerTest {
     private DynamoDbStreamsEventSourcePoller pollerOver(DynamoDbStreamReader streamReader, EsmStore store) {
         return new DynamoDbStreamsEventSourcePoller(
                 mock(Vertx.class), streamReader, executorService, new LambdaTargetResolver(functionStore, aliasStore),
-                store, OBJECT_MAPPER, config, filterMatcher, batchFailures(), clock::get);
+                store, OBJECT_MAPPER, config, filterMatcher, batchFailures(), LambdaMetrics.disabled(),
+                clock::get);
     }
 
     private StreamBatchFailures batchFailures() {
@@ -250,7 +251,8 @@ class DynamoDbStreamsEventSourcePollerTest {
         Vertx vertx = mock(Vertx.class);
         DynamoDbStreamsEventSourcePoller p = new DynamoDbStreamsEventSourcePoller(
                 vertx, reader, executorService, new LambdaTargetResolver(functionStore, aliasStore),
-                esmStore, OBJECT_MAPPER, config, filterMatcher, batchFailures(), clock::get);
+                esmStore, OBJECT_MAPPER, config, filterMatcher, batchFailures(), LambdaMetrics.disabled(),
+                clock::get);
 
         p.startPersistedPollers();
 
