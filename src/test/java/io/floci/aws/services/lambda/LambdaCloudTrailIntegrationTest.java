@@ -188,6 +188,32 @@ class LambdaCloudTrailIntegrationTest {
     }
 
     @Test
+    void aLayerVersionPolicyReadIsRecordedUnderItsEventName() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-lambda-logs-" + suffix;
+        startTrail(account, "ct-lambda-" + suffix, logs);
+        String layer = "ct-layer-" + suffix;
+        byte[] archive = LambdaCodeFixtures.nodeJsZip("exports.handler = async () => 'ok';");
+
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), account, REGION, baseUri)) {
+            long version = lambda.publishLayerVersion(request -> request.layerName(layer)
+                    .content(content -> content.zipFile(SdkBytes.fromByteArray(archive)))).version();
+            lambda.addLayerVersionPermission(request -> request.layerName(layer).versionNumber(version)
+                    .statementId("own-account").action("lambda:GetLayerVersion").principal(account));
+            lambda.getLayerVersionPolicy(request -> request.layerName(layer).versionNumber(version));
+
+            JsonNode read = only(lambdaRecords(account, logs), "GetLayerVersionPolicy20181031");
+            assertThat(read.path("readOnly").asBoolean(), equalTo(true));
+            assertThat(read.path("requestParameters").path("layerName").asString(), equalTo(layer));
+            assertThat(read.path("requestParameters").path("versionNumber").isNumber(), equalTo(true));
+            assertThat(read.path("requestParameters").path("versionNumber").asLong(), equalTo(version));
+            assertThat(read.path("requestParameters").size(), equalTo(2));
+            assertThat(read.path("responseElements").isNull(), equalTo(true));
+        }
+    }
+
+    @Test
     void aRefusedCallIsRecordedWithoutItsMembers() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);

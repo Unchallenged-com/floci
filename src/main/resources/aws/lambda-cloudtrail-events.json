@@ -3,7 +3,7 @@
     "generator": "tools/aws/regen_cloudtrail_events.py",
     "managementEvents": "https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html",
     "reference": "https://servicereference.us-east-1.amazonaws.com/v1/lambda/lambda.json",
-    "retrieved": "2026-11-22"
+    "retrieved": "2026-12-22"
   },
   "managementEvents": [
     "AddLayerVersionPermission",
@@ -27,6 +27,7 @@
     "GetFunctionConfiguration",
     "GetFunctionEventInvokeConfig",
     "GetFunctionUrlConfig",
+    "GetLayerVersionPolicy",
     "GetPolicy",
     "ListAliases",
     "ListEventSourceMappings",
@@ -62,6 +63,7 @@
     "GetFunctionConfiguration",
     "GetFunctionEventInvokeConfig",
     "GetFunctionUrlConfig",
+    "GetLayerVersionPolicy",
     "GetPolicy",
     "ListAliases",
     "ListEventSourceMappings",
@@ -86,6 +88,7 @@
     "GetEventSourceMapping": "GetEventSourceMapping20150331",
     "GetFunction": "GetFunction20150331v2",
     "GetFunctionConfiguration": "GetFunctionConfiguration20150331v2",
+    "GetLayerVersionPolicy": "GetLayerVersionPolicy20181031",
     "GetPolicy": "GetPolicy20150331v2",
     "ListAliases": "ListAliases20150331",
     "ListEventSourceMappings": "ListEventSourceMappings20150331",
