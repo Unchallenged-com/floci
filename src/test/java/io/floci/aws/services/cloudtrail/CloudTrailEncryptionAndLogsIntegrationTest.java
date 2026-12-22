@@ -1,10 +1,12 @@
 package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -28,6 +30,9 @@ class CloudTrailEncryptionAndLogsIntegrationTest {
     private static final String GROUP2 = "arn:aws:logs:us-east-1:000000000000:log-group:/trail-2:*";
     private static final String ROLE2 = "arn:aws:iam::000000000000:role/trail-to-logs-2";
 
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
     @BeforeAll
     static void configureRestAssured() {
         RestAssuredJsonUtils.configureAwsContentTypes();
@@ -45,6 +50,7 @@ class CloudTrailEncryptionAndLogsIntegrationTest {
                 .statusCode(200)
                 .body("KmsKeyId", equalTo(KEY))
                 .body("CloudWatchLogsLogGroupArn", equalTo(GROUP));
+        deleteAfterTest("enc-trail");
 
         // Selectors rebuild the stored trail; the settings must survive that.
         call("PutEventSelectors", "{\"TrailName\":\"enc-trail\",\"EventSelectors\":[{\"ReadWriteType\":\"All\","
@@ -73,15 +79,25 @@ class CloudTrailEncryptionAndLogsIntegrationTest {
         return call("DescribeTrails", "{\"trailNameList\":[\"" + name + "\"]}").statusCode(200);
     }
 
-    private static void createWithEverything(String name) {
+    private void createWithEverything(String name) {
         call("CreateTrail", "{\"Name\":\"" + name + "\",\"S3BucketName\":\"b\",\"KmsKeyId\":\"" + KEY
                 + "\",\"CloudWatchLogsLogGroupArn\":\"" + GROUP + "\",\"CloudWatchLogsRoleArn\":\"" + ROLE + "\"}")
                 .statusCode(200);
+        deleteAfterTest(name);
+    }
+
+    /**
+     * A trail left behind outlives the class on the shared emulator, where later classes'
+     * DescribeTrails list it; these fixed names would also collide with a second run in the same JVM.
+     */
+    private void deleteAfterTest(String name) {
+        cleanup.register(() -> call("DeleteTrail", "{\"Name\":\"" + name + "\"}").statusCode(200));
     }
 
     @Test
     void updateTrailSetsThenReplacesTheKmsKey() {
         call("CreateTrail", "{\"Name\":\"kms-upd\",\"S3BucketName\":\"b\"}").statusCode(200);
+        deleteAfterTest("kms-upd");
 
         call("UpdateTrail", "{\"Name\":\"kms-upd\",\"KmsKeyId\":\"" + KEY + "\"}").statusCode(200);
         describe("kms-upd").body("trailList[0].KmsKeyId", equalTo(KEY));
@@ -93,6 +109,7 @@ class CloudTrailEncryptionAndLogsIntegrationTest {
     @Test
     void updateTrailSetsThenReplacesCloudWatchLogsDelivery() {
         call("CreateTrail", "{\"Name\":\"cwl-upd\",\"S3BucketName\":\"b\"}").statusCode(200);
+        deleteAfterTest("cwl-upd");
 
         call("UpdateTrail", "{\"Name\":\"cwl-upd\",\"CloudWatchLogsLogGroupArn\":\"" + GROUP
                 + "\",\"CloudWatchLogsRoleArn\":\"" + ROLE + "\"}").statusCode(200);

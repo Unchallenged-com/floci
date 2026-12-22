@@ -1,16 +1,21 @@
 package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.io.ByteArrayInputStream;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,6 +39,9 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
     @Inject
     CloudTrailLogWriter writer;
 
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
     @BeforeAll
     static void configureRestAssured() {
         RestAssuredJsonUtils.configureAwsContentTypes();
@@ -51,10 +59,7 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
         createBucket(otherBucket);
         createBucket(destBucket);
 
-        invokeCloudTrail("CreateTrail", String.format("""
-                {"Name":"%s","S3BucketName":"%s"}
-                """, trailName, destBucket))
-                .then().statusCode(200);
+        createTrail(trailName, destBucket);
 
         String putAdvanced = String.format("""
                 {"TrailName":"%s","AdvancedEventSelectors":[
@@ -104,10 +109,7 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
         createBucket(sourceBucket);
         createBucket(destBucket);
 
-        invokeCloudTrail("CreateTrail", String.format("""
-                {"Name":"%s","S3BucketName":"%s"}
-                """, trailName, destBucket))
-                .then().statusCode(200);
+        createTrail(trailName, destBucket);
 
         String putBasic = String.format("""
                 {"TrailName":"%s","EventSelectors":[
@@ -140,10 +142,7 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
         String trailName = "both-" + suffix;
 
         createBucket(destBucket);
-        invokeCloudTrail("CreateTrail", String.format("""
-                {"Name":"%s","S3BucketName":"%s"}
-                """, trailName, destBucket))
-                .then().statusCode(200);
+        createTrail(trailName, destBucket);
 
         String putBoth = String.format("""
                 {"TrailName":"%s",
@@ -158,8 +157,23 @@ class CloudTrailAdvancedSelectorsIntegrationTest {
 
     // --- Helpers ---
 
-    private static void createBucket(String name) {
+    /**
+     * A logging trail left behind outlives the class on the shared emulator and records the matching
+     * calls of every later class: the first test's selects every S3 object outside one bucket.
+     * Registered after the trail's buckets, so it is deleted before they are emptied.
+     */
+    private void createTrail(String trailName, String destBucket) {
+        invokeCloudTrail("CreateTrail", String.format("""
+                {"Name":"%s","S3BucketName":"%s"}
+                """, trailName, destBucket))
+                .then().statusCode(200);
+        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
+                .then().statusCode(200));
+    }
+
+    private void createBucket(String name) {
         given().when().put("/" + name).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(RestAssured.port, auth("test", "s3"), name));
     }
 
     private static void putObject(String bucket, String key, String body) {

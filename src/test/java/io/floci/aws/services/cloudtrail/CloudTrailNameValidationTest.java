@@ -1,10 +1,12 @@
 package io.floci.aws.services.cloudtrail;
 
 import io.floci.aws.core.common.AwsException;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -14,6 +16,9 @@ class CloudTrailNameValidationTest {
 
     private static final String CT_TARGET = "CloudTrail_20131101.";
     private static final String JSON11 = "application/x-amz-json-1.1";
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -89,6 +94,14 @@ class CloudTrailNameValidationTest {
         .when().post("/")
         .then()
             .statusCode(200);
+        // The trail would outlive the class on the shared emulator, where later classes' DescribeTrails list it.
+        cleanup.register(() -> given()
+            .header("X-Amz-Target", CT_TARGET + "DeleteTrail")
+            .contentType(JSON11)
+            .body("{\"Name\":\"my-trail_1.0\"}")
+        .when().post("/")
+        .then()
+            .statusCode(200));
     }
 
     @Test

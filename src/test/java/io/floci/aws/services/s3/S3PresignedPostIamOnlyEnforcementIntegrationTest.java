@@ -2,7 +2,9 @@ package io.floci.aws.services.s3;
 
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.IamEnforcementProfile;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -11,6 +13,7 @@ import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
@@ -57,6 +60,9 @@ class S3PresignedPostIamOnlyEnforcementIntegrationTest {
 
     @Inject
     CloudTrailLogWriter trailWriter;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -232,8 +238,13 @@ class S3PresignedPostIamOnlyEnforcementIntegrationTest {
         String trail = "presigned-post-trail-" + suffix;
         String userName = "presigned-post-trail-user-" + suffix;
         createBucketAsRoot(bucket, region);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(RestAssured.port, auth("test", "s3", region), bucket));
         createBucketAsRoot(logBucket, region);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(RestAssured.port, auth("test", "s3", region), logBucket));
         cloudTrail(region, "CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + logBucket + "\"}");
+        // A logging trail outlives the test on the shared emulator and records the matching calls of every later
+        // class; deleted before its buckets are emptied, and also when the test fails before its end.
+        cleanup.register(() -> cloudTrail(region, "DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
         cloudTrail(region, "PutEventSelectors", """
                 {"TrailName":"%s","EventSelectors":[{"ReadWriteType":"All","IncludeManagementEvents":false,
                  "DataResources":[{"Type":"AWS::S3::Object","Values":["arn:aws:s3:::%s/"]}]}]}"""
@@ -245,28 +256,24 @@ class S3PresignedPostIamOnlyEnforcementIntegrationTest {
                   {"Effect":"Deny","Action":"s3:PutObject","Resource":"*"}
                 ]}""");
 
-        try {
-            given()
-                    .multiPart("key", "trailed.txt")
-                    .multiPart("x-amz-credential", presignedCredential(accessKeyId, region))
-                    .multiPart("file", "trailed.txt",
-                            "should not be stored".getBytes(StandardCharsets.UTF_8), "text/plain")
-            .when()
-                    .post("/" + bucket)
-            .then()
-                    .statusCode(403)
-                    .body("Error.Code", equalTo("AccessDenied"));
-            trailWriter.flushNow();
+        given()
+                .multiPart("key", "trailed.txt")
+                .multiPart("x-amz-credential", presignedCredential(accessKeyId, region))
+                .multiPart("file", "trailed.txt",
+                        "should not be stored".getBytes(StandardCharsets.UTF_8), "text/plain")
+        .when()
+                .post("/" + bucket)
+        .then()
+                .statusCode(403)
+                .body("Error.Code", equalTo("AccessDenied"));
+        trailWriter.flushNow();
 
-            List<JsonNode> records = trailRecords(logBucket, region);
-            assertTrue(records.stream().anyMatch(record -> "PostObject".equals(record.path("eventName").asString())
-                            && "AccessDenied".equals(record.path("errorCode").asString())
-                            && bucket.equals(record.path("requestParameters").path("bucketName").asString())
-                            && "trailed.txt".equals(record.path("requestParameters").path("key").asString())),
-                    "Expected a PostObject AccessDenied record for " + bucket + "/trailed.txt: " + records);
-        } finally {
-            cloudTrail(region, "DeleteTrail", "{\"Name\":\"" + trail + "\"}");
-        }
+        List<JsonNode> records = trailRecords(logBucket, region);
+        assertTrue(records.stream().anyMatch(record -> "PostObject".equals(record.path("eventName").asString())
+                        && "AccessDenied".equals(record.path("errorCode").asString())
+                        && bucket.equals(record.path("requestParameters").path("bucketName").asString())
+                        && "trailed.txt".equals(record.path("requestParameters").path("key").asString())),
+                "Expected a PostObject AccessDenied record for " + bucket + "/trailed.txt: " + records);
     }
 
     /**

@@ -67,8 +67,6 @@ class CloudTrailIntegrationTest {
         // 1. Buckets
         createBucket(sourceBucket);
         createBucket(destBucket);
-        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), sourceBucket));
-        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), destBucket));
 
         // 2. CreateTrail
         invokeCloudTrail("CreateTrail", String.format("""
@@ -83,10 +81,7 @@ class CloudTrailIntegrationTest {
             .then()
                 .statusCode(200)
                 .body(containsString("\"TrailARN\""));
-        // A logging trail outlives the class on the shared emulator and records every later class's
-        // matching calls. Registered after the buckets, so it is deleted before they are emptied.
-        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
-            .then().statusCode(200));
+        deleteAfterTest(trailName);
 
         // 3. PutEventSelectors — match all S3 objects in the source bucket
         invokeCloudTrail("PutEventSelectors", String.format("""
@@ -364,6 +359,7 @@ class CloudTrailIntegrationTest {
                 {"Name":"%s","S3BucketName":"%s"}
                 """, trailName, destBucket))
             .then().statusCode(200);
+        deleteAfterTest(trailName);
 
         invokeCloudTrail("DescribeTrails",
                 String.format("{\"trailNameList\":[\"%s\"]}", trailName))
@@ -384,6 +380,7 @@ class CloudTrailIntegrationTest {
                 {"Name":"%s","S3BucketName":"%s"}
                 """, trailName, destBucket))
             .then().statusCode(200);
+        deleteAfterTest(trailName);
 
         invokeCloudTrail("GetTrailStatus",
                 String.format("{\"Name\":\"%s\"}", trailName))
@@ -447,6 +444,7 @@ class CloudTrailIntegrationTest {
                 {"Name":"%s","S3BucketName":"%s"}
                 """, trailName, oldBucket))
             .then().statusCode(200);
+        deleteAfterTest(trailName);
 
         invokeCloudTrail("UpdateTrail", String.format("""
                 {"Name":"%s","S3BucketName":"%s","IsMultiRegionTrail":true}
@@ -473,6 +471,7 @@ class CloudTrailIntegrationTest {
                 """, trailName, destBucket))
             .then().statusCode(200)
             .extract().path("TrailARN");
+        deleteAfterTest(trailName);
 
         // A trail with no tags yet returns an entry with an empty TagsList, not an
         // omitted entry.
@@ -535,6 +534,7 @@ class CloudTrailIntegrationTest {
                 """, trailName, destBucket))
             .then().statusCode(200)
             .extract().path("TrailARN");
+        deleteAfterTest(trailName);
 
         invokeCloudTrail("ListTags", String.format("""
                 {"ResourceIdList":["%s"]}
@@ -585,6 +585,7 @@ class CloudTrailIntegrationTest {
                 """, trailName, destBucket))
             .then().statusCode(200)
             .extract().path("TrailARN");
+        deleteAfterTest(trailName);
 
         invokeCloudTrail("AddTags", String.format("""
                 {"ResourceId":"%s","TagsList":[{"Key":"novalue"}]}
@@ -641,8 +642,19 @@ class CloudTrailIntegrationTest {
         .when().post("/");
     }
 
-    private static void createBucket(String name) {
+    private void createBucket(String name) {
         given().when().put("/" + name).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), name));
+    }
+
+    /**
+     * A trail left behind outlives the class on the shared emulator: DescribeTrails lists it in later
+     * classes, and a logging one records their matching calls. Registered after the trail's buckets,
+     * so it is deleted before they are emptied.
+     */
+    private void deleteAfterTest(String trailName) {
+        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
+            .then().statusCode(200));
     }
 
     private static void putObject(String bucket, String key, String body) {

@@ -1,13 +1,18 @@
 package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
 import io.floci.aws.testing.RestAssuredJsonUtils;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.UUID;
 
 import static io.floci.aws.testing.CloudTrailRequests.invokeCloudTrail;
+import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @QuarkusTest
 class CloudTrailListingAndTagsIntegrationTest {
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     @BeforeAll
     static void configureRestAssured() {
@@ -36,6 +44,7 @@ class CloudTrailListingAndTagsIntegrationTest {
                 """, trailName, destBucket))
                 .then().statusCode(200)
                 .extract().asString();
+        deleteAfterTest(trailName);
         String trailArn = extractField(createBody, "TrailARN");
 
         String listBody = invokeCloudTrail("ListTrails", "{}")
@@ -65,6 +74,7 @@ class CloudTrailListingAndTagsIntegrationTest {
                 """, trailName, destBucket))
                 .then().statusCode(200)
                 .extract().asString();
+        deleteAfterTest(trailName);
         String trailArn = extractField(createBody, "TrailARN");
 
         invokeCloudTrail("AddTags", String.format("""
@@ -102,6 +112,7 @@ class CloudTrailListingAndTagsIntegrationTest {
                 """, trailName, destBucket))
                 .then().statusCode(200)
                 .extract().asString();
+        deleteAfterTest(trailName);
         String trailArn = extractField(createBody, "TrailARN");
 
         invokeCloudTrail("AddTags", String.format("""
@@ -133,6 +144,7 @@ class CloudTrailListingAndTagsIntegrationTest {
                 """, trailName, destBucket))
                 .then().statusCode(200)
                 .extract().asString();
+        deleteAfterTest(trailName);
         String trailArn = extractField(createBody, "TrailARN");
 
         StringBuilder tags = new StringBuilder();
@@ -152,8 +164,19 @@ class CloudTrailListingAndTagsIntegrationTest {
 
     // --- Helpers ---
 
-    private static void createBucket(String name) {
+    private void createBucket(String name) {
         given().when().put("/" + name).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(RestAssured.port, auth("test", "s3"), name));
+    }
+
+    /**
+     * A trail left behind outlives the class on the shared emulator, where later classes'
+     * DescribeTrails and ListTrails list it. Registered after the trail's bucket, so it is deleted
+     * before the bucket is emptied.
+     */
+    private void deleteAfterTest(String trailName) {
+        cleanup.register(() -> invokeCloudTrail("DeleteTrail", String.format("{\"Name\":\"%s\"}", trailName))
+                .then().statusCode(200));
     }
 
     private static String extractField(String json, String field) {

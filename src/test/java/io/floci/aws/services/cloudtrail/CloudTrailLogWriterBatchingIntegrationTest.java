@@ -5,12 +5,15 @@ import io.floci.aws.services.cloudtrail.model.DataResource;
 import io.floci.aws.services.cloudtrail.model.EventSelector;
 import io.floci.aws.services.cloudtrail.model.Trail;
 import io.floci.aws.testing.EnforcementFixtures;
+import io.floci.aws.testing.PartitionCleanup;
+import io.quarkus.arc.ClientProxy;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -53,9 +56,17 @@ class CloudTrailLogWriterBatchingIntegrationTest {
     @TestHTTPResource("/")
     static URI baseUri;
 
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
+
+    /**
+     * Puts the bean itself back, not the injected client proxy: installed as its own mock, the proxy
+     * forwards every call to itself, so the cleanup steps that run after this method would recurse
+     * until the stack overflows.
+     */
     @AfterEach
     void restoreRealService() {
-        QuarkusMock.installMockForType(realService, CloudTrailService.class);
+        QuarkusMock.installMockForType(ClientProxy.unwrap(realService), CloudTrailService.class);
     }
 
     @Test
@@ -140,36 +151,29 @@ class CloudTrailLogWriterBatchingIntegrationTest {
         realService.createTrail(region, trailName, destinationBucket, null,
                 null, true, false, false, false);
         // A logging trail outlives the class on the shared emulator and records every later class's
-        // matching calls. Deleted here rather than with PartitionCleanup, whose steps run after
-        // restoreRealService has installed the service's own proxy as its mock, where every call
-        // recurses. The trail goes first, so that nothing is delivered into the bucket being removed.
-        try {
-            realService.putEventSelectors(region, trailName, List.of(new EventSelector(
-                    "All",
-                    false,
-                    List.of(new DataResource("AWS::S3::Object",
-                            List.of("arn:aws:s3:::" + sourceBucket + "/"))),
-                    List.of())));
-            realService.startLogging(region, trailName);
-            emitS3Events(sourceBucket, region, 0, 1_000);
+        // matching calls.
+        cleanup.register(() -> realService.deleteTrail(region, trailName));
+        realService.putEventSelectors(region, trailName, List.of(new EventSelector(
+                "All",
+                false,
+                List.of(new DataResource("AWS::S3::Object",
+                        List.of("arn:aws:s3:::" + sourceBucket + "/"))),
+                List.of())));
+        realService.startLogging(region, trailName);
+        emitS3Events(sourceBucket, region, 0, 1_000);
 
-            writer.flushNow();
+        writer.flushNow();
 
-            createBucket(destinationBucket);
-            emitS3Events(sourceBucket, region, 1_001, 1_005);
+        createBucket(destinationBucket);
+        emitS3Events(sourceBucket, region, 1_001, 1_005);
 
-            writer.flushNow();
+        writer.flushNow();
 
-            List<List<JsonNode>> recordGroups = new ArrayList<>(readCloudTrailRecordGroups(destinationBucket));
-            recordGroups.sort(
-                    Comparator.comparingInt(CloudTrailLogWriterBatchingIntegrationTest::firstRecordIndex));
-            assertEquals(2, recordGroups.size());
-            assertRecordRange(recordGroups.get(0), 0, 999);
-            assertRecordRange(recordGroups.get(1), 1_000, 1_005);
-        } finally {
-            realService.deleteTrail(region, trailName);
-            EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), destinationBucket);
-        }
+        List<List<JsonNode>> recordGroups = new ArrayList<>(readCloudTrailRecordGroups(destinationBucket));
+        recordGroups.sort(Comparator.comparingInt(CloudTrailLogWriterBatchingIntegrationTest::firstRecordIndex));
+        assertEquals(2, recordGroups.size());
+        assertRecordRange(recordGroups.get(0), 0, 999);
+        assertRecordRange(recordGroups.get(1), 1_000, 1_005);
     }
 
     @Test
@@ -314,8 +318,9 @@ class CloudTrailLogWriterBatchingIntegrationTest {
         return Integer.parseInt(key.substring("object-".length()));
     }
 
-    private static void createBucket(String name) {
+    private void createBucket(String name) {
         given().when().put("/" + name).then().statusCode(200);
+        cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth("test", "s3"), name));
     }
 
     private static List<List<JsonNode>> readCloudTrailRecordGroups(String bucket) throws Exception {

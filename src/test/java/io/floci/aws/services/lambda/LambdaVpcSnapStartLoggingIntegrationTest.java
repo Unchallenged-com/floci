@@ -2,10 +2,12 @@ package io.floci.aws.services.lambda;
 
 import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.ec2.model.Subnet;
+import io.floci.aws.testing.PartitionCleanup;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,9 @@ class LambdaVpcSnapStartLoggingIntegrationTest {
 
     @Inject
     Ec2Service ec2Service;
+
+    @RegisterExtension
+    final PartitionCleanup cleanup = new PartitionCleanup();
 
     private String subnetId;
     private String expectedVpcId;
@@ -73,6 +78,19 @@ class LambdaVpcSnapStartLoggingIntegrationTest {
             .post(BASE_PATH + "/functions")
         .then()
             .statusCode(201);
+        deleteAfterTest(name);
+    }
+
+    /**
+     * The functions' fixed names outlive the class on the shared emulator: a later class's
+     * ListFunctions lists them, and a second run in the same JVM finds them taken.
+     */
+    private void deleteAfterTest(String name) {
+        cleanup.register(() -> given()
+            .when()
+                .delete(BASE_PATH + "/functions/" + name)
+            .then()
+                .statusCode(204));
     }
 
     private String vpcConfigJson() {
@@ -104,6 +122,7 @@ class LambdaVpcSnapStartLoggingIntegrationTest {
             .body("VpcConfig.SecurityGroupIds", contains(securityGroupId))
             .body("VpcConfig.VpcId", equalTo(expectedVpcId))
             .body("VpcConfig.Ipv6AllowedForDualStack", equalTo(false));
+        deleteAfterTest("vpc-create-fn");
     }
 
     @Test
