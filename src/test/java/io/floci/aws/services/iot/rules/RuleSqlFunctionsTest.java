@@ -29,8 +29,8 @@ class RuleSqlFunctionsTest {
 
     private static final long NOW = 1481825251155L;
     private static final Clock CLOCK = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
-    private static final RuleSqlContext MQTT = new RuleSqlContext("a/b", "sensor-7", "123456789012");
-    private static final RuleSqlContext HTTP = new RuleSqlContext("a/b", null, "123456789012");
+    private static final RuleSqlContext MQTT = new RuleSqlContext("a/b", "sensor-7", "4c1f8a2e-5b6d-4e7f-9a0b-1c2d3e4f5a6b", "123456789012");
+    private static final RuleSqlContext HTTP = new RuleSqlContext("a/b", null, null, "123456789012");
 
     private final ObjectMapper objectMapper = JacksonConfig.jsonMapper();
     private final RuleSqlEvaluator evaluator = new RuleSqlEvaluator(objectMapper, CLOCK);
@@ -117,6 +117,14 @@ class RuleSqlFunctionsTest {
         assertEquals("{\"client\":\"N/A\"}", text(evaluate("SELECT clientid() AS client FROM 'a/b'", HTTP, "{}")));
         assertTrue(evaluate("SELECT * FROM 'a/b' WHERE startswith(clientid(), 'sensor-')", MQTT, "{}").isPresent());
         assertFalse(evaluate("SELECT * FROM 'a/b' WHERE startswith(clientid(), 'sensor-')", HTTP, "{}").isPresent());
+    }
+
+    @Test
+    void traceidIsTheMqttMessagesTraceIdOrUndefinedWhenTheMessageDidNotComeOverMqtt() {
+        assertEquals("{\"trace\":\"4c1f8a2e-5b6d-4e7f-9a0b-1c2d3e4f5a6b\"}",
+                text(evaluate("SELECT traceid() AS trace FROM 'a/b'", MQTT, "{}")));
+        assertEquals("{\"u\":true}", text(evaluate("SELECT traceid() AS trace, isUndefined(traceid()) AS u FROM 'a/b'",
+                HTTP, "{}")));
     }
 
     @Test

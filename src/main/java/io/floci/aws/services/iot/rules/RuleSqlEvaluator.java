@@ -177,6 +177,7 @@ public final class RuleSqlEvaluator {
             case "topic" -> topic(call, context);
             case "clientid" -> StringNode.valueOf(context.clientId() == null ? NO_MQTT_CLIENT : context.clientId());
             case "timestamp" -> LongNode.valueOf(clock.millis());
+            case "traceid" -> context.traceId() == null ? null : StringNode.valueOf(context.traceId());
             case "accountid" -> StringNode.valueOf(context.accountId());
             case "newuuid" -> StringNode.valueOf(UUID.randomUUID().toString());
             case "isNull" -> {

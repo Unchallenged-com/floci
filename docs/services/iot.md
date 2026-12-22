@@ -589,7 +589,7 @@ comparison := '=' | '<>' | '!=' | '<' | '<=' | '>' | '>='
 operand    := path | literal | array | call
 array      := '[' [operand (',' operand)*] ']'
 call       := topic() | topic(<segment>) | startswith(operand, operand) | endswith(operand, operand)
-            | clientid() | timestamp() | accountid() | newuuid() | isNull(operand) | isUndefined(operand)
+            | clientid() | traceid() | timestamp() | accountid() | newuuid() | isNull(operand) | isUndefined(operand)
             | parse_time(operand, operand [, operand])
 path       := identifier ('.' identifier)*
 literal    := 'string' | "string" | number | TRUE | FALSE | NULL
@@ -600,7 +600,9 @@ Semantics:
 - Keywords and function names are case insensitive, field names are case sensitive.
 - `topic()` is the full MQTT topic, `topic(n)` is its nth segment counting from 1.
 - `clientid()` is the MQTT client that published the message, or `N/A` for an IoT Data `Publish`
-  over HTTP and for a device shadow event, as on AWS. `accountid()` is the account that owns the rule. `timestamp()` is the
+  over HTTP and for a device shadow event, as on AWS. `traceid()` is the trace ID of an MQTT message,
+  a UUID drawn once per message and the same in every rule it reaches, and is undefined for a message
+  that did not arrive over MQTT. `accountid()` is the account that owns the rule. `timestamp()` is the
   current time in milliseconds since the epoch. `newuuid()` is a fresh random UUID.
 - `parse_time(pattern, t[, zone])` prints the millisecond timestamp `t` with a Joda-Time pattern and
   English names, in UTC unless `zone` names another time zone. `t` is a number or a numeric string, and
@@ -659,7 +661,7 @@ statement with `SqlParseException` instead, the way AWS does. It is `false` by d
 Current limitations:
 
 - Not evaluated: `principal()`, which needs the certificate a device authenticated with and the
-  broker does not verify one yet; `traceid()`; `encode()`, `get()`, `get_thing_shadow()` and the
+  broker does not verify one yet; `encode()`, `get()`, `get_thing_shadow()` and the
   rest of the AWS function list; arithmetic; array indexing; `CASE`; `SELECT VALUE`; object
   literals; the `SET` clause; `EXISTS` subqueries; and `${}` substitution templates in action
   fields. A rule using any of them takes the unparsed path described above.

@@ -17,6 +17,7 @@ import java.util.List;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -178,6 +179,46 @@ class IotTopicRuleSqlIntegrationTest {
                 Runnable::run);
 
         assertEquals(List.of("{\"client\":\"sensor-9\"}"), republished("sqltest/clientid-out"));
+    }
+
+    @Test
+    void traceidIsOneUuidPerMqttMessageSharedByEveryRule() {
+        createRule("sqlTraceIdRule", "SELECT traceid() AS trace, traceid() AS again FROM 'sqltest/traceid/+'",
+                "sqltest/traceid-out");
+        createRule("sqlTraceIdOtherRule", "SELECT traceid() AS trace FROM 'sqltest/traceid/+'",
+                "sqltest/traceid-other-out");
+
+        iotService.handlePublish("sqltest/traceid/a", "{}".getBytes(StandardCharsets.UTF_8), true, REGION, "sensor-9",
+                Runnable::run);
+        iotService.handlePublish("sqltest/traceid/b", "{}".getBytes(StandardCharsets.UTF_8), true, REGION, "sensor-9",
+                Runnable::run);
+
+        List<String> received = republished("sqltest/traceid-out");
+        List<String> other = republished("sqltest/traceid-other-out");
+        assertEquals(2, received.size(), received.toString());
+        JsonNode first = objectMapper.readTree(received.get(0));
+        String trace = first.path("trace").stringValue();
+        assertTrue(trace != null && trace.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
+                received.toString());
+        assertEquals(trace, first.path("again").stringValue());
+        assertEquals(trace, objectMapper.readTree(other.get(0)).path("trace").stringValue());
+        assertNotEquals(trace, objectMapper.readTree(received.get(1)).path("trace").stringValue());
+    }
+
+    @Test
+    void traceidIsUndefinedForAnIotDataPublishOverHttp() {
+        createRule("sqlHttpTraceIdRule", "SELECT traceid() AS trace, isUndefined(traceid()) AS u "
+                + "FROM 'sqltest/httptrace/+'", "sqltest/httptrace-out");
+
+        given()
+            .contentType("application/json")
+            .body("{}")
+        .when()
+            .post("/topics/sqltest/httptrace/a")
+        .then()
+            .statusCode(200);
+
+        assertEquals(List.of("{\"u\":true}"), republished("sqltest/httptrace-out"));
     }
 
     @Test

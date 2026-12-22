@@ -116,7 +116,8 @@ class RuleSqlFuzzTest {
         for (String topic : TOPICS) {
             for (byte[] payload : PAYLOADS) {
                 assertDoesNotThrow(() -> evaluator.evaluate("fuzz", query,
-                                new RuleSqlContext(topic, topic.isEmpty() ? null : "fuzz-client", "000000000000"), payload),
+                                new RuleSqlContext(topic, topic.isEmpty() ? null : "fuzz-client",
+                                        topic.isEmpty() ? null : "fuzz-trace", "000000000000"), payload),
                         () -> "Evaluator threw for statement [" + sql + "] on topic [" + topic + "] with payload "
                                 + new String(payload, StandardCharsets.UTF_8));
             }

@@ -336,7 +336,7 @@ class RuleSqlEvaluatorTest {
     }
 
     private Optional<byte[]> evaluate(String sql, String topic, byte[] payload) {
-        return evaluator.evaluate("test-rule", RuleSqlParser.parse(sql), new RuleSqlContext(topic, null, "000000000000"), payload);
+        return evaluator.evaluate("test-rule", RuleSqlParser.parse(sql), new RuleSqlContext(topic, null, null, "000000000000"), payload);
     }
 
     private String text(Optional<byte[]> result) {

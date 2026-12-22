@@ -1824,10 +1824,12 @@ public class IotService {
         if (!evaluateRules) {
             return;
         }
+        // One trace ID per MQTT message, which every rule it reaches reads through traceid().
+        String traceId = clientId == null ? null : UUID.randomUUID().toString();
         ruleRunner.execute(() -> {
             for (IotTopicRule rule : rulesForPublish(region)) {
                 if (!rule.isRuleDisabled()) {
-                    matchAndProject(rule, topic, clientId, eventPayload)
+                    matchAndProject(rule, topic, clientId, traceId, eventPayload)
                             .ifPresent(document -> executeTopicRule(rule, topic, eventPayload, document));
                 }
             }
@@ -1839,7 +1841,8 @@ public class IotService {
      * fire for this message. Rules whose SQL could not be parsed take the pre-parser path: the
      * topic filter is read straight out of the SQL and the payload is forwarded untouched.
      */
-    private Optional<byte[]> matchAndProject(IotTopicRule rule, String topic, String clientId, byte[] payload) {
+    private Optional<byte[]> matchAndProject(IotTopicRule rule, String topic, String clientId, String traceId,
+                                             byte[] payload) {
         RuleSql query = ruleQuery(rule);
         if (query == null) {
             return topicMatches(extractTopicPattern(rule.getSql()), topic) ? Optional.of(payload) : Optional.empty();
@@ -1847,7 +1850,7 @@ public class IotService {
         if (!topicMatches(query.topicFilter(), topic)) {
             return Optional.empty();
         }
-        RuleSqlContext context = new RuleSqlContext(topic, clientId,
+        RuleSqlContext context = new RuleSqlContext(topic, clientId, traceId,
                 AwsArnUtils.accountOrDefault(rule.getRuleArn(), config.defaultAccountId()));
         return ruleSqlEvaluator.evaluate(rule.getRuleName(), query, context, payload);
     }

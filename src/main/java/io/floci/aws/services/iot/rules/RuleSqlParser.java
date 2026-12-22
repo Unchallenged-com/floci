@@ -40,7 +40,7 @@ import java.util.stream.Stream;
  * operand    := path | literal | array | call
  * array      := '[' [operand (',' operand)*] ']'
  * call       := topic '(' [integer] ')' | (startswith | endswith) '(' operand ',' operand ')'
- *             | (clientid | timestamp | accountid | newuuid) '(' ')' | (isNull | isUndefined) '(' operand ')'
+ *             | (clientid | traceid | timestamp | accountid | newuuid) '(' ')' | (isNull | isUndefined) '(' operand ')'
  *             | parse_time '(' operand ',' operand [',' operand] ')'
  * path       := identifier ('.' identifier)*
  * literal    := 'string' | "string" | number | TRUE | FALSE | NULL
@@ -65,7 +65,7 @@ public final class RuleSqlParser {
     /** The supported functions by lower case name: the spelling AWS documents and the arguments each takes. */
     private static final Map<String, Signature> FUNCTIONS = Stream.of(
                     new Signature("topic", 0, 1), new Signature("startswith", 2, 2), new Signature("endswith", 2, 2),
-                    new Signature("clientid", 0, 0), new Signature("timestamp", 0, 0), new Signature("accountid", 0, 0),
+                    new Signature("clientid", 0, 0), new Signature("traceid", 0, 0), new Signature("timestamp", 0, 0), new Signature("accountid", 0, 0),
                     new Signature("newuuid", 0, 0), new Signature("isNull", 1, 1), new Signature("isUndefined", 1, 1),
                     new Signature("parse_time", 2, 3))
             .collect(Collectors.toMap(signature -> signature.name().toLowerCase(Locale.ROOT), Function.identity()));
