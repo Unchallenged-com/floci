@@ -4886,6 +4886,30 @@ class IamRequestResourceEnforcementIntegrationTest {
                 "{\"FirewallDomainListId\":\"" + id + "\"}").statusCode(200);
     }
 
+    /**
+     * Changing and reading a firewall domain list's domains is checked on the list's ARN, so a grant on one list lets
+     * the caller update and list its domains and not another's.
+     */
+    @Test
+    void aRoute53ResolverDomainListsDomainsAreCheckedOnTheListsArn() {
+        String allowed = domainList("res-fdd-" + suffix());
+        String other = domainList("res-fdd-other-" + suffix());
+        User user = user("res-resolver-domains");
+        String arn = "arn:aws:route53resolver:" + REGION + ":" + ACCOUNT + ":firewall-domain-list/" + allowed;
+        user.policy(allowOn("route53resolver:UpdateFirewallDomains", arn) + ","
+                + allowOn("route53resolver:ListFirewallDomains", arn));
+        send(user, "route53resolver", "Route53Resolver.UpdateFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + allowed + "\",\"Operation\":\"ADD\",\"Domains\":[\"a.example\"]}")
+                .statusCode(200);
+        send(user, "route53resolver", "Route53Resolver.ListFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + allowed + "\"}").statusCode(200);
+        refusedJson(send(user, "route53resolver", "Route53Resolver.UpdateFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + other + "\",\"Operation\":\"ADD\",\"Domains\":[\"a.example\"]}"),
+                "route53resolver:UpdateFirewallDomains");
+        refusedJson(send(user, "route53resolver", "Route53Resolver.ListFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + other + "\"}"), "route53resolver:ListFirewallDomains");
+    }
+
     /** A firewall domain list of the name, created as the admin and deleted after the test; its id. */
     private String domainList(String name) {
         String id = adminJson("route53resolver", "Route53Resolver.CreateFirewallDomainList")

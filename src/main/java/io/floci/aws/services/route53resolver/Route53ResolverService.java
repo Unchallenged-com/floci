@@ -13,6 +13,7 @@ import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.ec2.model.NetworkInterface;
 import io.floci.aws.services.ec2.model.Subnet;
 import io.floci.aws.services.ec2.model.Vpc;
+import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -32,11 +33,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Route 53 Resolver: DNS Firewall (managed + custom domain lists), resolver
@@ -114,6 +117,15 @@ public class Route53ResolverService {
             "AWSManagedDomainsBotnetCommandandControl",
             "AWSManagedDomainsMalwareDomainList");
 
+    /**
+     * A domain specification as the DNS Firewall API reference gives it: an optional leading {@code *}, then only
+     * letters, digits, hyphens and the periods between labels. Its 1 to 255 characters are checked apart.
+     */
+    private static final Pattern FIREWALL_DOMAIN = Pattern.compile("\\*?[A-Za-z0-9.-]*");
+
+    /** The {@code UpdateFirewallDomains} operations a custom domain list takes; {@code DENY} is AutoAllowlist's. */
+    private static final List<String> FIREWALL_DOMAIN_OPERATIONS = List.of("ADD", "REMOVE", "REPLACE");
+
     /** botocore {@code RuleTypeOption}. */
     private static final List<String> RULE_TYPES = List.of("FORWARD", "SYSTEM", "RECURSIVE", "DELEGATE");
 
@@ -124,6 +136,11 @@ public class Route53ResolverService {
     }
 
     private final StorageBackend<String, ObjectNode> domainListStore;
+    /**
+     * Each custom domain list's domains, keyed by list id, as {@code Domains}. Kept beside the list for the reason
+     * {@link #endpointIpRequestStore} is: the modeled {@code FirewallDomainList} shape carries only their count.
+     */
+    private final StorageBackend<String, ObjectNode> domainStore;
     private final StorageBackend<String, ObjectNode> endpointStore;
     private final StorageBackend<String, ObjectNode> ruleStore;
     private final StorageBackend<String, ObjectNode> ruleAssociationStore;
@@ -151,6 +168,8 @@ public class Route53ResolverService {
     @Inject
     public Route53ResolverService(StorageFactory storageFactory, ObjectMapper objectMapper, Ec2Service ec2Service) {
         this.domainListStore = storageFactory.create("route53resolver", "route53resolver-domain-lists.json",
+                new TypeReference<Map<String, ObjectNode>>() {});
+        this.domainStore = storageFactory.create("route53resolver", "route53resolver-domain-list-domains.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.endpointStore = storageFactory.create("route53resolver", "route53resolver-endpoints.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
@@ -194,6 +213,7 @@ public class Route53ResolverService {
                            StorageBackend<String, ObjectNode> tagStore,
                            ObjectMapper objectMapper, Ec2Service ec2Service) {
         this.domainListStore = domainListStore;
+        this.domainStore = new InMemoryStorage<>();
         this.endpointStore = endpointStore;
         this.ruleStore = ruleStore;
         this.ruleAssociationStore = ruleAssociationStore;
@@ -247,10 +267,115 @@ public class Route53ResolverService {
     public ObjectNode deleteFirewallDomainList(String id, String region) {
         ObjectNode list = require(domainListStore, id, "firewall domain list", region);
         domainListStore.delete(id);
+        domainStore.delete(id);
         tagStore.delete(text(list, "Arn"));
         ObjectNode result = list.deepCopy();
         result.put("Status", "DELETING");
         return result;
+    }
+
+    /**
+     * Applies {@code Operation} to a custom domain list's domains: {@code ADD} joins them to the list,
+     * {@code REMOVE} takes out those it holds, {@code REPLACE} leaves exactly them. Each is kept with the trailing
+     * period AWS lists domains with, and once whatever its case, DNS names being case-insensitive (RFC 4343). The
+     * list is updated at once, as the other writes here are, so the request is answered {@code UPDATING}, as AWS
+     * answers it, and the list reads {@code COMPLETE} after it. An AWS-managed list is not stored here, so it is not
+     * found, as {@code DeleteFirewallDomainList} answers it: AWS lets no one view or edit those lists' domains.
+     *
+     * @see <a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_UpdateFirewallDomains.html">UpdateFirewallDomains</a>
+     */
+    public synchronized ObjectNode updateFirewallDomains(JsonNode request, String region) {
+        String id = requireText(request, "FirewallDomainListId", VALIDATION);
+        String operation = requireText(request, "Operation", VALIDATION);
+        if (!FIREWALL_DOMAIN_OPERATIONS.contains(operation)) {
+            throw new AwsException(VALIDATION, "Operation must be one of ADD, REMOVE or REPLACE", 400);
+        }
+        JsonNode requested = request.get("Domains");
+        if (requested == null || !requested.isArray()) {
+            throw new AwsException(VALIDATION, "Domains is required", 400);
+        }
+        List<String> domains = new ArrayList<>();
+        for (JsonNode domain : requested) {
+            domains.add(firewallDomain(domain));
+        }
+        ObjectNode list = require(domainListStore, id, "firewall domain list", region);
+
+        Map<String, String> held = new TreeMap<>();
+        if (!"REPLACE".equals(operation)) {
+            for (String domain : domainsOf(id)) {
+                held.put(domain.toLowerCase(Locale.ROOT), domain);
+            }
+        }
+        for (String domain : domains) {
+            String key = domain.toLowerCase(Locale.ROOT);
+            if ("REMOVE".equals(operation)) {
+                held.remove(key);
+            } else {
+                held.putIfAbsent(key, domain);
+            }
+        }
+        ObjectNode stored = objectMapper.createObjectNode();
+        ArrayNode storedDomains = stored.putArray("Domains");
+        held.values().forEach(storedDomains::add);
+        domainStore.put(id, stored);
+        list.put("DomainCount", held.size());
+        list.put("ModificationTime", Instant.now().toString());
+        domainListStore.put(id, list);
+
+        ObjectNode result = objectMapper.createObjectNode();
+        result.put("Id", id);
+        result.put("Name", text(list, "Name"));
+        result.put("Status", "UPDATING");
+        result.put("StatusMessage", "Updating the Firewall Domain List");
+        return result;
+    }
+
+    /**
+     * A page of a custom domain list's domains, in name order: {@code MaxResults} of them, 100 when absent and at most
+     * 5000, and a {@code NextToken} when more remain. ListFirewallDomains models no
+     * {@code InvalidNextTokenException}, so a token it did not mint is {@code ValidationException}.
+     *
+     * @see <a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_ListFirewallDomains.html">ListFirewallDomains</a>
+     */
+    public ObjectNode listFirewallDomains(String id, JsonNode maxResults, String nextToken, String region) {
+        if (id == null || id.isBlank()) {
+            throw new AwsException(VALIDATION, "FirewallDomainListId is required", 400);
+        }
+        int pageSize = 100;
+        if (maxResults != null && !maxResults.isNull()) {
+            if (!maxResults.isIntegralNumber() || !JsonNodes.canConvertToInt(maxResults)
+                    || JsonNodes.intValue(maxResults) < 1 || JsonNodes.intValue(maxResults) > 5000) {
+                throw new AwsException(VALIDATION, "MaxResults must be an integer between 1 and 5000", 400);
+            }
+            pageSize = JsonNodes.intValue(maxResults);
+        }
+        require(domainListStore, id, "firewall domain list", region);
+        PaginatedResult<String> paged = Pagination.paginate(domainsOf(id),
+                domain -> domain.toLowerCase(Locale.ROOT), pageSize, nextToken, "firewall-domains:" + id,
+                token -> new AwsException(VALIDATION, "Invalid next token: " + token, 400));
+        ObjectNode result = objectMapper.createObjectNode();
+        ArrayNode page = result.putArray("Domains");
+        paged.items().forEach(page::add);
+        if (paged.nextToken() != null) {
+            result.put("NextToken", paged.nextToken());
+        }
+        return result;
+    }
+
+    private List<String> domainsOf(String listId) {
+        List<String> domains = new ArrayList<>();
+        domainStore.get(listId).ifPresent(stored -> stored.path("Domains")
+                .forEach(domain -> domains.add(JsonNodes.asText(domain))));
+        return domains;
+    }
+
+    /** {@code domain} as a domain specification, with the trailing period AWS lists it with. */
+    private static String firewallDomain(JsonNode domain) {
+        String value = domain == null || !domain.isString() ? null : JsonNodes.asText(domain);
+        if (value == null || value.isEmpty() || value.length() > 255 || !FIREWALL_DOMAIN.matcher(value).matches()) {
+            throw new AwsException(VALIDATION, "Invalid domain: " + domain, 400);
+        }
+        return value.endsWith(".") ? value : value + ".";
     }
 
     public List<ObjectNode> listCustomFirewallDomainLists(String region) {

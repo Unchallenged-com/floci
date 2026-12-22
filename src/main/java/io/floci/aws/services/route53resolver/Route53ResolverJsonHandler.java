@@ -44,6 +44,10 @@ public class Route53ResolverJsonHandler {
                         service.createFirewallDomainList(request, region, accountId));
                 case "DeleteFirewallDomainList" -> firewallDomainListResponse(
                         service.deleteFirewallDomainList(text(request, "FirewallDomainListId"), region));
+                case "UpdateFirewallDomains" -> Response.ok(service.updateFirewallDomains(request, region)).build();
+                case "ListFirewallDomains" -> Response.ok(service.listFirewallDomains(
+                        text(request, "FirewallDomainListId"), request.get("MaxResults"),
+                        text(request, "NextToken"), region)).build();
                 case "GetFirewallConfig" -> firewallConfigResponse(
                         service.getFirewallConfig(text(request, "ResourceId"), region, accountId));
 
