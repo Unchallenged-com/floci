@@ -188,7 +188,13 @@ not identical, and Floci adds no jitter. Throttle and request policies are not a
 
 When a notification runs out of retries and the subscription has a
 `RedrivePolicy` naming an SQS queue, Floci sends the notification body to that queue, as AWS does.
-Otherwise it is dropped with a warning in the log. The `SubscriptionConfirmation` is posted once.
+Otherwise it is dropped with a warning in the log.
+
+The `SubscriptionConfirmation` is retried the same way, by the policy of the subscription it confirms, as the
+SNS guide says retries apply "to all messages, including the subscription confirmation message". Each attempt
+carries the same `MessageId`, also in the `x-amz-sns-message-id` header, so an endpoint can tell a retry. A
+confirmation that runs out of retries is dropped with a warning; it is never sent to the dead-letter queue, and
+the subscription stays pending.
 
 SNS counts what happens to each notification in the topic's CloudWatch metrics, as AWS describes:
 

@@ -3072,11 +3072,11 @@ public class SnsService implements Resettable, ResourceProvider {
                     HttpDelivery delivery = new HttpDelivery(sub, request, httpDeliveryPolicy(sub, topicArn, region),
                             body, messageId, messageGroupId, messageDeduplicationId, sqsAttributes,
                             AwsArnUtils.parse(topicArn).accountId(), region, deliveryEpoch.get(), message,
-                            Instant.parse(notification.timestamp()));
+                            Instant.parse(notification.timestamp()), false);
                     // Posted off this thread: Publish fans out to every subscriber here, and a
                     // slow DNS answer for one endpoint must not hold up the others or the caller.
                     if (deliverable(sub.getEndpoint())) {
-                        postNotification(delivery, 0);
+                        postAttempt(delivery, 0);
                     }
                 }
                 case "application" -> {
@@ -3499,11 +3499,18 @@ public class SnsService implements Resettable, ResourceProvider {
                     .timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "text/plain; charset=UTF-8")
                     .header("x-amz-sns-message-type", "SubscriptionConfirmation")
+                    .header("x-amz-sns-message-id", messageId)
                     .header("x-amz-sns-topic-arn", topicArn)
                     .header("x-amz-sns-subscription-arn", "PendingConfirmation")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            postConfirmation(request, subscription, topicArn, region, messageId, sent);
+            HttpDelivery delivery = new HttpDelivery(subscription, request,
+                    httpDeliveryPolicy(subscription, topicArn, region), body, messageId, null, null,
+                    Collections.emptyMap(), AwsArnUtils.parse(topicArn).accountId(), region, deliveryEpoch.get(),
+                    null, sent, true);
+            if (deliverable(subscription.getEndpoint())) {
+                postAttempt(delivery, 0);
+            }
         } catch (Exception e) {
             LOG.warnv("Failed to send SubscriptionConfirmation to {0}: {1}", subscription.getEndpoint(), e.getMessage());
         }
@@ -3594,14 +3601,14 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     /**
-     * One notification on its way to an HTTP or HTTPS subscription, with what a retry, the DLQ and the delivery
-     * status logs need: the published message and when it was published.
+     * One notification or {@code SubscriptionConfirmation} on its way to an HTTP or HTTPS subscription, with what a
+     * retry, the DLQ and the delivery status logs need: the published message and when it was published or sent.
      */
     private record HttpDelivery(Subscription subscription, HttpRequest request, SnsHttpDeliveryPolicy policy,
                                 String body, String messageId, String messageGroupId,
                                 String messageDeduplicationId, Map<String, MessageAttributeValue> sqsAttributes,
                                 String accountId, String region, long epoch, String message,
-                                Instant published) { }
+                                Instant published, boolean confirmation) { }
 
     /** A retry waiting on the scheduler. Whichever of running and cancelling claims it first wins. */
     private final class PendingRetry implements Runnable {
@@ -3617,7 +3624,7 @@ public class SnsService implements Resettable, ResourceProvider {
         @Override
         public void run() {
             if (pendingRetries.remove(this) && current(delivery) && stillSubscribed(delivery)) {
-                postNotification(delivery, retriesDone);
+                postAttempt(delivery, retriesDone);
             }
         }
 
@@ -3670,13 +3677,15 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     /**
-     * Posts a notification and, as AWS does, retries a 5xx or 429 answer or a failure to reach the endpoint
-     * by the subscription's delivery policy. Any other answer, such as a 4xx or a 3xx, ends the delivery: it
-     * is not retried and, as on AWS, counts in the topic's {@code NumberOfNotificationsDelivered}. Every
-     * other attempt counts in {@code NumberOfNotificationsFailed}, and a notification SNS gives up on goes to
-     * the subscription's dead-letter queue when it has one.
+     * Posts a notification or a {@code SubscriptionConfirmation} and, as AWS does, retries a 5xx or 429 answer or
+     * a failure to reach the endpoint by the subscription's delivery policy; the SNS guide's retries apply "to all
+     * messages, including the subscription confirmation message". Any other answer, such as a 4xx or a 3xx, ends
+     * the delivery: it is not retried and, as on AWS, counts in the topic's {@code NumberOfNotificationsDelivered}.
+     * Every other attempt counts in {@code NumberOfNotificationsFailed}, and a notification SNS gives up on goes to
+     * the subscription's dead-letter queue when it has one. A confirmation's answered attempts are in the topic's
+     * delivery status logs, without the message digest and redrive policy a notification's record has.
      */
-    private void postNotification(HttpDelivery delivery, int retriesDone) {
+    private void postAttempt(HttpDelivery delivery, int retriesDone) {
         String endpoint = delivery.subscription().getEndpoint();
         httpClient.sendAsync(delivery.request(), HttpResponse.BodyHandlers.discarding())
                 .whenComplete((response, failure) -> {
@@ -3690,12 +3699,16 @@ public class SnsService implements Resettable, ResourceProvider {
                         }
                         if (failure == null && !retried(status)) {
                             metrics.delivered(delivery.subscription().getTopicArn());
-                            logHttpResult("Delivered SNS notification", endpoint, status);
+                            logHttpResult(delivery.confirmation() ? "Sent SubscriptionConfirmation"
+                                    : "Delivered SNS notification", endpoint, status);
                             return;
                         }
                         // For HTTP and HTTPS, AWS counts every failed attempt, retries included.
                         metrics.failed(delivery.subscription().getTopicArn());
                         String reason = failure == null ? "status " + status : failure.getMessage();
+                        if (failure != null && delivery.confirmation()) {
+                            LOG.warnv("Failed to reach SNS endpoint {0}: {1}", endpoint, failure.getMessage());
+                        }
                         if (retriesDone < delivery.policy().numRetries()) {
                             Duration delay = delivery.policy().delayBeforeRetry(retriesDone + 1);
                             scheduleRetry(delivery, retriesDone + 1, delay);
@@ -3705,6 +3718,10 @@ public class SnsService implements Resettable, ResourceProvider {
                         }
                         String what = (retriesDone + 1) + (retriesDone == 0 ? " attempt" : " attempts")
                                 + " (" + reason + ")";
+                        if (delivery.confirmation()) {
+                            LOG.warnv("SubscriptionConfirmation to {0} failed after {1}", endpoint, what);
+                            return;
+                        }
                         // A response arrives on a client thread, outside the publishing account's request.
                         boolean deadLettered = RequestScopes.callAs(delivery.accountId(), delivery.region(),
                                 () -> sendToSubscriptionDeadLetterQueue(delivery.subscription(), delivery.body(),
@@ -3723,42 +3740,10 @@ public class SnsService implements Resettable, ResourceProvider {
     /** Logs an answered HTTP or HTTPS attempt; a response arrives outside the publishing account's request. */
     private void logHttpDeliveryStatus(HttpDelivery delivery, DeliveryStatus status) {
         Subscription sub = delivery.subscription();
+        String redrivePolicy = delivery.confirmation() ? null : sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY);
         RequestScopes.runAs(delivery.accountId(), delivery.region(), () -> logDeliveryStatus(sub.getTopicArn(),
-                sub.getProtocol(), sub.getEndpoint(), sub.getAttributes().get(SUBSCRIPTION_REDRIVE_POLICY),
-                delivery.message(), delivery.messageId(), delivery.published(), status));
-    }
-
-    /**
-     * Screens the endpoint, then posts the {@code SubscriptionConfirmation}. Nothing here resolves a name, so
-     * nothing here blocks. Like a notification, the confirmation counts in the topic's
-     * {@code NumberOfNotificationsDelivered} or {@code NumberOfNotificationsFailed}, and an answered one is in the
-     * topic's delivery status logs, without the message digest and redrive policy a notification's record has.
-     */
-    private void postConfirmation(HttpRequest request, Subscription subscription, String topicArn, String region,
-                                  String messageId, Instant sent) {
-        String endpoint = subscription.getEndpoint();
-        if (!deliverable(endpoint)) {
-            return;
-        }
-        String accountId = AwsArnUtils.parse(topicArn).accountId();
-        httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                .whenComplete((response, failure) -> {
-                    if (failure == null) {
-                        RequestScopes.runAs(accountId, region, () -> logDeliveryStatus(topicArn,
-                                subscription.getProtocol(), endpoint, null, null, messageId, sent,
-                                DeliveryStatus.answered(response.statusCode(), 0)));
-                    }
-                    if (failure == null && !retried(response.statusCode())) {
-                        metrics.delivered(topicArn);
-                    } else {
-                        metrics.failed(topicArn);
-                    }
-                    if (failure == null) {
-                        logHttpResult("Sent SubscriptionConfirmation", endpoint, response.statusCode());
-                    } else {
-                        LOG.warnv("Failed to reach SNS endpoint {0}: {1}", endpoint, failure.getMessage());
-                    }
-                });
+                sub.getProtocol(), sub.getEndpoint(), redrivePolicy, delivery.message(), delivery.messageId(),
+                delivery.published(), status));
     }
 
     /** Whether SNS retries an HTTP or HTTPS delivery the endpoint answered with this status code. */

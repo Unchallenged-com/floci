@@ -61,6 +61,8 @@ class SnsHttpDeliveryRetryTest {
     private final BlockingQueue<String> delivered = new LinkedBlockingQueue<>();
     private final List<Duration> scheduledDelays = Collections.synchronizedList(new ArrayList<>());
     private final List<Runnable> heldRetries = Collections.synchronizedList(new ArrayList<>());
+    private final Deque<Integer> confirmationStatuses = new ConcurrentLinkedDeque<>();
+    private final BlockingQueue<Confirmation> confirmations = new LinkedBlockingQueue<>();
     private volatile boolean holdRetries;
     private volatile String subscriptionArn;
     private RegionResolver regionResolver;
@@ -82,6 +84,16 @@ class SnsHttpDeliveryRetryTest {
                 }
             }
             exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.createContext("/confirm", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if ("SubscriptionConfirmation".equals(exchange.getRequestHeaders().getFirst("x-amz-sns-message-type"))) {
+                confirmations.add(new Confirmation(exchange.getRequestHeaders().getFirst("x-amz-sns-message-id"),
+                        JacksonConfig.jsonMapper().readTree(body).path("MessageId").asString()));
+            }
+            Integer scripted = confirmationStatuses.pollFirst();
+            exchange.sendResponseHeaders(scripted != null ? scripted : 200, -1);
             exchange.close();
         });
         server.start();
@@ -172,7 +184,9 @@ class SnsHttpDeliveryRetryTest {
         snsService.publish(topicArn, null, "nobody home", null, REGION);
 
         assertTrue(awaitDeadLetter().getBody().contains("nobody home"));
-        assertEquals(2, scheduledDelays.size());
+        awaitScheduledDelays(4);
+        Thread.sleep(500);
+        assertEquals(4, scheduledDelays.size(), "2 retries of the confirmation, then 2 of the notification");
     }
 
     @Test
@@ -248,6 +262,84 @@ class SnsHttpDeliveryRetryTest {
         assertEquals(0, snsService.pendingRetryCount());
         runHeldRetries();
         assertEquals(1, attempts.get(), "a retry of a deleted topic's subscription must not post");
+    }
+
+    @Test
+    void aSubscriptionConfirmationIsRetriedByTheDeliveryPolicyUnderItsMessageId() throws Exception {
+        confirmationStatuses.addAll(List.of(503, 500));
+        String topicArn = snsService.createTopic("http-confirm-" + System.nanoTime(), Map.of(), Map.of(), REGION)
+                .getTopicArn();
+
+        snsService.subscribe(topicArn, "http", confirmUrl(), REGION, Map.of());
+
+        List<Confirmation> received = List.of(awaitConfirmation(), awaitConfirmation(), awaitConfirmation());
+        assertNull(confirmations.poll(500, TimeUnit.MILLISECONDS), "the third attempt was answered 200");
+        String messageId = received.get(0).bodyMessageId();
+        assertNotNull(messageId);
+        for (Confirmation confirmation : received) {
+            assertEquals(messageId, confirmation.bodyMessageId(), "a retry is the same message");
+            assertEquals(messageId, confirmation.headerMessageId(), "identified by x-amz-sns-message-id");
+        }
+        assertEquals(List.of(Duration.ofSeconds(20), Duration.ofSeconds(20)), scheduledDelays,
+                "the default policy retries 20 seconds apart");
+    }
+
+    @Test
+    void anUnansweredSubscriptionConfirmationIsRetriedByTheSubscriptionsPolicy() throws Exception {
+        String closedEndpoint = "http://127.0.0.1:" + FreePorts.loopbackIpv4Port() + "/confirm";
+        String topicArn = snsService.createTopic("http-confirm-" + System.nanoTime(), Map.of(), Map.of(), REGION)
+                .getTopicArn();
+
+        snsService.subscribe(topicArn, "http", closedEndpoint, REGION,
+                Map.of("DeliveryPolicy", "{\"healthyRetryPolicy\":{\"numRetries\":2,\"minDelayTarget\":7,"
+                        + "\"maxDelayTarget\":7}}"));
+
+        awaitScheduledDelays(2);
+        Thread.sleep(500);
+        assertEquals(List.of(Duration.ofSeconds(7), Duration.ofSeconds(7)), scheduledDelays,
+                "1 attempt plus the subscription policy's 2 retries");
+    }
+
+    @Test
+    void unsubscribeCancelsAPendingConfirmationRetry() throws Exception {
+        holdRetries = true;
+        confirmationStatuses.add(500);
+        String topicArn = snsService.createTopic("http-confirm-" + System.nanoTime(), Map.of(), Map.of(), REGION)
+                .getTopicArn();
+
+        Subscription pending = snsService.subscribe(topicArn, "http", confirmUrl(), REGION, Map.of());
+        awaitConfirmation();
+        awaitPendingRetries(1);
+        snsService.unsubscribe(pending.getSubscriptionArn(), REGION);
+
+        assertEquals(0, snsService.pendingRetryCount());
+        runHeldRetries();
+        assertNull(confirmations.poll(500, TimeUnit.MILLISECONDS),
+                "a deleted subscription's confirmation must not be posted again");
+    }
+
+    private record Confirmation(String headerMessageId, String bodyMessageId) { }
+
+    private Confirmation awaitConfirmation() throws InterruptedException {
+        Confirmation confirmation = confirmations.poll(10, TimeUnit.SECONDS);
+        if (confirmation == null) {
+            throw new AssertionError("no SubscriptionConfirmation arrived");
+        }
+        return confirmation;
+    }
+
+    private void awaitScheduledDelays(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (scheduledDelays.size() < expected) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("expected " + expected + " scheduled retries, found " + scheduledDelays);
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    private String confirmUrl() {
+        return "http://127.0.0.1:" + server.getAddress().getPort() + "/confirm";
     }
 
     private void awaitPendingRetries(int expected) throws InterruptedException {

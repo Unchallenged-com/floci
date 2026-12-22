@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * As on AWS, SNS retries only a {@code 5xx} or {@code 429} answer: any other answer, such as {@code 400} or
  * {@code 302}, ends the delivery, counts in the topic's {@code NumberOfNotificationsDelivered}, is not dead-lettered
  * and is logged as a {@code SUCCESS}; each retried answer is logged as a {@code FAILURE}. The
- * {@code SubscriptionConfirmation} is a delivery too, counted and logged the same way.
+ * {@code SubscriptionConfirmation} is a delivery too, retried, counted and logged the same way.
  *
  * <p>The endpoint at {@code /status/<code>} answers notifications with that status code and the confirmation with
  * {@code 200}; {@code /confirm503} answers the confirmation with {@code 503}.
@@ -235,6 +235,33 @@ class SnsHttpDeliveryOutcomeIntegrationTest {
         assertEquals("Service Unavailable", record.at("/delivery/providerResponse").asString());
         assertEquals(503, record.at("/delivery/statusCode").asInt());
         assertEquals("FAILURE", record.path("status").asString());
+    }
+
+    @Test
+    void eachAttemptOfARetriedConfirmationIsLoggedAndCounted() throws Exception {
+        String name = "http-status-confirm-retry-" + suffix();
+        String topicArn = loggedTopic(name);
+        int before = received("/confirm503");
+
+        subscribe(topicArn, "/confirm503", null, ONE_RETRY);
+
+        awaitReceived("/confirm503", before + 2);
+        List<JsonNode> confirmations = received.get("/confirm503").stream()
+                .filter(message -> topicArn.equals(message.path("TopicArn").asString()))
+                .toList();
+        assertEquals(2, confirmations.size(), "the first attempt and its one retry");
+        String messageId = confirmations.getFirst().path("MessageId").asString();
+        assertEquals(messageId, confirmations.getLast().path("MessageId").asString());
+        List<JsonNode> records = awaitRecords("sns/us-east-1/" + ACCOUNT + "/" + name + "/Failure", 2);
+        for (JsonNode record : records) {
+            assertEquals(messageId, record.at("/notification/messageId").asString());
+            assertEquals(503, record.at("/delivery/statusCode").asInt());
+            assertEquals("FAILURE", record.path("status").asString());
+        }
+        assertTrue(records.stream().anyMatch(record -> record.at("/delivery/attempts").isMissingNode()));
+        assertTrue(records.stream().anyMatch(record -> record.at("/delivery/attempts").asInt() == 1));
+        awaitCounts(name, 2);
+        assertEquals(2.0, sum("NumberOfNotificationsFailed", name), "every failed attempt counts");
     }
 
     private void assertEndsTheDelivery(int status) throws Exception {
