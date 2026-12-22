@@ -106,7 +106,7 @@ class OrganizationsCloseAccountIntegrationTest {
         organizations.request(MANAGEMENT_ACCOUNT, "CloseAccount", "{\"AccountId\":\"" + closed + "\"}")
                 .post("/").then().statusCode(400)
                 .body("__type", equalTo("AccountAlreadyClosedException"))
-                .body("message", equalTo("You attempted to close an account that is already closed."));
+                .body("Message", equalTo("You attempted to close an account that is already closed."));
     }
 
     @Test

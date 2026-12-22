@@ -99,7 +99,7 @@ class EmrTransientIntegrationTest {
                         + "\"HadoopJarStep\":{\"Jar\":\"command-runner.jar\"}}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(
+                .body("Message", equalTo(
                         "A job flow that is shutting down, terminated, or finished may not be modified."));
         emr("ListSteps", clusterRequest).then().statusCode(200).body("Steps", hasSize(0));
         emr("DescribeCluster", clusterRequest).then().statusCode(200)
@@ -125,7 +125,7 @@ class EmrTransientIntegrationTest {
                         + "\"HadoopJarStep\":{\"Jar\":\"command-runner.jar\"}}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(
+                .body("Message", equalTo(
                         "A job flow that is shutting down, terminated, or finished may not be modified."));
         emr("ListSteps", clusterRequest).then().statusCode(200).body("Steps", hasSize(1));
         emr("DescribeCluster", clusterRequest).then().statusCode(200)

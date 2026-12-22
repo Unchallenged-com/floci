@@ -308,7 +308,7 @@ class PaymentCryptographyIntegrationTest {
         call("ExportKey", "{\"ExportKeyIdentifier\":\"" + arn + "\",\"KeyMaterial\":{}}")
                 .then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", containsString("must specify exactly one variant"));
+                    .body("Message", containsString("must specify exactly one variant"));
     }
 
     /**
@@ -695,13 +695,13 @@ class PaymentCryptographyIntegrationTest {
         call("CreateKey", createReplicatedKeyBody("[\"cn-north-1\"]"))
                 .then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", containsString("cn-north-1"));
+                    .body("Message", containsString("cn-north-1"));
 
         call("EnableDefaultKeyReplicationRegions", """
                 {"ReplicationRegions":["us-gov-west-1"]}""")
                 .then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", containsString("us-gov-west-1"));
+                    .body("Message", containsString("us-gov-west-1"));
     }
 
     @Test
@@ -1239,7 +1239,7 @@ class PaymentCryptographyIntegrationTest {
         call("CreateAlias", "{\"AliasName\":\"alias/team/reserved\"}")
                 .then().statusCode(400)
                     .body("__type", containsString("ValidationException"))
-                    .body("message", containsString("You can't create an alias without a key."));
+                    .body("Message", containsString("You can't create an alias without a key."));
 
         // The name was not taken by the refused request.
         String arn = keyArn();

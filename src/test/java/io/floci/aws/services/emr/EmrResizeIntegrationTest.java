@@ -380,7 +380,7 @@ class EmrResizeIntegrationTest {
                 .then().statusCode(200).body("Instances", hasSize(500));
         emr("ListInstances", "{\"ClusterId\":\"" + id + "\",\"Marker\":\"next\"}").then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo("Invalid pagination token: next"));
+                .body("Message", equalTo("Invalid pagination token: next"));
 
         // A fleet's two capacities add up past an int, and its last page is as cheap as its first.
         String widest = emr("RunJobFlow", "{\"Name\":\"widest\",\"Instances\":{\"KeepJobFlowAliveWhenNoSteps\":true,"
@@ -407,7 +407,7 @@ class EmrResizeIntegrationTest {
                 + "\"InstanceFleets\":[{\"InstanceFleetType\":\"CORE\",\"TargetOnDemandCapacity\":1,"
                 + "\"InstanceTypeConfigs\":[{\"InstanceType\":\"m5.xlarge\"}]}]}}").then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("The RunJobFlow request can contain InstanceFleets parameters or"
+                .body("Message", equalTo("The RunJobFlow request can contain InstanceFleets parameters or"
                         + " InstanceGroups parameters, but not both."));
 
         String fleetsId = emr("RunJobFlow", "{\"Name\":\"fleets\",\"Instances\":{\"KeepJobFlowAliveWhenNoSteps\":true,"
@@ -417,7 +417,7 @@ class EmrResizeIntegrationTest {
         emr("AddInstanceGroups", "{\"JobFlowId\":\"" + fleetsId + "\",\"InstanceGroups\":[{\"InstanceRole\":\"TASK\","
                 + "\"InstanceType\":\"m5.xlarge\",\"InstanceCount\":1}]}").then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Cluster " + fleetsId + " uses instance fleets, and instance fleets and"
+                .body("Message", equalTo("Cluster " + fleetsId + " uses instance fleets, and instance fleets and"
                         + " instance groups cannot coexist in a cluster."));
         String groupsId = emr("RunJobFlow", "{\"Name\":\"groups\",\"Instances\":{\"KeepJobFlowAliveWhenNoSteps\":true,"
                 + "\"InstanceGroups\":[{\"InstanceRole\":\"MASTER\",\"InstanceType\":\"m5.xlarge\",\"InstanceCount\":1}]}}")
@@ -426,7 +426,7 @@ class EmrResizeIntegrationTest {
                 + "\"TargetSpotCapacity\":1,\"InstanceTypeConfigs\":[{\"InstanceType\":\"m5.xlarge\"}]}}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo("Cluster " + groupsId + " uses instance groups, and instance fleets and"
+                .body("Message", equalTo("Cluster " + groupsId + " uses instance groups, and instance fleets and"
                         + " instance groups cannot coexist in a cluster."));
         emr("ListInstanceFleets", "{\"ClusterId\":\"" + groupsId + "\"}").then().statusCode(200)
                 .body("InstanceFleets", hasSize(0));
@@ -513,7 +513,7 @@ class EmrResizeIntegrationTest {
         emr("ModifyInstanceGroups", "{\"InstanceGroups\":[{\"InstanceGroupId\":\"" + early + "\","
                 + "\"ReconfigurationType\":\"MERGE\"," + change + "}]}").then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", containsString("5.35.0 and 6.6.0"));
+                .body("Message", containsString("5.35.0 and 6.6.0"));
         emr("ModifyInstanceGroups", "{\"InstanceGroups\":[{\"InstanceGroupId\":\"" + current + "\","
                 + "\"ReconfigurationType\":\"REPLACE\"," + change + "}]}").then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
@@ -582,7 +582,7 @@ class EmrResizeIntegrationTest {
                         "VolumeSpecification": {"VolumeType": "gp3", "SizeInGB": 10}}]}}]}
                     """.formatted(id)).then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", equalTo("There is a limit of 25 volumes per instance."));
+                    .body("Message", equalTo("There is a limit of 25 volumes per instance."));
         } finally {
             emr("TerminateJobFlows", "{\"JobFlowIds\":[\"" + id + "\"]}").then().statusCode(200);
         }
@@ -605,14 +605,14 @@ class EmrResizeIntegrationTest {
                       "ShrinkPolicy": {"InstanceResizePolicy": {"InstancesToTerminate": ["i-99999999999999999"]}}}]}
                     """.formatted(id, coreId)).then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", equalTo("Instance i-99999999999999999 is not a running instance of instance "
+                    .body("Message", equalTo("Instance i-99999999999999999 is not a running instance of instance "
                             + "group " + coreId + "."));
             emr("ModifyInstanceGroups", """
                     {"ClusterId": "%s", "InstanceGroups": [{"InstanceGroupId": "%s", "InstanceCount": 3,
                       "ShrinkPolicy": {"InstanceResizePolicy": {"InstancesToProtect": ["%s", "%s", "%s", "%s"]}}}]}
                     """.formatted(id, coreId, ids.get(0), ids.get(1), ids.get(2), ids.get(3))).then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", equalTo("Instance group " + coreId + " cannot shrink to 3 instances without "
+                    .body("Message", equalTo("Instance group " + coreId + " cannot shrink to 3 instances without "
                             + "ending one its shrink policy protects."));
             assertEquals(ids, groupInstances(id, coreId).jsonPath().getList("Instances.Ec2InstanceId"));
 

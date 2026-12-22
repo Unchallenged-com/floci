@@ -414,7 +414,7 @@ class DynamoDbPartiQLIntegrationTest {
                 """.formatted(TABLE))
             .statusCode(400)
             .body("__type", equalTo("TransactionCanceledException"))
-            .body("message", equalTo("Transaction cancelled, please refer cancellation reasons for specific reasons [DuplicateItem]"))
+            .body("Message", equalTo("Transaction cancelled, please refer cancellation reasons for specific reasons [DuplicateItem]"))
             .body("CancellationReasons[0].Code", equalTo("DuplicateItem"))
             .body("CancellationReasons[0].Message", equalTo("Duplicate primary key exists in table"))
             .body("CancellationReasons[0].Item", nullValue());

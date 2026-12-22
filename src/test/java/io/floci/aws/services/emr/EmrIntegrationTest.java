@@ -356,7 +356,7 @@ class EmrIntegrationTest {
                     .put("SecurityConfiguration", notAnObject).toString())
                     .then().statusCode(400)
                     .body("__type", equalTo("InvalidRequestException"))
-                    .body("message", equalTo("SecurityConfiguration must be a JSON object."));
+                    .body("Message", equalTo("SecurityConfiguration must be a JSON object."));
         }
     }
 
@@ -367,7 +367,7 @@ class EmrIntegrationTest {
         emr("RunJobFlow", "{\"Name\":\"secured\",\"SecurityConfiguration\":\"floci-emr-missing\"," + instances + "}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Security configuration does not exist: floci-emr-missing"));
+                .body("Message", equalTo("Security configuration does not exist: floci-emr-missing"));
         emr("ListClusters", "{}")
                 .then().statusCode(200)
                 .body("Clusters.findAll { it.Name == 'secured' }", hasSize(0));
@@ -452,7 +452,7 @@ class EmrIntegrationTest {
                         + "\"HadoopJarStep\":{\"Jar\":\"command-runner.jar\"}}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Specified job flow ID does not exist."));
+                .body("Message", equalTo("Specified job flow ID does not exist."));
     }
 
     @Test
@@ -473,7 +473,7 @@ class EmrIntegrationTest {
                 "{\"JobFlowIds\":[\"" + unprotectedId + "\",\"" + protectedId + "\"]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(
+                .body("Message", equalTo(
                         "Could not shut down one or more job flows since they are termination protected."));
 
         emr("DescribeCluster", "{\"ClusterId\":\"" + unprotectedId + "\"}")
@@ -524,7 +524,7 @@ class EmrIntegrationTest {
         emr("ModifyCluster", "{\"ClusterId\":\"" + ended + "\",\"StepConcurrencyLevel\":5}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo(SHUT_DOWN))
+                .body("Message", equalTo(SHUT_DOWN))
                 .body("ErrorCode", equalTo("INVALID_JOB_SHUT_DOWN"));
         assertShutDown("SetTerminationProtection", "{" + both + ",\"TerminationProtected\":true}");
         assertShutDown("SetVisibleToAllUsers", "{" + both + ",\"VisibleToAllUsers\":false}");
@@ -550,13 +550,13 @@ class EmrIntegrationTest {
     private static void assertShutDown(String action, String body) {
         emr(action, body).then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(SHUT_DOWN));
+                .body("Message", equalTo(SHUT_DOWN));
     }
 
     private static void assertTagsRefused(String action, String body) {
         emr(action, body).then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo("Tags cannot be modified on terminated clusters."));
+                .body("Message", equalTo("Tags cannot be modified on terminated clusters."));
     }
 
     private static void assertMissing(String action, String body, String member) {
@@ -636,7 +636,7 @@ class EmrIntegrationTest {
                 + "\"MasterInstanceType\":\"m5.xlarge\",\"InstanceCount\":3}}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("SlaveInstanceType is required when InstanceCount is greater than 1."));
+                .body("Message", equalTo("SlaveInstanceType is required when InstanceCount is greater than 1."));
         emr("ListClusters", "{}")
                 .then().statusCode(200)
                 .body("Clusters.findAll { it.Name == 'no-core-type' }", hasSize(0));
@@ -723,7 +723,7 @@ class EmrIntegrationTest {
                       "InstanceFleets": [%s]}}
                     """.formatted(fleet)).then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message",
+                    .body("Message",
                             equalTo("Ec2SubnetIds and Placement.AvailabilityZones cannot be specified together."));
             emr("RunJobFlow", """
                     {"Name": "attributes-malformed", "Instances": {"KeepJobFlowAliveWhenNoSteps": true,
@@ -817,19 +817,19 @@ class EmrIntegrationTest {
                         + "{\"InstanceRole\": \"MASTER\", \"PlacementStrategy\": \"SPREAD\"}]"))
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Placement group supports single placement strategy for an instance role. "
+                .body("Message", equalTo("Placement group supports single placement strategy for an instance role. "
                         + "Found multiple strategy for the following instance role: MASTER"));
         emr("RunJobFlow", refused.formatted(", " + masterGroups, ", \"PlacementGroupConfigs\": ["
                         + "{\"InstanceRole\": \"CORE\", \"PlacementStrategy\": \"SPREAD\"}]"))
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message",
+                .body("Message",
                         equalTo("Placement groups are supported only for the MASTER instance role, not CORE."));
         emr("RunJobFlow", refused.formatted(", " + masterGroups, ", \"PlacementGroupConfigs\": ["
                         + "{\"InstanceRole\": \"MASTER\", \"PlacementStrategy\": \"PARTITION\"}]"))
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("The MASTER instance role supports only the SPREAD or NONE placement "
+                .body("Message", equalTo("The MASTER instance role supports only the SPREAD or NONE placement "
                         + "strategy, not PARTITION."));
         String primaryPlacement = ", \"PlacementGroupConfigs\": [{\"InstanceRole\": \"MASTER\"}]";
         String singleMaster = "Placement group support for master node is available only for multi-master cluster "
@@ -837,16 +837,16 @@ class EmrIntegrationTest {
         emr("RunJobFlow", refused.formatted("", primaryPlacement))
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(singleMaster));
+                .body("Message", equalTo(singleMaster));
         emr("RunJobFlow", refused.formatted(", " + masterGroups.replace("\"InstanceCount\": 3", "\"InstanceCount\": 4"),
                         primaryPlacement))
                 .then().statusCode(400)
-                .body("message", equalTo(singleMaster));
+                .body("Message", equalTo(singleMaster));
         emr("RunJobFlow", refused.formatted(", \"InstanceFleets\": [{\"InstanceFleetType\": \"MASTER\", "
                         + "\"TargetOnDemandCapacity\": 1, \"TargetSpotCapacity\": 2, "
                         + "\"InstanceTypeConfigs\": [{\"InstanceType\": \"m5.xlarge\"}]}]", primaryPlacement))
                 .then().statusCode(400)
-                .body("message", equalTo(singleMaster));
+                .body("Message", equalTo(singleMaster));
         emr("RunJobFlow", refused.formatted("", ", \"EbsRootVolumeIops\": \"fast\""))
                 .then().statusCode(400)
                 .body("__type", equalTo("SerializationException"));

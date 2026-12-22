@@ -60,13 +60,13 @@ class SsmSecretsManagerReferenceIamEnforcementIntegrationTest {
         ssm(caller, "GetParameter", "{\"Name\": \"" + PREFIX + secret + "\", \"WithDecryption\": true}")
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo(DEPENDENCY_FAILED));
+            .body("Message", equalTo(DEPENDENCY_FAILED));
         ssm(caller, "GetParameter", "{\"Name\": \"" + PREFIX + secret + "-missing\", \"WithDecryption\": true}")
             .statusCode(400)
-            .body("message", equalTo(DEPENDENCY_FAILED));
+            .body("Message", equalTo(DEPENDENCY_FAILED));
         ssm(caller, "GetParameter", "{\"Name\": \"" + PREFIX + secret + "\"}")
             .statusCode(400)
-            .body("message", equalTo("WithDecryption flag must be True for retrieving a Secret Manager secret."));
+            .body("Message", equalTo("WithDecryption flag must be True for retrieving a Secret Manager secret."));
     }
 
     @Test
@@ -76,7 +76,7 @@ class SsmSecretsManagerReferenceIamEnforcementIntegrationTest {
         ssm(caller, "GetParameter", "{\"Name\": \"" + PREFIX + "app:a:b\", \"WithDecryption\": true}")
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo("Invalid parameter name. Please use correct syntax "
+            .body("Message", equalTo("Invalid parameter name. Please use correct syntax "
                     + "for referencing a version/label  <name>:<version/label>"));
     }
 
@@ -89,7 +89,7 @@ class SsmSecretsManagerReferenceIamEnforcementIntegrationTest {
                 + "\"WithDecryption\": true}")
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo(DEPENDENCY_FAILED));
+            .body("Message", equalTo(DEPENDENCY_FAILED));
     }
 
     @Test
@@ -141,7 +141,7 @@ class SsmSecretsManagerReferenceIamEnforcementIntegrationTest {
                         equalTo("query-secret-value"));
         queryReference(denied, action, region, blankHeader, body).statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(DEPENDENCY_FAILED));
+                .body("Message", equalTo(DEPENDENCY_FAILED));
     }
 
     private static ValidatableResponse queryReference(String caller, String action, String region,

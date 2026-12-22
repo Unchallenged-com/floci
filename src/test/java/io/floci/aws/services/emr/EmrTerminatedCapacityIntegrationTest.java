@@ -104,7 +104,7 @@ class EmrTerminatedCapacityIntegrationTest {
                 + "{\"InstanceRole\":\"TASK\",\"InstanceType\":\"m5.xlarge\",\"InstanceCount\":1}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(SHUT_DOWN));
+                .body("Message", equalTo(SHUT_DOWN));
         assertTerminatedGroup(id);
     }
 
@@ -127,7 +127,7 @@ class EmrTerminatedCapacityIntegrationTest {
                 + "\"InstanceTypeConfigs\":[{\"InstanceType\":\"m5.xlarge\"}]}}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo(SHUT_DOWN))
+                .body("Message", equalTo(SHUT_DOWN))
                 .body("ErrorCode", equalTo("INVALID_JOB_SHUT_DOWN"));
         assertTerminatedFleet(id);
     }
@@ -148,7 +148,7 @@ class EmrTerminatedCapacityIntegrationTest {
                 + "{\"InstanceGroupId\":\"" + terminatedGroup + "\",\"InstanceCount\":4}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(GROUP_REFUSAL));
+                .body("Message", equalTo(GROUP_REFUSAL));
         emr("ListInstanceGroups", clusterRequest(activeId)).then().statusCode(200)
                 .body("InstanceGroups.find { it.Id == '" + activeGroup + "' }.RunningInstanceCount", equalTo(2));
         assertTerminatedGroup(terminatedId);
@@ -203,7 +203,7 @@ class EmrTerminatedCapacityIntegrationTest {
                 + coreGroupId(id) + "\",\"InstanceCount\":4}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(GROUP_REFUSAL));
+                .body("Message", equalTo(GROUP_REFUSAL));
         assertTerminatedGroup(id);
     }
 
@@ -214,7 +214,7 @@ class EmrTerminatedCapacityIntegrationTest {
                 + "\"InstanceFleetId\":\"" + fleetId + "\",\"TargetOnDemandCapacity\":4}}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo(SHUT_DOWN))
+                .body("Message", equalTo(SHUT_DOWN))
                 .body("ErrorCode", equalTo("INVALID_JOB_SHUT_DOWN"));
         assertTerminatedFleet(id);
     }

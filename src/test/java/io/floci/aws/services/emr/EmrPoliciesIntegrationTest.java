@@ -117,7 +117,7 @@ class EmrPoliciesIntegrationTest {
                 .body("message", containsString("'managedScalingPolicy.utilizationPerformanceIndex'"));
         emr("PutManagedScalingPolicy", indexed.formatted("30")).then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", containsString("1, 25, 50, 75, 100"));
+                .body("Message", containsString("1, 25, 50, 75, 100"));
         emr("GetManagedScalingPolicy", cluster() + "}").then().statusCode(200)
                 .body("$", anEmptyMap());
     }
@@ -131,20 +131,20 @@ class EmrPoliciesIntegrationTest {
                 .body("AutoTerminationPolicy.IdleTimeout", equalTo(120));
         emr("PutAutoTerminationPolicy", cluster() + ",\"AutoTerminationPolicy\":{\"IdleTimeout\":59}}")
                 .then().statusCode(400).body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
+                .body("Message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
         emr("PutAutoTerminationPolicy", cluster() + ",\"AutoTerminationPolicy\":{\"IdleTimeout\":604801}}")
                 .then().statusCode(400).body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
+                .body("Message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
         emr("PutAutoTerminationPolicy", cluster() + ",\"AutoTerminationPolicy\":{\"IdleTimeout\":60.5}}")
                 .then().statusCode(400).body("__type", equalTo("SerializationException"))
                 .body("message", equalTo("IdleTimeout must be an integer"));
         emr("RunJobFlow", "{\"Name\":\"too-short\",\"AutoTerminationPolicy\":{\"IdleTimeout\":59},"
                 + "\"Instances\":{\"KeepJobFlowAliveWhenNoSteps\":true}}")
                 .then().statusCode(400).body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
+                .body("Message", equalTo(IDLE_TIMEOUT_OUT_OF_RANGE));
         emr("GetAutoTerminationPolicy", "{\"ClusterId\":\"j-ZZZZZZZZZZZZZ\"}")
                 .then().statusCode(400).body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Cluster id 'j-ZZZZZZZZZZZZZ' is not valid."));
+                .body("Message", equalTo("Cluster id 'j-ZZZZZZZZZZZZZ' is not valid."));
         emr("RemoveAutoTerminationPolicy", cluster() + "}").then().statusCode(200);
         emr("GetAutoTerminationPolicy", cluster() + "}").then().statusCode(200)
                 .body("$", anEmptyMap());
@@ -250,7 +250,7 @@ class EmrPoliciesIntegrationTest {
                     + "\"InstanceGroupId\":\"" + core + "\",\"AutoScalingPolicy\":" + AUTO_SCALING + "}")
                     .then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", equalTo("Auto Scaling Role should be specified for the cluster"));
+                    .body("Message", equalTo("Auto Scaling Role should be specified for the cluster"));
             emr("ListInstanceGroups", "{\"ClusterId\":\"" + noRole + "\"}").then().statusCode(200)
                     .body("InstanceGroups.find { it.Id == '" + core + "' }.AutoScalingPolicy", nullValue());
             // Created with a policy, even on its primary group, the role is what is refused first.
@@ -259,7 +259,7 @@ class EmrPoliciesIntegrationTest {
                     + "\"AutoScalingPolicy\":" + AUTO_SCALING + "}]}}")
                     .then().statusCode(400)
                     .body("__type", equalTo("ValidationException"))
-                    .body("message", equalTo("Auto Scaling Role should be specified for the cluster"));
+                    .body("Message", equalTo("Auto Scaling Role should be specified for the cluster"));
         } finally {
             emr("TerminateJobFlows", "{\"JobFlowIds\":[\"" + noRole + "\"]}").then().statusCode(200);
         }
@@ -268,7 +268,7 @@ class EmrPoliciesIntegrationTest {
     private static void assertShutDown(String action, String body) {
         emr(action, body).then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(
+                .body("Message", equalTo(
                         "A job flow that is shutting down, terminated, or finished may not be modified."));
     }
 }

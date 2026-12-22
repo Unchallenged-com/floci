@@ -45,7 +45,7 @@ class EmrClusterRegionIntegrationTest {
                         + "\"HadoopJarStep\":{\"Jar\":\"command-runner.jar\",\"Args\":[\"echo\"]}}]}")
             .then().statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo("Specified job flow ID does not exist."));
+            .body("Message", equalTo("Specified job flow ID does not exist."));
         emr(OTHER, "ListClusters", "{}")
             .then().statusCode(200)
             .body("Clusters.Id", not(hasItem(clusterId)));
@@ -74,7 +74,7 @@ class EmrClusterRegionIntegrationTest {
                 .body("SecurityConfigurations.Name", not(hasItem(name)));
             emr(OTHER, "DescribeSecurityConfiguration", byName).then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", equalTo("Security configuration does not exist: " + name));
+                .body("Message", equalTo("Security configuration does not exist: " + name));
             emr(OTHER, "DeleteSecurityConfiguration", byName).then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"));
             emr(OTHER, "RunJobFlow", "{\"Name\":\"secured\",\"ReleaseLabel\":\"emr-7.5.0\",\"SecurityConfiguration\":\""

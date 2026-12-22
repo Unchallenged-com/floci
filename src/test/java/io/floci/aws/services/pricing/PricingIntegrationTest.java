@@ -572,7 +572,7 @@ class PricingIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidNextTokenException"))
-            .body("message", equalTo("NextToken is invalid. "));
+            .body("Message", equalTo("NextToken is invalid. "));
     }
 
     /** The Filters list and each filter's members are held to the shapes botocore models. */

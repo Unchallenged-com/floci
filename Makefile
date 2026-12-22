@@ -164,6 +164,9 @@
 # tools/aws/regen_iot_policy_variables.py (make iot-policy-variables-sync).
 # src/main/resources/aws/sts-cloudtrail-shapes.json, how a CloudTrail record names and types an STS
 # call's members, is generated from botocore's STS model by tools/aws/regen_sts_cloudtrail_shapes.py.
+# src/main/resources/aws/json-error-message-members.json, the awsJson errors whose message member is
+# `Message` rather than `message`, is generated from botocore's models by
+# tools/aws/regen_json_error_message_members.py.
 
 PYTHON ?= python3
 
@@ -511,6 +514,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_iam_cloudtrail_shapes.py
 	$(PYTHON) tools/aws/regen_network_firewall_shapes.py
 	$(PYTHON) tools/aws/regen_sts_cloudtrail_shapes.py
+	$(PYTHON) tools/aws/regen_json_error_message_members.py
 
 aws-data-check: aws-data-check-botocore ## CI gate: the vendored AWS data must match a fresh generation
 	@$(PYTHON) tools/aws/regen_partitions.py --check || { \
@@ -847,6 +851,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 	@$(PYTHON) tools/aws/regen_sts_cloudtrail_shapes.py --check || { \
 		echo ""; \
 		echo "error: src/main/resources/aws/sts-cloudtrail-shapes.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
+	@$(PYTHON) tools/aws/regen_json_error_message_members.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/json-error-message-members.json is out of date."; \
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}

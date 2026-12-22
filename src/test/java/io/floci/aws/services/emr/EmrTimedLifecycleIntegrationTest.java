@@ -62,7 +62,7 @@ class EmrTimedLifecycleIntegrationTest {
                 + "\"HadoopJarStep\":{\"Jar\":\"command-runner.jar\"}}]}")
                 .then().statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(
+                .body("Message", equalTo(
                         "A job flow that is shutting down, terminated, or finished may not be modified."));
     }
 

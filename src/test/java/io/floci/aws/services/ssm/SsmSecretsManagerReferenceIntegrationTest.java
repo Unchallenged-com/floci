@@ -79,15 +79,15 @@ class SsmSecretsManagerReferenceIntegrationTest {
 
         getParameter(PREFIX + name, false).statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo(NEEDS_DECRYPTION));
+            .body("Message", equalTo(NEEDS_DECRYPTION));
         given()
             .header("X-Amz-Target", "AmazonSSM.GetParameter")
             .contentType(JSON)
             .body("{\"Name\": \"" + PREFIX + name + "\"}")
         .when().post("/").then().statusCode(400)
-            .body("message", equalTo(NEEDS_DECRYPTION));
+            .body("Message", equalTo(NEEDS_DECRYPTION));
         getParameter(PREFIX + unique("ref-absent"), false).statusCode(400)
-            .body("message", equalTo(NEEDS_DECRYPTION));
+            .body("Message", equalTo(NEEDS_DECRYPTION));
     }
 
     @Test
@@ -137,7 +137,7 @@ class SsmSecretsManagerReferenceIntegrationTest {
                 "arn:aws:secretsmanager:us-east-1:000000000000:secret:" + name}) {
             getParameter(PREFIX + reference, false).statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo(BAD_SELECTOR));
+                .body("Message", equalTo(BAD_SELECTOR));
         }
     }
 
@@ -153,7 +153,7 @@ class SsmSecretsManagerReferenceIntegrationTest {
 
         getParameter(PREFIX + name, true).statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo("Invalid Request to Secrets Manager"));
+            .body("Message", equalTo("Invalid Request to Secrets Manager"));
     }
 
     @Test

@@ -1625,7 +1625,7 @@ class SsmIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", containsString("can't be prefixed with \"aws\" or \"ssm\""));
+            .body("Message", containsString("can't be prefixed with \"aws\" or \"ssm\""));
 
         // Only the aws and ssm path segments are reserved, so a CloudFormation-generated name
         // for a stack called ssm-auto-stack still writes.
@@ -2136,7 +2136,7 @@ class SsmIntegrationTest {
             .then()
                 .statusCode(400)
                 .body("__type", equalTo("ValidationException"))
-                .body("message", equalTo("Parameter name: can't be prefixed with \"aws\" or \"ssm\" "
+                .body("Message", equalTo("Parameter name: can't be prefixed with \"aws\" or \"ssm\" "
                         + "(case-insensitive). If formed as a path, it can consist of sub-paths divided by slash "
                         + "symbol; each sub-path can be formed as a mix of letters, numbers and the following 3 "
                         + "symbols .-_"));
@@ -2610,7 +2610,7 @@ class SsmIntegrationTest {
                 """)
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", equalTo("Parameter ARN is not supported for this operation."));
+            .body("Message", equalTo("Parameter ARN is not supported for this operation."));
         unlabel("""
                 { "Name": "/unlabel/errors", "ParameterVersion": 5, "Labels": ["prod"] }
                 """)

@@ -194,6 +194,7 @@ public class AwsJsonController {
             LOG.error("Error processing " + serviceKey + " JSON request", e);
             response = JsonErrorResponseUtils.createErrorResponse(e);
         }
+        response = JsonErrorMessageMembers.apply(targetMatch.prefix(), response, objectMapper);
 
         // Real AWS DynamoDB attaches X-Amz-Crc32 to every response. The Go SDK DynamoDB
         // client verifies this header on body Close() and logs "failed to close HTTP
