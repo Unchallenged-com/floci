@@ -158,6 +158,7 @@ class IotServiceTest {
                 lambda,
                 firehose,
                 logs,
+                mock(IotRuleActionRole.class),
                 inlineMock(FlociCertificateAuthority.class),
                 new IamPolicyEvaluator(mapper), null);
     }
