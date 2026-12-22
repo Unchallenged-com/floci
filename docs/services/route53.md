@@ -43,6 +43,7 @@ Route53 emulation supporting hosted zones, reusable delegation sets, resource re
 ## Behavior
 
 - All changes return status `INSYNC` immediately (no async propagation simulation).
+- A request on a path under `/2013-04-01/` that no operation above takes, an operation Floci does not serve included, gets `404` with the body `<UnknownOperationException/>` and no `Content-Type`, signed or not, as Route 53 answers it. A path an operation takes, sent with another method, gets `405`.
 - Every new hosted zone automatically gets SOA and NS records at the zone apex. These records cannot be deleted.
 - `DeleteHostedZone` fails with `HostedZoneNotEmpty` if the zone contains records other than the apex SOA and NS.
 - `ChangeResourceRecordSets` validates all changes atomically before applying any.

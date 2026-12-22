@@ -14,15 +14,18 @@ import io.floci.aws.services.route53.model.HostedZone;
 import io.floci.aws.services.route53.model.ResourceRecord;
 import io.floci.aws.services.route53.model.ResourceRecordSet;
 import io.floci.aws.services.route53.model.VpcAssociation;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
@@ -33,18 +36,28 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Path("/2013-04-01")
 public class Route53Controller {
 
     private static final String NS = AwsNamespaces.ROUTE53;
     private static final String XML = "application/xml";
+    private static final String UNKNOWN_OPERATION = "<?xml version=\"1.0\"?>\n<UnknownOperationException/>\n";
+    private static final String ANY_PATH = "/{path: .*}";
+    /** The paths the operations' routes take, each path parameter one segment, with or without a trailing slash. */
+    private static final List<Pattern> OPERATION_PATHS = Arrays.stream(Route53Controller.class.getDeclaredMethods())
+            .map(method -> method.getAnnotation(Path.class))
+            .filter(path -> path != null && !ANY_PATH.equals(path.value()))
+            .map(path -> Pattern.compile(path.value().replaceAll("\\{[^}]+}", "[^/]+") + "/?"))
+            .toList();
 
     private static final Set<String> CHANGE_ACTIONS = Set.of("CREATE", "DELETE", "UPSERT");
     /** Where a change batch's elements sit below the request's root, as Route 53's schema nests them. */
@@ -814,6 +827,47 @@ public class Route53Controller {
                 .end("GetHostedZoneLimitResponse")
                 .build();
         return Response.ok(xml, XML).build();
+    }
+
+    // A path under the API's version that is no Route 53 operation. JAX-RS takes these routes only when no operation's
+    // route takes the path with the request's method. Route 53 answers such a request before it reads its credentials,
+    // signed or not.
+
+    @GET
+    @Path(ANY_PATH)
+    public Response unknownOperationGet(@PathParam("path") String path, @Context RoutingContext routing) {
+        return unknownOperation(path, routing);
+    }
+
+    @POST
+    @Path(ANY_PATH)
+    public Response unknownOperationPost(@PathParam("path") String path, @Context RoutingContext routing) {
+        return unknownOperation(path, routing);
+    }
+
+    @PUT
+    @Path(ANY_PATH)
+    public Response unknownOperationPut(@PathParam("path") String path, @Context RoutingContext routing) {
+        return unknownOperation(path, routing);
+    }
+
+    @DELETE
+    @Path(ANY_PATH)
+    public Response unknownOperationDelete(@PathParam("path") String path, @Context RoutingContext routing) {
+        return unknownOperation(path, routing);
+    }
+
+    /**
+     * Route 53's answer to a path that is no operation: 404 and {@code <UnknownOperationException/>}, with no
+     * {@code Content-Type}. A path an operation's route takes with another method keeps the 405 JAX-RS gives it.
+     */
+    private static Response unknownOperation(String path, RoutingContext routing) {
+        if (OPERATION_PATHS.stream().anyMatch(operationPath -> operationPath.matcher("/" + path).matches())) {
+            return Response.status(Response.Status.METHOD_NOT_ALLOWED).build();
+        }
+        // JAX-RS gives an entity a media type; Route 53 sends this one with none.
+        routing.addHeadersEndHandler(ignored -> routing.response().headers().remove(HttpHeaders.CONTENT_TYPE));
+        return Response.status(Response.Status.NOT_FOUND).entity(UNKNOWN_OPERATION).build();
     }
 
     // ── XML builders ──────────────────────────────────────────────────────────

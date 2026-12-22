@@ -425,6 +425,12 @@ services:
       ListVpcAssociationAuthorizations: ListVPCAssociationAuthorizations
       ListHostedZonesByVpc: ListHostedZonesByVPC
       GetDnssec: GetDNSSEC
+    # The routes of a path that is no operation, answered UnknownOperationException.
+    exclude_actions:
+      - UnknownOperationGet
+      - UnknownOperationPost
+      - UnknownOperationPut
+      - UnknownOperationDelete
   - service: route53resolver
     doc: docs/services/route53resolver.md
     sources:
