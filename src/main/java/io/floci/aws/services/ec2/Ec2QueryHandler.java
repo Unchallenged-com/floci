@@ -4416,7 +4416,7 @@ public class Ec2QueryHandler {
         boolean noName = keyName == null || keyName.isBlank();
         boolean noId = keyPairId == null || keyPairId.isBlank();
         if (noName && noId) {
-            throw new AwsException("MissingParameter", "The request must contain the parameter KeyName", 400);
+            throw new AwsException("MissingParameter", "KeyName or KeyPairId must be provided", 400);
         }
         checkDryRun(p);
         KeyPair deleted = service.deleteKeyPair(region, keyName, keyPairId);

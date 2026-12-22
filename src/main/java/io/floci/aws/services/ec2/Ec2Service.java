@@ -290,6 +290,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private static final long DEFAULT_AMAZON_SIDE_ASN = 64512L;
     private static final Pattern DEVICE_NAME_PATTERN = Pattern.compile("^(/dev/)?[a-zA-Z0-9/_-]+$");
     private static final Pattern TRANSIT_GATEWAY_ID_PATTERN = Pattern.compile("^tgw-[0-9a-f]{8}([0-9a-f]{9})?$");
+    private static final Pattern KEY_PAIR_ID = Pattern.compile("^key-[0-9a-f]{8}([0-9a-f]{9})?$");
     private static final Pattern TRANSIT_GATEWAY_ROUTE_TABLE_ID_PATTERN =
             Pattern.compile("^tgw-rtb-[0-9a-f]{8}([0-9a-f]{9})?$");
     private static final Pattern TRANSIT_GATEWAY_ATTACHMENT_ID_PATTERN =
@@ -394,6 +395,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     private final StorageBackend<String, VpcEndpoint> vpcEndpoints;
     private final StorageBackend<String, NatGateway> natGateways;
     private final StorageBackend<String, InstanceConnectEndpoint> instanceConnectEndpoints;
+    private final StorageBackend<String, String> deletedKeyPairIds;
     private final StorageBackend<String, SpotInstanceRequest> spotInstanceRequests;
     private final StorageBackend<String, NetworkAcl> networkAcls;
     private final StorageBackend<String, ManagedPrefixList> managedPrefixLists;
@@ -1067,7 +1069,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 storageFactory.create("ec2", "ec2-dhcp-options.json",
                         new TypeReference<Map<String, DhcpOptions>>() {}),
                 storageFactory.create("ec2", "ec2-instance-connect-endpoints.json",
-                        new TypeReference<Map<String, InstanceConnectEndpoint>>() {}), ramService);
+                        new TypeReference<Map<String, InstanceConnectEndpoint>>() {}),
+                storageFactory.create("ec2", "ec2-deleted-key-pair-ids.json",
+                        new TypeReference<Map<String, String>>() {}), ramService);
     }
 
     // Package-private for hermetic tests (pass in-memory or temp-dir-backed StorageBackends directly).
@@ -1412,7 +1416,7 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                 transitGatewayRoutes, vpcPeeringConnections, networkInterfaces, capacityReservations,
                 volumeModifications, requestContextInstance, iamService, volumeBlockDeviceManager, hosts,
                 transitGatewayPeeringAttachments, egressOnlyInternetGateways, dhcpOptions,
-                instanceConnectEndpoints, null);
+                instanceConnectEndpoints, new InMemoryStorage<>(), null);
     }
 
     Ec2Service(EmulatorConfig config, Ec2ContainerManager containerManager,
@@ -1455,8 +1459,10 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
                StorageBackend<String, EgressOnlyInternetGateway> egressOnlyInternetGateways,
                StorageBackend<String, DhcpOptions> dhcpOptions,
                StorageBackend<String, InstanceConnectEndpoint> instanceConnectEndpoints,
+               StorageBackend<String, String> deletedKeyPairIds,
                RamService ramService) {
         this.instanceConnectEndpoints = instanceConnectEndpoints;
+        this.deletedKeyPairIds = deletedKeyPairIds;
         this.ramService = ramService;
         this.hosts = hosts;
         this.egressOnlyInternetGateways = egressOnlyInternetGateways;
@@ -12219,8 +12225,9 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
 
     /**
      * Deletes by id when one is given, otherwise by name, and returns the deleted key pair so
-     * the response can carry its id. Null when nothing matched: AWS answers a delete of an
-     * unknown key pair with plain success.
+     * the response can carry its id. Null when nothing matched a name, or an id whose key pair is
+     * already deleted: AWS answers both with plain success. An id no key pair has had is refused with
+     * {@code InvalidParameterValue}, as EC2 refuses it, so each deleted id is remembered.
      */
     public KeyPair deleteKeyPair(String region, String keyName, String keyPairId) {
         ensureDefaultResources(region);
@@ -12237,7 +12244,14 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
             String storeKey = key(region, match.getKeyPairId());
             synchronized (lockFor(storeKey)) {
                 keyPairs.delete(storeKey);
+                deletedKeyPairIds.put(storeKey, match.getKeyPairId());
             }
+        }
+        if (matches.isEmpty() && byId && deletedKeyPairIds.get(key(region, keyPairId)).isEmpty()) {
+            if (!KEY_PAIR_ID.matcher(keyPairId).matches()) {
+                throw new AwsException("InvalidParameterValue", "Value for parameter keyPairId is invalid.", 400);
+            }
+            throw new AwsException("InvalidParameterValue", "Invalid value '" + keyPairId + "' for keyPairId.", 400);
         }
         return matches.isEmpty() ? null : matches.getFirst();
     }
