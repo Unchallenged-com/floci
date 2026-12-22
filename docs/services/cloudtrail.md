@@ -381,8 +381,11 @@ not recorded here.
   `"threshold": 80.0`), read from a Query form or a JSON body alike.
 - `responseElements` is the answer in the same form; `null` for a read-only call (`DescribeAlarms`), a call that answers
   nothing (`PutMetricAlarm`, `DeleteAlarms`, `SetAlarmState`) and a failed one.
-- A failed call keeps its members, under the code it answered (`ResourceNotFound`); a call IAM enforcement refuses is
-  recorded as `AccessDenied` with `"requestParameters": null`.
+- A failed call keeps its members, under the name of the error shape its operation declares for the code it answered,
+  as an IAM call's is, over the Query protocol, JSON or CBOR alike: `MissingParameter` as
+  `MissingRequiredParameterException`, and `ResourceNotFound` as `DashboardNotFoundError` for `GetDashboard` but as
+  `ResourceNotFound` for `SetAlarmState`, the two shapes that answer it. A call IAM enforcement refuses is recorded as
+  `AccessDenied` with `"requestParameters": null`.
 - No record carries `resources`, as `DescribeAlarms` (2025, 2026) and `DeleteAlarms` (2024) records show none. A
   `ListDashboards` AWS Resource Explorer makes names `AWS::CloudWatch::Metric`; such calls are not emulated.
 

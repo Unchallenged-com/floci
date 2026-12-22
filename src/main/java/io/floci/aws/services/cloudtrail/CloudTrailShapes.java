@@ -31,7 +31,8 @@ import java.util.regex.Pattern;
  * model of the service, through the shape walk every vendored shape file shares: every operation's
  * input shape ({@code operations}), its output shape and the element its result is wrapped in
  * ({@code results}), every shape they reach with its type and whether the model marks it
- * {@code sensitive}, and the code each modeled error answers with ({@code errors}). A
+ * {@code sensitive}, the code each modeled error answers with ({@code errors}), and for a code two error shapes
+ * answer, the shape each operation declares for it ({@code operationErrors}). A
  * member is named with a lower first letter ({@code userName}, {@code tags: [{"key", "value"}]}),
  * a number, a boolean or a timestamp is written as one because its shape says so, and a sensitive
  * member is left out. A Query request ({@code IAM}) is read from its form parameters and its XML
@@ -71,12 +72,14 @@ public final class CloudTrailShapes {
     private final JsonNode results;
     private final JsonNode shapes;
     private final JsonNode errors;
+    private final JsonNode operationErrors;
 
     private CloudTrailShapes(String resourceName, JsonNode model) {
         this.operations = model.path("operations");
         this.results = model.path("results");
         this.shapes = model.path("shapes");
         this.errors = model.path("errors");
+        this.operationErrors = model.path("operationErrors");
         if (!operations.isObject() || operations.isEmpty() || !results.isObject() || results.isEmpty()
                 || !shapes.isObject() || shapes.isEmpty()) {
             throw new IllegalStateException(resourceName + " carries no operations, no results or no shapes");
@@ -207,6 +210,16 @@ public final class CloudTrailShapes {
     /** The name of the error shape that answers {@code code}; a code the service does not model is kept. */
     public String recordedErrorCode(String code) {
         return code == null ? null : JsonNodes.asText(errors.path(code), code);
+    }
+
+    /**
+     * As {@link #recordedErrorCode(String)}, the shape {@code operation} declares for a code two of the model's error
+     * shapes answer: CloudWatch's {@code GetDashboard} declares {@code ResourceNotFound} as
+     * {@code DashboardNotFoundError}, its {@code SetAlarmState} as {@code ResourceNotFound}.
+     */
+    public String recordedErrorCode(String operation, String code) {
+        return code == null ? null
+                : JsonNodes.asText(operationErrors.path(operation).path(code), recordedErrorCode(code));
     }
 
     /**

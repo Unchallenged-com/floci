@@ -126,6 +126,34 @@ class CloudWatchCloudTrailIntegrationTest {
     }
 
     @Test
+    void aFailedCallIsRecordedUnderTheErrorShapeItsOperationDeclares() throws IOException {
+        String account = account();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-cw-logs-" + suffix;
+        startTrail(account, "ct-cw-" + suffix, logs);
+
+        // CloudWatch answers both with ResourceNotFound, which GetDashboard declares as DashboardNotFoundError
+        // and SetAlarmState as ResourceNotFound.
+        try (CloudWatchClient cloudWatch = AwsTestClients.create(CloudWatchClient.builder(), account, REGION,
+                baseUri)) {
+            assertThrows(CloudWatchException.class,
+                    () -> cloudWatch.getDashboard(request -> request.dashboardName("ct-missing-" + suffix)));
+            assertThrows(CloudWatchException.class, () -> cloudWatch.setAlarmState(request -> request
+                    .alarmName("ct-missing-" + suffix).stateValue(StateValue.OK).stateReason("x")));
+        }
+        query(account, 404, "GetDashboard", "DashboardName", "ct-missing-query-" + suffix);
+
+        List<JsonNode> records = cloudWatchRecords(account, logs);
+
+        List<JsonNode> dashboards = records.stream()
+                .filter(r -> "GetDashboard".equals(r.path("eventName").asString())).toList();
+        assertThat(dashboards, hasSize(2));
+        dashboards.forEach(dashboard -> assertThat(dashboard.path("errorCode").asString(),
+                equalTo("DashboardNotFoundError")));
+        assertThat(only(records, "SetAlarmState").path("errorCode").asString(), equalTo("ResourceNotFound"));
+    }
+
+    @Test
     void aRefusedCallIsRecordedWithoutItsMembers() throws IOException {
         String account = account();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -153,6 +181,10 @@ class CloudWatchCloudTrailIntegrationTest {
     }
 
     private void query(String account, String action, String... form) {
+        query(account, 200, action, form);
+    }
+
+    private void query(String account, int status, String action, String... form) {
         RequestSpecification request = given().port(baseUri.getPort())
                 .header("Authorization", auth(account, REGION.id(), "monitoring"))
                 .contentType("application/x-www-form-urlencoded").formParam("Action", action)
@@ -160,7 +192,7 @@ class CloudWatchCloudTrailIntegrationTest {
         for (int i = 0; i < form.length; i += 2) {
             request = request.formParam(form[i], form[i + 1]);
         }
-        request.when().post("/").then().statusCode(200);
+        request.when().post("/").then().statusCode(status);
     }
 
     private void startTrail(String account, String trail, String bucket) {

@@ -1663,5 +1663,16 @@
     "ResourceConflict": "ResourceConflict",
     "ResourceNotFoundException": "ResourceNotFoundException",
     "ValidationError": "ValidationException"
+  },
+  "operationErrors": {
+    "DeleteAlarms": {
+      "ResourceNotFound": "ResourceNotFound"
+    },
+    "GetDashboard": {
+      "ResourceNotFound": "DashboardNotFoundError"
+    },
+    "SetAlarmState": {
+      "ResourceNotFound": "ResourceNotFound"
+    }
   }
 }

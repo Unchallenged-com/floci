@@ -45,21 +45,38 @@ def errors_from(model: dict, ambiguous_dropped: bool = False) -> dict[str, str]:
     """Every error the model declares, from the code the service answers it with to its shape's name.
 
     A code two shapes answer stops the generation, or, with `ambiguous_dropped`, is left out, for a
-    reader that then keeps the code as answered."""
+    reader that then names it per operation (`operation_errors_from`)."""
     found: dict[str, str] = {}
-    ambiguous: set[str] = set()
-    for name, shape in model["shapes"].items():
-        if not shape.get("exception"):
-            continue
-        code = shape.get("error", {}).get("code", name)
-        if code in found or code in ambiguous:
+    for code, names in error_shapes_by_code(model).items():
+        if len(names) > 1:
             if not ambiguous_dropped:
-                raise ValueError(f"{found[code]} and {name} both answer {code}")
-            found.pop(code, None)
-            ambiguous.add(code)
+                raise ValueError(f"{names[0]} and {names[1]} both answer {code}")
             continue
-        found[code] = name
+        found[code] = names[0]
     return dict(sorted(found.items()))
+
+
+def error_shapes_by_code(model: dict) -> dict[str, list[str]]:
+    """The names of the error shapes that answer each code, in the model's order."""
+    found: dict[str, list[str]] = {}
+    for name, shape in model["shapes"].items():
+        if shape.get("exception"):
+            found.setdefault(shape.get("error", {}).get("code", name), []).append(name)
+    return found
+
+
+def operation_errors_from(model: dict, operations: list[str]) -> dict[str, dict[str, str]]:
+    """For a code two error shapes answer, the one each of `operations` declares, by operation and code: an
+    operation declares one error shape for a code, which names its failure where the code alone does not."""
+    ambiguous = {code for code, names in error_shapes_by_code(model).items() if len(names) > 1}
+    found: dict[str, dict[str, str]] = {}
+    for name in operations:
+        for error in model["operations"][name].get("errors", []):
+            shape = error["shape"]
+            code = model["shapes"][shape].get("error", {}).get("code", shape)
+            if code in ambiguous:
+                found.setdefault(name, {})[code] = shape
+    return {name: dict(sorted(codes.items())) for name, codes in sorted(found.items())}
 
 
 # The shape types a CloudTrail record reads (`CloudTrailShapes`). Any other is one it would pass over
@@ -102,7 +119,8 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     `located` keeps the members a REST model binds to the URI, the query string or a header, which a
     record writes as members all the same (Lambda's `"functionName"`), and gives the structure
     `locations`: each such member's `location` and the name it has there. `ambiguous_errors_dropped`
-    leaves out of `errors` a code two error shapes answer, rather than stopping."""
+    leaves out of `errors` a code two error shapes answer, rather than stopping, and gives under
+    `operationErrors` the shape each operation declares for such a code."""
     shapes = model["shapes"]
     kept: dict[str, dict] = {}
 
@@ -164,6 +182,9 @@ def build(model: dict, provenance: str, generator: str, outputs: bool = False, r
     document["shapes"] = dict(sorted(kept.items()))
     if errors:
         document["errors"] = errors_from(model, ambiguous_errors_dropped)
+        if ambiguous_errors_dropped:
+            document["operationErrors"] = operation_errors_from(
+                model, [name for name in sorted(model["operations"]) if subset is None or name in subset])
     return document
 
 
