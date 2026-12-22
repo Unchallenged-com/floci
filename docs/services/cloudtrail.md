@@ -114,6 +114,19 @@ A request IAM enforcement refuses names the same caller in its `errorMessage`.
 
 `CreateTrail` and `UpdateTrail` record `KmsKeyId`, `CloudWatchLogsLogGroupArn` and `CloudWatchLogsRoleArn`, and `DescribeTrails` returns them, so a Terraform `aws_cloudtrail` with encryption or log delivery reads back what it declared. `UpdateTrail` with an empty value clears one, as on AWS. A log group without a role is refused with `InvalidCloudWatchLogsRoleArnException`, and a role without a log group with `InvalidCloudWatchLogsLogGroupArnException`. The settings are recorded only: log files are not encrypted, events are not delivered to the log group, and `KmsKeyId` is stored as sent (an alias is not resolved to the key ARN, and an unknown key is not refused).
 
+## SNS notification topic
+
+`CreateTrail` and `UpdateTrail` take in `SnsTopicName` "the name or ARN of the Amazon SNS topic", and the trail
+reports it as `SnsTopicARN`: a name is the topic of that name in the trail's Region and account
+(`arn:aws:sns:<region>:<account>:<name>`), an ARN is kept as given.
+
+If `floci.services.iam.enforcement-enabled` is set, the topic's policy must let `cloudtrail.amazonaws.com` publish to
+it (`SNS:Publish`), with the trail as `aws:SourceArn` and its account as `aws:SourceAccount`, as the
+[SNS topic policy for CloudTrail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-permissions-for-sns-notifications.html)
+gives it. A topic that does not exist, or whose policy does not allow it, such as a new topic's default policy, is
+refused with `InsufficientSnsTopicPolicyException` (`SNS Topic does not exist or the topic policy is incorrect!`), and
+the trail is not created or not changed. Without enforcement, the topic is not checked.
+
 ## S3 Coverage
 
 S3 requests are recorded under the event names and categories the S3 User Guide gives them

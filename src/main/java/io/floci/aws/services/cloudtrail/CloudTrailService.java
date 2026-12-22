@@ -12,6 +12,7 @@ import io.floci.aws.core.common.IamGlobalConditionKeys.ValueSource;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.StoredResourceArns;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
@@ -21,6 +22,7 @@ import io.floci.aws.services.cloudtrail.model.AdvancedFieldSelector;
 import io.floci.aws.services.cloudtrail.model.DataResource;
 import io.floci.aws.services.cloudtrail.model.EventSelector;
 import io.floci.aws.services.cloudtrail.model.Trail;
+import io.floci.aws.services.iam.IamPolicyEvaluator.Decision;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.s3.S3ResourceArns;
 import io.floci.core.lifecycle.Resettable;
@@ -71,6 +73,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
     private final RegionResolver regionResolver;
     private final IamService iamService;
     private final ObjectMapper mapper;
+    private final ServiceCallAuthorizer serviceCalls;
 
     /** Per-trail pending record buffers: ephemeral, never persisted. */
     private final ConcurrentHashMap<PendingTrailKey, PendingRecordBuffer> pendingRecordsByTrail =
@@ -89,12 +92,13 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
 
     @Inject
     public CloudTrailService(StorageFactory storageFactory, RegionResolver regionResolver,
-                             IamService iamService, ObjectMapper mapper) {
+                             IamService iamService, ObjectMapper mapper, ServiceCallAuthorizer serviceCalls) {
         this.store = storageFactory.create("cloudtrail", "cloudtrail-trails.json",
                 new TypeReference<Map<String, CloudTrailEntry>>() {});
         this.regionResolver = regionResolver;
         this.iamService = iamService;
         this.mapper = mapper;
+        this.serviceCalls = serviceCalls;
     }
 
     // --- Control plane ---
@@ -152,7 +156,7 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
         String arn = AwsArnUtils.Arn.of("cloudtrail", region, regionResolver.getAccountId(),
                 TRAIL_RESOURCE + name).toString();
         Trail trail = new Trail(
-                name, arn, s3BucketName, s3KeyPrefix, snsTopicArn,
+                name, arn, s3BucketName, s3KeyPrefix, notificationTopic(snsTopicArn, arn),
                 includeGlobalServiceEvents, isMultiRegionTrail, region,
                 enableLogFileValidation, false, false, isOrganizationTrail,
                 blankToNull(kmsKeyId), blankToNull(cloudWatchLogsLogGroupArn), blankToNull(cloudWatchLogsRoleArn));
@@ -173,6 +177,27 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
             throw new AwsException("InvalidCloudWatchLogsLogGroupArnException",
                     "You must specify a log group ARN when you specify a CloudWatch Logs role.", 400);
         }
+    }
+
+    /**
+     * The ARN of the topic {@code SnsTopicName} names: "the name or ARN of the Amazon SNS topic", reported back as
+     * {@code SnsTopicARN}. A name is the topic of that name in the trail's Region and account. With IAM enforcement,
+     * the topic's policy must let CloudTrail publish for the trail, and a topic that does not exist has no policy that
+     * does; AWS refuses both with the same error.
+     */
+    private String notificationTopic(String nameOrArn, String trailArn) {
+        if (nameOrArn == null || nameOrArn.isEmpty()) {
+            return nameOrArn;
+        }
+        AwsArnUtils.Arn trail = AwsArnUtils.parse(trailArn);
+        String topicArn = AwsArnUtils.isArn(nameOrArn) ? nameOrArn
+                : AwsArnUtils.Arn.of("sns", trail.region(), trail.accountId(), nameOrArn).toString();
+        if (serviceCalls.authorize("cloudtrail", "sns:Publish", topicArn, trailArn, trail.accountId())
+                != Decision.ALLOW) {
+            throw new AwsException("InsufficientSnsTopicPolicyException",
+                    "SNS Topic does not exist or the topic policy is incorrect!", 400);
+        }
+        return topicArn;
     }
 
     private static String blankToNull(String value) {
@@ -206,7 +231,8 @@ public class CloudTrailService implements StoredResourceArns, Resettable {
                              Boolean enableLogFileValidation, Boolean isOrganizationTrail,
                              String kmsKeyId, String cloudWatchLogsLogGroupArn, String cloudWatchLogsRoleArn) {
         return rewriteTrail(region, trailNameOrArn, existing -> {
-            Trail updated = withSettings(existing, false, s3KeyPrefix, s3BucketName, snsTopicArn,
+            Trail updated = withSettings(existing, false, s3KeyPrefix, s3BucketName,
+                    notificationTopic(snsTopicArn, existing.trailArn()),
                     includeGlobalServiceEvents, isMultiRegionTrail, enableLogFileValidation, isOrganizationTrail,
                     kmsKeyId, cloudWatchLogsLogGroupArn, cloudWatchLogsRoleArn);
             validateCloudWatchLogs(updated.cloudWatchLogsLogGroupArn(), updated.cloudWatchLogsRoleArn());

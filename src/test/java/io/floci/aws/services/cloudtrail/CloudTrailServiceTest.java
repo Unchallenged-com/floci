@@ -3,9 +3,11 @@ package io.floci.aws.services.cloudtrail;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
 import io.floci.aws.services.cloudtrail.model.Trail;
+import io.floci.aws.services.iam.IamPolicyEvaluator.Decision;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.testing.InMemoryStorageFactory;
 import io.floci.core.storage.InMemoryStorage;
@@ -72,7 +74,7 @@ class CloudTrailServiceTest {
         when(storageFactory.create(anyString(), anyString(), any()))
                 .thenReturn(AccountAwareStorageBackend.inMemory(ACCOUNT));
         service = new CloudTrailService(storageFactory, new RegionResolver(REGION, ACCOUNT),
-                mock(IamService.class), JacksonConfig.jsonMapper());
+                mock(IamService.class), JacksonConfig.jsonMapper(), mock(ServiceCallAuthorizer.class, invocation -> Decision.ALLOW));
     }
 
     private Trail trailWithPrefix(String name, String prefix) {
@@ -107,7 +109,8 @@ class CloudTrailServiceTest {
         InMemoryStorage<String, CloudTrailEntry> raw = new InMemoryStorage<>();
         CloudTrailService legacyState = new CloudTrailService(
                 new InMemoryStorageFactory(ACCOUNT).withStore("cloudtrail-trails.json", raw),
-                new RegionResolver(REGION, ACCOUNT), mock(IamService.class), JacksonConfig.jsonMapper());
+                new RegionResolver(REGION, ACCOUNT), mock(IamService.class), JacksonConfig.jsonMapper(),
+                mock(ServiceCallAuthorizer.class, invocation -> Decision.ALLOW));
         String arn = legacyState.createTrail(REGION, "legacy", "trail-bucket", null, TOPIC, true, false, false, false,
                 Map.of("team", "data")).trailArn();
         raw.put(REGION + ":legacy", raw.get(ACCOUNT + "/" + REGION + ":legacy").orElseThrow());

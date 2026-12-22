@@ -1,5 +1,6 @@
 package io.floci.aws.services.cloudtrail;
 
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsJsonTimestamp;
 import io.floci.aws.core.common.EpochSeconds;
@@ -89,7 +90,7 @@ public class CloudTrailJsonHandler {
         if (trail.s3KeyPrefix() != null) resp.put("S3KeyPrefix", trail.s3KeyPrefix());
         if (trail.snsTopicArn() != null) {
             resp.put("SnsTopicARN", trail.snsTopicArn());
-            resp.put("SnsTopicName", trail.snsTopicArn());
+            resp.put("SnsTopicName", topicName(trail.snsTopicArn()));
         }
         resp.put("IncludeGlobalServiceEvents", trail.includeGlobalServiceEvents());
         resp.put("IsMultiRegionTrail", trail.isMultiRegionTrail());
@@ -111,6 +112,11 @@ public class CloudTrailJsonHandler {
     /** The member's text when present (an empty string included: UpdateTrail uses it to clear a setting). */
     private static String textOrNull(JsonNode req, String field) {
         return req.has(field) && !req.get(field).isNull() ? JsonNodes.asText(req.get(field)) : null;
+    }
+
+    /** The deprecated {@code SnsTopicName} names the topic by its name, as AWS's DescribeTrails example shows it. */
+    private static String topicName(String topicArn) {
+        return AwsArnUtils.isArn(topicArn) ? AwsArnUtils.parse(topicArn).resource() : topicArn;
     }
 
     private static void putIfSet(ObjectNode node, String field, String value) {
@@ -145,7 +151,7 @@ public class CloudTrailJsonHandler {
         if (trail.s3KeyPrefix() != null) resp.put("S3KeyPrefix", trail.s3KeyPrefix());
         if (trail.snsTopicArn() != null) {
             resp.put("SnsTopicARN", trail.snsTopicArn());
-            resp.put("SnsTopicName", trail.snsTopicArn());
+            resp.put("SnsTopicName", topicName(trail.snsTopicArn()));
         }
         resp.put("IncludeGlobalServiceEvents", trail.includeGlobalServiceEvents());
         resp.put("IsMultiRegionTrail", trail.isMultiRegionTrail());
