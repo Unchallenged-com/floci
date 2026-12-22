@@ -5,9 +5,9 @@
 **Endpoint:** `http://localhost:4566`
 
 Floci implements the GuardDuty detector management lifecycle, organization-configuration
-readback, and Malware Protection plans for local SDK, CLI, Terraform and CloudFormation
-workflows. Detectors and plans are isolated by account and region and use the configured Floci
-storage mode.
+readback, trusted IP lists and threat lists, and Malware Protection plans for local SDK, CLI,
+Terraform and CloudFormation workflows. Detectors and plans are isolated by account and region and
+use the configured Floci storage mode.
 
 ## Supported Operations
 
@@ -25,6 +25,16 @@ storage mode.
 | `ListOrganizationAdminAccounts` | `GET /admin` | List the delegated administrator account |
 | `CreateMembers` | `POST /detector/{detectorId}/member` | Create GuardDuty member accounts for a detector |
 | `ListMembers` | `GET /detector/{detectorId}/member` | List detector members with pagination and association filtering |
+| `CreateIPSet` | `POST /detector/{detectorId}/ipset` | Create a trusted IP list (one per account and region) |
+| `GetIPSet` | `GET /detector/{detectorId}/ipset/{ipSetId}` | Return the list's name, format, location, status, and tags |
+| `UpdateIPSet` | `POST /detector/{detectorId}/ipset/{ipSetId}` | Update the name, location, expected bucket owner, or activation |
+| `DeleteIPSet` | `DELETE /detector/{detectorId}/ipset/{ipSetId}` | Delete the list |
+| `ListIPSets` | `GET /detector/{detectorId}/ipset` | List IP set ids with pagination |
+| `CreateThreatIntelSet` | `POST /detector/{detectorId}/threatintelset` | Create a threat list (up to six per account and region) |
+| `GetThreatIntelSet` | `GET /detector/{detectorId}/threatintelset/{threatIntelSetId}` | Return the list's name, format, location, status, and tags |
+| `UpdateThreatIntelSet` | `POST /detector/{detectorId}/threatintelset/{threatIntelSetId}` | Update the name, location, expected bucket owner, or activation |
+| `DeleteThreatIntelSet` | `DELETE /detector/{detectorId}/threatintelset/{threatIntelSetId}` | Delete the list |
+| `ListThreatIntelSets` | `GET /detector/{detectorId}/threatintelset` | List threat intel set ids with pagination |
 | `CreateMalwareProtectionPlan` | `POST /malware-protection-plan` | Create a Malware Protection plan for an S3 bucket |
 | `GetMalwareProtectionPlan` | `GET /malware-protection-plan/{malwareProtectionPlanId}` | Return a plan's role, protected bucket, actions, status, and tags |
 | `UpdateMalwareProtectionPlan` | `PATCH /malware-protection-plan/{malwareProtectionPlanId}` | Update a plan's role, object prefixes, and tagging action |
@@ -35,14 +45,33 @@ storage mode.
 | `UpdatePublishingDestination` | `POST /detector/{detectorId}/publishingDestination/{destinationId}` | Update the destination ARN or KMS key ARN |
 | `DeletePublishingDestination` | `DELETE /detector/{detectorId}/publishingDestination/{destinationId}` | Delete the destination |
 | `ListPublishingDestinations` | `GET /detector/{detectorId}/publishingDestination` | List destinations with pagination |
-| `TagResource` | `POST /tags/{resourceArn}` | Add tags to a detector or Malware Protection plan |
-| `UntagResource` | `DELETE /tags/{resourceArn}` | Remove tags from a detector or Malware Protection plan |
-| `ListTagsForResource` | `GET /tags/{resourceArn}` | List detector or Malware Protection plan tags |
+| `TagResource` | `POST /tags/{resourceArn}` | Add tags to a detector, IP set, threat intel set, or Malware Protection plan |
+| `UntagResource` | `DELETE /tags/{resourceArn}` | Remove tags from a detector, IP set, threat intel set, or Malware Protection plan |
+| `ListTagsForResource` | `GET /tags/{resourceArn}` | List detector, IP set, threat intel set, or Malware Protection plan tags |
 
 Feature lists and each feature's `additionalConfiguration` list are returned in the order
 they were submitted, so Terraform's ordered list blocks re-plan cleanly. A missing detector
 is reported as `BadRequestException` with the exact message the Terraform AWS provider
 matches for not-found detection, mirroring AWS.
+
+## Trusted IP lists and threat lists
+
+IP sets (trusted IP lists) and threat intel sets (threat lists) are management plane only: Floci
+stores the list's name, format, location and tags, but does not read the file at `location` and no
+finding is generated or suppressed by it. A list is `ACTIVE` as soon as it is created or updated
+with `activate: true`, and `INACTIVE` otherwise, without the `ACTIVATING` and `DEACTIVATING`
+steps GuardDuty takes while it reads the file.
+
+An account keeps one IP set and up to six threat intel sets per region; a create over that limit
+fails with `BadRequestException`. A repeated `clientToken` returns the list it created. The IP set
+name accepts only alphanumeric characters, whitespace, dashes and underscores. A deleted list still
+answers `Get` with the status `DELETED`, is left out of `List` and of the limit, and answers
+`Update` and `Delete` with `BadRequestException` (`The request is rejected since no such resource
+found.`), as an unknown id does. Deleting the detector deletes its lists.
+
+A list's ARN is `arn:aws:guardduty:<region>:<account>:detector/<detectorId>/ipset/<ipSetId>` (or
+`/threatintelset/<threatIntelSetId>`), which the tag routes accept. Lists are not shared from an
+administrator account to its members, and members are not refused the list operations.
 
 ## Malware Protection plans
 
@@ -118,6 +147,7 @@ aws guardduty delete-detector --detector-id "$DETECTOR_ID"
   `aws_guardduty_organization_admin_account` resources in a single-account workflow.
 - No findings are generated: detection, malware scans, and the findings APIs
   (`ListFindings`, `GetFindings`, filters, and publishing destinations) are not implemented.
-- Member creation and listing are implemented. Invitation, IP-set, threat-intel, and coverage APIs are not implemented.
+- Member creation and listing are implemented. Invitation and coverage APIs, filters, and threat and
+  trusted entity sets are not implemented.
 - The deprecated `dataSources` request/response structures are not modeled; the Terraform
   provider treats their absence as "not configured".

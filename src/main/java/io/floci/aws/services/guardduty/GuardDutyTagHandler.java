@@ -10,7 +10,9 @@ import java.util.Map;
 /**
  * {@link TagHandler} implementation for GuardDuty.
  *
- * <p>ARN format: {@code arn:aws:guardduty:<region>:<account>:detector/<detectorId>}. GuardDuty's
+ * <p>ARN formats: {@code arn:aws:guardduty:<region>:<account>:detector/<detectorId>}, with
+ * {@code /ipset/<ipSetId>} or {@code /threatintelset/<threatIntelSetId>} for a detector's IP lists, and
+ * {@code malware-protection-plan/<planId>}. GuardDuty's
  * tag wire shape matches every {@code TagHandler} default: a {@code tags} map in the body and a
  * {@code tagKeys} query parameter on untag.
  */

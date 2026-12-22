@@ -6,6 +6,7 @@ import io.floci.aws.core.common.MediaTypes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.guardduty.model.Detector;
 import io.floci.aws.services.guardduty.model.DetectorFeature;
+import io.floci.aws.services.guardduty.model.IpList;
 import io.floci.aws.services.guardduty.model.MalwareProtectionPlan;
 import io.floci.aws.services.guardduty.model.MemberAccount;
 import io.floci.aws.services.guardduty.model.OrganizationConfiguration;
@@ -33,8 +34,8 @@ import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 
 /**
- * GuardDuty (Smithy restJson1): detector lifecycle, organization configuration and Malware
- * Protection plans.
+ * GuardDuty (Smithy restJson1): detector lifecycle, organization configuration, trusted IP lists and
+ * threat lists, and Malware Protection plans.
  *
  * <p>The literal {@code /detector} and {@code /admin} paths take JAX-RS precedence over S3's
  * {@code /{bucket}} and {@code /{bucket}/{key}} template routes, so these routes win with no
@@ -256,6 +257,133 @@ public class GuardDutyController {
             @PathParam("destinationId") String destinationId) {
         service.deletePublishingDestination(regionResolver.resolveRegion(headers), detectorId, destinationId);
         return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/ipset")
+    public Response createIpSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId, String body) {
+        return createIpList(GuardDutyService.IpListKind.IP_SET, "ipSetId", headers, detectorId, body);
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/ipset")
+    public Response listIpSets(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @QueryParam("maxResults") String maxResults, @QueryParam("nextToken") String nextToken) {
+        return listIpLists(GuardDutyService.IpListKind.IP_SET, "ipSetIds", headers, detectorId, maxResults, nextToken);
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/ipset/{ipSetId}")
+    public Response getIpSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("ipSetId") String ipSetId) {
+        return getIpList(GuardDutyService.IpListKind.IP_SET, headers, detectorId, ipSetId);
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/ipset/{ipSetId}")
+    public Response updateIpSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("ipSetId") String ipSetId, String body) {
+        service.updateIpList(GuardDutyService.IpListKind.IP_SET, regionResolver.resolveRegion(headers), detectorId,
+                ipSetId, parse(body));
+        return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    @DELETE
+    @Path("/detector/{detectorId}/ipset/{ipSetId}")
+    public Response deleteIpSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("ipSetId") String ipSetId) {
+        service.deleteIpList(GuardDutyService.IpListKind.IP_SET, regionResolver.resolveRegion(headers), detectorId,
+                ipSetId);
+        return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/threatintelset")
+    public Response createThreatIntelSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId, String body) {
+        return createIpList(GuardDutyService.IpListKind.THREAT_INTEL_SET, "threatIntelSetId", headers, detectorId,
+                body);
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/threatintelset")
+    public Response listThreatIntelSets(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @QueryParam("maxResults") String maxResults, @QueryParam("nextToken") String nextToken) {
+        return listIpLists(GuardDutyService.IpListKind.THREAT_INTEL_SET, "threatIntelSetIds", headers, detectorId,
+                maxResults, nextToken);
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/threatintelset/{threatIntelSetId}")
+    public Response getThreatIntelSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("threatIntelSetId") String threatIntelSetId) {
+        return getIpList(GuardDutyService.IpListKind.THREAT_INTEL_SET, headers, detectorId, threatIntelSetId);
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/threatintelset/{threatIntelSetId}")
+    public Response updateThreatIntelSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("threatIntelSetId") String threatIntelSetId, String body) {
+        service.updateIpList(GuardDutyService.IpListKind.THREAT_INTEL_SET, regionResolver.resolveRegion(headers),
+                detectorId, threatIntelSetId, parse(body));
+        return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    @DELETE
+    @Path("/detector/{detectorId}/threatintelset/{threatIntelSetId}")
+    public Response deleteThreatIntelSet(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("threatIntelSetId") String threatIntelSetId) {
+        service.deleteIpList(GuardDutyService.IpListKind.THREAT_INTEL_SET, regionResolver.resolveRegion(headers),
+                detectorId, threatIntelSetId);
+        return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    private Response createIpList(GuardDutyService.IpListKind kind, String idMember, HttpHeaders headers,
+                                  String detectorId, String body) {
+        IpList list = service.createIpList(kind, regionResolver.resolveRegion(headers), regionResolver.getAccountId(),
+                detectorId, parse(body));
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put(idMember, list.id());
+        return Response.ok(response).build();
+    }
+
+    private Response listIpLists(GuardDutyService.IpListKind kind, String idsMember, HttpHeaders headers,
+                                 String detectorId, String maxResults, String nextToken) {
+        GuardDutyService.Page<String> page = service.listIpLists(
+                kind, regionResolver.resolveRegion(headers), detectorId, maxResults, nextToken);
+        ObjectNode response = objectMapper.createObjectNode();
+        ArrayNode ids = response.putArray(idsMember);
+        page.items().forEach(ids::add);
+        if (page.nextToken() != null) {
+            response.put("nextToken", page.nextToken());
+        }
+        return Response.ok(response).build();
+    }
+
+    private Response getIpList(GuardDutyService.IpListKind kind, HttpHeaders headers, String detectorId, String id) {
+        IpList list = service.getIpList(kind, regionResolver.resolveRegion(headers), detectorId, id);
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("name", list.name());
+        response.put("format", list.format());
+        response.put("location", list.location());
+        response.put("status", list.status());
+        if (list.expectedBucketOwner() != null) {
+            response.put("expectedBucketOwner", list.expectedBucketOwner());
+        }
+        if (list.tags() != null && !list.tags().isEmpty()) {
+            ObjectNode tags = response.putObject("tags");
+            list.tags().forEach(tags::put);
+        }
+        return Response.ok(response).build();
     }
 
     @GET

@@ -13,6 +13,7 @@ import io.floci.aws.services.guardduty.model.AdminAccount;
 import io.floci.aws.services.guardduty.model.Detector;
 import io.floci.aws.services.guardduty.model.DetectorAdditionalConfiguration;
 import io.floci.aws.services.guardduty.model.DetectorFeature;
+import io.floci.aws.services.guardduty.model.IpList;
 import io.floci.aws.services.guardduty.model.MalwareProtectionPlan;
 import io.floci.aws.services.guardduty.model.MemberAccount;
 import io.floci.aws.services.guardduty.model.OrganizationAdditionalConfiguration;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -105,6 +107,8 @@ public class GuardDutyService implements StoredResourceArns {
     private final StorageBackend<String, MemberAccount> memberStore;
     private final StorageBackend<String, MalwareProtectionPlan> malwareProtectionPlanStore;
     private final StorageBackend<String, PublishingDestination> destinationStore;
+    private final StorageBackend<String, IpList> ipSetStore;
+    private final StorageBackend<String, IpList> threatIntelSetStore;
     private final RegionResolver regionResolver;
     private final IamService iamService;
 
@@ -134,6 +138,16 @@ public class GuardDutyService implements StoredResourceArns {
                         "guardduty",
                         "guardduty-publishing-destinations.json",
                         new TypeReference<Map<String, PublishingDestination>>() {
+                        }),
+                storageFactory.create(
+                        "guardduty",
+                        "guardduty-ipsets.json",
+                        new TypeReference<Map<String, IpList>>() {
+                        }),
+                storageFactory.create(
+                        "guardduty",
+                        "guardduty-threat-intel-sets.json",
+                        new TypeReference<Map<String, IpList>>() {
                         }),
                 regionResolver, iamService);
     }
@@ -177,6 +191,22 @@ public class GuardDutyService implements StoredResourceArns {
             StorageBackend<String, PublishingDestination> destinationStore,
             RegionResolver regionResolver,
             IamService iamService) {
+        this(detectorStore, adminAccountStore, memberStore, malwareProtectionPlanStore, destinationStore,
+                new InMemoryStorage<>(), new InMemoryStorage<>(), regionResolver, iamService);
+    }
+
+    GuardDutyService(
+            StorageBackend<String, Detector> detectorStore,
+            StorageBackend<String, AdminAccount> adminAccountStore,
+            StorageBackend<String, MemberAccount> memberStore,
+            StorageBackend<String, MalwareProtectionPlan> malwareProtectionPlanStore,
+            StorageBackend<String, PublishingDestination> destinationStore,
+            StorageBackend<String, IpList> ipSetStore,
+            StorageBackend<String, IpList> threatIntelSetStore,
+            RegionResolver regionResolver,
+            IamService iamService) {
+        this.ipSetStore = ipSetStore;
+        this.threatIntelSetStore = threatIntelSetStore;
         this.regionResolver = regionResolver;
         this.iamService = iamService;
         this.detectorStore = detectorStore;
@@ -263,6 +293,11 @@ public class GuardDutyService implements StoredResourceArns {
         String prefix = destinationKey(region, detectorId, "");
         destinationStore.scan(k -> k.startsWith(prefix)).forEach(d ->
                 destinationStore.delete(destinationKey(region, detectorId, d.destinationId())));
+        for (IpListKind kind : IpListKind.values()) {
+            StorageBackend<String, IpList> store = store(kind);
+            store.scan(k -> k.startsWith(prefix)).forEach(list ->
+                    store.delete(listKey(region, detectorId, list.id())));
+        }
     }
 
     public Page<String> listDetectorIds(String region, String accountId, String maxResultsValue, String nextToken) {
@@ -523,6 +558,212 @@ public class GuardDutyService implements StoredResourceArns {
         }
         return true;
     }
+
+    // ── Trusted IP lists (IPSets) and threat lists (ThreatIntelSets) ─────────────
+
+    /**
+     * The two kinds of IP address list a detector holds. They share their shape and operations and differ in
+     * their id member, their ARN's resource type, how many an account keeps per Region ("At any given time,
+     * you can add only one trusted entity list and one trusted IP address list per AWS account per Region",
+     * "up to six threat entity lists and threat IP address lists") and the IPSet name's documented characters.
+     */
+    public enum IpListKind {
+        IP_SET("ipset", "IPSets", 1, Pattern.compile("[A-Za-z0-9\\s_-]+")),
+        THREAT_INTEL_SET("threatintelset", "ThreatIntelSets", 6, null);
+
+        private final String resourceType;
+        private final String label;
+        private final int quota;
+        private final Pattern namePattern;
+
+        IpListKind(String resourceType, String label, int quota, Pattern namePattern) {
+            this.resourceType = resourceType;
+            this.label = label;
+            this.quota = quota;
+            this.namePattern = namePattern;
+        }
+    }
+
+    /**
+     * Matched verbatim by the Terraform AWS provider on DeleteIPSet and DeleteThreatIntelSet; also returned for
+     * a list that does not exist or was deleted.
+     */
+    static final String IP_LIST_NOT_FOUND_MESSAGE = "The request is rejected since no such resource found.";
+    private static final Set<String> IP_LIST_FORMATS =
+            Set.of("TXT", "STIX", "OTX_CSV", "ALIEN_VAULT", "PROOF_POINT", "FIRE_EYE");
+    private static final int MAX_IP_LIST_FIELD_LENGTH = 300;
+    private static final Pattern IP_LIST_ARN_RESOURCE = Pattern.compile("detector/([^/]+)/(ipset|threatintelset)/([^/]+)");
+
+    public synchronized IpList createIpList(
+            IpListKind kind, String region, String accountId, String detectorId, JsonNode request) {
+        getDetector(region, detectorId);
+        String name = readIpListName(kind, request, true);
+        String format = requireText(request, "format");
+        if (!IP_LIST_FORMATS.contains(format)) {
+            throw badRequest("format must be one of TXT, STIX, OTX_CSV, ALIEN_VAULT, PROOF_POINT, or FIRE_EYE.");
+        }
+        String location = readIpListLocation(request, true);
+        boolean activate = requireBoolean(request, "activate");
+        String expectedBucketOwner = readExpectedBucketOwner(request);
+        Map<String, String> tags = readPlanTags(request);
+        String clientToken = optionalText(request, "clientToken");
+        if (clientToken != null && clientToken.codePointCount(0, clientToken.length()) > 64) {
+            throw badRequest("clientToken must be at most 64 characters.");
+        }
+
+        StorageBackend<String, IpList> store = store(kind);
+        List<IpList> existing = store.scan(k -> k.startsWith(listKey(region, detectorId, "")));
+        if (clientToken != null) {
+            for (IpList list : existing) {
+                if (clientToken.equals(list.clientToken())) {
+                    return list;
+                }
+            }
+        }
+        long kept = existing.stream().filter(list -> !"DELETED".equals(list.status())).count();
+        if (kept >= kind.quota) {
+            throw badRequest("The request is rejected because the number of " + kind.label
+                    + " has reached the limit of " + kind.quota + " per account and Region.");
+        }
+
+        String id = UUID.randomUUID().toString().replace("-", "");
+        IpList list = new IpList(id,
+                AwsArnUtils.Arn.of("guardduty", region, accountId,
+                        DETECTOR_ARN_RESOURCE_PREFIX + detectorId + "/" + kind.resourceType + "/" + id).toString(),
+                name, format, location, activate ? "ACTIVE" : "INACTIVE", expectedBucketOwner, tags, clientToken);
+        store.put(listKey(region, detectorId, id), list);
+        return list;
+    }
+
+    /** A deleted list is still read, with the status {@code DELETED}, as GetIPSet's documented statuses allow. */
+    public IpList getIpList(IpListKind kind, String region, String detectorId, String id) {
+        getDetector(region, detectorId);
+        return store(kind).get(listKey(region, detectorId, id)).orElseThrow(GuardDutyService::ipListNotFound);
+    }
+
+    public synchronized void updateIpList(
+            IpListKind kind, String region, String detectorId, String id, JsonNode request) {
+        IpList current = liveIpList(kind, region, detectorId, id);
+        String name = readIpListName(kind, request, false);
+        String location = readIpListLocation(request, false);
+        String status = request.hasNonNull("activate")
+                ? (requireBoolean(request, "activate") ? "ACTIVE" : "INACTIVE")
+                : current.status();
+        String expectedBucketOwner = request.hasNonNull("expectedBucketOwner")
+                ? readExpectedBucketOwner(request)
+                : current.expectedBucketOwner();
+        store(kind).put(listKey(region, detectorId, id), new IpList(id, current.arn(),
+                name != null ? name : current.name(), current.format(),
+                location != null ? location : current.location(), status, expectedBucketOwner,
+                current.tags(), current.clientToken()));
+    }
+
+    public synchronized void deleteIpList(IpListKind kind, String region, String detectorId, String id) {
+        IpList current = liveIpList(kind, region, detectorId, id);
+        store(kind).put(listKey(region, detectorId, id), new IpList(id, current.arn(), current.name(),
+                current.format(), current.location(), "DELETED", current.expectedBucketOwner(), current.tags(),
+                current.clientToken()));
+    }
+
+    public Page<String> listIpLists(
+            IpListKind kind, String region, String detectorId, String maxResults, String nextToken) {
+        getDetector(region, detectorId);
+        int limit = parseMaxResults(maxResults);
+        List<String> ids = store(kind).scan(k -> k.startsWith(listKey(region, detectorId, ""))).stream()
+                .filter(list -> !"DELETED".equals(list.status()))
+                .map(IpList::id)
+                .sorted()
+                .toList();
+        int offset = decodeOffset(nextToken, ids.size());
+        int end = Math.min(ids.size(), offset + limit);
+        return new Page<>(ids.subList(offset, end), end < ids.size() ? encodeOffset(end) : null);
+    }
+
+    private IpList liveIpList(IpListKind kind, String region, String detectorId, String id) {
+        IpList list = getIpList(kind, region, detectorId, id);
+        if ("DELETED".equals(list.status())) {
+            throw ipListNotFound();
+        }
+        return list;
+    }
+
+    private StorageBackend<String, IpList> store(IpListKind kind) {
+        return kind == IpListKind.IP_SET ? ipSetStore : threatIntelSetStore;
+    }
+
+    private static String readIpListName(IpListKind kind, JsonNode request, boolean required) {
+        if (!required && !request.hasNonNull("name")) {
+            return null;
+        }
+        String name = requireText(request, "name");
+        if (name.isEmpty() || name.length() > MAX_IP_LIST_FIELD_LENGTH) {
+            throw badRequest("name must be between 1 and " + MAX_IP_LIST_FIELD_LENGTH + " characters.");
+        }
+        if (kind.namePattern != null && !kind.namePattern.matcher(name).matches()) {
+            throw badRequest("name may contain only alphanumeric characters, whitespace, dashes and underscores.");
+        }
+        return name;
+    }
+
+    private static String readIpListLocation(JsonNode request, boolean required) {
+        if (!required && !request.hasNonNull("location")) {
+            return null;
+        }
+        String location = requireText(request, "location");
+        if (location.isEmpty() || location.length() > MAX_IP_LIST_FIELD_LENGTH) {
+            throw badRequest("location must be between 1 and " + MAX_IP_LIST_FIELD_LENGTH + " characters.");
+        }
+        return location;
+    }
+
+    private static String readExpectedBucketOwner(JsonNode request) {
+        String owner = optionalText(request, "expectedBucketOwner");
+        if (owner != null && owner.length() != 12) {
+            throw badRequest("expectedBucketOwner must be 12 characters long.");
+        }
+        return owner;
+    }
+
+    private static String listKey(String region, String detectorId, String id) {
+        return region + "::" + detectorId + "::" + id;
+    }
+
+    private static AwsException ipListNotFound() {
+        return badRequest(IP_LIST_NOT_FOUND_MESSAGE);
+    }
+
+    /** The list a tag route names by its ARN, which must equal the stored list's own, account included. */
+    private static IpListRef ipListRef(String arn) {
+        AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
+        Matcher matcher = IP_LIST_ARN_RESOURCE.matcher(parsed.resource());
+        if (!matcher.matches()) {
+            return null;
+        }
+        IpListKind kind = "ipset".equals(matcher.group(2)) ? IpListKind.IP_SET : IpListKind.THREAT_INTEL_SET;
+        return new IpListRef(kind, listKey(parsed.region(), matcher.group(1), matcher.group(3)));
+    }
+
+    private IpList ipListFromArn(String arn, IpListRef ref) {
+        IpList list = store(ref.kind()).get(ref.key()).orElseThrow(GuardDutyService::ipListNotFound);
+        if (!arn.equals(list.arn()) || "DELETED".equals(list.status())) {
+            throw ipListNotFound();
+        }
+        return list;
+    }
+
+    private static boolean isIpListArn(String arn) {
+        try {
+            return IP_LIST_ARN_RESOURCE.matcher(AwsArnUtils.parse(arn).resource()).matches();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private void putIpListTags(IpListRef ref, IpList list, Map<String, String> tags) {
+        store(ref.kind()).put(ref.key(), new IpList(list.id(), list.arn(), list.name(), list.format(),
+                list.location(), list.status(), list.expectedBucketOwner(), tags, list.clientToken()));
+    }
+
     // ── Malware Protection plans ─────────────────────────────────────────────────
 
     public synchronized MalwareProtectionPlan createMalwareProtectionPlan(
@@ -799,6 +1040,10 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public Map<String, String> listTags(String arn) {
+        if (isIpListArn(arn)) {
+            IpList list = ipListFromArn(arn, ipListRef(arn));
+            return list.tags() == null ? Map.of() : list.tags();
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             MalwareProtectionPlan plan = planFromArn(arn, parsePlanArn(arn));
             return plan.getTags() == null ? Map.of() : plan.getTags();
@@ -808,6 +1053,21 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public synchronized void tagResource(String arn, Map<String, String> tags) {
+        if (isIpListArn(arn)) {
+            IpListRef ref = ipListRef(arn);
+            IpList list = ipListFromArn(arn, ref);
+            tags.forEach(GuardDutyService::requireValidPlanTag);
+            Map<String, String> merged = new LinkedHashMap<>();
+            if (list.tags() != null) {
+                merged.putAll(list.tags());
+            }
+            merged.putAll(tags);
+            if (merged.size() > MAX_PLAN_TAGS) {
+                throw badRequest("A resource can have at most " + MAX_PLAN_TAGS + " tags.");
+            }
+            putIpListTags(ref, list, merged);
+            return;
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             DetectorRef ref = parsePlanArn(arn);
             MalwareProtectionPlan plan = planFromArn(arn, ref);
@@ -836,6 +1096,17 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public synchronized void untagResource(String arn, List<String> tagKeys) {
+        if (isIpListArn(arn)) {
+            IpListRef ref = ipListRef(arn);
+            IpList list = ipListFromArn(arn, ref);
+            if (list.tags() == null) {
+                return;
+            }
+            Map<String, String> remaining = new LinkedHashMap<>(list.tags());
+            tagKeys.forEach(remaining::remove);
+            putIpListTags(ref, list, remaining);
+            return;
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             DetectorRef ref = parsePlanArn(arn);
             MalwareProtectionPlan plan = planFromArn(arn, ref);
@@ -871,7 +1142,7 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     /**
-     * The tags of the detector or the Malware Protection plan whose ARN is {@code arn}, in the request's account, where
+     * The tags of the detector, the Malware Protection plan or the IP list whose ARN is {@code arn}, in the request's account, where
      * the tag handlers read: an ARN of another account names none. Read in place under the Region the ARN names and the
      * id, a record stored before storage was account-aware included. A plan is matched on the ARN it records; a
      * detector, which records none, on the ARN its Region, the account of its service role and its id give. Tags are
@@ -889,7 +1160,13 @@ public class GuardDutyService implements StoredResourceArns {
         }
         String resource = parsed.resource();
         Map<String, String> tags;
-        if (resource.startsWith(PLAN_ARN_RESOURCE_PREFIX)) {
+        if (isIpListArn(arn)) {
+            IpListRef ref = ipListRef(arn);
+            tags = AccountAwareStorageBackend.readInAccount(store(ref.kind()), account, ref.key())
+                    .filter(list -> arn.equals(list.arn()))
+                    .map(IpList::tags)
+                    .orElse(Map.of());
+        } else if (resource.startsWith(PLAN_ARN_RESOURCE_PREFIX)) {
             tags = AccountAwareStorageBackend.readInAccount(malwareProtectionPlanStore, account,
                             storageKey(parsed.region(), resource.substring(PLAN_ARN_RESOURCE_PREFIX.length())))
                     .filter(plan -> arn.equals(plan.getArn()))
@@ -1230,5 +1507,8 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     private record MemberWrite(String key, MemberAccount member) {
+    }
+
+    private record IpListRef(IpListKind kind, String key) {
     }
 }
