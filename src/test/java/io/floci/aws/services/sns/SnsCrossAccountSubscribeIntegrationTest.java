@@ -299,4 +299,51 @@ class SnsCrossAccountSubscribeIntegrationTest {
                     .attributes().get("PendingConfirmation"));
         }
     }
+
+    @Test
+    void onlyTheSubscriptionsOwnerCanReadOrChangeItAndOnlyItOrTheTopicsOwnerCanRemoveIt() {
+        try (SnsClient ownerSns = AwsTestClients.create(SnsClient.builder(), TOPIC_OWNER, Region.US_EAST_1);
+             SnsClient subscriberSns = AwsTestClients.create(SnsClient.builder(), SUBSCRIBER, Region.US_EAST_1);
+             SnsClient strangerSns = AwsTestClients.create(SnsClient.builder(), OTHER_TENANT, Region.US_EAST_1);
+             SqsClient ownerSqs = AwsTestClients.create(SqsClient.builder(), TOPIC_OWNER, Region.US_EAST_1);
+             SqsClient subscriberSqs = AwsTestClients.create(SqsClient.builder(), SUBSCRIBER, Region.US_EAST_1)) {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            String topicArn = ownerSns.createTopic(r -> r.name("xacct-access-" + suffix)).topicArn();
+            String subscribersArn = subscriberSns.subscribe(r -> r.topicArn(topicArn).protocol("sqs")
+                    .endpoint(queueArn(subscriberSqs, createQueue(subscriberSqs, "xacct-access-" + suffix))))
+                    .subscriptionArn();
+            String ownersArn = ownerSns.subscribe(r -> r.topicArn(topicArn).protocol("sqs")
+                    .endpoint(queueArn(ownerSqs, createQueue(ownerSqs, "xacct-access-own-" + suffix))))
+                    .subscriptionArn();
+
+            // The topic's owner is not the owner of a subscription another account made, nor that account of the
+            // topic owner's own.
+            for (Object[] request : List.of(new Object[] {ownerSns, subscribersArn},
+                    new Object[] {strangerSns, subscribersArn}, new Object[] {subscriberSns, ownersArn})) {
+                SnsClient caller = (SnsClient) request[0];
+                String subscriptionArn = (String) request[1];
+                for (SnsException refused : List.of(
+                        assertThrows(SnsException.class, () -> caller.getSubscriptionAttributes(
+                                r -> r.subscriptionArn(subscriptionArn))),
+                        assertThrows(SnsException.class, () -> caller.setSubscriptionAttributes(
+                                r -> r.subscriptionArn(subscriptionArn).attributeName("RawMessageDelivery")
+                                        .attributeValue("false"))))) {
+                    assertEquals(403, refused.statusCode());
+                    assertEquals("AuthorizationError", refused.awsErrorDetails().errorCode());
+                    assertEquals("Not authorized to access this subscription", refused.awsErrorDetails().errorMessage());
+                }
+            }
+            SnsException refusedRemoval = assertThrows(SnsException.class,
+                    () -> strangerSns.unsubscribe(r -> r.subscriptionArn(subscribersArn)));
+            assertEquals(403, refusedRemoval.statusCode());
+            assertEquals("AuthorizationError", refusedRemoval.awsErrorDetails().errorCode());
+            assertEquals("This subscription may only be deleted by an authorized user.",
+                    refusedRemoval.awsErrorDetails().errorMessage());
+
+            ownerSns.unsubscribe(r -> r.subscriptionArn(subscribersArn));
+
+            assertEquals(List.of(ownersArn), ownerSns.listSubscriptionsByTopic(r -> r.topicArn(topicArn))
+                    .subscriptions().stream().map(s -> s.subscriptionArn()).toList());
+        }
+    }
 }

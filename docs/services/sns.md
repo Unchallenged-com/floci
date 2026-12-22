@@ -159,6 +159,12 @@ Supported subscription protocols:
 - `http` / `https`: posts to an HTTP endpoint
 - `application`: fans out to a mobile push platform endpoint (see [Mobile push](#mobile-push-mock))
 
+A subscription belongs to the account that made it, whoever owns the topic. Only that account can call
+`GetSubscriptionAttributes` and `SetSubscriptionAttributes` on it; any other account, the topic's owner
+included, gets `403 AuthorizationError` "Not authorized to access this subscription". `Unsubscribe` is
+also open to the topic's owner; any other account gets `403 AuthorizationError` "This subscription may only
+be deleted by an authorized user."
+
 For `FilterPolicyScope=MessageBody`, nested policy objects descend into JSON objects and arrays.
 An object inside an array matches when one array element satisfies the complete nested policy.
 As on AWS, a policy is matched on dot-joined paths, so a dot in a policy key names a nested path:

@@ -165,6 +165,7 @@ public class SnsService implements Resettable, ResourceProvider {
     /** The only protocols allowed on a topic above {@link #DEFAULT_MAX_MESSAGE_SIZE}. */
     private static final Set<String> LARGE_PAYLOAD_PROTOCOLS = Set.of("sqs", "firehose", "lambda");
     private static final String SUBSCRIPTION_ROLE_ARN = "SubscriptionRoleArn";
+    private static final String NOT_AUTHORIZED_FOR_SUBSCRIPTION = "Not authorized to access this subscription";
     private static final Pattern IAM_ROLE_ARN = Pattern.compile(
             "arn:" + AwsArnUtils.PARTITION_REGEX + ":iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+");
     /** How many subscriptions a topic above {@link #DEFAULT_MAX_MESSAGE_SIZE} may carry. */
@@ -1280,27 +1281,35 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     public void unsubscribe(String subscriptionArn, String region) {
-        asSubscriptionHolder(subscriptionArn, region, () -> {
+        asSubscriptionHolder(subscriptionArn, region, true,
+                "This subscription may only be deleted by an authorized user.", () -> {
             removeSubscription(subscriptionArn, region);
             return null;
         });
     }
 
     /**
-     * A subscription lives in its topic's account, but the account that subscribed owns it and must be
-     * able to manage it. Runs the action in the topic's account when the caller is that subscription's owner.
+     * A subscription lives in its topic's account, but the account that subscribed owns it: only that account reads
+     * or changes it, and it or the topic's owner removes it ({@code topicOwnerMay}). Runs the action in the topic's
+     * account for them, and refuses anyone else with {@code refusal}.
      */
-    private <T> T asSubscriptionHolder(String subscriptionArn, String region, Supplier<T> action) {
+    private <T> T asSubscriptionHolder(String subscriptionArn, String region, boolean topicOwnerMay,
+                                       String refusal, Supplier<T> action) {
         String caller = regionResolver.getAccountId();
         String topicOwner = AwsArnUtils.accountOrDefault(subscriptionArn, caller);
-        if (topicOwner == null || topicOwner.equals(caller)) {
+        if (topicOwner == null) {
             return action.get();
         }
-        boolean ownedByCaller = RequestScopes.callAs(topicOwner, () -> subscriptionStore
+        Optional<String> owner = RequestScopes.callAs(topicOwner, () -> subscriptionStore
                 .get(subKey(region, subscriptionArn))
-                .map(sub -> caller.equals(sub.getOwner()))
-                .orElse(false));
-        return ownedByCaller ? RequestScopes.callAs(topicOwner, action) : action.get();
+                .map(sub -> sub.getOwner() == null || sub.getOwner().isEmpty() ? topicOwner : sub.getOwner()));
+        if (owner.isEmpty()) {
+            return action.get();
+        }
+        if (!caller.equals(owner.get()) && !(topicOwnerMay && caller.equals(topicOwner))) {
+            throw new AwsException("AuthorizationError", refusal, 403);
+        }
+        return caller.equals(topicOwner) ? action.get() : RequestScopes.callAs(topicOwner, action);
     }
 
     private void removeSubscription(String subscriptionArn, String region) {
@@ -1780,7 +1789,8 @@ public class SnsService implements Resettable, ResourceProvider {
     }
 
     public Map<String, String> getSubscriptionAttributes(String subscriptionArn, String region) {
-        return asSubscriptionHolder(subscriptionArn, region, () -> subscriptionAttributes(subscriptionArn, region));
+        return asSubscriptionHolder(subscriptionArn, region, false, NOT_AUTHORIZED_FOR_SUBSCRIPTION,
+                () -> subscriptionAttributes(subscriptionArn, region));
     }
 
     private Map<String, String> subscriptionAttributes(String subscriptionArn, String region) {
@@ -1817,7 +1827,7 @@ public class SnsService implements Resettable, ResourceProvider {
             requireDeadLetterQueueOf(owner == null ? caller : owner, attributeValue,
                     AwsArnUtils.accountOrDefault(subscriptionArn, caller));
         }
-        asSubscriptionHolder(subscriptionArn, region, () -> {
+        asSubscriptionHolder(subscriptionArn, region, false, NOT_AUTHORIZED_FOR_SUBSCRIPTION, () -> {
             updateSubscriptionAttribute(subscriptionArn, attributeName, attributeValue, region);
             return null;
         });
