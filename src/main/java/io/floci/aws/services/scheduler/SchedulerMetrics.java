@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code AWS/Scheduler} metrics Floci publishes: {@code TargetErrorCount} for a call to a schedule's target that
- * returned an error, {@code InvocationDroppedCount} for an invocation Scheduler stopped attempting once the
+ * The {@code AWS/Scheduler} metrics Floci publishes: {@code InvocationAttemptCount} for every call to a schedule's
+ * target, retries included, {@code TargetErrorCount} for one that returned an error and
+ * {@code TargetErrorThrottledCount} beside it when the target refused it for throttling,
+ * {@code InvocationDroppedCount} for an invocation Scheduler stopped attempting once the
  * schedule's retry policy was exhausted, and, for schedules with a dead-letter queue,
  * {@code InvocationsSentToDeadLetterCount}
  * for an invocation sent to the queue, {@code InvocationsFailedToBeSentToDeadLetterCount} for one the queue did not
@@ -36,7 +38,9 @@ public class SchedulerMetrics {
     static final String NAMESPACE = "AWS/Scheduler";
     static final String SENT = "InvocationsSentToDeadLetterCount";
     static final String FAILED = "InvocationsFailedToBeSentToDeadLetterCount";
+    static final String ATTEMPT = "InvocationAttemptCount";
     static final String TARGET_ERROR = "TargetErrorCount";
+    static final String TARGET_ERROR_THROTTLED = "TargetErrorThrottledCount";
     static final String DROPPED = "InvocationDroppedCount";
     private static final String DEFAULT_GROUP = "default";
 
@@ -125,9 +129,21 @@ public class SchedulerMetrics {
         publisher.publish(now);
     }
 
-    /** A call to the target of the schedule {@code scheduleArn} that returned an error. */
-    void targetError(String scheduleArn, String groupName) {
-        count(scheduleArn, groupName, TARGET_ERROR);
+    /** A call to the target of the schedule {@code scheduleArn}, the first or a retry. */
+    void attempted(String scheduleArn, String groupName) {
+        count(scheduleArn, groupName, ATTEMPT);
+    }
+
+    /**
+     * A call to the target of the schedule {@code scheduleArn} that returned an error, which the target refused
+     * for throttling when {@code throttled}.
+     */
+    void targetError(String scheduleArn, String groupName, boolean throttled) {
+        if (throttled) {
+            count(scheduleArn, groupName, TARGET_ERROR, TARGET_ERROR_THROTTLED);
+        } else {
+            count(scheduleArn, groupName, TARGET_ERROR);
+        }
     }
 
     /** An invocation of the schedule {@code scheduleArn} no longer attempted: its retry policy is exhausted. */

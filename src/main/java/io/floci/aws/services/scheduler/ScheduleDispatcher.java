@@ -265,10 +265,12 @@ public class ScheduleDispatcher implements Resettable {
         String requestBody = invoker.materializeRequest(schedule, occurrence.scheduledAt(),
                 delivery.executionId(), delivery.attemptNumber());
         delivery = delivery.withRequestBody(requestBody);
+        metrics.attempted(schedule.getArn(), schedule.getGroupName());
         try {
             invoker.invoke(schedule, occurrence.scheduledAt(), delivery.executionId(), delivery.attemptNumber());
         } catch (Exception e) {
-            metrics.targetError(schedule.getArn(), schedule.getGroupName());
+            metrics.targetError(schedule.getArn(), schedule.getGroupName(),
+                    e instanceof AwsException aws && aws.isThrottling());
             LOG.warnv("Schedule {0} invocation failed: {1}", schedule.getArn(), e.getMessage());
             Delivery failed = delivery.failedWith(e, now);
             if (failed.retryAttempts() >= maximumRetryAttempts(schedule)) {

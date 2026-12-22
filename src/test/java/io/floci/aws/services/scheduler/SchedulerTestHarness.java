@@ -139,6 +139,12 @@ final class SchedulerTestHarness {
 
     /** As {@link #dispatcherFor(String, int)}, for a schedule of any group. */
     ScheduleDispatcher dispatcherFor(Schedule schedule, int failures) {
+        return dispatcherFor(schedule, failures,
+                new AwsException("InternalFailure", "The target is unavailable.", 500));
+    }
+
+    /** As {@link #dispatcherFor(Schedule, int)}, each failing attempt refused with {@code failure}. */
+    ScheduleDispatcher dispatcherFor(Schedule schedule, int failures, AwsException failure) {
         ScheduleInvoker failingInvoker = mock(ScheduleInvoker.class);
         AtomicInteger failuresLeft = new AtomicInteger(failures);
         when(failingInvoker.materializeRequest(any(), any(), any(), anyInt())).thenAnswer(call ->
@@ -146,7 +152,7 @@ final class SchedulerTestHarness {
                         call.getArgument(2), call.getArgument(3)));
         when(failingInvoker.invoke(any(), any(), any(), anyInt())).thenAnswer(call -> {
             if (failuresLeft.getAndDecrement() > 0) {
-                throw new AwsException("InternalFailure", "The target is unavailable.", 500);
+                throw failure;
             }
             return scheduleInvoker.invoke(call.getArgument(0), call.getArgument(1),
                     call.getArgument(2), call.getArgument(3));

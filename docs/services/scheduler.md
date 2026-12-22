@@ -139,8 +139,11 @@ ARN as `EventBusName`, and ECS `Cluster`, `Count`, `StartedBy` and
 capitalized and in alphabetical order. Non-JSON input of
 a universal target is encoded as a JSON string field.
 
-Each call to a schedule's target that returns an error counts 1 in the
-`TargetErrorCount` CloudWatch metric, retries and throttling errors included, and an occurrence whose
+Each call to a schedule's target, the first and every retry, counts 1 in the
+`InvocationAttemptCount` CloudWatch metric. One that returns an error counts 1 in
+`TargetErrorCount`, throttling errors included, and one the target refuses for
+throttling (HTTP 429, or an error code such as `ThrottlingException` or
+`TooManyRequestsException`) counts 1 in `TargetErrorThrottledCount` as well. An occurrence whose
 retry policy is exhausted (`MaximumRetryAttempts` used up, or older than
 `MaximumEventAgeInSeconds`) counts 1 in `InvocationDroppedCount`. An occurrence
 stopped by a non-retryable error is not counted as dropped: AWS documents
@@ -159,9 +162,9 @@ on the `ScheduleGroup` dimension and on no dimension (the account's metrics),
 unit `Count`. The counts of a minute are published just after it ends, so `Sum`
 is the number of invocations, and a minute without any publishes nothing.
 Publication stops when the CloudWatch Metrics service is disabled. EventBridge
-Scheduler's other metrics (`InvocationAttemptCount`, `TargetErrorThrottledCount`,
-`InvocationThrottleCount`, `InvocationsSentToDeadLetterCount_Truncated_MessageSizeExceeded`)
-are not published.
+Scheduler's other metrics are not published: `InvocationThrottleCount`, as Floci
+applies no invocations throttle limit, and
+`InvocationsSentToDeadLetterCount_Truncated_MessageSizeExceeded`.
 
 ## CloudFormation
 
