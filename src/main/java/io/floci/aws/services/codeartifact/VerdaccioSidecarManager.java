@@ -82,7 +82,7 @@ public class VerdaccioSidecarManager implements ContainerTeardown {
         this.lifecycleManager = lifecycleManager;
         this.config = config;
         this.runContainers = runContainers;
-        this.pool = new PerKeyContainerPool(lifecycleManager, HEALTH_PATH);
+        this.pool = new PerKeyContainerPool(lifecycleManager, HEALTH_PATH, true);
         this.lease = new SidecarRepositoryLease("Verdaccio", pool);
     }
 
@@ -157,7 +157,7 @@ public class VerdaccioSidecarManager implements ContainerTeardown {
             LOG.infov("Verdaccio sidecar for npm repository {0} is ready at {1}", npmRepositoryId, url);
             return new PerKeyContainerPool.StartedContainer(containerId, url);
         } catch (RuntimeException e) {
-            lifecycleManager.stopAndRemove(containerId, null);
+            lifecycleManager.stopAndRemove(containerId, null, 5, true);
             throw e;
         }
     }

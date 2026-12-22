@@ -346,7 +346,7 @@ class NeptuneContainerManagerTest {
                     "tinkerpop/gremlin-server:3.7.3", NeptuneDbType.GREMLIN, "000000000000", "us-east-1", null));
             manager.stopByClusterId("000000000000-us-east-1-cluster1");
 
-            verify(lifecycle).stopAndRemove(eq("container-id"), any(), eq(30));
+            verify(lifecycle).stopAndRemove(eq("container-id"), any(), eq(30), eq(true));
         }
     }
 
@@ -361,7 +361,7 @@ class NeptuneContainerManagerTest {
                     "us-east-1", null);
 
             InOrder order = Mockito.inOrder(lifecycle);
-            order.verify(lifecycle).stopAndRemove("floci-aws-neptune-000000000000-us-east-1-cluster1", null, 30);
+            order.verify(lifecycle).stopAndRemove("floci-aws-neptune-000000000000-us-east-1-cluster1", null, 30, true);
             order.verify(lifecycle).createAndStart(any(ContainerSpec.class));
             verify(lifecycle, never()).removeIfExists(anyString());
         }
@@ -374,7 +374,7 @@ class NeptuneContainerManagerTest {
 
         newManager(lifecycle).stop(handle);
 
-        verify(lifecycle).stopAndRemove("container-id", null, 30);
+        verify(lifecycle).stopAndRemove("container-id", null, 30, true);
     }
 
     @Test

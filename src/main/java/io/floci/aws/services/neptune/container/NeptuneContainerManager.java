@@ -146,7 +146,7 @@ public class NeptuneContainerManager implements ShutdownHook {
         String containerName = containerName(identity);
         // A container left under the name, by a Floci that exited without stopping it, stops as shutdown stops one,
         // so Gremlin Server saves its graph to the volume the new container opens rather than losing it.
-        lifecycleManager.stopAndRemove(containerName, null, STOP_TIMEOUT_SECONDS);
+        lifecycleManager.stopAndRemove(containerName, null, STOP_TIMEOUT_SECONDS, true);
 
         ContainerBuilder.Builder specBuilder = containerBuilder.newContainer(image)
                 .withName(containerName)
@@ -269,7 +269,7 @@ public class NeptuneContainerManager implements ShutdownHook {
             return;
         }
         activeContainers.remove(handle.getClusterId());
-        lifecycleManager.stopAndRemove(handle.getContainerId(), handle.getLogStream(), STOP_TIMEOUT_SECONDS);
+        lifecycleManager.stopAndRemove(handle.getContainerId(), handle.getLogStream(), STOP_TIMEOUT_SECONDS, true);
     }
 
     /**

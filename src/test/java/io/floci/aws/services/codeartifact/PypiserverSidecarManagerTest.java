@@ -54,8 +54,8 @@ class PypiserverSidecarManagerTest {
 
         manager.stopManagedContainers();
 
-        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-1", null);
-        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-2", null);
+        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-1", null, 5, true);
+        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-2", null, 5, true);
     }
 
     @Test
@@ -73,7 +73,7 @@ class PypiserverSidecarManagerTest {
             client.endUse("pypi-repo-1");
         }
 
-        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-1", null);
+        verify(lifecycleManager).stopAndRemoveStrict("tracked-pypiserver-1", null, 5, true);
     }
 
     /**

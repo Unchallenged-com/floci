@@ -52,7 +52,7 @@ public class PypiserverSidecarManager implements ContainerTeardown {
         this.lifecycleManager = lifecycleManager;
         this.config = config;
         this.runContainers = runContainers;
-        this.pool = new PerKeyContainerPool(lifecycleManager, HEALTH_PATH);
+        this.pool = new PerKeyContainerPool(lifecycleManager, HEALTH_PATH, true);
         this.lease = new SidecarRepositoryLease("pypiserver", pool);
     }
 
@@ -174,7 +174,7 @@ public class PypiserverSidecarManager implements ContainerTeardown {
             LOG.infov("pypiserver sidecar for pypi repository {0} is ready at {1}", pypiRepositoryId, url);
             return new PerKeyContainerPool.StartedContainer(containerId, url);
         } catch (RuntimeException e) {
-            lifecycleManager.stopAndRemove(containerId, null);
+            lifecycleManager.stopAndRemove(containerId, null, 5, true);
             throw e;
         }
     }

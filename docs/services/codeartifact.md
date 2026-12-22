@@ -154,7 +154,9 @@ Reposilite has no bulk-delete endpoint, so this deletes each of the repository's
 shared settings list. Two config knobs,
 `FLOCI_SERVICES_CODEARTIFACT_MAVEN_IMAGE` and `FLOCI_SERVICES_CODEARTIFACT_MAVEN_URL`, pin the
 image version or point at an already-running instance and skip container management, matching the
-pattern used elsewhere in Floci for sidecars.
+pattern used elsewhere in Floci for sidecars. The Reposilite, Verdaccio and pypiserver containers
+hold their packages in the anonymous volumes their images declare (`/app/data`,
+`/verdaccio/storage`, `/data/packages`), which go with each container when Floci removes it.
 
 Each Reposilite repository is provisioned with `redeployment: false`, so redeploying an existing
 GAV path with different content is rejected with a real `409`, matching AWS's documented asset

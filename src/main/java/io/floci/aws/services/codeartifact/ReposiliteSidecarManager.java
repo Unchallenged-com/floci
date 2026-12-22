@@ -134,7 +134,7 @@ public class ReposiliteSidecarManager implements ContainerTeardown {
         LOG.warnv("Reposilite sidecar at {0} is no longer healthy; restarting the managed container", staleUrl);
         if (staleContainerId != null) {
             try {
-                lifecycleManager.stopAndRemove(staleContainerId, null);
+                lifecycleManager.stopAndRemove(staleContainerId, null, 5, true);
             } catch (Exception e) {
                 LOG.debugv(e, "Failed to remove stale Reposilite sidecar container {0}", staleContainerId);
             }
@@ -172,7 +172,7 @@ public class ReposiliteSidecarManager implements ContainerTeardown {
             return;
         }
         LOG.info("Stopping Reposilite sidecar container");
-        lifecycleManager.stopAndRemoveStrict(containerId, null);
+        lifecycleManager.stopAndRemoveStrict(containerId, null, 5, true);
         containerId = null;
         resolvedUrl = null;
         resolvedTokenName = null;

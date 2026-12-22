@@ -103,7 +103,8 @@ Deleting the cluster keeps its volume, for you to remove with `docker volume rm`
 `FLOCI_STORAGE_PRUNE_VOLUMES_ON_DELETE=true`; a directory under the host path is always kept. A
 create that fails leaves no volume behind. A cluster created again under a deleted one's identifier
 starts on a new, empty volume. In `memory` mode a cluster's graph lasts only as long as its
-container.
+container. The anonymous volumes the Neo4j image declares (`/logs`, and `/data` without a volume of
+the cluster's own) go with the container, when the cluster is deleted and when Floci stops.
 
 ### Restarts
 

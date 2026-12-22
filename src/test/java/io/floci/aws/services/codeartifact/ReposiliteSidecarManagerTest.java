@@ -90,7 +90,7 @@ class ReposiliteSidecarManagerTest {
 
         assertEquals(freshUrl, manager.ensureReady());
 
-        verify(lifecycleManager).stopAndRemove("stale-reposilite", null);
+        verify(lifecycleManager).stopAndRemove("stale-reposilite", null, 5, true);
         assertNull(getField(manager, "containerId"));
         verifyNoInteractions(containerBuilder);
     }
@@ -124,7 +124,7 @@ class ReposiliteSidecarManagerTest {
 
         manager.stopManagedContainers();
 
-        verify(lifecycleManager).stopAndRemoveStrict("running-reposilite", null);
+        verify(lifecycleManager).stopAndRemoveStrict("running-reposilite", null, 5, true);
     }
 
     @Test
@@ -174,7 +174,7 @@ class ReposiliteSidecarManagerTest {
         manager.stopManagedContainers();
         manager.stopManagedContainers();
 
-        verify(lifecycleManager, times(1)).stopAndRemoveStrict("removed-reposilite", null);
+        verify(lifecycleManager, times(1)).stopAndRemoveStrict("removed-reposilite", null, 5, true);
     }
 
     @Test

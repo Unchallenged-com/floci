@@ -36,7 +36,12 @@ public class PerKeyContainerPool {
     }
 
     private final ContainerLifecycleManager lifecycleManager;
+    private static final int STOP_TIMEOUT_SECONDS = 5;
+
     private final String healthPath;
+    // Whether a container goes with the anonymous volumes its image declares, for sidecars whose data lives in none
+    // they keep.
+    private final boolean removeAnonymousVolumes;
     private final ConcurrentHashMap<String, StartedContainer> containers = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Object> startLocks = new ConcurrentHashMap<>();
     /**
@@ -83,7 +88,7 @@ public class PerKeyContainerPool {
         RuntimeException failure = null;
         for (StartedContainer container : List.copyOf(retired)) {
             try {
-                lifecycleManager.stopAndRemoveStrict(container.containerId(), null);
+                removeStrict(container.containerId());
                 retired.remove(container);
             } catch (RuntimeException e) {
                 if (strict) {
@@ -102,6 +107,22 @@ public class PerKeyContainerPool {
         }
     }
 
+    private void removeStrict(String containerId) {
+        if (removeAnonymousVolumes) {
+            lifecycleManager.stopAndRemoveStrict(containerId, null, STOP_TIMEOUT_SECONDS, true);
+        } else {
+            lifecycleManager.stopAndRemoveStrict(containerId, null);
+        }
+    }
+
+    private void remove(String containerId) {
+        if (removeAnonymousVolumes) {
+            lifecycleManager.stopAndRemove(containerId, null, STOP_TIMEOUT_SECONDS, true);
+        } else {
+            lifecycleManager.stopAndRemove(containerId, null);
+        }
+    }
+
     private static RuntimeException accumulateFailure(RuntimeException failure, RuntimeException next) {
         if (failure == null) {
             return next;
@@ -117,8 +138,17 @@ public class PerKeyContainerPool {
      *                   readiness; expected to return HTTP 200 once the container can serve
      */
     public PerKeyContainerPool(ContainerLifecycleManager lifecycleManager, String healthPath) {
+        this(lifecycleManager, healthPath, false);
+    }
+
+    /**
+     * @param removeAnonymousVolumes whether each container is removed with the anonymous volumes its image declares
+     */
+    public PerKeyContainerPool(ContainerLifecycleManager lifecycleManager, String healthPath,
+                               boolean removeAnonymousVolumes) {
         this.lifecycleManager = lifecycleManager;
         this.healthPath = healthPath;
+        this.removeAnonymousVolumes = removeAnonymousVolumes;
     }
 
     /**
@@ -162,7 +192,7 @@ public class PerKeyContainerPool {
                     return active;
                 });
                 if (!retained.get()) {
-                    lifecycleManager.stopAndRemove(existing.containerId(), null);
+                    remove(existing.containerId());
                 }
             }
             // The generation is read before the refusal check, so a start that passes the check just
@@ -190,7 +220,7 @@ public class PerKeyContainerPool {
                 // already cleared.
                 LOG.warnv("Sidecar pool was reset while starting a container for key {0}; stopping it", key);
                 containers.remove(key);
-                lifecycleManager.stopAndRemove(started.containerId(), null);
+                remove(started.containerId());
                 throw new IllegalStateException("Sidecar pool was reset while starting a container for key " + key);
             }
             SidecarHealthHelper.waitForHealth(started.baseUrl(), healthPath);
@@ -242,9 +272,9 @@ public class PerKeyContainerPool {
             if (container != null) {
                 try {
                     if (strict) {
-                        lifecycleManager.stopAndRemoveStrict(container.containerId(), null);
+                        removeStrict(container.containerId());
                     } else {
-                        lifecycleManager.stopAndRemove(container.containerId(), null);
+                        remove(container.containerId());
                     }
                     containers.remove(key, container);
                 } catch (RuntimeException e) {
@@ -276,7 +306,7 @@ public class PerKeyContainerPool {
         LOG.infov("Stopping {0} pooled sidecar container(s)", containers.size());
         containers.forEach((key, container) -> {
             try {
-                lifecycleManager.stopAndRemove(container.containerId(), null);
+                remove(container.containerId());
             } catch (Exception e) {
                 LOG.debugv(e, "Failed to stop pooled sidecar container for key {0}", key);
             }

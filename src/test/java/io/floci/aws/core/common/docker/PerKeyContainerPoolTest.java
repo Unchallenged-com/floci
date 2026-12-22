@@ -196,6 +196,19 @@ class PerKeyContainerPoolTest {
     }
 
     @Test
+    void aPoolThatOwnsItsContainersVolumesRemovesThemWithAnUnhealthyContainer() throws IOException {
+        PerKeyContainerPool volumePool = new PerKeyContainerPool(lifecycleManager, "/ping", true);
+        String staleUrl = startFakePing(200);
+        volumePool.ensureReady("key-1", () -> new StartedContainer("stale-container", staleUrl));
+        fakeContainers.forEach(server -> server.stop(0));
+
+        String freshUrl = startFakePing(200);
+        volumePool.ensureReady("key-1", () -> new StartedContainer("fresh-container", freshUrl));
+
+        verify(lifecycleManager).stopAndRemove("stale-container", null, 5, true);
+    }
+
+    @Test
     void ensureReadyRestartsAnUnhealthyContainer() throws IOException {
         String staleUrl = startFakePing(200);
         pool.ensureReady("key-1", () -> new StartedContainer("stale-container", staleUrl));
