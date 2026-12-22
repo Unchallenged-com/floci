@@ -455,14 +455,14 @@ class Route53VpcAssociationIntegrationTest {
                 .body(containsString("<HostedZoneId>" + zoneId + "</HostedZoneId>"))
                 .body(containsString("<OwningAccount>" + ZONE_ACCOUNT + "</OwningAccount>"));
 
-        // AWS recommends deleting the authorization after association. Success has an empty body,
-        // and deleting it must not remove the established association.
+        // AWS recommends deleting the authorization after association. Success answers an empty
+        // DeleteVPCAssociationAuthorizationResponse, and deleting it must not remove the established association.
         given().contentType(XML)
                 .header("Authorization", route53Auth(ZONE_ACCOUNT))
                 .body(vpcRequest("DeleteVPCAssociationAuthorizationRequest", spokeVpc, ""))
                 .post("/2013-04-01/hostedzone/" + zoneId + "/deauthorizevpcassociation")
                 .then().statusCode(200)
-                .body(Matchers.emptyOrNullString());
+                .body(containsString("<DeleteVPCAssociationAuthorizationResponse"));
 
         given().header("Authorization", route53Auth(VPC_ACCOUNT))
                 .get("/2013-04-01/hostedzonesbyvpc?vpcid=" + spokeVpc + "&vpcregion=us-east-1")

@@ -96,7 +96,7 @@ public class Route53Controller {
     public Response deleteReusableDelegationSet(@PathParam("Id") String id) {
         try {
             service.deleteReusableDelegationSet(id);
-            return Response.ok().build();
+            return Response.ok(emptyResponse("DeleteReusableDelegationSetResponse"), XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -346,14 +346,14 @@ public class Route53Controller {
         }
     }
 
-    /** Counterpart to {@link #createVpcAssociationAuthorization}; AWS returns an empty body. */
+    /** Counterpart to {@link #createVpcAssociationAuthorization}. */
     @POST
     @Path("/hostedzone/{Id}/deauthorizevpcassociation")
     public Response deleteVpcAssociationAuthorization(@PathParam("Id") String id, String body) {
         try {
             VpcAssociation vpc = requireVpcAssociation(body);
             service.deleteVpcAssociationAuthorization(id, vpc);
-            return Response.ok().build();
+            return Response.ok(emptyResponse("DeleteVPCAssociationAuthorizationResponse"), XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -617,7 +617,7 @@ public class Route53Controller {
     public Response deleteHealthCheck(@PathParam("HealthCheckId") String id) {
         try {
             service.deleteHealthCheck(id);
-            return Response.ok("", XML).build();
+            return Response.ok(emptyResponse("DeleteHealthCheckResponse"), XML).build();
         } catch (AwsException e) {
             return xmlErrorResponse(e);
         }
@@ -945,6 +945,11 @@ public class Route53Controller {
         xml.elem("HealthCheckVersion", hc.getHealthCheckVersion())
            .end("HealthCheck");
         return xml.build();
+    }
+
+    /** The answer of an operation whose output has no member: its element alone, empty, in Route 53's namespace. */
+    private static String emptyResponse(String root) {
+        return new XmlBuilder().start(root, NS).end(root).build();
     }
 
     private Response xmlErrorResponse(AwsException e) {
