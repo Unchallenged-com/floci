@@ -8,6 +8,7 @@ import io.floci.aws.services.guardduty.model.AdminAccount;
 import io.floci.aws.services.guardduty.model.Detector;
 import io.floci.aws.services.guardduty.model.DetectorAdditionalConfiguration;
 import io.floci.aws.services.guardduty.model.DetectorFeature;
+import io.floci.aws.services.guardduty.model.Filter;
 import io.floci.aws.services.guardduty.model.MemberAccount;
 import io.floci.aws.services.guardduty.model.OrganizationAdditionalConfiguration;
 import io.floci.aws.services.guardduty.model.OrganizationConfiguration;
@@ -124,6 +125,20 @@ class GuardDutyServiceTest {
         assertTrue(service.storedTags(arn.replace(REGION, "us-west-2")).isEmpty());
         assertTrue(service.storedTags(arn.replace(detector.getId(), "missing")).isEmpty());
         assertTrue(service.storedTags("arn:aws:securityhub:us-east-1:000000000000:hub/default").isEmpty());
+    }
+
+    @Test
+    void storedTagsAreTheTagsOfTheFilterTheArnNames() throws Exception {
+        Detector detector = service.createDetector(REGION, ACCOUNT, request("{\"enable\":true}"));
+        Filter filter = service.createFilter(REGION, ACCOUNT, detector.getId(),
+                request("{\"name\":\"quiet\",\"findingCriteria\":{},\"tags\":{\"team\":\"web\"}}"));
+        String arn = "arn:aws:guardduty:" + REGION + ":" + ACCOUNT + ":detector/" + detector.getId() + "/filter/quiet";
+        service.tagResource(arn, Map.of("team", "data"));
+
+        assertEquals(arn, filter.arn());
+        assertEquals(Map.of("team", "data"), service.storedTags(arn));
+        assertTrue(service.storedTags(arn.replace(REGION, "us-west-2")).isEmpty());
+        assertTrue(service.storedTags(arn.replace("quiet", "missing")).isEmpty());
     }
 
     /**

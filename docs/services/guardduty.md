@@ -5,9 +5,9 @@
 **Endpoint:** `http://localhost:4566`
 
 Floci implements the GuardDuty detector management lifecycle, organization-configuration
-readback, and Malware Protection plans for local SDK, CLI, Terraform and CloudFormation
-workflows. Detectors and plans are isolated by account and region and use the configured Floci
-storage mode.
+readback, findings filters, and Malware Protection plans for local SDK, CLI, Terraform and
+CloudFormation workflows. Detectors and plans are isolated by account and region and use the
+configured Floci storage mode.
 
 ## Supported Operations
 
@@ -25,6 +25,11 @@ storage mode.
 | `ListOrganizationAdminAccounts` | `GET /admin` | List the delegated administrator account |
 | `CreateMembers` | `POST /detector/{detectorId}/member` | Create GuardDuty member accounts for a detector |
 | `ListMembers` | `GET /detector/{detectorId}/member` | List detector members with pagination and association filtering |
+| `CreateFilter` | `POST /detector/{detectorId}/filter` | Save a findings filter (up to 100 per account and region) |
+| `GetFilter` | `GET /detector/{detectorId}/filter/{filterName}` | Return the filter's criteria, action, rank, description, tags, timestamps, and version |
+| `UpdateFilter` | `POST /detector/{detectorId}/filter/{filterName}` | Update the criteria, action, rank, or description |
+| `DeleteFilter` | `DELETE /detector/{detectorId}/filter/{filterName}` | Delete the filter |
+| `ListFilters` | `GET /detector/{detectorId}/filter` | List filter names with pagination |
 | `CreateMalwareProtectionPlan` | `POST /malware-protection-plan` | Create a Malware Protection plan for an S3 bucket |
 | `GetMalwareProtectionPlan` | `GET /malware-protection-plan/{malwareProtectionPlanId}` | Return a plan's role, protected bucket, actions, status, and tags |
 | `UpdateMalwareProtectionPlan` | `PATCH /malware-protection-plan/{malwareProtectionPlanId}` | Update a plan's role, object prefixes, and tagging action |
@@ -35,14 +40,33 @@ storage mode.
 | `UpdatePublishingDestination` | `POST /detector/{detectorId}/publishingDestination/{destinationId}` | Update the destination ARN or KMS key ARN |
 | `DeletePublishingDestination` | `DELETE /detector/{detectorId}/publishingDestination/{destinationId}` | Delete the destination |
 | `ListPublishingDestinations` | `GET /detector/{detectorId}/publishingDestination` | List destinations with pagination |
-| `TagResource` | `POST /tags/{resourceArn}` | Add tags to a detector or Malware Protection plan |
-| `UntagResource` | `DELETE /tags/{resourceArn}` | Remove tags from a detector or Malware Protection plan |
-| `ListTagsForResource` | `GET /tags/{resourceArn}` | List detector or Malware Protection plan tags |
+| `TagResource` | `POST /tags/{resourceArn}` | Add tags to a detector, filter, or Malware Protection plan |
+| `UntagResource` | `DELETE /tags/{resourceArn}` | Remove tags from a detector, filter, or Malware Protection plan |
+| `ListTagsForResource` | `GET /tags/{resourceArn}` | List detector, filter, or Malware Protection plan tags |
 
 Feature lists and each feature's `additionalConfiguration` list are returned in the order
 they were submitted, so Terraform's ordered list blocks re-plan cleanly. A missing detector
 is reported as `BadRequestException` with the exact message the Terraform AWS provider
 matches for not-found detection, mirroring AWS.
+
+## Findings filters
+
+Filters are management plane only: Floci stores them, but generates no findings, so no finding
+is archived by a filter whose action is `ARCHIVE` (a suppression rule). `action` defaults to
+`NOOP`; `rank` is stored as given and other filters are not renumbered. Each update increments
+`version` (1 on creation) and sets `updatedAt`; tagging the filter does not.
+
+An account keeps up to 100 filters per region; a create over that limit, or with a name the
+detector already has, fails with `BadRequestException`. A repeated `clientToken` returns the
+filter it created. A name has 3 to 64 alphanumeric, period, underscore or dash characters.
+`Matches` and `NotMatches` take at most 5 values of 1 to 512 characters; condition members
+GuardDuty does not model are dropped, and criterion field names are not checked against the list
+of filterable fields. `Get`, `Update` and `Delete` of an unknown filter answer
+`BadRequestException` (`The request is rejected since no such resource found.`). Deleting the
+detector deletes its filters. `ListFilters` returns names in alphabetical order.
+
+A filter's ARN is `arn:aws:guardduty:<region>:<account>:detector/<detectorId>/filter/<filterName>`,
+which the tag routes accept.
 
 ## Malware Protection plans
 
@@ -117,7 +141,8 @@ aws guardduty delete-detector --detector-id "$DETECTOR_ID"
   `aws_guardduty_organization_configuration_feature`, and
   `aws_guardduty_organization_admin_account` resources in a single-account workflow.
 - No findings are generated: detection, malware scans, and the findings APIs
-  (`ListFindings`, `GetFindings`, filters, and publishing destinations) are not implemented.
+  (`ListFindings`, `GetFindings`) are not implemented; filters and publishing destinations are
+  stored but never applied to findings.
 - Member creation and listing are implemented. Invitation, IP-set, threat-intel, and coverage APIs are not implemented.
 - The deprecated `dataSources` request/response structures are not modeled; the Terraform
   provider treats their absence as "not configured".

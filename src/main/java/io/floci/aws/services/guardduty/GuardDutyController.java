@@ -6,6 +6,7 @@ import io.floci.aws.core.common.MediaTypes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.guardduty.model.Detector;
 import io.floci.aws.services.guardduty.model.DetectorFeature;
+import io.floci.aws.services.guardduty.model.Filter;
 import io.floci.aws.services.guardduty.model.MalwareProtectionPlan;
 import io.floci.aws.services.guardduty.model.MemberAccount;
 import io.floci.aws.services.guardduty.model.OrganizationConfiguration;
@@ -33,8 +34,8 @@ import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 
 /**
- * GuardDuty (Smithy restJson1): detector lifecycle, organization configuration and Malware
- * Protection plans.
+ * GuardDuty (Smithy restJson1): detector lifecycle, organization configuration, findings filters
+ * and Malware Protection plans.
  *
  * <p>The literal {@code /detector} and {@code /admin} paths take JAX-RS precedence over S3's
  * {@code /{bucket}} and {@code /{bucket}/{key}} template routes, so these routes win with no
@@ -255,6 +256,84 @@ public class GuardDutyController {
             @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
             @PathParam("destinationId") String destinationId) {
         service.deletePublishingDestination(regionResolver.resolveRegion(headers), detectorId, destinationId);
+        return Response.ok(objectMapper.createObjectNode()).build();
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/filter")
+    public Response createFilter(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId, String body) {
+        Filter filter = service.createFilter(regionResolver.resolveRegion(headers), regionResolver.getAccountId(),
+                detectorId, parse(body));
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("name", filter.name());
+        return Response.ok(response).build();
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/filter")
+    public Response listFilters(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @QueryParam("maxResults") String maxResults, @QueryParam("nextToken") String nextToken) {
+        GuardDutyService.Page<String> page = service.listFilterNames(
+                regionResolver.resolveRegion(headers), detectorId, maxResults, nextToken);
+        ObjectNode response = objectMapper.createObjectNode();
+        ArrayNode names = response.putArray("filterNames");
+        page.items().forEach(names::add);
+        if (page.nextToken() != null) {
+            response.put("nextToken", page.nextToken());
+        }
+        return Response.ok(response).build();
+    }
+
+    @GET
+    @Path("/detector/{detectorId}/filter/{filterName}")
+    public Response getFilter(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("filterName") String filterName) {
+        Filter filter = service.getFilter(regionResolver.resolveRegion(headers), detectorId, filterName);
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("name", filter.name());
+        if (filter.description() != null) {
+            response.put("description", filter.description());
+        }
+        response.put("action", filter.action());
+        if (filter.rank() != null) {
+            response.put("rank", filter.rank());
+        }
+        ObjectNode criteria = response.putObject("findingCriteria");
+        if (filter.criterion() != null) {
+            criteria.set("criterion", objectMapper.valueToTree(filter.criterion()));
+        }
+        if (filter.tags() != null && !filter.tags().isEmpty()) {
+            ObjectNode tags = response.putObject("tags");
+            filter.tags().forEach(tags::put);
+        }
+        // The model types both as timestamps, which restJson1 carries as epoch seconds.
+        response.put("createdAt", EpochSeconds.fromInstant(Instant.parse(filter.createdAt())));
+        response.put("updatedAt", EpochSeconds.fromInstant(Instant.parse(filter.updatedAt())));
+        response.put("version", filter.version());
+        return Response.ok(response).build();
+    }
+
+    @POST
+    @Path("/detector/{detectorId}/filter/{filterName}")
+    public Response updateFilter(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("filterName") String filterName, String body) {
+        Filter filter = service.updateFilter(regionResolver.resolveRegion(headers), detectorId, filterName,
+                parse(body));
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("name", filter.name());
+        return Response.ok(response).build();
+    }
+
+    @DELETE
+    @Path("/detector/{detectorId}/filter/{filterName}")
+    public Response deleteFilter(
+            @Context HttpHeaders headers, @PathParam("detectorId") String detectorId,
+            @PathParam("filterName") String filterName) {
+        service.deleteFilter(regionResolver.resolveRegion(headers), detectorId, filterName);
         return Response.ok(objectMapper.createObjectNode()).build();
     }
 

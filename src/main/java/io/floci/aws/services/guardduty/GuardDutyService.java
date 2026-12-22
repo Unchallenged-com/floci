@@ -13,6 +13,7 @@ import io.floci.aws.services.guardduty.model.AdminAccount;
 import io.floci.aws.services.guardduty.model.Detector;
 import io.floci.aws.services.guardduty.model.DetectorAdditionalConfiguration;
 import io.floci.aws.services.guardduty.model.DetectorFeature;
+import io.floci.aws.services.guardduty.model.Filter;
 import io.floci.aws.services.guardduty.model.MalwareProtectionPlan;
 import io.floci.aws.services.guardduty.model.MemberAccount;
 import io.floci.aws.services.guardduty.model.OrganizationAdditionalConfiguration;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -105,6 +107,7 @@ public class GuardDutyService implements StoredResourceArns {
     private final StorageBackend<String, MemberAccount> memberStore;
     private final StorageBackend<String, MalwareProtectionPlan> malwareProtectionPlanStore;
     private final StorageBackend<String, PublishingDestination> destinationStore;
+    private final StorageBackend<String, Filter> filterStore;
     private final RegionResolver regionResolver;
     private final IamService iamService;
 
@@ -134,6 +137,11 @@ public class GuardDutyService implements StoredResourceArns {
                         "guardduty",
                         "guardduty-publishing-destinations.json",
                         new TypeReference<Map<String, PublishingDestination>>() {
+                        }),
+                storageFactory.create(
+                        "guardduty",
+                        "guardduty-filters.json",
+                        new TypeReference<Map<String, Filter>>() {
                         }),
                 regionResolver, iamService);
     }
@@ -177,6 +185,20 @@ public class GuardDutyService implements StoredResourceArns {
             StorageBackend<String, PublishingDestination> destinationStore,
             RegionResolver regionResolver,
             IamService iamService) {
+        this(detectorStore, adminAccountStore, memberStore, malwareProtectionPlanStore, destinationStore,
+                new InMemoryStorage<>(), regionResolver, iamService);
+    }
+
+    GuardDutyService(
+            StorageBackend<String, Detector> detectorStore,
+            StorageBackend<String, AdminAccount> adminAccountStore,
+            StorageBackend<String, MemberAccount> memberStore,
+            StorageBackend<String, MalwareProtectionPlan> malwareProtectionPlanStore,
+            StorageBackend<String, PublishingDestination> destinationStore,
+            StorageBackend<String, Filter> filterStore,
+            RegionResolver regionResolver,
+            IamService iamService) {
+        this.filterStore = filterStore;
         this.regionResolver = regionResolver;
         this.iamService = iamService;
         this.detectorStore = detectorStore;
@@ -263,6 +285,8 @@ public class GuardDutyService implements StoredResourceArns {
         String prefix = destinationKey(region, detectorId, "");
         destinationStore.scan(k -> k.startsWith(prefix)).forEach(d ->
                 destinationStore.delete(destinationKey(region, detectorId, d.destinationId())));
+        filterStore.scan(k -> k.startsWith(prefix)).forEach(filter ->
+                filterStore.delete(filterKey(region, detectorId, filter.name())));
     }
 
     public Page<String> listDetectorIds(String region, String accountId, String maxResultsValue, String nextToken) {
@@ -523,6 +547,235 @@ public class GuardDutyService implements StoredResourceArns {
         }
         return true;
     }
+
+    // ── Findings filters ─────────────────────────────────────────────────────────
+
+    /**
+     * Matched verbatim by the Terraform AWS provider on GetFilter and DeleteFilter to tell a filter that no longer
+     * exists.
+     */
+    static final String FILTER_NOT_FOUND_MESSAGE = "The request is rejected since no such resource found.";
+    /** "The maximum number of saved filters per AWS account per Region is 100." (CreateFilter) */
+    private static final int MAX_FILTERS = 100;
+    /** Period, underscore, dash and alphanumeric characters, 3 to 64 of them; "A whitespace is ... invalid". */
+    private static final Pattern FILTER_NAME_PATTERN = Pattern.compile("[A-Za-z0-9._-]{3,64}");
+    private static final int MAX_FILTER_DESCRIPTION_LENGTH = 512;
+    private static final Set<String> FILTER_ACTIONS = Set.of("NOOP", "ARCHIVE");
+    private static final Set<String> CONDITION_STRING_LISTS = Set.of("eq", "neq", "equals", "notEquals");
+    private static final Set<String> CONDITION_PATTERN_LISTS = Set.of("matches", "notMatches");
+    private static final Set<String> CONDITION_INTEGERS = Set.of("gt", "gte", "lt", "lte");
+    private static final Set<String> CONDITION_LONGS =
+            Set.of("greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual");
+    private static final int MAX_CONDITION_PATTERNS = 5;
+    private static final int MAX_CONDITION_PATTERN_LENGTH = 512;
+    private static final Pattern FILTER_ARN_RESOURCE = Pattern.compile("detector/([^/]+)/filter/([^/]+)");
+
+    /**
+     * Stores the filter; Floci produces no findings, so its action is never applied. A repeated {@code clientToken}
+     * returns the filter it created.
+     */
+    public synchronized Filter createFilter(String region, String accountId, String detectorId, JsonNode request) {
+        getDetector(region, detectorId);
+        JsonNode nameNode = request.get("name");
+        if (nameNode == null || !nameNode.isString()
+                || !FILTER_NAME_PATTERN.matcher(nameNode.stringValue(null)).matches()) {
+            throw badRequest("name must be 3 to 64 alphanumeric, period, underscore or dash characters.");
+        }
+        String name = nameNode.stringValue(null);
+        String description = readFilterDescription(request);
+        String action = request.hasNonNull("action") ? readFilterAction(request) : "NOOP";
+        Integer rank = readFilterRank(request);
+        if (!request.hasNonNull("findingCriteria")) {
+            throw badRequest("findingCriteria is required.");
+        }
+        Map<String, Map<String, Object>> criterion = readFindingCriteria(request.get("findingCriteria"));
+        Map<String, String> tags = readPlanTags(request);
+        String clientToken = optionalText(request, "clientToken");
+        if (clientToken != null && clientToken.codePointCount(0, clientToken.length()) > 64) {
+            throw badRequest("clientToken must be at most 64 characters.");
+        }
+
+        List<Filter> existing = filterStore.scan(k -> k.startsWith(filterKey(region, detectorId, "")));
+        if (clientToken != null) {
+            for (Filter filter : existing) {
+                if (clientToken.equals(filter.clientToken())) {
+                    return filter;
+                }
+            }
+        }
+        if (existing.stream().anyMatch(filter -> name.equals(filter.name()))) {
+            throw badRequest("The request is rejected because a filter with the name " + name + " already exists.");
+        }
+        if (existing.size() >= MAX_FILTERS) {
+            throw badRequest("The request is rejected because the number of filters has reached the limit of "
+                    + MAX_FILTERS + " per account and Region.");
+        }
+
+        String now = isoTimestamp();
+        Filter filter = new Filter(name,
+                AwsArnUtils.Arn.of("guardduty", region, accountId,
+                        DETECTOR_ARN_RESOURCE_PREFIX + detectorId + "/filter/" + name).toString(),
+                description, action, rank, criterion, tags, clientToken, now, now, 1);
+        filterStore.put(filterKey(region, detectorId, name), filter);
+        return filter;
+    }
+
+    public Filter getFilter(String region, String detectorId, String name) {
+        getDetector(region, detectorId);
+        return filterStore.get(filterKey(region, detectorId, name)).orElseThrow(GuardDutyService::filterNotFound);
+    }
+
+    /** "Every time the filter is updated, the version increments by 1." (GetFilter) */
+    public synchronized Filter updateFilter(String region, String detectorId, String name, JsonNode request) {
+        Filter current = getFilter(region, detectorId, name);
+        String description = request.hasNonNull("description") ? readFilterDescription(request) : current.description();
+        String action = request.hasNonNull("action") ? readFilterAction(request) : current.action();
+        Integer rank = request.hasNonNull("rank") ? readFilterRank(request) : current.rank();
+        Map<String, Map<String, Object>> criterion = request.hasNonNull("findingCriteria")
+                ? readFindingCriteria(request.get("findingCriteria"))
+                : current.criterion();
+        Filter updated = new Filter(name, current.arn(), description, action, rank, criterion, current.tags(),
+                current.clientToken(), current.createdAt(), isoTimestamp(), current.version() + 1);
+        filterStore.put(filterKey(region, detectorId, name), updated);
+        return updated;
+    }
+
+    public synchronized void deleteFilter(String region, String detectorId, String name) {
+        getFilter(region, detectorId, name);
+        filterStore.delete(filterKey(region, detectorId, name));
+    }
+
+    public Page<String> listFilterNames(String region, String detectorId, String maxResults, String nextToken) {
+        getDetector(region, detectorId);
+        int limit = parseMaxResults(maxResults);
+        List<String> names = filterStore.scan(k -> k.startsWith(filterKey(region, detectorId, ""))).stream()
+                .map(Filter::name)
+                .sorted()
+                .toList();
+        int offset = decodeOffset(nextToken, names.size());
+        int end = Math.min(names.size(), offset + limit);
+        return new Page<>(names.subList(offset, end), end < names.size() ? encodeOffset(end) : null);
+    }
+
+    private static String readFilterDescription(JsonNode request) {
+        String description = optionalText(request, "description");
+        if (description != null && description.length() > MAX_FILTER_DESCRIPTION_LENGTH) {
+            throw badRequest("description must be at most " + MAX_FILTER_DESCRIPTION_LENGTH + " characters.");
+        }
+        return description;
+    }
+
+    private static String readFilterAction(JsonNode request) {
+        String action = requireText(request, "action");
+        if (!FILTER_ACTIONS.contains(action)) {
+            throw badRequest("action must be NOOP or ARCHIVE.");
+        }
+        return action;
+    }
+
+    private static Integer readFilterRank(JsonNode request) {
+        JsonNode rank = request.get("rank");
+        if (rank == null || rank.isNull()) {
+            return null;
+        }
+        if (!rank.isIntegralNumber() || rank.asLong() < 1 || rank.asLong() > 100) {
+            throw badRequest("rank must be an integer between 1 and 100.");
+        }
+        return rank.asInt();
+    }
+
+    /** The criterion map, each condition kept to the members the FindingCriteria shape models. */
+    private static Map<String, Map<String, Object>> readFindingCriteria(JsonNode findingCriteria) {
+        requireObject(findingCriteria, "findingCriteria");
+        JsonNode criterionNode = findingCriteria.get("criterion");
+        if (criterionNode == null || criterionNode.isNull()) {
+            return null;
+        }
+        requireObject(criterionNode, "findingCriteria.criterion");
+        Map<String, Map<String, Object>> criterion = new LinkedHashMap<>();
+        criterionNode.properties().forEach(entry -> {
+            String field = entry.getKey();
+            JsonNode conditionNode = entry.getValue();
+            requireObject(conditionNode, "findingCriteria.criterion." + field);
+            Map<String, Object> condition = new LinkedHashMap<>();
+            conditionNode.properties().forEach(member -> {
+                String key = member.getKey();
+                JsonNode value = member.getValue();
+                if (value.isNull()) {
+                    return;
+                }
+                if (CONDITION_STRING_LISTS.contains(key) || CONDITION_PATTERN_LISTS.contains(key)) {
+                    condition.put(key, readConditionList(field, key, value));
+                } else if (CONDITION_INTEGERS.contains(key) || CONDITION_LONGS.contains(key)) {
+                    if (!value.isIntegralNumber()) {
+                        throw badRequest("findingCriteria.criterion." + field + "." + key + " must be a number.");
+                    }
+                    condition.put(key, value.asLong());
+                }
+            });
+            criterion.put(field, condition);
+        });
+        return criterion;
+    }
+
+    private static List<String> readConditionList(String field, String key, JsonNode value) {
+        String path = "findingCriteria.criterion." + field + "." + key;
+        if (!value.isArray()) {
+            throw badRequest(path + " must be a list of strings.");
+        }
+        boolean pattern = CONDITION_PATTERN_LISTS.contains(key);
+        if (pattern && value.size() > MAX_CONDITION_PATTERNS) {
+            throw badRequest(path + " must have at most " + MAX_CONDITION_PATTERNS + " values.");
+        }
+        List<String> values = new ArrayList<>();
+        for (JsonNode item : value) {
+            if (!item.isString()) {
+                throw badRequest(path + " must be a list of strings.");
+            }
+            String text = item.stringValue(null);
+            if (pattern && (text.isEmpty() || text.length() > MAX_CONDITION_PATTERN_LENGTH)) {
+                throw badRequest(path + " values must be 1 to " + MAX_CONDITION_PATTERN_LENGTH + " characters.");
+            }
+            values.add(text);
+        }
+        return values;
+    }
+
+    private static String filterKey(String region, String detectorId, String name) {
+        return region + "::" + detectorId + "::" + name;
+    }
+
+    private static AwsException filterNotFound() {
+        return badRequest(FILTER_NOT_FOUND_MESSAGE);
+    }
+
+    /** The store key of the filter a filter ARN names, or null when {@code arn} is no filter's ARN. */
+    private static String filterKeyFromArn(String arn) {
+        AwsArnUtils.Arn parsed;
+        try {
+            parsed = AwsArnUtils.parse(arn);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        Matcher matcher = FILTER_ARN_RESOURCE.matcher(parsed.resource());
+        return matcher.matches() ? filterKey(parsed.region(), matcher.group(1), matcher.group(2)) : null;
+    }
+
+    /** The filter a tag route names, whose stored ARN must equal the one given, account and partition included. */
+    private Filter filterFromArn(String arn, String key) {
+        Filter filter = filterStore.get(key).orElseThrow(GuardDutyService::filterNotFound);
+        if (!arn.equals(filter.arn())) {
+            throw filterNotFound();
+        }
+        return filter;
+    }
+
+    private static Filter withTags(Filter filter, Map<String, String> tags) {
+        return new Filter(filter.name(), filter.arn(), filter.description(), filter.action(), filter.rank(),
+                filter.criterion(), tags, filter.clientToken(), filter.createdAt(), filter.updatedAt(),
+                filter.version());
+    }
+
     // ── Malware Protection plans ─────────────────────────────────────────────────
 
     public synchronized MalwareProtectionPlan createMalwareProtectionPlan(
@@ -799,6 +1052,11 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public Map<String, String> listTags(String arn) {
+        String filterKey = filterKeyFromArn(arn);
+        if (filterKey != null) {
+            Filter filter = filterFromArn(arn, filterKey);
+            return filter.tags() == null ? Map.of() : filter.tags();
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             MalwareProtectionPlan plan = planFromArn(arn, parsePlanArn(arn));
             return plan.getTags() == null ? Map.of() : plan.getTags();
@@ -808,6 +1066,21 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public synchronized void tagResource(String arn, Map<String, String> tags) {
+        String filterKey = filterKeyFromArn(arn);
+        if (filterKey != null) {
+            Filter filter = filterFromArn(arn, filterKey);
+            tags.forEach(GuardDutyService::requireValidPlanTag);
+            Map<String, String> merged = new LinkedHashMap<>();
+            if (filter.tags() != null) {
+                merged.putAll(filter.tags());
+            }
+            merged.putAll(tags);
+            if (merged.size() > MAX_PLAN_TAGS) {
+                throw badRequest("A resource can have at most " + MAX_PLAN_TAGS + " tags.");
+            }
+            filterStore.put(filterKey, withTags(filter, merged));
+            return;
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             DetectorRef ref = parsePlanArn(arn);
             MalwareProtectionPlan plan = planFromArn(arn, ref);
@@ -836,6 +1109,17 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     public synchronized void untagResource(String arn, List<String> tagKeys) {
+        String filterKey = filterKeyFromArn(arn);
+        if (filterKey != null) {
+            Filter filter = filterFromArn(arn, filterKey);
+            if (filter.tags() == null) {
+                return;
+            }
+            Map<String, String> remaining = new LinkedHashMap<>(filter.tags());
+            tagKeys.forEach(remaining::remove);
+            filterStore.put(filterKey, withTags(filter, remaining));
+            return;
+        }
         if (isMalwareProtectionPlanArn(arn)) {
             DetectorRef ref = parsePlanArn(arn);
             MalwareProtectionPlan plan = planFromArn(arn, ref);
@@ -871,7 +1155,7 @@ public class GuardDutyService implements StoredResourceArns {
     }
 
     /**
-     * The tags of the detector or the Malware Protection plan whose ARN is {@code arn}, in the request's account, where
+     * The tags of the detector, the filter or the Malware Protection plan whose ARN is {@code arn}, in the request's account, where
      * the tag handlers read: an ARN of another account names none. Read in place under the Region the ARN names and the
      * id, a record stored before storage was account-aware included. A plan is matched on the ARN it records; a
      * detector, which records none, on the ARN its Region, the account of its service role and its id give. Tags are
@@ -889,7 +1173,13 @@ public class GuardDutyService implements StoredResourceArns {
         }
         String resource = parsed.resource();
         Map<String, String> tags;
-        if (resource.startsWith(PLAN_ARN_RESOURCE_PREFIX)) {
+        String filterKey = filterKeyFromArn(arn);
+        if (filterKey != null) {
+            tags = AccountAwareStorageBackend.readInAccount(filterStore, account, filterKey)
+                    .filter(filter -> arn.equals(filter.arn()))
+                    .map(Filter::tags)
+                    .orElse(Map.of());
+        } else if (resource.startsWith(PLAN_ARN_RESOURCE_PREFIX)) {
             tags = AccountAwareStorageBackend.readInAccount(malwareProtectionPlanStore, account,
                             storageKey(parsed.region(), resource.substring(PLAN_ARN_RESOURCE_PREFIX.length())))
                     .filter(plan -> arn.equals(plan.getArn()))
