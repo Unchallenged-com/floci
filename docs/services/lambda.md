@@ -342,8 +342,9 @@ A queue, topic, bus or function that does not exist, a FIFO queue, or a message 
 refuses a record. A throttled invoke counts in `Throttles` only; it, and an invoke refused before the function runs (a function that does not
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
-Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension, so `Sum` is the number of events.
-`Duration` is one sample per run, unit `Milliseconds`, on the same dimension, published as a statistic set
+Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension and on no dimension (the
+aggregate across all functions of the account and Region), so `Sum` is the number of events.
+`Duration` is one sample per run, unit `Milliseconds`, on the same two, published as a statistic set
 (`SampleCount`, `Sum`, `Minimum`, `Maximum`) per minute, so `Average` and `Maximum` read as on AWS.
 `Invocations`, `Errors` and `Duration` are stamped with the minute the run started, the others with the minute they happened;
 a minute's counts are published just after it ends, and a minute without any publishes nothing. Alarms,
@@ -351,8 +352,7 @@ a minute's counts are published just after it ends, and a minute without any pub
 the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an
 asynchronous invocation) is dropped with a warning and not counted.
 
-Not published: Lambda's other metrics, and these on the `Resource` and `ExecutedVersion` dimensions or across
-all functions.
+Not published: Lambda's other metrics, and these on the `Resource` and `ExecutedVersion` dimensions.
 
 ### Durable Functions
 

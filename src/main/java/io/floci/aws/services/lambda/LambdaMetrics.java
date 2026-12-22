@@ -33,7 +33,8 @@ import java.util.Set;
  * {@code DeadLetterErrors} when an asynchronous invocation's dead-letter queue or topic refuses the event, and
  * {@code DestinationDeliveryFailures} when an asynchronous invocation's destination, or a stream event source
  * mapping's {@code OnFailure} destination, refuses its record. Each counts 1 on the function's
- * {@code FunctionName}, under the function's account and Region, and the shared minute publisher sends a
+ * {@code FunctionName} and on no dimension, the aggregate across all functions, under the function's account and
+ * Region, and the shared minute publisher sends a
  * minute's counts once it ends, as Lambda sends its metrics every minute.
  */
 @ApplicationScoped
@@ -51,8 +52,16 @@ public class LambdaMetrics {
     private record Scope(String accountId, String region) {
     }
 
-    /** A metric of one function in the minute starting at {@code minuteSeconds}, in seconds since the epoch. */
+    /**
+     * A metric of one function, or of all the account's functions in the Region when {@code functionName} is null,
+     * in the minute starting at {@code minuteSeconds}, in seconds since the epoch.
+     */
     private record Counter(String metricName, String functionName, long minuteSeconds) {
+
+        /** {@code FunctionName}, or no dimension for the aggregate across all functions. */
+        List<Dimension> dimensions() {
+            return functionName == null ? List.of() : List.of(new Dimension("FunctionName", functionName));
+        }
     }
 
     /** The {@code Duration} samples of one function in one minute: their number, sum and bounds. */
@@ -100,8 +109,8 @@ public class LambdaMetrics {
             protected List<MetricDatum> collectDatums(Batch batch, long timestampSeconds) {
                 List<MetricDatum> datums = new ArrayList<>();
                 batch.counts().forEach((counter, count) -> {
-                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count,
-                            List.of(new Dimension("FunctionName", counter.functionName())), counter.minuteSeconds());
+                    MetricDatum datum = MetricDatum.of(counter.metricName(), "Count", count, counter.dimensions(),
+                            counter.minuteSeconds());
                     datum.setSampleCount(count);
                     datum.setSum(count);
                     datum.setMinimum(1);
@@ -110,7 +119,7 @@ public class LambdaMetrics {
                 });
                 batch.durations().forEach((counter, samples) -> {
                     MetricDatum datum = MetricDatum.of(counter.metricName(), "Milliseconds", samples.sum,
-                            List.of(new Dimension("FunctionName", counter.functionName())), counter.minuteSeconds());
+                            counter.dimensions(), counter.minuteSeconds());
                     datum.setSampleCount(samples.count);
                     datum.setSum(samples.sum);
                     datum.setMinimum(samples.minimum);
@@ -241,11 +250,12 @@ public class LambdaMetrics {
         if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
             return;
         }
-        Counter counter = new Counter(metricName, resource[1],
-                at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
+        long minute = at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond();
         synchronized (this) {
-            counts.computeIfAbsent(new Scope(arn.accountId(), arn.region()), ignored -> new HashMap<>())
-                    .merge(counter, 1L, Long::sum);
+            Map<Counter, Long> scoped = counts.computeIfAbsent(new Scope(arn.accountId(), arn.region()),
+                    ignored -> new HashMap<>());
+            scoped.merge(new Counter(metricName, resource[1], minute), 1L, Long::sum);
+            scoped.merge(new Counter(metricName, null, minute), 1L, Long::sum);
         }
     }
 
@@ -259,10 +269,12 @@ public class LambdaMetrics {
         if (resource.length < 2 || !"function".equals(resource[0]) || resource[1].isBlank()) {
             return;
         }
-        Counter counter = new Counter(DURATION, resource[1], at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond());
+        long minute = at.truncatedTo(ChronoUnit.MINUTES).getEpochSecond();
         synchronized (this) {
-            durations.computeIfAbsent(new Scope(arn.accountId(), arn.region()), ignored -> new HashMap<>())
-                    .computeIfAbsent(counter, ignored -> new Samples()).add(millis);
+            Map<Counter, Samples> scoped = durations.computeIfAbsent(new Scope(arn.accountId(), arn.region()),
+                    ignored -> new HashMap<>());
+            scoped.computeIfAbsent(new Counter(DURATION, resource[1], minute), ignored -> new Samples()).add(millis);
+            scoped.computeIfAbsent(new Counter(DURATION, null, minute), ignored -> new Samples()).add(millis);
         }
     }
 

@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Each run of a function's code counts in its {@code Invocations} metric, a run that ends in a function error also
  * in {@code Errors}, and an asynchronous event Lambda stops retrying without a successful run in
  * {@code AsyncEventsDropped}, an invocation request refused for want of concurrency in {@code Throttles}, and each execution's time in
- * {@code Duration}, as the
+ * {@code Duration}, on the function and across all functions, as the
  * Lambda Developer Guide describes.
  */
 @QuarkusTest
@@ -94,6 +94,8 @@ class LambdaInvocationMetricsIntegrationTest {
             assertEquals(1.0, sum(cloudWatch, "Invocations", "lambda-metrics-async"));
             assertEquals(1.0, sum(cloudWatch, "Errors", "lambda-metrics-async"));
             assertEquals(1.0, sum(cloudWatch, "AsyncEventsDropped", "lambda-metrics-async"));
+            assertTrue(acrossAllFunctions(cloudWatch, "Invocations") >= 3.0);
+            assertTrue(acrossAllFunctions(cloudWatch, "Errors") >= 2.0);
         }
     }
 
@@ -125,6 +127,7 @@ class LambdaInvocationMetricsIntegrationTest {
             assertEquals(0.0, sum(cloudWatch, "Invocations", "lambda-metrics-throttled"));
             assertEquals(0.0, sum(cloudWatch, "Errors", "lambda-metrics-throttled"));
             assertEquals(List.of(), datapoints(cloudWatch, "Duration", "lambda-metrics-throttled"));
+            assertTrue(acrossAllFunctions(cloudWatch, "Throttles") >= 2.0);
         }
     }
 
@@ -177,6 +180,21 @@ class LambdaInvocationMetricsIntegrationTest {
      */
     private void publishTheEndedMinute() {
         metrics.publish(EndedMinuteTicks.next());
+    }
+
+    /** The metric's sum on no dimension, the aggregate of every function of the account and Region. */
+    private static double acrossAllFunctions(CloudWatchClient cloudWatch, String metricName) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
+        return cloudWatch.getMetricStatistics(request -> request
+                        .namespace("AWS/Lambda")
+                        .metricName(metricName)
+                        .startTime(now.minus(1, ChronoUnit.HOURS))
+                        .endTime(now.plus(2, ChronoUnit.MINUTES))
+                        .period(3600)
+                        .statistics(Statistic.SUM))
+                .datapoints().stream()
+                .mapToDouble(Datapoint::sum)
+                .sum();
     }
 
     private static List<Datapoint> datapoints(CloudWatchClient cloudWatch, String metricName, String functionName) {
