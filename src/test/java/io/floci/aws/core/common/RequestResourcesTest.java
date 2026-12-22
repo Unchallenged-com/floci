@@ -633,6 +633,40 @@ class RequestResourcesTest {
                 "us-east-1", "000000000000", templatesByName(prefix), Map.of()));
     }
 
+    /**
+     * A request a service or a role sends in an account naming no cluster names that account's default cluster, as
+     * its service gives it there ({@code findDefaultInAccount}), and not the default of the account the request being
+     * served is in.
+     */
+    @Test
+    void aRequestSentInAnAccountNamingNoClusterNamesThatAccountsDefault() throws Exception {
+        StoredResourceArns stored = new StoredResourceArns() {
+            @Override
+            public String namespace() {
+                return "ecs";
+            }
+
+            @Override
+            public Optional<String> find(String type, List<String> names, String region) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> findDefault(String type, String region) {
+                return Optional.of("arn:aws:ecs:" + region + ":000000000000:cluster/default");
+            }
+
+            @Override
+            public Optional<String> findDefaultInAccount(String type, String account, String region) {
+                return Optional.of("arn:aws:ecs:" + region + ":" + account + ":cluster/default");
+            }
+        };
+        assertEquals(List.of("arn:aws:ecs:eu-west-1:111122223333:cluster/default"), RequestResources.resourceArns(
+                "ecs:RunTask", RequestConditionKeys.arnResource("ecs:RunTask", "ecs:cluster"),
+                SentRequest.json(new ObjectMapper().readTree("{\"taskDefinition\":\"orders\"}")), "aws", "eu-west-1",
+                "111122223333", stored));
+    }
+
     /** A row of an operation no table reads, finding a template by each config's {@code Spec.Name} {@code beside}. */
     private static RequestResourceMembers.Resource configured(String beside) throws Exception {
         String table = """

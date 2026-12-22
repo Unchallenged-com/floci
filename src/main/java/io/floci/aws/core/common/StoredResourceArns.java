@@ -382,6 +382,16 @@ public interface StoredResourceArns {
     }
 
     /**
+     * As {@link #findDefault}, in {@code account}: the resource a request sent in that account by a service or a role
+     * acts on when it names none of the type, whichever account the request being served is in (the {@code default}
+     * cluster of the account a state machine runs an ECS task in); empty when there is none, or the type is not one
+     * the service acts on so.
+     */
+    default Optional<String> findDefaultInAccount(String type, String account, String region) {
+        return Optional.empty();
+    }
+
+    /**
      * Whether an ARN naming another account than the caller's, {@code accountId}, names a resource the service acts on
      * in that account, never as the caller's resource of that name (the sink an OAM link is made to, a RAM invitation
      * sent to the caller, a share another account owns or a role STS assumes in its account; a CodeArtifact domain, an

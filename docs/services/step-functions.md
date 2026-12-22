@@ -990,7 +990,9 @@ AWS; the prefix is the one each integration's other errors carry. EMR's own erro
 checked with the condition keys the same request made directly carries, from the generated request condition key
 table, such as the cluster a `runTask` runs on as `ecs:cluster` and the role an `addStep`'s step runs as, its
 `ExecutionRoleArn`, as `elasticmapreduce:ExecutionRoleArn`, beside `iam:PassedToService`, the tag keys and
-`ecs:CreateAction` above. With enforcement off nothing here is evaluated.
+`ecs:CreateAction` above. A `runTask` naming no cluster runs on the `default` cluster of the state machine's account
+and Region, and carries that cluster's ARN as `ecs:cluster`, as a direct `RunTask` naming none does (see
+[ECS](ecs.md)). With enforcement off nothing here is evaluated.
 
 ## Control tasks under IAM enforcement
 

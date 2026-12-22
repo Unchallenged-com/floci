@@ -552,6 +552,38 @@ class StepFunctionsJobTaskIamIntegrationTest {
         assertEquals(1, runningTasks(cluster).size());
     }
 
+    /**
+     * A runTask naming no cluster runs on the default one ("If you do not specify a cluster, the default cluster is
+     * assumed") and is checked with its ARN as {@code ecs:cluster}, as a direct RunTask naming none is: a Deny of
+     * RunTask on the default cluster refuses it and launches nothing, and one on another cluster does not.
+     */
+    @Test
+    void aRunTaskNamingNoClusterIsCheckedWithTheDefaultCluster() throws Exception {
+        String family = family();
+        Map<String, Object> task = task("ecs:runTask", Map.of("TaskDefinition", family + ":1"));
+        cleanup.register(() -> {
+            for (String running : defaultClusterTasks(family)) {
+                ecs("StopTask", Map.of("cluster", "default", "task", running)).then().statusCode(200);
+            }
+        });
+
+        Response allowed = terminal(start(machine(task, role(STATES_TRUST,
+                deniedOnCluster(family, "sfn-jobs-" + UUID.randomUUID()))), "{}"));
+        assertEquals("SUCCEEDED", allowed.jsonPath().getString("status"), allowed.asString());
+        assertEquals(1, defaultClusterTasks(family).size());
+
+        assertFailed(terminal(start(machine(task, role(STATES_TRUST, deniedOnCluster(family, "default"))), "{}")),
+                "ECS.AccessDeniedException");
+        assertEquals(1, defaultClusterTasks(family).size());
+    }
+
+    /** The tasks of {@code family} running on the default cluster. */
+    private List<String> defaultClusterTasks(String family) {
+        Response listed = ecs("ListTasks", Map.of("cluster", "default", "family", family));
+        listed.then().statusCode(200);
+        return listed.jsonPath().getList("taskArns");
+    }
+
     /** {@code ecs:RunTask} on the family's first revision, with a Deny of it on {@code cluster}. */
     private static String deniedOnCluster(String family, String cluster) {
         return policy(List.of(

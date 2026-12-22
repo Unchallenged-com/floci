@@ -6996,8 +6996,15 @@ public class EcsService implements ContainerTeardown, ResourceProvider, Resettab
     /** The cluster ECS acts on for a request naming none, {@code default}, which every account has. */
     @Override
     public Optional<String> findDefault(String type, String region) {
+        return findDefaultInAccount(type, regionResolver.getAccountId(), region);
+    }
+
+    /** The {@code default} cluster of {@code account}, which ECS acts on for a request made there naming none. */
+    @Override
+    public Optional<String> findDefaultInAccount(String type, String account, String region) {
         return "cluster".equals(type)
-                ? Optional.of(regionResolver.buildArn("ecs", region, "cluster/" + DEFAULT_CLUSTER)) : Optional.empty();
+                ? Optional.of(regionResolver.buildArn("ecs", region, account, "cluster/" + DEFAULT_CLUSTER))
+                : Optional.empty();
     }
 
     /**

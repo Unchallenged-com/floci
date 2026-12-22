@@ -719,8 +719,9 @@ public final class RequestResources {
 
     /**
      * {@code stored} as it finds a resource {@code account} holds, whichever account the request being served is in:
-     * a name through {@link StoredResourceArns#findInAccount}, and nothing it would find in the served request's
-     * account instead (a default, an ARN it resolves as that account's), which is not where the name is.
+     * a name through {@link StoredResourceArns#findInAccount}, the default of a type through
+     * {@link StoredResourceArns#findDefaultInAccount}, and nothing it would find in the served request's account
+     * instead (a default there, an ARN it resolves as that account's), which is not where the name is.
      */
     private static StoredResourceArns inAccount(StoredResourceArns stored, String account) {
         return new StoredResourceArns() {
@@ -732,6 +733,11 @@ public final class RequestResources {
             @Override
             public Optional<String> find(String type, List<String> names, String region) {
                 return stored.findInAccount(type, names, account, region);
+            }
+
+            @Override
+            public Optional<String> findDefault(String type, String region) {
+                return stored.findDefaultInAccount(type, account, region);
             }
 
             @Override
