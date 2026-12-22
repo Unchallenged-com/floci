@@ -162,6 +162,7 @@ public class CloudFrontController {
                                        @HeaderParam("If-Match") String ifMatch,
                                        String body) {
         try {
+            requirePayload(body, "distributionConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -792,6 +793,7 @@ public class CloudFrontController {
                                       @HeaderParam("If-Match") String ifMatch,
                                       String body) {
         try {
+            requirePayload(body, "cachePolicyConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -906,6 +908,7 @@ public class CloudFrontController {
                                               @HeaderParam("If-Match") String ifMatch,
                                               String body) {
         try {
+            requirePayload(body, "originRequestPolicyConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1021,6 +1024,7 @@ public class CloudFrontController {
                                                 @HeaderParam("If-Match") String ifMatch,
                                                 String body) {
         try {
+            requirePayload(body, "responseHeadersPolicyConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1146,6 +1150,7 @@ public class CloudFrontController {
                                               @HeaderParam("If-Match") String ifMatch,
                                               String body) {
         try {
+            requirePayload(body, "originAccessControlConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1257,6 +1262,7 @@ public class CloudFrontController {
                                                          @HeaderParam("If-Match") String ifMatch,
                                                          String body) {
         try {
+            requirePayload(body, "cloudFrontOriginAccessIdentityConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1653,6 +1659,7 @@ public class CloudFrontController {
                                                       @HeaderParam("If-Match") String ifMatch,
                                                       String body) {
         try {
+            requirePayload(body, "continuousDeploymentPolicyConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1790,6 +1797,7 @@ public class CloudFrontController {
                                     @HeaderParam("If-Match") String ifMatch,
                                     String body) {
         try {
+            requirePayload(body, "publicKeyConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -1899,6 +1907,7 @@ public class CloudFrontController {
                                    @HeaderParam("If-Match") String ifMatch,
                                    String body) {
         try {
+            requirePayload(body, "keyGroupConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -2108,6 +2117,7 @@ public class CloudFrontController {
                                                  @HeaderParam("If-Match") String ifMatch,
                                                  String body) {
         try {
+            requirePayload(body, "streamingDistributionConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -2187,6 +2197,7 @@ public class CloudFrontController {
                                                       @HeaderParam("If-Match") String ifMatch,
                                                       String body) {
         try {
+            requirePayload(body, "fieldLevelEncryptionConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);
@@ -2294,6 +2305,7 @@ public class CloudFrontController {
                                                        @HeaderParam("If-Match") String ifMatch,
                                                        String body) {
         try {
+            requirePayload(body, "fieldLevelEncryptionProfileConfig");
             if (ifMatch == null || ifMatch.isEmpty()) {
                 throw new AwsException("InvalidIfMatchVersion",
                         "The If-Match version is missing or not valid for the resource.", 400);

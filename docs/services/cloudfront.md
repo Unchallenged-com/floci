@@ -418,10 +418,11 @@ These operations store what they are given and return it, so code that manages t
   code is `application/octet-stream`.
 - `CreateDistribution` and `CreateDistributionWithTags` with no body are `MalformedXML` ("1 validation error detected:
   Value null at 'distributionConfig' failed to satisfy constraint: Member must not be null", `distributionConfigWithTags`
-  for the latter). So are the other creates whose input is a required payload (cache, origin request and response
-  headers policies, origin access controls and identities, continuous deployment policies, public keys, key groups,
-  streaming distributions, field-level encryption configs and profiles, monitoring subscriptions), each naming its
-  payload (`cachePolicyConfig`, ...), before the resources the path names are looked up.
+  for the latter). So are the other creates and the updates whose input is a required payload (cache, origin request
+  and response headers policies, origin access controls and identities, continuous deployment policies, public keys,
+  key groups, streaming distributions, field-level encryption configs and profiles; a monitoring subscription's create
+  and a distribution's update), each naming its payload (`cachePolicyConfig`, ...), before the resources the path
+  names are looked up.
 - ARNs are global — no region segment: `arn:aws:cloudfront::{accountId}:distribution/{id}`.
 - Invalidations are immediately marked `Completed`.
 - `CreateInvalidation` and `CreateInvalidationForDistributionTenant` check the batch as AWS does: a missing
