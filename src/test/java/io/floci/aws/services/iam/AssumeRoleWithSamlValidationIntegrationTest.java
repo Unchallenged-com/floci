@@ -52,6 +52,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
 import java.security.Security;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
@@ -90,6 +91,7 @@ class AssumeRoleWithSamlValidationIntegrationTest {
     private static final String EUSC_REGION = "eusc-de-east-1";
     /** The attribute the IAM user guide names for an assertion's source identity. */
     private static final String SOURCE_IDENTITY_ATTRIBUTE = "https://aws.amazon.com/SAML/Attributes/SourceIdentity";
+    private static final String RESULT = "AssumeRoleWithSAMLResponse.AssumeRoleWithSAMLResult.";
     @TestHTTPResource
     URI endpoint;
 
@@ -457,6 +459,70 @@ class AssumeRoleWithSamlValidationIntegrationTest {
         String role = createRoleWithCondition("{\"StringEquals\":{\"sts:RoleSessionName\":\"alice@example.test\"}}");
         assume(role, assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true), PROVIDER)
                 .statusCode(403).body(containsString("AccessDenied"));
+    }
+
+    /**
+     * The STS API reference's {@code NameQualifier}: "A hash value based on the concatenation of the following: The
+     * Issuer response value. The AWS account ID. The friendly name (the last part of the ARN) of the SAML provider in
+     * IAM", computed as {@code BASE64 ( SHA1 ( "https://example.com/saml" + "123456789012" + "/MySAMLIdP" ) )}.
+     */
+    @Test
+    void theNameQualifierHashesTheIssuerTheAccountAndTheProviderName() {
+        String role = createRole(true);
+        assume(role, assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true), PROVIDER)
+                .statusCode(200)
+                .body(RESULT + "NameQualifier", equalTo(nameQualifier()));
+    }
+
+    /** {@code saml:namequalifier} is the same hash, which the IAM User Guide lists among a trust policy's keys. */
+    @Test
+    void trustPolicyReadingTheNameQualifierAllowsTheAssertion() {
+        String role = createRoleWithCondition("{\"StringEquals\":{\"saml:namequalifier\":\"" + nameQualifier() + "\"}}");
+        assume(role, assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true), PROVIDER)
+                .statusCode(200);
+    }
+
+    /**
+     * {@code saml:doc}: "This represents the principal that was used to assume the role. The format is
+     * account-ID/provider-friendly-name, such as 123456789012/SAMLProviderName. The account-ID value refers to the
+     * account that owns the SAML provider."
+     */
+    @Test
+    void trustPolicyReadingSamlDocAllowsTheProvidersAccountAndName() {
+        String role = createRoleWithCondition(
+                "{\"StringEquals\":{\"saml:doc\":\"" + ACCOUNT + "/" + PROVIDER_NAME + "\"}}");
+        assume(role, assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true), PROVIDER)
+                .statusCode(200);
+    }
+
+    @Test
+    void trustPolicyReadingAnotherSamlDocRefusesTheAssertion() {
+        String role = createRoleWithCondition("{\"StringEquals\":{\"saml:doc\":\"" + ACCOUNT + "/other-provider\"}}");
+        assume(role, assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true), PROVIDER)
+                .statusCode(403).body(containsString("AccessDenied"));
+    }
+
+    /**
+     * {@code SubjectType}: "If the format includes the prefix urn:oasis:names:tc:SAML:2.0:nameid-format, that prefix
+     * is removed. For example, urn:oasis:names:tc:SAML:2.0:nameid-format:transient is returned as transient", and
+     * {@code saml:sub_type} "can have the value persistent, transient, or consist of the full Format URI".
+     */
+    @Test
+    void aSaml2NameIdFormatIsReadWithoutItsPrefix() {
+        String role = createRoleWithCondition("{\"StringEquals\":{\"saml:sub_type\":\"transient\"}}");
+        assume(role, assertionWithNameIdFormat(role, "urn:oasis:names:tc:SAML:2.0:nameid-format:transient"), PROVIDER)
+                .statusCode(200)
+                .body(RESULT + "SubjectType", equalTo("transient"));
+    }
+
+    /** "If the format includes any other prefix, the format is returned with no modifications." */
+    @Test
+    void anotherNameIdFormatIsReadInFull() {
+        String format = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
+        String role = createRoleWithCondition("{\"StringEquals\":{\"saml:sub_type\":\"" + format + "\"}}");
+        assume(role, assertionWithNameIdFormat(role, format), PROVIDER)
+                .statusCode(200)
+                .body(RESULT + "SubjectType", equalTo(format));
     }
 
     @Test
@@ -1120,13 +1186,20 @@ class AssumeRoleWithSamlValidationIntegrationTest {
                                     String roleSessionName, Map<String, List<String>> principalTags,
                                     List<String> transitiveTagKeys, Map<String, List<String>> otherAttributes) {
         return assertion(role, provider, expiry, audience, issuer, sign, unrelatedConfirmation, transforms,
-                roleSessionName, principalTags, transitiveTagKeys, otherAttributes, COMMERCIAL_RECIPIENT);
+                roleSessionName, principalTags, transitiveTagKeys, otherAttributes, COMMERCIAL_RECIPIENT, "persistent");
     }
 
     /** A valid signed assertion for {@code role} whose bearer confirmation names {@code recipient}. */
     private static String assertionAddressedTo(String role, String provider, String recipient) {
         return assertion(role, provider, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true, false,
-                factory -> List.of(enveloped(factory)), null, Map.of(), List.of(), Map.of(), recipient);
+                factory -> List.of(enveloped(factory)), null, Map.of(), List.of(), Map.of(), recipient, "persistent");
+    }
+
+    /** A valid signed assertion for {@code role} whose subject's {@code NameID} has the format {@code format}. */
+    private static String assertionWithNameIdFormat(String role, String format) {
+        return assertion(role, PROVIDER, Instant.now().plusSeconds(300), AUDIENCE, ISSUER, true, false,
+                factory -> List.of(enveloped(factory)), null, Map.of(), List.of(), Map.of(), COMMERCIAL_RECIPIENT,
+                format);
     }
 
     private static String assertion(String role, String provider, Instant expiry, String audience,
@@ -1134,7 +1207,7 @@ class AssumeRoleWithSamlValidationIntegrationTest {
                                     Function<XMLSignatureFactory, List<Transform>> transforms,
                                     String roleSessionName, Map<String, List<String>> principalTags,
                                     List<String> transitiveTagKeys, Map<String, List<String>> otherAttributes,
-                                    String recipient) {
+                                    String recipient, String nameIdFormat) {
         String sessionNameAttribute = roleSessionName == null ? ""
                 : "<saml:Attribute Name=\"https://aws.amazon.com/SAML/Attributes/RoleSessionName\"><saml:AttributeValue>"
                         + roleSessionName + "</saml:AttributeValue></saml:Attribute>";
@@ -1167,8 +1240,8 @@ class AssumeRoleWithSamlValidationIntegrationTest {
                 ? "<saml:SubjectConfirmation Method=\"urn:oasis:names:tc:SAML:2.0:cm:sender-vouches\"><saml:SubjectConfirmationData Recipient=\"https://unrelated.example.test\" NotOnOrAfter=\"" + Instant.now().minusSeconds(1) + "\"/></saml:SubjectConfirmation>"
                 : "";
         String xml = "<saml:Assertion xmlns:saml=\"" + SAML_NS + "\" ID=\"" + id + "\" Version=\"2.0\" IssueInstant=\""
-                + Instant.now() + "\"><saml:Issuer>" + issuer + "</saml:Issuer><saml:Subject><saml:NameID Format=\"persistent\">saml-subject</saml:NameID>"
-                + extraConfirmation + "<saml:SubjectConfirmation Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\"><saml:SubjectConfirmationData Recipient=\"" + recipient + "\" NotOnOrAfter=\"" + expiry + "\"/></saml:SubjectConfirmation></saml:Subject>"
+                + Instant.now() + "\"><saml:Issuer>" + issuer + "</saml:Issuer><saml:Subject><saml:NameID Format=\"" + nameIdFormat
+                + "\">saml-subject</saml:NameID>" + extraConfirmation + "<saml:SubjectConfirmation Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\"><saml:SubjectConfirmationData Recipient=\"" + recipient + "\" NotOnOrAfter=\"" + expiry + "\"/></saml:SubjectConfirmation></saml:Subject>"
                 + "<saml:Conditions NotBefore=\"" + Instant.now().minusSeconds(30) + "\" NotOnOrAfter=\"" + expiry + "\"><saml:AudienceRestriction><saml:Audience>" + audience + "</saml:Audience></saml:AudienceRestriction></saml:Conditions>"
                 + "<saml:AttributeStatement><saml:Attribute Name=\"https://aws.amazon.com/SAML/Attributes/Role\"><saml:AttributeValue>" + role + "," + provider + "</saml:AttributeValue></saml:Attribute>" + sessionNameAttribute
                 + tagAttributes + "</saml:AttributeStatement></saml:Assertion>";
@@ -1189,6 +1262,17 @@ class AssumeRoleWithSamlValidationIntegrationTest {
             factory.newXMLSignature(signedInfo, null)
                     .sign(new DOMSignContext(signingKeys.getPrivate(), assertion));
             return encoded(document);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The name qualifier the STS API reference gives this class's issuer and provider. */
+    private static String nameQualifier() {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1")
+                    .digest((ISSUER + ACCOUNT + "/" + PROVIDER_NAME).getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(digest);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

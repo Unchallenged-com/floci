@@ -40,6 +40,12 @@ final class SAMLAssertionVerifier {
     static final String SIGNATURE_INVALID = "Response signature invalid";
     private static final String ROLE_SESSION_NAME = "https://aws.amazon.com/SAML/Attributes/RoleSessionName";
     /**
+     * The prefix STS drops from a subject's {@code NameID} format: "If the format includes the prefix
+     * urn:oasis:names:tc:SAML:2.0:nameid-format, that prefix is removed. [...] If the format includes any other
+     * prefix, the format is returned with no modifications."
+     */
+    private static final String NAME_ID_FORMAT_PREFIX = "urn:oasis:names:tc:SAML:2.0:nameid-format:";
+    /**
      * What an attribute carrying a session tag is named, the tag's key following it: the attribute the generated
      * {@code iam-authorized-actions.json} gives AssumeRoleWithSAML's session tags, from the IAM user guide's "include
      * the Attribute element with the Name attribute set to https://aws.amazon.com/SAML/Attributes/PrincipalTag:{TagKey}".
@@ -69,12 +75,15 @@ final class SAMLAssertionVerifier {
      * {@code principalTags} is empty when it carries no session tags, and
      * {@code transitiveTagKeys} is empty when it asks for none to be transitive, which is AWS's
      * default for a session. {@code recipient} is the sign-in endpoint the bearer confirmation was
-     * accepted for, the endpoint a trust policy tests as {@code saml:aud}. {@code attributes} holds
+     * accepted for, the endpoint a trust policy tests as {@code saml:aud}. {@code subjectType} is the subject's
+     * {@code NameID} format as STS returns it and a trust policy tests it as {@code saml:sub_type}. {@code doc} is the
+     * provider's account and friendly name, {@code account-ID/provider-friendly-name}, which a trust policy tests as
+     * {@code saml:doc}. {@code attributes} holds
      * every attribute of the assertion's statement, by its name, with the values it carries in order,
      * for an attribute a caller names itself: the source identity the generated table says an
      * assertion carries.
      */
-    record Verified(String issuer, String subject, String subjectType, String nameQualifier,
+    record Verified(String issuer, String subject, String subjectType, String nameQualifier, String doc,
                     Instant expiration, List<RolePair> roles, String roleSessionName,
                     Map<String, String> principalTags, List<String> transitiveTagKeys, String recipient,
                     Map<String, List<String>> attributes) {}
@@ -165,7 +174,7 @@ final class SAMLAssertionVerifier {
                 throw invalid("subject");
             }
             Element nameId = child(subject, SAML, "NameID");
-            String subjectType = nameId == null ? null : nameId.getAttribute("Format");
+            String subjectType = nameId == null ? null : subjectType(nameId.getAttribute("Format"));
             List<Element> confirmations = subject == null ? List.of() : children(subject, SAML, "SubjectConfirmation");
             if (confirmations.isEmpty()) {
                 throw invalid("subject confirmation missing");
@@ -218,9 +227,12 @@ final class SAMLAssertionVerifier {
                 throw invalid("role pair missing");
             }
             String roleSessionName = roleSessionName(attributes);
+            // "BASE64 ( SHA1 ( "https://example.com/saml" + "123456789012" + "/MySAMLIdP" ) )": the issuer, then the
+            // provider's account and friendly name, which saml:doc gives as "account-ID/provider-friendly-name".
+            String doc = doc(provider.getArn());
             String nameQualifier = Base64.getEncoder().encodeToString(
-                    Digests.sha1((issuer + provider.getArn()).getBytes(StandardCharsets.UTF_8)));
-            return new Verified(issuer, name, subjectType, nameQualifier, notOnOrAfter, roles,
+                    Digests.sha1((issuer + doc).getBytes(StandardCharsets.UTF_8)));
+            return new Verified(issuer, name, subjectType, nameQualifier, doc, notOnOrAfter, roles,
                     roleSessionName, principalTags(attributes), transitiveTagKeys(attributes), acceptedRecipient,
                     attributeValues(attributes));
         } catch (InvalidAssertionException e) {
@@ -228,6 +240,18 @@ final class SAMLAssertionVerifier {
         } catch (Exception e) {
             throw new InvalidAssertionException(e);
         }
+    }
+
+    /** {@code format} as STS returns it, without the SAML 2.0 name identifier prefix it drops. */
+    private static String subjectType(String format) {
+        return format.startsWith(NAME_ID_FORMAT_PREFIX) ? format.substring(NAME_ID_FORMAT_PREFIX.length()) : format;
+    }
+
+    /** The provider's account and its friendly name, "the last part of the ARN", as {@code account-ID/name}. */
+    private static String doc(String providerArn) {
+        AwsArnUtils.Arn arn = AwsArnUtils.parse(providerArn);
+        String resource = arn.resource();
+        return arn.accountId() + "/" + resource.substring(resource.lastIndexOf('/') + 1);
     }
 
     /**

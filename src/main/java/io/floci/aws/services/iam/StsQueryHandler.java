@@ -1392,11 +1392,18 @@ public class StsQueryHandler {
         String roleName = roleArn.contains("/") ? roleArn.substring(roleArn.lastIndexOf('/') + 1) : "UnknownRole";
         IamRole role = iamService.findRole(accountId, roleName).orElseThrow(() ->
                 new AwsException("AccessDenied", "Not authorized to perform sts:AssumeRoleWithSAML on resource: " + roleArn, 403));
-        Map<String, List<String>> assertionClaims = Map.of(
-                "aud", List.of(verified.recipient()),
-                "iss", List.of(verified.issuer()),
-                "sub", List.of(verified.subject()),
-                "namequalifier", List.of(verified.nameQualifier()));
+        // The IAM User Guide's keys for a SAML role trust policy that the assertion and its provider give: saml:doc
+        // "the principal that was used to assume the role", and saml:sub_type the subject's format, absent where the
+        // assertion's NameID names none.
+        Map<String, List<String>> assertionClaims = new LinkedHashMap<>();
+        assertionClaims.put("aud", List.of(verified.recipient()));
+        assertionClaims.put("iss", List.of(verified.issuer()));
+        assertionClaims.put("sub", List.of(verified.subject()));
+        assertionClaims.put("namequalifier", List.of(verified.nameQualifier()));
+        assertionClaims.put("doc", List.of(verified.doc()));
+        if (verified.subjectType() != null && !verified.subjectType().isEmpty()) {
+            assertionClaims.put("sub_type", List.of(verified.subjectType()));
+        }
         // The source identity the assertion sets, which the generated table says it carries in an attribute of its
         // own: "to set a SAML attribute for source identity, include the Attribute element with the Name attribute
         // set to https://aws.amazon.com/SAML/Attributes/SourceIdentity". The trust policy reads it as

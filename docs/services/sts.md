@@ -98,6 +98,12 @@ trade-in token, and the model is what is in hand, so the blank is read as the va
 
 SAML role sessions reject `DurationSeconds` above the target role maximum. Accepted requests retain the shorter assertion expiration.
 
+An `AssumeRoleWithSAML` response's `NameQualifier` is `BASE64(SHA1(<Issuer> + <account ID> + "/" + <provider
+name>))`, the account and name being those of the SAML provider in IAM; a trust policy reads it as
+`saml:namequalifier`, and the provider's `<account ID>/<provider name>` as `saml:doc`. Its `SubjectType` is the
+format of the assertion's `NameID` without the `urn:oasis:names:tc:SAML:2.0:nameid-format:` prefix (`transient`,
+`persistent`), any other format being returned whole; a trust policy reads it as `saml:sub_type`.
+
 A SAML role session is named after the assertion's `https://aws.amazon.com/SAML/Attributes/RoleSessionName`
 attribute, which is also the `sts:RoleSessionName` the role's trust policy reads. A value outside
 `[a-zA-Z_0-9+=,.@-]{2,64}` is refused with `InvalidIdentityToken` and the message
@@ -527,7 +533,7 @@ A federated trust policy's `Condition` is read by the condition engine every oth
 `AssumeRole`'s is, so it takes every operator AWS gives, the set operators (`ForAllValues`,
 `ForAnyValue`), `...IfExists` and `Null` among them, with their usual reading of a key the request
 does not carry. Its context holds the assertion's claims under the Service Authorization Reference's
-`saml:` keys (`saml:aud`, `saml:sub`, `saml:iss`, `saml:namequalifier`), or the token's under its
+`saml:` keys (`saml:aud`, `saml:sub`, `saml:sub_type`, `saml:iss`, `saml:namequalifier`, `saml:doc`), or the token's under its
 issuer's prefix, each read under that prefix alone, `sts:RoleSessionName`, the role's tags, the
 request tags and the source identity. The token's keys are those the IAM User Guide's Default mapping
 gives, which it says to "use ... if your IdP is not listed in the tab options": `<issuer>:sub`,
