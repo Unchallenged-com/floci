@@ -5,6 +5,7 @@ import io.floci.aws.services.cloudwatch.metrics.CloudWatchMetricsJsonHandler;
 import io.floci.aws.services.dynamodb.DynamoDbJsonHandler;
 import io.floci.aws.services.dynamodb.DynamoDbRequestShapes;
 import io.floci.aws.services.dynamodb.DynamoDbStreamsJsonHandler;
+import io.floci.aws.services.eventbridgev2.EventBridgeV2CloudTrailEvents;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Handler;
 import io.floci.aws.services.kinesis.KinesisJsonHandler;
 import io.floci.aws.services.marketplace.MarketplaceEntitlementController;
@@ -84,6 +85,7 @@ public class AwsJsonCborController {
     private final CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler;
     private final MarketplaceEntitlementController marketplaceEntitlementController;
     private final EventBridgeV2Handler eventBridgeV2Handler;
+    private final EventBridgeV2CloudTrailEvents eventBridgeV2CloudTrailEvents;
     private final TranslateJsonHandler translateJsonHandler;
 
     @Inject
@@ -97,6 +99,7 @@ public class AwsJsonCborController {
                                  CloudWatchMetricsJsonHandler cloudWatchMetricsJsonHandler,
                                  MarketplaceEntitlementController marketplaceEntitlementController,
                                  EventBridgeV2Handler eventBridgeV2Handler,
+                                 EventBridgeV2CloudTrailEvents eventBridgeV2CloudTrailEvents,
                                  TranslateJsonHandler translateJsonHandler,
                                  AwsJsonController jsonController, AwsJson11Controller json11Controller) {
         this.objectMapper = objectMapper;
@@ -113,6 +116,7 @@ public class AwsJsonCborController {
         this.cloudWatchMetricsJsonHandler = cloudWatchMetricsJsonHandler;
         this.marketplaceEntitlementController = marketplaceEntitlementController;
         this.eventBridgeV2Handler = eventBridgeV2Handler;
+        this.eventBridgeV2CloudTrailEvents = eventBridgeV2CloudTrailEvents;
         this.translateJsonHandler = translateJsonHandler;
     }
 
@@ -561,7 +565,9 @@ public class AwsJsonCborController {
             case "marketplace" -> descriptor.cborSdkServiceIds().contains(serviceId)
                     ? marketplaceEntitlementController.handle(operation, request, region)
                     : dispatchJson(serviceId, operation, request, region, headers, uriInfo);
-            case "eventsv2" -> eventBridgeV2Handler.handle(operation, request, region);
+            case "eventsv2" -> eventBridgeV2CloudTrailEvents.recorded(operation, request, region,
+                    AwsJson11Controller.requestAuthorization(headers, uriInfo),
+                    () -> eventBridgeV2Handler.handle(operation, request, region));
             case "translate" -> translateJsonHandler.handleCbor(operation, request, region);
             default -> dispatchJson(serviceId, operation, request, region, headers, uriInfo);
         };

@@ -1,0 +1,1535 @@
+{
+  "_source": {
+    "generator": "tools/aws/regen_eventsv2_cloudtrail_shapes.py",
+    "botocore": "botocore 1.44.18 (installed package)"
+  },
+  "operations": {
+    "CreateEventBus": "CreateEventBusRequest",
+    "CreateEventSource": "CreateEventSourceRequest",
+    "CreateSubscriber": "CreateSubscriberRequest",
+    "DeleteEventBus": "DeleteEventBusRequest",
+    "DeleteEventSource": "DeleteEventSourceRequest",
+    "DeleteResourcePolicy": "DeleteResourcePolicyRequest",
+    "DeleteSubscriber": "DeleteSubscriberRequest",
+    "DescribeEventBus": "DescribeEventBusRequest",
+    "DescribeEventSource": "DescribeEventSourceRequest",
+    "DescribeSubscriber": "DescribeSubscriberRequest",
+    "GetResourcePolicy": "GetResourcePolicyRequest",
+    "ListEventBuses": "ListEventBusesRequest",
+    "ListEventSources": "ListEventSourcesRequest",
+    "ListResourcePolicies": "ListResourcePoliciesRequest",
+    "ListSubscribers": "ListSubscribersRequest",
+    "ListTagsForResource": "ListTagsForResourceRequest",
+    "PutEvents": "PutEventsRequest",
+    "PutRawEvents": "PutRawEventsRequest",
+    "PutResourcePolicy": "PutResourcePolicyRequest",
+    "RevokeResource": "RevokeResourceRequest",
+    "RotateWebhookCredentials": "RotateWebhookCredentialsRequest",
+    "TagResource": "TagResourceRequest",
+    "UntagResource": "UntagResourceRequest",
+    "UpdateEventBus": "UpdateEventBusRequest",
+    "UpdateEventSource": "UpdateEventSourceRequest",
+    "UpdateSubscriber": "UpdateSubscriberRequest"
+  },
+  "results": {
+    "CreateEventBus": {
+      "shape": "CreateEventBusResponse",
+      "resultWrapper": null
+    },
+    "CreateEventSource": {
+      "shape": "CreateEventSourceResponse",
+      "resultWrapper": null
+    },
+    "CreateSubscriber": {
+      "shape": "CreateSubscriberResponse",
+      "resultWrapper": null
+    },
+    "DeleteEventBus": {
+      "shape": "DeleteEventBusResponse",
+      "resultWrapper": null
+    },
+    "DeleteEventSource": {
+      "shape": "DeleteEventSourceResponse",
+      "resultWrapper": null
+    },
+    "DeleteResourcePolicy": {
+      "shape": "DeleteResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "DeleteSubscriber": {
+      "shape": "DeleteSubscriberResponse",
+      "resultWrapper": null
+    },
+    "DescribeEventBus": {
+      "shape": "DescribeEventBusResponse",
+      "resultWrapper": null
+    },
+    "DescribeEventSource": {
+      "shape": "DescribeEventSourceResponse",
+      "resultWrapper": null
+    },
+    "DescribeSubscriber": {
+      "shape": "DescribeSubscriberResponse",
+      "resultWrapper": null
+    },
+    "GetResourcePolicy": {
+      "shape": "GetResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "ListEventBuses": {
+      "shape": "ListEventBusesResponse",
+      "resultWrapper": null
+    },
+    "ListEventSources": {
+      "shape": "ListEventSourcesResponse",
+      "resultWrapper": null
+    },
+    "ListResourcePolicies": {
+      "shape": "ListResourcePoliciesResponse",
+      "resultWrapper": null
+    },
+    "ListSubscribers": {
+      "shape": "ListSubscribersResponse",
+      "resultWrapper": null
+    },
+    "ListTagsForResource": {
+      "shape": "ListTagsForResourceResponse",
+      "resultWrapper": null
+    },
+    "PutEvents": {
+      "shape": "PutEventsResponse",
+      "resultWrapper": null
+    },
+    "PutRawEvents": {
+      "shape": "PutRawEventsResponse",
+      "resultWrapper": null
+    },
+    "PutResourcePolicy": {
+      "shape": "PutResourcePolicyResponse",
+      "resultWrapper": null
+    },
+    "RevokeResource": {
+      "shape": "RevokeResourceResponse",
+      "resultWrapper": null
+    },
+    "RotateWebhookCredentials": {
+      "shape": "RotateWebhookCredentialsResponse",
+      "resultWrapper": null
+    },
+    "TagResource": {
+      "shape": "TagResourceResponse",
+      "resultWrapper": null
+    },
+    "UntagResource": {
+      "shape": "UntagResourceResponse",
+      "resultWrapper": null
+    },
+    "UpdateEventBus": {
+      "shape": "UpdateEventBusResponse",
+      "resultWrapper": null
+    },
+    "UpdateEventSource": {
+      "shape": "UpdateEventSourceResponse",
+      "resultWrapper": null
+    },
+    "UpdateSubscriber": {
+      "shape": "UpdateSubscriberResponse",
+      "resultWrapper": null
+    }
+  },
+  "shapes": {
+    "AccountId": {
+      "type": "string"
+    },
+    "AwsServiceEventsSourceConfiguration": {
+      "type": "structure",
+      "members": {
+        "AwsService": "AwsServiceSource",
+        "Pattern": "AwsServiceEventsSourceConfigurationPatternString",
+        "OnFailureConfiguration": "OnFailureConfiguration"
+      }
+    },
+    "AwsServiceEventsSourceConfigurationPatternString": {
+      "type": "string",
+      "sensitive": true
+    },
+    "AwsServiceSource": {
+      "type": "string"
+    },
+    "BatchConfiguration": {
+      "type": "structure",
+      "members": {
+        "MaxBatchSize": "BatchConfigurationMaxBatchSizeInteger",
+        "MaxBatchWindowInSeconds": "BatchConfigurationMaxBatchWindowInSecondsInteger"
+      }
+    },
+    "BatchConfigurationMaxBatchSizeInteger": {
+      "type": "integer"
+    },
+    "BatchConfigurationMaxBatchWindowInSecondsInteger": {
+      "type": "integer"
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "BusState": {
+      "type": "string"
+    },
+    "ClientToken": {
+      "type": "string"
+    },
+    "ConfluentPublicRegistryConfiguration": {
+      "type": "structure",
+      "members": {
+        "ConnectionArn": "ConnectionArn"
+      }
+    },
+    "ConnectionArn": {
+      "type": "string"
+    },
+    "ConnectivityState": {
+      "type": "string"
+    },
+    "ContentType": {
+      "type": "string"
+    },
+    "CreateEventBusRequest": {
+      "type": "structure",
+      "members": {
+        "Name": "EventBusName",
+        "Description": "Description",
+        "EncryptionConfiguration": "EncryptionConfiguration",
+        "StorageConfiguration": "StorageConfiguration",
+        "Tags": "TagMap",
+        "ClientToken": "ClientToken"
+      }
+    },
+    "CreateEventBusResponse": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Name": "EventBusName",
+        "Description": "Description",
+        "EncryptionConfiguration": "EncryptionConfiguration",
+        "StorageConfiguration": "StorageConfigurationOutput",
+        "State": "BusState",
+        "StateReason": "StateReason",
+        "CreationTime": "Timestamp"
+      }
+    },
+    "CreateEventSourceRequest": {
+      "type": "structure",
+      "members": {
+        "Name": "EventSourceName",
+        "EventBusArn": "EventBusArn",
+        "Configuration": "EventSourceConfiguration",
+        "Description": "Description",
+        "Tags": "TagMap",
+        "ClientToken": "ClientToken"
+      }
+    },
+    "CreateEventSourceResponse": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn",
+        "Name": "EventSourceName",
+        "EventBusArn": "EventBusArn",
+        "State": "EventSourceState",
+        "EventSourceDetails": "EventSourceDetails",
+        "CreationTime": "Timestamp"
+      }
+    },
+    "CreateSubscriberRequest": {
+      "type": "structure",
+      "members": {
+        "Name": "SubscriberName",
+        "EventBusArn": "EventBusArn",
+        "InvokeConfiguration": "InvokeConfiguration",
+        "Description": "Description",
+        "FilterConfiguration": "FilterConfiguration",
+        "Type": "OrderingType",
+        "StartingPosition": "StartingPosition",
+        "PointInTimeConfiguration": "PointInTimeConfiguration",
+        "BatchConfiguration": "BatchConfiguration",
+        "Transformer": "Transformer",
+        "RetryPolicy": "RetryPolicy",
+        "OnFailureConfiguration": "OnFailureConfiguration",
+        "LogConfiguration": "LogConfiguration",
+        "State": "SubscriberState",
+        "Tags": "TagMap",
+        "ClientToken": "ClientToken"
+      }
+    },
+    "CreateSubscriberResponse": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn",
+        "Name": "SubscriberName",
+        "EventBusArn": "EventBusArn",
+        "Type": "OrderingType",
+        "StartingPosition": "StartingPosition",
+        "PointInTimeConfiguration": "PointInTimeConfiguration",
+        "State": "SubscriberState",
+        "CreationTime": "Timestamp",
+        "SubscriberDetails": "SubscriberDetails"
+      }
+    },
+    "DeadLetterQueueArn": {
+      "type": "string"
+    },
+    "DeduplicationConfiguration": {
+      "type": "structure",
+      "members": {
+        "DeduplicationType": "DeduplicationType"
+      }
+    },
+    "DeduplicationType": {
+      "type": "string"
+    },
+    "DeleteEventBusRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn"
+      }
+    },
+    "DeleteEventBusResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteEventSourceRequest": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn"
+      }
+    },
+    "DeleteEventSourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "PolicyName": "PolicyName",
+        "ExpectedRevisionId": "PolicyRevisionId"
+      }
+    },
+    "DeleteResourcePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "RevisionId": "PolicyRevisionId"
+      }
+    },
+    "DeleteSubscriberRequest": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn"
+      }
+    },
+    "DeleteSubscriberResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DescribeEventBusRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn"
+      }
+    },
+    "DescribeEventBusResponse": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Name": "EventBusName",
+        "Description": "Description",
+        "EncryptionConfiguration": "EncryptionConfiguration",
+        "StorageConfiguration": "StorageConfigurationOutput",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp",
+        "State": "BusState",
+        "StateReason": "StateReason"
+      }
+    },
+    "DescribeEventSourceRequest": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn"
+      }
+    },
+    "DescribeEventSourceResponse": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn",
+        "Name": "EventSourceName",
+        "EventBusArn": "EventBusArn",
+        "Configuration": "EventSourceConfiguration",
+        "Description": "Description",
+        "State": "EventSourceState",
+        "Revoked": "Boolean",
+        "EventSourceDetails": "EventSourceDetails",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp"
+      }
+    },
+    "DescribeSubscriberRequest": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn"
+      }
+    },
+    "DescribeSubscriberResponse": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn",
+        "Name": "SubscriberName",
+        "EventBusArn": "EventBusArn",
+        "InvokeConfiguration": "InvokeConfiguration",
+        "Description": "Description",
+        "FilterConfiguration": "FilterConfiguration",
+        "Type": "OrderingType",
+        "StartingPosition": "StartingPosition",
+        "PointInTimeConfiguration": "PointInTimeConfiguration",
+        "BatchConfiguration": "BatchConfiguration",
+        "Transformer": "Transformer",
+        "RetryPolicy": "RetryPolicy",
+        "OnFailureConfiguration": "OnFailureConfiguration",
+        "LogConfiguration": "LogConfiguration",
+        "State": "SubscriberState",
+        "Revoked": "Boolean",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp",
+        "SubscriberDetails": "SubscriberDetails"
+      }
+    },
+    "Description": {
+      "type": "string"
+    },
+    "DetailType": {
+      "type": "string"
+    },
+    "EncryptionConfiguration": {
+      "type": "structure",
+      "members": {
+        "KmsKeyIdentifier": "KmsKeyIdentifier"
+      }
+    },
+    "ErrorCode": {
+      "type": "string"
+    },
+    "ErrorMessage": {
+      "type": "string"
+    },
+    "EventBusArn": {
+      "type": "string"
+    },
+    "EventBusName": {
+      "type": "string"
+    },
+    "EventBusSummary": {
+      "type": "structure",
+      "members": {
+        "Name": "EventBusName",
+        "EventBusArn": "EventBusArn",
+        "Description": "Description",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp",
+        "State": "BusState",
+        "StateReason": "StateReason",
+        "EventBusAccountId": "AccountId"
+      }
+    },
+    "EventBusSummaryList": {
+      "type": "list",
+      "member": "EventBusSummary"
+    },
+    "EventBusV2MetadataMap": {
+      "type": "map",
+      "value": "String"
+    },
+    "EventBusV2Parameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "Metadata": "EventBusV2MetadataMap",
+        "SystemMetadata": "EventBusV2SystemMetadata",
+        "DeduplicationConfiguration": "DeduplicationConfiguration"
+      }
+    },
+    "EventBusV2SystemMetadata": {
+      "type": "structure",
+      "members": {
+        "EventGroupId": "String",
+        "DeduplicationId": "String"
+      }
+    },
+    "EventData": {
+      "type": "blob",
+      "sensitive": true
+    },
+    "EventDeduplicationId": {
+      "type": "string"
+    },
+    "EventDetail": {
+      "type": "string",
+      "sensitive": true
+    },
+    "EventGroupId": {
+      "type": "string"
+    },
+    "EventId": {
+      "type": "string"
+    },
+    "EventMetadataMap": {
+      "type": "map",
+      "value": "EventMetadataValue"
+    },
+    "EventMetadataValue": {
+      "type": "string",
+      "sensitive": true
+    },
+    "EventPattern": {
+      "type": "string",
+      "sensitive": true
+    },
+    "EventResource": {
+      "type": "string"
+    },
+    "EventSourceArn": {
+      "type": "string"
+    },
+    "EventSourceConfiguration": {
+      "type": "structure",
+      "members": {
+        "AwsServiceEventsConfiguration": "AwsServiceEventsSourceConfiguration",
+        "PartnerEventsConfiguration": "PartnerEventsSourceConfiguration",
+        "WebhookEventsConfiguration": "WebhookEventsSourceConfiguration"
+      }
+    },
+    "EventSourceDetails": {
+      "type": "structure",
+      "members": {
+        "WebhookDetails": "WebhookDetails"
+      }
+    },
+    "EventSourceName": {
+      "type": "string"
+    },
+    "EventSourceState": {
+      "type": "string"
+    },
+    "EventSourceSummary": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn",
+        "Name": "EventSourceName",
+        "EventBusArn": "EventBusArn",
+        "Type": "EventSourceType",
+        "State": "EventSourceState",
+        "Revoked": "Boolean",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp",
+        "EventSourceAccountId": "AccountId"
+      }
+    },
+    "EventSourceSummaryList": {
+      "type": "list",
+      "member": "EventSourceSummary"
+    },
+    "EventSourceType": {
+      "type": "string"
+    },
+    "Filter": {
+      "type": "structure",
+      "members": {
+        "Pattern": "EventPattern",
+        "Scope": "FilterScope"
+      }
+    },
+    "FilterConfiguration": {
+      "type": "structure",
+      "members": {
+        "Language": "FilterLanguage",
+        "Filters": "FilterList"
+      }
+    },
+    "FilterLanguage": {
+      "type": "string"
+    },
+    "FilterList": {
+      "type": "list",
+      "member": "Filter"
+    },
+    "FilterScope": {
+      "type": "string"
+    },
+    "GetResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "PolicyName": "PolicyName"
+      }
+    },
+    "GetResourcePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "PolicyDocument": "PolicyDocument",
+        "PolicyName": "PolicyName",
+        "RevisionId": "PolicyRevisionId"
+      }
+    },
+    "HeaderParametersMap": {
+      "type": "map",
+      "value": "HeaderValue"
+    },
+    "HeaderValue": {
+      "type": "string"
+    },
+    "HttpParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "PathParameterValues": "PathParameterList",
+        "HeaderParameters": "HeaderParametersMap",
+        "QueryStringParameters": "QueryStringParametersMap",
+        "InvocationTimeoutSeconds": "String"
+      }
+    },
+    "IncludePayload": {
+      "type": "string"
+    },
+    "Integer": {
+      "type": "integer"
+    },
+    "InvocationType": {
+      "type": "string"
+    },
+    "InvokeConfiguration": {
+      "type": "structure",
+      "members": {
+        "RoleArn": "RoleArn",
+        "LambdaParameters": "LambdaParameters",
+        "SqsParameters": "SqsParameters",
+        "SnsParameters": "SnsParameters",
+        "KinesisParameters": "KinesisParameters",
+        "StepFunctionsParameters": "StepFunctionsParameters",
+        "HttpParameters": "HttpParameters",
+        "UniversalTargetParameters": "UniversalTargetParameters",
+        "EventBusV2Parameters": "EventBusV2Parameters",
+        "MskParameters": "MskParameters",
+        "TargetArn": "TargetResourceArn"
+      }
+    },
+    "JsonataConfiguration": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "Expression": "JsonataConfigurationExpressionString"
+      }
+    },
+    "JsonataConfigurationExpressionString": {
+      "type": "string"
+    },
+    "KinesisParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "PartitionKey": "KinesisParametersPartitionKeyString",
+        "ExplicitHashKey": "KinesisParametersExplicitHashKeyString"
+      }
+    },
+    "KinesisParametersExplicitHashKeyString": {
+      "type": "string"
+    },
+    "KinesisParametersPartitionKeyString": {
+      "type": "string"
+    },
+    "KmsKeyIdentifier": {
+      "type": "string"
+    },
+    "LambdaParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "InvocationType": "InvocationType",
+        "Qualifier": "LambdaParametersQualifierString",
+        "DurableExecutionName": "LambdaParametersDurableExecutionNameString",
+        "TenantId": "LambdaParametersTenantIdString",
+        "InvocationTimeoutSeconds": "LambdaParametersInvocationTimeoutSecondsString"
+      }
+    },
+    "LambdaParametersDurableExecutionNameString": {
+      "type": "string"
+    },
+    "LambdaParametersInvocationTimeoutSecondsString": {
+      "type": "string"
+    },
+    "LambdaParametersQualifierString": {
+      "type": "string"
+    },
+    "LambdaParametersTenantIdString": {
+      "type": "string"
+    },
+    "ListEventBusesRequest": {
+      "type": "structure",
+      "members": {
+        "NamePrefix": "EventBusName",
+        "EventBusAccountId": "AccountId",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListEventBusesResponse": {
+      "type": "structure",
+      "members": {
+        "EventBuses": "EventBusSummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListEventSourcesRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "NamePrefix": "EventSourceName",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListEventSourcesResponse": {
+      "type": "structure",
+      "members": {
+        "EventSources": "EventSourceSummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListResourcePoliciesRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListResourcePoliciesResponse": {
+      "type": "structure",
+      "members": {
+        "PolicySummaries": "ResourcePolicySummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListSubscribersRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "NamePrefix": "SubscriberName",
+        "NextToken": "NextToken",
+        "MaxResults": "MaxResults"
+      }
+    },
+    "ListSubscribersResponse": {
+      "type": "structure",
+      "members": {
+        "Subscribers": "SubscriberSummaryList",
+        "NextToken": "NextToken"
+      }
+    },
+    "ListTagsForResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "TaggableResourceArn"
+      }
+    },
+    "ListTagsForResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Tags": "TagMap"
+      }
+    },
+    "LogConfiguration": {
+      "type": "structure",
+      "members": {
+        "Level": "LogLevel",
+        "IncludePayload": "IncludePayload"
+      }
+    },
+    "LogLevel": {
+      "type": "string"
+    },
+    "MaxResults": {
+      "type": "integer"
+    },
+    "MskAcks": {
+      "type": "string"
+    },
+    "MskClientId": {
+      "type": "string"
+    },
+    "MskCompression": {
+      "type": "string"
+    },
+    "MskConnectivity": {
+      "type": "string"
+    },
+    "MskDetails": {
+      "type": "structure",
+      "members": {
+        "ConnectivityState": "ConnectivityState",
+        "StateReason": "StateReason",
+        "VpcConnectionArn": "VpcConnectionArn"
+      }
+    },
+    "MskHeader": {
+      "type": "structure",
+      "members": {
+        "Key": "MskHeaderKeyString",
+        "Value": "MskHeaderValueString"
+      }
+    },
+    "MskHeaderKeyString": {
+      "type": "string"
+    },
+    "MskHeaderList": {
+      "type": "list",
+      "member": "MskHeader"
+    },
+    "MskHeaderValueString": {
+      "type": "string"
+    },
+    "MskParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "TopicName": "MskTopicName",
+        "Compression": "MskCompression",
+        "Acks": "MskAcks",
+        "PartitionKey": "MskParametersPartitionKeyString",
+        "Headers": "MskHeaderList",
+        "ClientId": "MskClientId",
+        "Connectivity": "MskConnectivity"
+      }
+    },
+    "MskParametersPartitionKeyString": {
+      "type": "string"
+    },
+    "MskTopicName": {
+      "type": "string"
+    },
+    "NextToken": {
+      "type": "string"
+    },
+    "OnFailureConfiguration": {
+      "type": "structure",
+      "members": {
+        "Arn": "DeadLetterQueueArn"
+      }
+    },
+    "OrderingType": {
+      "type": "string"
+    },
+    "PartnerEventSourceArn": {
+      "type": "string"
+    },
+    "PartnerEventsSourceConfiguration": {
+      "type": "structure",
+      "members": {
+        "PartnerEventSourceArn": "PartnerEventSourceArn",
+        "Pattern": "PartnerEventsSourceConfigurationPatternString",
+        "PartnerBusKmsKeyIdentifier": "KmsKeyIdentifier",
+        "OnFailureConfiguration": "OnFailureConfiguration"
+      }
+    },
+    "PartnerEventsSourceConfigurationPatternString": {
+      "type": "string",
+      "sensitive": true
+    },
+    "PathParameter": {
+      "type": "string"
+    },
+    "PathParameterList": {
+      "type": "list",
+      "member": "PathParameter"
+    },
+    "PointInTimeConfiguration": {
+      "type": "structure",
+      "members": {
+        "PointType": "PointType",
+        "StartingPoint": "Timestamp",
+        "EndPoint": "Timestamp"
+      }
+    },
+    "PointType": {
+      "type": "string"
+    },
+    "PolicyDocument": {
+      "type": "string"
+    },
+    "PolicyName": {
+      "type": "string"
+    },
+    "PolicyRevisionId": {
+      "type": "string"
+    },
+    "PutEventsRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Entries": "PutEventsRequestEntryList",
+        "DeduplicationConfiguration": "DeduplicationConfiguration"
+      }
+    },
+    "PutEventsRequestEntry": {
+      "type": "structure",
+      "members": {
+        "Source": "Source",
+        "DetailType": "DetailType",
+        "Detail": "EventDetail",
+        "Resources": "PutEventsResourceList",
+        "Time": "Timestamp",
+        "SystemMetadata": "PutEventsSystemMetadata"
+      }
+    },
+    "PutEventsRequestEntryList": {
+      "type": "list",
+      "member": "PutEventsRequestEntry"
+    },
+    "PutEventsResourceList": {
+      "type": "list",
+      "member": "EventResource"
+    },
+    "PutEventsResponse": {
+      "type": "structure",
+      "members": {
+        "FailedEntryCount": "Integer",
+        "Entries": "PutEventsResultEntryList"
+      }
+    },
+    "PutEventsResultEntry": {
+      "type": "structure",
+      "members": {
+        "EventId": "EventId",
+        "SequenceNumber": "SequenceNumber",
+        "SuccessCode": "SuccessCode",
+        "ErrorCode": "ErrorCode",
+        "ErrorMessage": "ErrorMessage"
+      }
+    },
+    "PutEventsResultEntryList": {
+      "type": "list",
+      "member": "PutEventsResultEntry"
+    },
+    "PutEventsSystemMetadata": {
+      "type": "structure",
+      "members": {
+        "EventGroupId": "EventGroupId",
+        "DeduplicationId": "EventDeduplicationId"
+      }
+    },
+    "PutRawEventsRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Entries": "PutRawEventsRequestEntryList",
+        "SchemaRegistryConfiguration": "SchemaRegistryConfiguration",
+        "DeduplicationConfiguration": "DeduplicationConfiguration"
+      }
+    },
+    "PutRawEventsRequestEntry": {
+      "type": "structure",
+      "members": {
+        "Data": "EventData",
+        "Metadata": "EventMetadataMap",
+        "SystemMetadata": "PutRawEventsSystemMetadata"
+      }
+    },
+    "PutRawEventsRequestEntryList": {
+      "type": "list",
+      "member": "PutRawEventsRequestEntry"
+    },
+    "PutRawEventsResponse": {
+      "type": "structure",
+      "members": {
+        "FailedEntryCount": "Integer",
+        "Entries": "PutRawEventsResultEntryList"
+      }
+    },
+    "PutRawEventsResultEntry": {
+      "type": "structure",
+      "members": {
+        "EventId": "EventId",
+        "SequenceNumber": "SequenceNumber",
+        "SuccessCode": "SuccessCode",
+        "ErrorCode": "ErrorCode",
+        "ErrorMessage": "ErrorMessage"
+      }
+    },
+    "PutRawEventsResultEntryList": {
+      "type": "list",
+      "member": "PutRawEventsResultEntry"
+    },
+    "PutRawEventsSystemMetadata": {
+      "type": "structure",
+      "members": {
+        "ContentType": "ContentType",
+        "DeduplicationId": "EventDeduplicationId",
+        "EventGroupId": "EventGroupId"
+      }
+    },
+    "PutResourcePolicyRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "PolicyDocument": "PolicyDocument",
+        "PolicyName": "PolicyName",
+        "ExpectedRevisionId": "PolicyRevisionId"
+      }
+    },
+    "PutResourcePolicyResponse": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "EventBusArn",
+        "PolicyName": "PolicyName",
+        "RevisionId": "PolicyRevisionId"
+      }
+    },
+    "QueryStringParametersMap": {
+      "type": "map",
+      "value": "QueryStringValue"
+    },
+    "QueryStringValue": {
+      "type": "string"
+    },
+    "ResourcePolicySummary": {
+      "type": "structure",
+      "members": {
+        "PolicyName": "PolicyName",
+        "RevisionId": "PolicyRevisionId"
+      }
+    },
+    "ResourcePolicySummaryList": {
+      "type": "list",
+      "member": "ResourcePolicySummary"
+    },
+    "ResumePosition": {
+      "type": "string"
+    },
+    "RetentionPeriodInDays": {
+      "type": "integer"
+    },
+    "RetryPolicy": {
+      "type": "structure",
+      "members": {
+        "MaxRetryAttempts": "RetryPolicyMaxRetryAttemptsInteger",
+        "MaxEventAgeInSeconds": "RetryPolicyMaxEventAgeInSecondsInteger",
+        "RetryStrategy": "RetryStrategy"
+      }
+    },
+    "RetryPolicyMaxEventAgeInSecondsInteger": {
+      "type": "integer"
+    },
+    "RetryPolicyMaxRetryAttemptsInteger": {
+      "type": "integer"
+    },
+    "RetryStrategy": {
+      "type": "string"
+    },
+    "RevocableResourceArn": {
+      "type": "string"
+    },
+    "RevokeResourceRequest": {
+      "type": "structure",
+      "members": {
+        "Arn": "RevocableResourceArn"
+      }
+    },
+    "RevokeResourceResponse": {
+      "type": "structure",
+      "members": {
+        "Arn": "RevocableResourceArn"
+      }
+    },
+    "RoleArn": {
+      "type": "string"
+    },
+    "RotateWebhookCredentialsRequest": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "WebhookEventSourceArn",
+        "Credential": "WebhookCredential",
+        "ClientToken": "ClientToken"
+      }
+    },
+    "RotateWebhookCredentialsResponse": {
+      "type": "structure",
+      "members": {
+        "SecretArn": "WebhookSecretArn"
+      }
+    },
+    "SchemaRegistryConfiguration": {
+      "type": "structure",
+      "members": {
+        "RegistryUri": "SchemaRegistryUri",
+        "ConfluentPublicRegistryConfiguration": "ConfluentPublicRegistryConfiguration"
+      }
+    },
+    "SchemaRegistryUri": {
+      "type": "string"
+    },
+    "SequenceNumber": {
+      "type": "string"
+    },
+    "SnsMessageAttributeMap": {
+      "type": "map",
+      "value": "SnsMessageAttributeValue"
+    },
+    "SnsMessageAttributeValue": {
+      "type": "structure",
+      "members": {
+        "DataType": "SnsMessageAttributeValueDataTypeString",
+        "StringValue": "String",
+        "BinaryValue": "String"
+      }
+    },
+    "SnsMessageAttributeValueDataTypeString": {
+      "type": "string"
+    },
+    "SnsParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "MessageGroupId": "SnsParametersMessageGroupIdString",
+        "MessageDeduplicationId": "SnsParametersMessageDeduplicationIdString",
+        "Subject": "SnsParametersSubjectString",
+        "MessageStructure": "SnsParametersMessageStructureString",
+        "MessageAttributes": "SnsMessageAttributeMap"
+      }
+    },
+    "SnsParametersMessageDeduplicationIdString": {
+      "type": "string"
+    },
+    "SnsParametersMessageGroupIdString": {
+      "type": "string"
+    },
+    "SnsParametersMessageStructureString": {
+      "type": "string"
+    },
+    "SnsParametersSubjectString": {
+      "type": "string"
+    },
+    "Source": {
+      "type": "string"
+    },
+    "SqsMessageAttributeMap": {
+      "type": "map",
+      "value": "SqsMessageAttributeValue"
+    },
+    "SqsMessageAttributeValue": {
+      "type": "structure",
+      "members": {
+        "DataType": "SqsMessageAttributeValueDataTypeString",
+        "StringValue": "String",
+        "BinaryValue": "String"
+      }
+    },
+    "SqsMessageAttributeValueDataTypeString": {
+      "type": "string"
+    },
+    "SqsParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "MessageGroupId": "SqsParametersMessageGroupIdString",
+        "MessageDeduplicationId": "SqsParametersMessageDeduplicationIdString",
+        "DelaySeconds": "SqsParametersDelaySecondsString",
+        "MessageAttributes": "SqsMessageAttributeMap",
+        "MessageSystemAttributes": "SqsMessageAttributeMap"
+      }
+    },
+    "SqsParametersDelaySecondsString": {
+      "type": "string"
+    },
+    "SqsParametersMessageDeduplicationIdString": {
+      "type": "string"
+    },
+    "SqsParametersMessageGroupIdString": {
+      "type": "string"
+    },
+    "StartingPosition": {
+      "type": "string"
+    },
+    "StateReason": {
+      "type": "string"
+    },
+    "StepFunctionsParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "InvocationType": "InvocationType",
+        "Name": "StepFunctionsParametersNameString",
+        "TraceHeader": "StepFunctionsParametersTraceHeaderString",
+        "InvocationTimeoutSeconds": "StepFunctionsParametersInvocationTimeoutSecondsString"
+      }
+    },
+    "StepFunctionsParametersInvocationTimeoutSecondsString": {
+      "type": "string"
+    },
+    "StepFunctionsParametersNameString": {
+      "type": "string"
+    },
+    "StepFunctionsParametersTraceHeaderString": {
+      "type": "string"
+    },
+    "StorageConfiguration": {
+      "type": "structure",
+      "members": {
+        "RetentionPeriodInDays": "RetentionPeriodInDays"
+      }
+    },
+    "StorageConfigurationOutput": {
+      "type": "structure",
+      "members": {
+        "RetentionPeriodInDays": "RetentionPeriodInDays",
+        "RetentionWindowStartTime": "Timestamp"
+      }
+    },
+    "String": {
+      "type": "string"
+    },
+    "SubscriberArn": {
+      "type": "string"
+    },
+    "SubscriberDetails": {
+      "type": "structure",
+      "members": {
+        "MskDetails": "MskDetails"
+      }
+    },
+    "SubscriberName": {
+      "type": "string"
+    },
+    "SubscriberState": {
+      "type": "string"
+    },
+    "SubscriberSummary": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn",
+        "Name": "SubscriberName",
+        "EventBusArn": "EventBusArn",
+        "TargetArn": "TargetResourceArn",
+        "Type": "OrderingType",
+        "Revoked": "Boolean",
+        "State": "SubscriberState",
+        "CreationTime": "Timestamp",
+        "LastModifiedTime": "Timestamp",
+        "SubscriberAccountId": "AccountId"
+      }
+    },
+    "SubscriberSummaryList": {
+      "type": "list",
+      "member": "SubscriberSummary"
+    },
+    "SuccessCode": {
+      "type": "string"
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TagMap": {
+      "type": "map",
+      "value": "TagValue"
+    },
+    "TagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "TaggableResourceArn",
+        "Tags": "TagResourceRequestTagsMap"
+      }
+    },
+    "TagResourceRequestTagsMap": {
+      "type": "map",
+      "value": "TagValue"
+    },
+    "TagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "TagValue": {
+      "type": "string"
+    },
+    "TaggableResourceArn": {
+      "type": "string"
+    },
+    "TargetResourceArn": {
+      "type": "string"
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "Transformer": {
+      "type": "structure",
+      "members": {
+        "Type": "TransformerType",
+        "JsonataConfiguration": "JsonataConfiguration"
+      }
+    },
+    "TransformerType": {
+      "type": "string"
+    },
+    "UniversalTargetInput": {
+      "type": "string"
+    },
+    "UniversalTargetParameters": {
+      "type": "structure",
+      "sensitive": true,
+      "members": {
+        "Input": "UniversalTargetInput",
+        "InvocationTimeoutSeconds": "String"
+      }
+    },
+    "UntagResourceRequest": {
+      "type": "structure",
+      "members": {
+        "ResourceArn": "TaggableResourceArn",
+        "TagKeys": "UntagResourceRequestTagKeysList"
+      }
+    },
+    "UntagResourceRequestTagKeysList": {
+      "type": "list",
+      "member": "TagKey"
+    },
+    "UntagResourceResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "UpdateEventBusRequest": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Description": "Description",
+        "EncryptionConfiguration": "EncryptionConfiguration",
+        "StorageConfiguration": "StorageConfiguration"
+      }
+    },
+    "UpdateEventBusResponse": {
+      "type": "structure",
+      "members": {
+        "EventBusArn": "EventBusArn",
+        "Name": "EventBusName",
+        "Description": "Description",
+        "EncryptionConfiguration": "EncryptionConfiguration",
+        "StorageConfiguration": "StorageConfigurationOutput",
+        "State": "BusState",
+        "StateReason": "StateReason",
+        "LastModifiedTime": "Timestamp"
+      }
+    },
+    "UpdateEventSourceRequest": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn",
+        "Configuration": "EventSourceConfiguration",
+        "Description": "Description"
+      }
+    },
+    "UpdateEventSourceResponse": {
+      "type": "structure",
+      "members": {
+        "EventSourceArn": "EventSourceArn",
+        "Name": "EventSourceName",
+        "EventBusArn": "EventBusArn",
+        "State": "EventSourceState",
+        "LastModifiedTime": "Timestamp"
+      }
+    },
+    "UpdateInvokeConfiguration": {
+      "type": "structure",
+      "members": {
+        "RoleArn": "RoleArn",
+        "LambdaParameters": "LambdaParameters",
+        "SqsParameters": "SqsParameters",
+        "SnsParameters": "SnsParameters",
+        "KinesisParameters": "KinesisParameters",
+        "StepFunctionsParameters": "StepFunctionsParameters",
+        "HttpParameters": "HttpParameters",
+        "UniversalTargetParameters": "UniversalTargetParameters",
+        "EventBusV2Parameters": "EventBusV2Parameters",
+        "MskParameters": "MskParameters"
+      }
+    },
+    "UpdateSubscriberRequest": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn",
+        "Description": "Description",
+        "State": "SubscriberState",
+        "ResumePosition": "ResumePosition",
+        "InvokeConfiguration": "UpdateInvokeConfiguration",
+        "FilterConfiguration": "FilterConfiguration",
+        "BatchConfiguration": "BatchConfiguration",
+        "Transformer": "Transformer",
+        "RetryPolicy": "RetryPolicy",
+        "OnFailureConfiguration": "OnFailureConfiguration",
+        "LogConfiguration": "LogConfiguration"
+      }
+    },
+    "UpdateSubscriberResponse": {
+      "type": "structure",
+      "members": {
+        "SubscriberArn": "SubscriberArn",
+        "Name": "SubscriberName",
+        "EventBusArn": "EventBusArn",
+        "Type": "OrderingType",
+        "StartingPosition": "StartingPosition",
+        "PointInTimeConfiguration": "PointInTimeConfiguration",
+        "State": "SubscriberState",
+        "LastModifiedTime": "Timestamp",
+        "SubscriberDetails": "SubscriberDetails"
+      }
+    },
+    "VpcConnectionArn": {
+      "type": "string"
+    },
+    "WebhookAuthConfiguration": {
+      "type": "structure",
+      "members": {
+        "StaticTokenAuthConfiguration": "WebhookStaticTokenAuthConfiguration",
+        "BasicHttpAuthConfiguration": "WebhookBasicHttpAuthConfiguration",
+        "HmacAuthConfiguration": "WebhookHmacAuthConfiguration"
+      }
+    },
+    "WebhookBasicHttpAuthConfiguration": {
+      "type": "structure",
+      "members": {
+        "Username": "WebhookUsername",
+        "Password": "WebhookSecretValue"
+      }
+    },
+    "WebhookCredential": {
+      "type": "structure",
+      "members": {
+        "StaticTokenSecretValue": "WebhookSecretValue",
+        "BasicHttpPassword": "WebhookSecretValue",
+        "HmacSecretValue": "WebhookSecretValue"
+      }
+    },
+    "WebhookDeduplicationConfiguration": {
+      "type": "structure",
+      "members": {
+        "DeduplicationType": "WebhookDeduplicationType"
+      }
+    },
+    "WebhookDeduplicationType": {
+      "type": "string"
+    },
+    "WebhookDelimiter": {
+      "type": "string"
+    },
+    "WebhookDetails": {
+      "type": "structure",
+      "members": {
+        "WebhookUrl": "WebhookUrl",
+        "SecretArn": "WebhookSecretArn"
+      }
+    },
+    "WebhookEventSourceArn": {
+      "type": "string"
+    },
+    "WebhookEventsSourceConfiguration": {
+      "type": "structure",
+      "members": {
+        "AuthConfiguration": "WebhookAuthConfiguration",
+        "KmsKeyIdentifier": "KmsKeyIdentifier",
+        "RoleArn": "RoleArn",
+        "MetadataHttpHeaders": "WebhookMetadataHttpHeaderList",
+        "DeduplicationConfiguration": "WebhookDeduplicationConfiguration",
+        "LogConfiguration": "LogConfiguration"
+      }
+    },
+    "WebhookHeaderName": {
+      "type": "string"
+    },
+    "WebhookHmacAlgorithm": {
+      "type": "string"
+    },
+    "WebhookHmacAuthConfiguration": {
+      "type": "structure",
+      "members": {
+        "Algorithm": "WebhookHmacAlgorithm",
+        "Encoding": "WebhookHmacEncoding",
+        "SignatureHttpHeader": "WebhookHeaderName",
+        "SignaturePrefix": "WebhookSignaturePrefix",
+        "Delimiter": "WebhookDelimiter",
+        "TimestampHttpHeader": "WebhookHeaderName",
+        "TimestampPrefix": "WebhookTimestampPrefix",
+        "TimestampToleranceInSeconds": "WebhookTimestampToleranceInSeconds",
+        "MessageIdHttpHeader": "WebhookHeaderName",
+        "SignedMessageComposition": "WebhookSignedMessageComposition",
+        "SecretValue": "WebhookSecretValue",
+        "SecretEncoding": "WebhookSecretEncoding"
+      }
+    },
+    "WebhookHmacEncoding": {
+      "type": "string"
+    },
+    "WebhookMetadataHttpHeaderList": {
+      "type": "list",
+      "member": "WebhookMetadataHttpHeaderName"
+    },
+    "WebhookMetadataHttpHeaderName": {
+      "type": "string"
+    },
+    "WebhookSecretArn": {
+      "type": "string"
+    },
+    "WebhookSecretEncoding": {
+      "type": "string"
+    },
+    "WebhookSecretValue": {
+      "type": "string",
+      "sensitive": true
+    },
+    "WebhookSignaturePrefix": {
+      "type": "string"
+    },
+    "WebhookSignedMessageComposition": {
+      "type": "string"
+    },
+    "WebhookStaticTokenAuthConfiguration": {
+      "type": "structure",
+      "members": {
+        "TokenHttpHeader": "WebhookHeaderName",
+        "SecretValue": "WebhookSecretValue"
+      }
+    },
+    "WebhookTimestampPrefix": {
+      "type": "string"
+    },
+    "WebhookTimestampToleranceInSeconds": {
+      "type": "integer"
+    },
+    "WebhookUrl": {
+      "type": "string",
+      "sensitive": true
+    },
+    "WebhookUsername": {
+      "type": "string"
+    }
+  },
+  "errors": {
+    "AccessDeniedException": "AccessDeniedException",
+    "ConcurrentModificationException": "ConcurrentModificationException",
+    "ConflictException": "ConflictException",
+    "IdempotentParameterMismatchException": "IdempotentParameterMismatchException",
+    "InternalException": "InternalException",
+    "InvalidInputException": "InvalidInputException",
+    "InvalidStateException": "InvalidStateException",
+    "LimitExceededException": "LimitExceededException",
+    "PolicyLengthExceededException": "PolicyLengthExceededException",
+    "PublicPolicyException": "PublicPolicyException",
+    "ResourceAlreadyExistsException": "ResourceAlreadyExistsException",
+    "ResourceInUseException": "ResourceInUseException",
+    "ResourceNotFoundException": "ResourceNotFoundException",
+    "SchemaRegistryUnavailableException": "SchemaRegistryUnavailableException",
+    "ThrottlingException": "ThrottlingException"
+  }
+}
