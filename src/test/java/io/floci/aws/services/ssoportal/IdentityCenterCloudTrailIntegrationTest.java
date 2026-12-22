@@ -2,6 +2,7 @@ package io.floci.aws.services.ssoportal;
 
 import io.floci.aws.core.common.Base64Url;
 import io.floci.aws.core.common.Digests;
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.services.identitystore.IdentityStoreService;
 import io.floci.aws.services.ssoadmin.SsoAdminService;
@@ -71,6 +72,9 @@ class IdentityCenterCloudTrailIntegrationTest {
     @Inject
     SsoOidcService oidc;
 
+    @Inject
+    RegionResolver regions;
+
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
 
@@ -83,7 +87,7 @@ class IdentityCenterCloudTrailIntegrationTest {
     void deviceLoginAndPortalCallsAreTheUsers() throws IOException {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-sso-logs-" + suffix;
-        startTrail("ct-sso-" + suffix, logs);
+        startTrail("ct-sso-" + suffix, logs, false);
         String userId = createUser(suffix);
         String permissionSet = "CtPortal" + suffix;
         assign(userId, permissionSet);
@@ -168,10 +172,47 @@ class IdentityCenterCloudTrailIntegrationTest {
     }
 
     @Test
+    void tokenAndPortalCallsRecordTheRegionOfTheEndpointCalled() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-sso-region-logs-" + suffix;
+        startTrail("ct-sso-region-" + suffix, logs, true);
+        String userId = createUser(suffix);
+        String permissionSet = "CtRegion" + suffix;
+        assign(userId, permissionSet);
+        Response registration = given().contentType("application/json")
+                .body("{\"clientName\":\"ct-" + suffix + "\",\"clientType\":\"public\",\"grantTypes\":[\""
+                        + DEVICE_CODE_GRANT + "\"]}")
+                .when().post("/client/register").then().statusCode(200).extract().response();
+        String clientId = registration.path("clientId");
+        String clientSecret = registration.path("clientSecret");
+        Response device = given().contentType("application/json")
+                .body("{\"clientId\":\"" + clientId + "\",\"clientSecret\":\"" + clientSecret
+                        + "\",\"startUrl\":\"https://example.awsapps.com/start\"}")
+                .when().post("/device_authorization").then().statusCode(200).extract().response();
+        oidc.authorizeDevice(device.path("userCode"), userId);
+
+        String accessToken = given().header("Host", "oidc.eu-west-1.amazonaws.com").contentType("application/json")
+                .body("{\"clientId\":\"" + clientId + "\",\"clientSecret\":\"" + clientSecret
+                        + "\",\"grantType\":\"" + DEVICE_CODE_GRANT + "\",\"deviceCode\":\""
+                        + device.path("deviceCode") + "\"}")
+                .when().post("/token").then().statusCode(200).extract().path("accessToken");
+        given().header("Host", "portal.sso.ap-southeast-2.amazonaws.com").header("x-amz-sso_bearer_token", accessToken)
+                .when().get("/assignment/accounts").then().statusCode(200);
+        given().header("x-amz-sso_bearer_token", accessToken).queryParam("account_id", MEMBER_ACCOUNT)
+                .when().get("/assignment/roles").then().statusCode(200);
+
+        List<JsonNode> records = records(logs, "sso.amazonaws.com");
+        assertThat(only(records, "CreateToken").path("awsRegion").asString(), equalTo("eu-west-1"));
+        assertThat(only(records, "ListAccounts").path("awsRegion").asString(), equalTo("ap-southeast-2"));
+        assertThat("an endpoint name without a Region is the default Region's",
+                only(records, "ListAccountRoles").path("awsRegion").asString(), equalTo(regions.getDefaultRegion()));
+    }
+
+    @Test
     void createTokenWithIamIsItsSignersWithTheTokenUser() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-sso-iam-logs-" + suffix;
-        startTrail("ct-sso-iam-" + suffix, logs);
+        startTrail("ct-sso-iam-" + suffix, logs, false);
         String userId = createUser(suffix);
         String redirectUri = "http://127.0.0.1:8400/iam-callback";
         String applicationArn = createIamApplication(suffix, redirectUri);
@@ -315,10 +356,11 @@ class IdentityCenterCloudTrailIntegrationTest {
         return applicationArn;
     }
 
-    private void startTrail(String trail, String bucket) {
+    private void startTrail(String trail, String bucket, boolean multiRegion) {
         given().header("Authorization", auth(DEFAULT_KEY, "s3")).when().put("/" + bucket).then().statusCode(200);
         cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(DEFAULT_KEY, "s3"), bucket));
-        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket + "\"}");
+        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket
+                + "\",\"IsMultiRegionTrail\":" + multiRegion + "}");
         cleanup.register(() -> cloudTrail("DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
         cloudTrail("StartLogging", "{\"Name\":\"" + trail + "\"}");
     }
