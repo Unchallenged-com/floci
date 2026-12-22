@@ -146,9 +146,7 @@ SERVICES: dict[str, Service] = {
     ),
     "lambda": Service(
         guide="https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html",
-        # The guide's list, but GetLayerVersionPolicy, whose event name no record shows: the guide names it
-        # without a version, as it does calls whose records carry one (GetFunction, AddLayerVersionPermission).
-        # With the calls the guide leaves out that records show as management events: one month of real logs
+        # The guide's list, with the calls the guide leaves out that records show as management events: one month of real logs
         # (July 2025) counts GetAccountSettings20160819, GetEventSourceMapping20150331,
         # GetFunctionCodeSigningConfig, GetFunctionEventInvokeConfig, ListAliases20150331, ListLayers20181031,
         # ListTags20170331 and ListVersionsByFunction20150331, as an export of 849 management events
@@ -159,9 +157,9 @@ SERVICES: dict[str, Service] = {
             "DeleteEventSourceMapping", "DeleteFunction", "DeleteFunctionConcurrency",
             "DeleteFunctionUrlConfig", "DeleteProvisionedConcurrencyConfig", "GetAccountSettings", "GetAlias",
             "GetEventSourceMapping", "GetFunction", "GetFunctionCodeSigningConfig", "GetFunctionConfiguration",
-            "GetFunctionEventInvokeConfig", "GetFunctionUrlConfig", "GetPolicy", "ListAliases",
-            "ListEventSourceMappings", "ListFunctionUrlConfigs", "ListFunctions", "ListLayers", "ListTags",
-            "ListVersionsByFunction", "PublishLayerVersion", "PublishVersion", "PutFunctionCodeSigningConfig",
+            "GetFunctionEventInvokeConfig", "GetFunctionUrlConfig", "GetLayerVersionPolicy", "GetPolicy",
+            "ListAliases", "ListEventSourceMappings", "ListFunctionUrlConfigs", "ListFunctions", "ListLayers",
+            "ListTags", "ListVersionsByFunction", "PublishLayerVersion", "PublishVersion", "PutFunctionCodeSigningConfig",
             "PutFunctionConcurrency", "PutFunctionEventInvokeConfig", "PutProvisionedConcurrencyConfig",
             "PutRuntimeManagementConfig", "RemovePermission", "TagResource", "UntagResource", "UpdateAlias",
             "UpdateCodeSigningConfig", "UpdateEventSourceMapping", "UpdateFunctionCode",
@@ -170,8 +168,8 @@ SERVICES: dict[str, Service] = {
         read_only_anchors={"GetFunction": True, "ListFunctions": True, "DeleteFunction": False},
         # The guide's event names, and where a record shows otherwise, the record's: GetFunction,
         # GetFunctionConfiguration and ListFunctions (2026 and July 2025), ListEventSourceMappings (July 2025),
-        # and AddLayerVersionPermission (2026), which the guide names without a version. GetPolicy is logged
-        # both as GetPolicy20150331v2 and GetPolicy20150331 (July 2025); the first is the one its 2020 records
+        # and AddLayerVersionPermission and GetLayerVersionPolicy (2026), which the guide names without a
+        # version. GetPolicy is logged both as GetPolicy20150331v2 and GetPolicy20150331 (July 2025); the first is the one its 2020 records
         # show for an API call. The
         # calls the guide names without one and no record contradicts keep their own name, as the
         # records of CreateFunctionUrlConfig (2026), GetFunctionCodeSigningConfig (2023) and
@@ -191,6 +189,7 @@ SERVICES: dict[str, Service] = {
             "GetEventSourceMapping": "GetEventSourceMapping20150331",
             "GetFunction": "GetFunction20150331v2",
             "GetFunctionConfiguration": "GetFunctionConfiguration20150331v2",
+            "GetLayerVersionPolicy": "GetLayerVersionPolicy20181031",
             "GetPolicy": "GetPolicy20150331v2",
             "ListAliases": "ListAliases20150331",
             "ListEventSourceMappings": "ListEventSourceMappings20150331",

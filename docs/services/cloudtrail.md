@@ -351,8 +351,7 @@ served under (`CreateFunction20150331`, `UpdateFunctionCode20150331v2`, `Publish
 their own (`CreateFunctionUrlConfig`). Floci also records the calls the guide leaves out that real logs record as
 management events: `GetAccountSettings20160819`, `GetEventSourceMapping20150331`, `GetFunctionCodeSigningConfig`,
 `GetFunctionEventInvokeConfig`, `ListAliases20150331`, `ListLayers20181031`, `ListTags20170331` and
-`ListVersionsByFunction20150331`. `GetLayerVersionPolicy` is not recorded: no record shows its event name, which the
-guide gives without a version where records of its neighbors carry one.
+`ListVersionsByFunction20150331`.
 
 - `requestParameters` are the call's members from its path, its query and its body, with a lower first letter and
   typed as botocore's Lambda model types them (`"functionName"`, `"maxItems": 10000`). The members the model marks

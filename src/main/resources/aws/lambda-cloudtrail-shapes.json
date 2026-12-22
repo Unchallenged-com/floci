@@ -25,6 +25,7 @@
     "GetFunctionConfiguration": "GetFunctionConfigurationRequest",
     "GetFunctionEventInvokeConfig": "GetFunctionEventInvokeConfigRequest",
     "GetFunctionUrlConfig": "GetFunctionUrlConfigRequest",
+    "GetLayerVersionPolicy": "GetLayerVersionPolicyRequest",
     "GetPolicy": "GetPolicyRequest",
     "ListAliases": "ListAliasesRequest",
     "ListEventSourceMappings": "ListEventSourceMappingsRequest",
@@ -118,6 +119,10 @@
     },
     "GetFunctionUrlConfig": {
       "shape": "GetFunctionUrlConfigResponse",
+      "resultWrapper": null
+    },
+    "GetLayerVersionPolicy": {
+      "shape": "GetLayerVersionPolicyResponse",
       "resultWrapper": null
     },
     "GetPolicy": {
@@ -1202,6 +1207,30 @@
         "CreationTime": "Timestamp",
         "LastModifiedTime": "Timestamp",
         "InvokeMode": "InvokeMode"
+      }
+    },
+    "GetLayerVersionPolicyRequest": {
+      "type": "structure",
+      "members": {
+        "LayerName": "LayerNameOrArn",
+        "VersionNumber": "LayerVersionNumber"
+      },
+      "locations": {
+        "LayerName": {
+          "location": "uri",
+          "name": "LayerName"
+        },
+        "VersionNumber": {
+          "location": "uri",
+          "name": "VersionNumber"
+        }
+      }
+    },
+    "GetLayerVersionPolicyResponse": {
+      "type": "structure",
+      "members": {
+        "Policy": "String",
+        "RevisionId": "String"
       }
     },
     "GetPolicyRequest": {
