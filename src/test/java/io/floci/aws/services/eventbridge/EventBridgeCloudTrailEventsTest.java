@@ -1,8 +1,10 @@
 package io.floci.aws.services.eventbridge;
 
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.quarkus.test.junit.QuarkusTest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,9 +18,11 @@ import static org.mockito.Mockito.when;
  * a refused Custom Event Bus call too, under an operation name both APIs have ({@code CreateEventBus}): that call is
  * recorded under {@code eventsv2.amazonaws.com}, never under {@code events.amazonaws.com}.
  */
+@QuarkusTest
 class EventBridgeCloudTrailEventsTest {
 
-    private final EventBridgeCloudTrailEvents recorder = new EventBridgeCloudTrailEvents(null, null, null, null);
+    @Inject
+    EventBridgeCloudTrailEvents recorder;
 
     @Test
     void aRefusedCustomEventBusCallIsNotEventBridgesToRecord() {
