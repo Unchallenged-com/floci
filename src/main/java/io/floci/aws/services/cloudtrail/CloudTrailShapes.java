@@ -47,11 +47,12 @@ public final class CloudTrailShapes {
     private static final Pattern INTEGER = Pattern.compile("[+-]?\\d+");
 
     /**
-     * A timestamp as CloudTrail writes one in an IAM record's {@code responseElements}, as the IAM
-     * events of the CloudTrail log file examples do ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
+     * A timestamp as CloudTrail writes one in the {@code responseElements} of the records that write it without a
+     * comma after the year, as the IAM events of the CloudTrail log file examples do
+     * ({@code "createDate": "Jul 19, 2023 9:25:09 PM"},
      * https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html).
      */
-    private static final DateTimeFormatter RECORD_TIMESTAMP =
+    public static final DateTimeFormatter RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC);
 
     /**
