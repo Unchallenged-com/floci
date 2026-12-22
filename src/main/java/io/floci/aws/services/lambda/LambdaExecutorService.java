@@ -523,7 +523,8 @@ public class LambdaExecutorService implements Resettable {
         LambdaMetrics.Invocation invocation = metrics.invocationStarted(fn.getFunctionArn());
         InvokeResult result;
         try {
-            result = run(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail);
+            result = run(fn, payload, requestId, clientContext, invokedQualifier, listener, traceId, logTail,
+                    invocation);
         } catch (DockerCapacityExceededException throttled) {
             metrics.throttled(fn.getFunctionArn());
             throw throttled;
@@ -534,7 +535,8 @@ public class LambdaExecutorService implements Resettable {
 
     private InvokeResult run(LambdaFunction fn, byte[] payload, String requestId,
                              String clientContext, String invokedQualifier,
-                             ResponseStreamListener listener, String traceId, boolean logTail) {
+                             ResponseStreamListener listener, String traceId, boolean logTail,
+                             LambdaMetrics.Invocation metered) {
         ContainerHandle handle;
         try {
             handle = warmPool.acquireProvisioned(fn, invokedQualifier);
@@ -572,6 +574,7 @@ public class LambdaExecutorService implements Resettable {
                             invocation.getDispatchedFuture(), invocation.getResultFuture())
                     .get(dispatchWaitMs, TimeUnit.MILLISECONDS);
             InvokeResult result = invocation.getResultFuture().get();
+            metered.ranFor(invocation.getRunningMillis());
 
             includeLogTail(result, handle, logs);
             warmPool.release(handle);
@@ -584,6 +587,7 @@ public class LambdaExecutorService implements Resettable {
         } catch (Exception e) {
             Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
             if (cause instanceof TimeoutException) {
+                metered.ranFor(invocation.getRunningMillis());
                 if (initializing && !invocation.getDispatchedFuture().isDone()) {
                     LOG.warnv("Function {0} did not finish its init within {1}s of its container starting; raise floci.services.lambda.init-timeout-seconds if its init is slow",
                             fn.getFunctionName(), initTimeoutSeconds);

@@ -333,6 +333,7 @@ Lambda Developer Guide describes:
 | `Invocations` | A run of the function's code, synchronous, asynchronous or from an event source mapping, whether it succeeded or ended in a function error |
 | `Errors` | A run that ended in a function error: an exception the handler threw, a timeout, a runtime that could not start |
 | `Throttles` | An invocation request refused for want of concurrency (reserved concurrency used up or 0, the Region's unreserved concurrency used up, or Floci's Docker budget for Lambda full): a synchronous invoke answered `TooManyRequestsException`, each throttled attempt of an asynchronous event, an event source mapping's throttled invoke |
+| `Duration` | The time a run's code spent on its event, in milliseconds, from the runtime taking the event to its result or timeout, so without the cold start; a run whose code never got the event (its container or runtime failed to start) has none |
 | `AsyncEventsDropped` | An asynchronous event Lambda stopped retrying without a successful run (retries exhausted, maximum event age reached, reserved concurrency of 0), counted whether or not its dead-letter queue or `OnFailure` destination then takes it |
 | `DeadLetterErrors` | An asynchronous invocation's event that its `DeadLetterConfig` queue or topic refused |
 | `DestinationDeliveryFailures` | An invocation record that an asynchronous invocation's destination, or a stream event source mapping's `OnFailure` destination, refused |
@@ -342,7 +343,9 @@ refuses a record. A throttled invoke counts in `Throttles` only; it, and an invo
 exist, a payload too large), counts in neither `Invocations` nor `Errors`, as on AWS.
 
 Each count is one sample of `1`, unit `Count`, on the `FunctionName` dimension, so `Sum` is the number of events.
-`Invocations` and `Errors` are stamped with the minute the run started, the others with the minute they happened;
+`Duration` is one sample per run, unit `Milliseconds`, on the same dimension, published as a statistic set
+(`SampleCount`, `Sum`, `Minimum`, `Maximum`) per minute, so `Average` and `Maximum` read as on AWS.
+`Invocations`, `Errors` and `Duration` are stamped with the minute the run started, the others with the minute they happened;
 a minute's counts are published just after it ends, and a minute without any publishes nothing. Alarms,
 `GetMetricData`, `GetMetricStatistics` and `ListMetrics` see them with no `PutMetricData`. Publication stops when
 the CloudWatch Metrics service is disabled. A destination of a kind Floci does not deliver to (an S3 bucket for an

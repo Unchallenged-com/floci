@@ -11,6 +11,7 @@ import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.cloudwatch.CloudWatchClient;
 import software.amazon.awssdk.services.cloudwatch.model.Datapoint;
+import software.amazon.awssdk.services.cloudwatch.model.StandardUnit;
 import software.amazon.awssdk.services.cloudwatch.model.Statistic;
 import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.lambda.model.InvocationType;
@@ -30,11 +31,13 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each run of a function's code counts in its {@code Invocations} metric, a run that ends in a function error also
  * in {@code Errors}, and an asynchronous event Lambda stops retrying without a successful run in
- * {@code AsyncEventsDropped}, and an invocation request refused for want of concurrency in {@code Throttles}, as the
+ * {@code AsyncEventsDropped}, an invocation request refused for want of concurrency in {@code Throttles}, and each execution's time in
+ * {@code Duration}, as the
  * Lambda Developer Guide describes.
  */
 @QuarkusTest
@@ -43,6 +46,9 @@ class LambdaInvocationMetricsIntegrationTest {
     private static final String ACCOUNT = "000000000000";
     private static final String HANDLER = """
             exports.handler = async (event) => {
+              if (event.sleepMs) {
+                await new Promise((resolve) => setTimeout(resolve, event.sleepMs));
+              }
               if (event.fail) {
                 throw new Error("asked to fail");
               }
@@ -118,6 +124,28 @@ class LambdaInvocationMetricsIntegrationTest {
             assertEquals(2.0, sum(cloudWatch, "Throttles", "lambda-metrics-throttled"));
             assertEquals(0.0, sum(cloudWatch, "Invocations", "lambda-metrics-throttled"));
             assertEquals(0.0, sum(cloudWatch, "Errors", "lambda-metrics-throttled"));
+            assertEquals(List.of(), datapoints(cloudWatch, "Duration", "lambda-metrics-throttled"));
+        }
+    }
+
+    @Test
+    void eachExecutionCountsItsDurationInMilliseconds() {
+        try (LambdaClient lambda = AwsTestClients.create(LambdaClient.builder(), ACCOUNT, Region.US_EAST_1);
+             CloudWatchClient cloudWatch = AwsTestClients.create(CloudWatchClient.builder(), ACCOUNT,
+                     Region.US_EAST_1)) {
+            createFunction(lambda, "lambda-metrics-duration");
+            lambda.invoke(request -> request.functionName("lambda-metrics-duration")
+                    .payload(SdkBytes.fromUtf8String("{\"sleepMs\":300}")));
+            lambda.invoke(request -> request.functionName("lambda-metrics-duration")
+                    .payload(SdkBytes.fromUtf8String("{\"sleepMs\":300,\"fail\":true}")));
+
+            publishTheEndedMinute();
+
+            List<Datapoint> durations = datapoints(cloudWatch, "Duration", "lambda-metrics-duration");
+            assertEquals(2.0, durations.stream().mapToDouble(Datapoint::sampleCount).sum());
+            assertTrue(durations.stream().allMatch(datapoint -> datapoint.minimum() >= 300.0), durations.toString());
+            assertTrue(durations.stream().allMatch(datapoint -> datapoint.unit() == StandardUnit.MILLISECONDS),
+                    durations.toString());
         }
     }
 
@@ -149,6 +177,19 @@ class LambdaInvocationMetricsIntegrationTest {
      */
     private void publishTheEndedMinute() {
         metrics.publish(EndedMinuteTicks.next());
+    }
+
+    private static List<Datapoint> datapoints(CloudWatchClient cloudWatch, String metricName, String functionName) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
+        return cloudWatch.getMetricStatistics(request -> request
+                        .namespace("AWS/Lambda")
+                        .metricName(metricName)
+                        .dimensions(dimension -> dimension.name("FunctionName").value(functionName))
+                        .startTime(now.minus(1, ChronoUnit.HOURS))
+                        .endTime(now.plus(2, ChronoUnit.MINUTES))
+                        .period(3600)
+                        .statistics(Statistic.SAMPLE_COUNT, Statistic.MINIMUM))
+                .datapoints();
     }
 
     private static double sum(CloudWatchClient cloudWatch, String metricName, String functionName) {
