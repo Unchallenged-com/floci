@@ -192,8 +192,9 @@ refused.
 - `responseElements` is `null` for a failed call and for a read-only one, as CloudTrail
   "redacts the responseElements information" of a read-only event. Otherwise it holds the call's result
   (`{"accessKey": {...}}` for `CreateAccessKey`), numbers, booleans and timestamps typed as the model types them,
-  timestamps written in ISO 8601 to the second (`"createDate": "2026-09-27T00:14:38Z"`), as records of
-  `eventVersion` 1.11 write them (the guide's examples, `Jul 19, 2023 9:25:09 PM`, show an earlier format), and
+  timestamps written in ISO 8601 to the second (`"createDate": "2026-09-27T00:14:38Z"`), as records from September
+  2026 on write them (earlier ones write them as text: the guide's examples, `Jul 19, 2023 9:25:09 PM`, and a
+  `CreateServiceLinkedRole` record of February 2026, although of `eventVersion` 1.11 too), and
   without the members the model marks sensitive (`secretAccessKey`, a service-specific credential's password or
   secret, a virtual MFA device's seed).
 - An error IAM models is recorded under its error shape's name: `NoSuchEntity` as `NoSuchEntityException`,
@@ -232,8 +233,8 @@ one STS ran, one STS refused, and, with `floci.services.iam.enforcement-enabled`
   `tags: [{"key": ..., "value": ...}]`, `"sessionTokenSize": 1428`). A member the model marks sensitive (the SAML
   assertion, the web identity token, a trade-in token, `secretAccessKey`) is left out, and so is the MFA code
   (`tokenCode`), which the guide's records leave out beside the `serialNumber` they keep. A credential's `expiration`
-  is written in ISO 8601 to the second (`2026-09-15T21:18:26Z`), as records of `eventVersion` 1.11 write it; the
-  guide's examples (`Feb 12, 2025, 11:16:48 PM`) show an earlier format.
+  is written in ISO 8601 to the second (`2026-09-15T21:18:26Z`), as records from September 2026 on write it; the
+  guide's examples (`Feb 12, 2025, 11:16:48 PM`) and earlier records write it as text.
 - A successful call records `additionalEventData.RequestDetails`: `endpointType` (`global` for a request to the
   global endpoint, `regional` otherwise) and `awsServingRegion`. It also records `ExtendedRequestId` as current
   CloudTrail records carry it, which AWS does not document: the base64 of

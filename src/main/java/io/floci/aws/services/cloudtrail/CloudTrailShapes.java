@@ -47,9 +47,11 @@ public final class CloudTrailShapes {
 
     /**
      * A timestamp as CloudTrail writes one in an IAM or STS record's {@code responseElements}: ISO 8601
-     * to the second, as records of eventVersion 1.11, the version Floci writes, do
-     * ({@code "createDate": "2026-09-27T00:14:38Z"}). The CloudTrail and IAM guides' examples
-     * ({@code "Jul 19, 2023 9:25:09 PM"}, {@code "Feb 12, 2025, 11:16:48 PM"}) show earlier versions' forms.
+     * to the second, as the records captured from September 2026 on do
+     * ({@code "createDate": "2026-09-27T00:14:38Z"}). Earlier records write it as text, the CloudTrail and
+     * IAM guides' examples ({@code "Jul 19, 2023 9:25:09 PM"}, {@code "Feb 12, 2025, 11:16:48 PM"}) and a
+     * CreateServiceLinkedRole record of February 2026 alike, although that one is of eventVersion 1.11 as
+     * well, so the event version alone does not settle the form.
      */
     private static final DateTimeFormatter RECORD_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(ZoneOffset.UTC);
