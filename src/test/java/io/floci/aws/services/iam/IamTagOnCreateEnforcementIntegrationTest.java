@@ -74,7 +74,7 @@ class IamTagOnCreateEnforcementIntegrationTest {
         deleteQueueLater(user.query("sqs", "CreateQueue").formParam("QueueName", queue + "-plain").post("/"));
         refused(user.query("sqs", "CreateQueue").formParam("QueueName", queue)
                 .formParam("Tag.1.Key", "team").formParam("Tag.1.Value", "blue").post("/").then(), "sqs:TagQueue");
-        refusedJson(user.json("sqs", "AmazonSQS.CreateQueue", "1.0")
+        refusedSqsJson(user.json("sqs", "AmazonSQS.CreateQueue", "1.0")
                 .body("{\"QueueName\":\"" + queue + "\",\"tags\":{\"team\":\"blue\"}}").post("/").then(), "sqs:TagQueue");
 
         // Allowed to create but not to tag, the caller is refused the create, not the tagging.
@@ -96,7 +96,7 @@ class IamTagOnCreateEnforcementIntegrationTest {
                 + "\"Condition\":{\"StringEquals\":{\"aws:RequestTag/team\":\"blue\"}}}," + allow("sqs:TagQueue"));
         refused(createQueue(user, queue, "red").then(), "sqs:CreateQueue");
         refused(user.query("sqs", "CreateQueue").formParam("QueueName", queue).post("/").then(), "sqs:CreateQueue");
-        refusedJson(user.json("sqs", "AmazonSQS.CreateQueue", "1.0")
+        refusedSqsJson(user.json("sqs", "AmazonSQS.CreateQueue", "1.0")
                 .body("{\"QueueName\":\"" + queue + "\",\"tags\":{\"team\":\"red\"}}").post("/").then(), "sqs:CreateQueue");
         deleteQueueLater(createQueue(user, queue, "blue"));
 
@@ -124,7 +124,7 @@ class IamTagOnCreateEnforcementIntegrationTest {
 
         refused(user.query("sqs", "TagQueue").formParam("QueueUrl", url).formParam("Tag.1.Key", "team")
                 .formParam("Tag.1.Value", "red").post("/").then(), "sqs:TagQueue");
-        refusedJson(user.json("sqs", "AmazonSQS.TagQueue", "1.0")
+        refusedSqsJson(user.json("sqs", "AmazonSQS.TagQueue", "1.0")
                 .body("{\"QueueUrl\":\"" + url + "\",\"Tags\":{\"team\":\"red\"}}").post("/").then(), "sqs:TagQueue");
         user.query("sqs", "TagQueue").formParam("QueueUrl", url).formParam("Tag.1.Key", "team")
                 .formParam("Tag.1.Value", "blue").post("/").then().statusCode(200);
@@ -188,7 +188,7 @@ class IamTagOnCreateEnforcementIntegrationTest {
 
         refused(user.query("sqs", "UntagQueue").formParam("QueueUrl", url).formParam("TagKey.1", "env")
                 .formParam("TagKey.2", "owner").post("/").then(), "sqs:UntagQueue");
-        refusedJson(user.json("sqs", "AmazonSQS.UntagQueue", "1.0")
+        refusedSqsJson(user.json("sqs", "AmazonSQS.UntagQueue", "1.0")
                 .body("{\"QueueUrl\":\"" + url + "\",\"TagKeys\":[\"owner\"]}").post("/").then(), "sqs:UntagQueue");
         user.query("sqs", "UntagQueue").formParam("QueueUrl", url).formParam("TagKey.1", "env").post("/").then()
                 .statusCode(200);
@@ -1315,6 +1315,13 @@ class IamTagOnCreateEnforcementIntegrationTest {
     /** A JSON-protocol service refuses with {@code AccessDeniedException}, which those protocols send as a 400. */
     private static void refusedJson(ValidatableResponse response, String action) {
         response.statusCode(400).body(containsString("AccessDeniedException"))
+                .body(containsString("not authorized to perform: " + action));
+    }
+
+    /** SQS's JSON refusal keeps its Query refusal's 403, its code in x-amzn-query-error. */
+    private static void refusedSqsJson(ValidatableResponse response, String action) {
+        response.statusCode(403).header("x-amzn-query-error", "AccessDenied;Sender")
+                .body(containsString("AccessDeniedException"))
                 .body(containsString("not authorized to perform: " + action));
     }
 

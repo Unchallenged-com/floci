@@ -133,7 +133,8 @@ class UnclaimedRequestEnforcementIntegrationTest {
 
         listQueues(lister).then().statusCode(200);
         listQueues(other).then()
-                .statusCode(400)
+                .statusCode(403)
+                .header("x-amzn-query-error", "AccessDenied;Sender")
                 .body("__type", equalTo("AccessDeniedException"))
                 .body("message", containsString("sqs:ListQueues"));
     }

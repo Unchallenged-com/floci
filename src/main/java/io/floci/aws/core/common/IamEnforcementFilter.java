@@ -2970,9 +2970,24 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                 || ProtocolErrorResponses.isFormEncoded(requestMediaType)) {
             return queryXmlError(queryAccessDeniedCode(credentialScope), message);
         }
+        if ("sqs".equals(credentialScope) && protocol == WireProtocol.AWS_JSON_1_0) {
+            return sqsJsonAccessDenied(message);
+        }
         int status = protocol == WireProtocol.AWS_JSON_1_0 || protocol == WireProtocol.AWS_JSON_1_1
                 ? 400 : IamActionRegistry.accessDeniedStatus(credentialScope, 403);
         return jsonAccessDenied(message, status);
+    }
+
+    /**
+     * SQS's refusal in its JSON protocol. SQS is {@code awsQueryCompatible} (its botocore model), so it names the code
+     * of its Query refusal, {@code AccessDenied}, in {@code x-amzn-query-error}, which the SDKs read as the error
+     * code, and keeps that refusal's 403 rather than the 400 the common errors give {@code AccessDeniedException}.
+     */
+    private static Response sqsJsonAccessDenied(String message) {
+        return Response.status(403).type(AwsJsonController.CONTENT_TYPE_AWS_JSON_1_0)
+                .header("x-amzn-query-error", "AccessDenied;Sender")
+                .entity(AwsErrorResponse.omittingNullMessage("AccessDeniedException", message))
+                .build();
     }
 
     /**

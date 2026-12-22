@@ -21,6 +21,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.net.URI;
 import java.time.Duration;
@@ -33,7 +34,9 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @QuarkusTest
 @TestProfile(IamEnforcementProfile.class)
@@ -93,7 +96,7 @@ class SqsQueuePolicyEnforcementIntegrationTest {
         ownerRequest(allowed, queue, "").statusCode(200).body(containsString(queue.url()));
         jsonOwnerRequest(allowed, queueName(queue), "").statusCode(200).body("QueueUrl", is(queue.url()));
         ownerRequest(denied, queue, "").statusCode(403);
-        jsonOwnerRequest(denied, queueName(queue), "").statusCode(400).body("__type", is("AccessDeniedException"));
+        refusedJson(jsonOwnerRequest(denied, queueName(queue), ""));
     }
 
     @Test
@@ -167,6 +170,36 @@ class SqsQueuePolicyEnforcementIntegrationTest {
     }
 
     @Test
+    void aJsonRefusalIsAnAccessDeniedInSqsJsonProtocol() {
+        SqsTestQueue queue = queue();
+        String caller = user(OWNER, READ_ONLY);
+        // Without the suite's filter, which reads the AWS JSON content types as application/json.
+        given().noFilters().port(baseUri.getPort()).header("Authorization", auth(caller, "sqs"))
+                .header("X-Amz-Target", "AmazonSQS.SendMessage").contentType("application/x-amz-json-1.0")
+                .body("{\"QueueUrl\":\"" + queue.url() + "\",\"MessageBody\":\"hello\"}")
+                .post("/").then()
+                .statusCode(403).contentType(startsWith("application/x-amz-json-1.0"))
+                .header("x-amzn-query-error", "AccessDenied;Sender")
+                .body(containsString("\"__type\":\"AccessDeniedException\""))
+                .body(containsString("not authorized to perform: sqs:SendMessage"));
+    }
+
+    @Test
+    void theSdkReadsAJsonRefusalAsAccessDenied() {
+        SqsTestQueue queue = queue();
+        String name = "sqs-policy-" + UUID.randomUUID();
+        String authorization = auth(OWNER, REGION, "iam");
+        UserCredentials credentials = EnforcementFixtures.createUser(cleanup, baseUri.getPort(), authorization, name);
+        EnforcementFixtures.putUserPolicy(baseUri.getPort(), authorization, name, "p", READ_ONLY);
+        try (SqsClient client = client(credentials)) {
+            SqsException refused = assertThrows(SqsException.class,
+                    () -> client.sendMessage(request -> request.queueUrl(queue.url()).messageBody("hello")));
+            assertEquals(403, refused.statusCode());
+            assertEquals("AccessDenied", refused.awsErrorDetails().errorCode());
+        }
+    }
+
+    @Test
     void anotherAccountNeedsTheQueueToGrantIt() {
         SqsTestQueue queue = queue();
         String accessKey = user(OTHER, SEND);
@@ -192,12 +225,7 @@ class SqsQueuePolicyEnforcementIntegrationTest {
 
         queue.addPermission("url-from-other", OTHER, "GetQueueUrl");
         ownerRequest(credentials.accessKeyId(), queue).statusCode(200).body(containsString(queue.url()));
-        try (SqsClient client = SqsClient.builder().endpointOverride(baseUri).region(Region.of(REGION))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(credentials.accessKeyId(), credentials.secretAccessKey())))
-                .httpClientBuilder(UrlConnectionHttpClient.builder())
-                .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(10)))
-                .build()) {
+        try (SqsClient client = client(credentials)) {
             assertEquals(queue.url(), client.getQueueUrl(request -> request.queueName(queueName(queue))
                     .queueOwnerAWSAccountId(OWNER)).queueUrl());
         }
@@ -235,6 +263,24 @@ class SqsQueuePolicyEnforcementIntegrationTest {
 
         queue.setPolicy(policy("Deny", "arn:aws:iam::" + OWNER + ":user/" + name, queue.arn()));
         send(accessKey, queue).statusCode(403);
+    }
+
+    private SqsClient client(UserCredentials credentials) {
+        return SqsClient.builder().endpointOverride(baseUri).region(Region.of(REGION))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(credentials.accessKeyId(), credentials.secretAccessKey())))
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(10)))
+                .build();
+    }
+
+    /**
+     * SQS's refusal in its JSON protocol: 403, with the Query code SQS is compatible with in x-amzn-query-error,
+     * which the SDKs read as the error code.
+     */
+    private static ValidatableResponse refusedJson(ValidatableResponse response) {
+        return response.statusCode(403).header("x-amzn-query-error", "AccessDenied;Sender")
+                .body("__type", is("AccessDeniedException"));
     }
 
     private ValidatableResponse ownerRequest(String accessKey, SqsTestQueue queue) {
