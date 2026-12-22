@@ -112,6 +112,8 @@ class LambdaCloudTrailIntegrationTest {
 
             JsonNode create = only(records, "CreateFunction20150331");
             assertThat(create.path("eventSource").asString(), equalTo("lambda.amazonaws.com"));
+            assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+            assertThat(create.path("userAgent").asString(), containsString("aws-sdk-java"));
             assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
             assertThat(create.path("requestParameters").path("functionName").asString(), equalTo(name));
             assertThat(create.path("requestParameters").path("runtime").asString(), equalTo("nodejs22.x"));
@@ -155,6 +157,8 @@ class LambdaCloudTrailIntegrationTest {
             JsonNode missing = records.stream().filter(record -> "GetFunction20150331v2".equals(
                     record.path("eventName").asString()) && record.has("errorCode")).findFirst().orElseThrow();
             assertThat(missing.path("errorCode").asString(), equalTo("ResourceNotFoundException"));
+            assertThat(missing.path("errorMessage").asString(), containsString(name + "-x"));
+            assertThat(missing.path("responseElements").isNull(), equalTo(true));
             assertThat(missing.path("requestParameters").path("functionName").asString(), equalTo(name + "-x"));
 
             JsonNode layer = only(records, "PublishLayerVersion20181031");
@@ -209,6 +213,8 @@ class LambdaCloudTrailIntegrationTest {
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("errorMessage").asString(), containsString("lambda:AddPermission"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), containsString("aws-sdk-java"));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("responseElements").isNull(), equalTo(true));
     }
