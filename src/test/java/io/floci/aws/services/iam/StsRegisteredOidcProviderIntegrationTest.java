@@ -201,6 +201,27 @@ class StsRegisteredOidcProviderIntegrationTest {
                 assume(token(issuer, "sts.amazonaws.com", privateKey, KEY_ID, single)).audience());
     }
 
+    /**
+     * An {@code aud} array that holds one accepted audience beside members that are not strings still lists more than
+     * one audience: without {@code azp} it is refused as a token with several audiences, not read as the one string
+     * it holds. OpenID Connect Core types {@code aud} as "an array of case sensitive strings" or a single string.
+     */
+    @Test
+    void tokenListingAnAudienceBesideMembersThatAreNotStringsWithoutAnAuthorizedPartyIsRefused() throws Exception {
+        for (JsonNode other : List.of(IntNode.valueOf(7), NullNode.getInstance(), objectMapper.createObjectNode(),
+                objectMapper.createArrayNode())) {
+            ObjectNode audiences = objectMapper.createObjectNode();
+            audiences.putArray("aud").add("sts.amazonaws.com").add(other);
+            StsException error = assertThrows(StsException.class,
+                    () -> assume(token(issuer, "sts.amazonaws.com", privateKey, KEY_ID, audiences)));
+
+            assertEquals("InvalidIdentityToken", error.awsErrorDetails().errorCode());
+            assertEquals("Token audience contains more than one audience while authorized party is not present",
+                    error.awsErrorDetails().errorMessage());
+            assertEquals(400, error.statusCode());
+        }
+    }
+
     @Test
     void tokenFromAnIssuerWithoutAProviderIsRefused() throws Exception {
         String unregistered = "https://unregistered-" + UUID.randomUUID().toString().substring(0, 8) + ".example.test";

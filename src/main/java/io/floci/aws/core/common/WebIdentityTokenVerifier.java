@@ -162,6 +162,8 @@ public class WebIdentityTokenVerifier {
      * read in its place is refused before its audiences are matched: "AWS doesn't support JWT tokens with multiple
      * audiences", and refuses one with "InvalidIdentityToken: Token audience contains more than one audience while
      * authorized party is not present" (AWS Knowledge Center, How do I resolve OIDC IdP federation errors in IAM?).
+     * Every member of the claim counts, a string or not: an array holding one accepted audience beside members that
+     * are no audience at all is not read as that one audience.
      */
     public WebIdentityToken verify(String token, RSAPublicKey publicKey, String expectedIssuer,
                                    List<String> acceptedAudiences, List<String> audienceClaims)
@@ -196,7 +198,7 @@ public class WebIdentityTokenVerifier {
 
         String audienceClaim = audienceClaim(claims, audienceClaims);
         List<String> audiences = readAudiences(claims, audienceClaim);
-        if (audiences.size() > 1 && !audienceClaims.getFirst().equals(audienceClaim)) {
+        if (listedAudiences(claims, audienceClaim) > 1 && !audienceClaims.getFirst().equals(audienceClaim)) {
             throw new InvalidTokenException(MULTIPLE_AUDIENCES);
         }
         if (audiences.stream().noneMatch(acceptedAudiences::contains)) {
@@ -342,6 +344,18 @@ public class WebIdentityTokenVerifier {
      */
     private static String audienceClaim(JsonNode claims, List<String> audienceClaims) {
         return audienceClaims.stream().filter(claims::hasNonNull).findFirst().orElse(null);
+    }
+
+    /**
+     * How many audiences {@code claim} lists: each member of an array, whatever it holds, or one for a value of any
+     * other kind, so that a member {@link #readAudiences} cannot read still counts.
+     */
+    private static int listedAudiences(JsonNode claims, String claim) {
+        JsonNode aud = claim == null ? null : claims.get(claim);
+        if (aud == null) {
+            return 0;
+        }
+        return aud.isArray() ? aud.size() : 1;
     }
 
     private List<String> readAudiences(JsonNode claims, String claim) {
