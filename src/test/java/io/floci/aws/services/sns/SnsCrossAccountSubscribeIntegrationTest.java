@@ -329,4 +329,50 @@ class SnsCrossAccountSubscribeIntegrationTest {
                     .attributes(Map.of("SubscriptionRoleArn", ownRole)));
         }
     }
+
+    @Test
+    void aFirehoseEndpointOfAnotherAccountIsRefusedToEveryCallerEvenTheTopicsOwner() {
+        try (SnsClient ownerSns = AwsTestClients.create(SnsClient.builder(), TOPIC_OWNER, Region.US_EAST_1);
+             SnsClient subscriberSns = AwsTestClients.create(SnsClient.builder(), SUBSCRIBER, Region.US_EAST_1)) {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            String topicArn = ownerSns.createTopic(r -> r.name("xacct-xfh-owner-" + suffix)).topicArn();
+            String subscriberStream = "arn:aws:firehose:us-east-1:" + SUBSCRIBER + ":deliverystream/xfh-" + suffix;
+            String tenantStream = "arn:aws:firehose:us-east-1:" + OTHER_TENANT + ":deliverystream/xfh-" + suffix;
+
+            // A role of its own does not let an account subscribe a stream it does not own, the topic's owner
+            // included; without one, the endpoint's owner is still checked first.
+            for (String[] request : List.of(
+                    new String[] {TOPIC_OWNER, subscriberStream, "arn:aws:iam::" + TOPIC_OWNER + ":role/xfh-" + suffix},
+                    new String[] {TOPIC_OWNER, subscriberStream, null},
+                    new String[] {SUBSCRIBER, tenantStream, "arn:aws:iam::" + SUBSCRIBER + ":role/xfh-" + suffix})) {
+                SnsClient caller = TOPIC_OWNER.equals(request[0]) ? ownerSns : subscriberSns;
+                Map<String, String> attributes = request[2] == null ? Map.of() : Map.of("SubscriptionRoleArn", request[2]);
+                SnsException refused = assertThrows(SnsException.class, () -> caller.subscribe(
+                        r -> r.topicArn(topicArn).protocol("firehose").endpoint(request[1]).attributes(attributes)));
+
+                assertEquals(403, refused.statusCode());
+                assertEquals("AuthorizationError", refused.awsErrorDetails().errorCode());
+                assertEquals("The account " + request[0] + " is not the owner of the endpoint " + request[1],
+                        refused.awsErrorDetails().errorMessage());
+            }
+        }
+    }
+
+    @Test
+    void aFirehoseSubscriptionOfTheCallersOwnStreamWithoutARoleIsRefusedForTheMissingRole() {
+        try (SnsClient ownerSns = AwsTestClients.create(SnsClient.builder(), TOPIC_OWNER, Region.US_EAST_1);
+             SnsClient subscriberSns = AwsTestClients.create(SnsClient.builder(), SUBSCRIBER, Region.US_EAST_1)) {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            String topicArn = ownerSns.createTopic(r -> r.name("xacct-xfh-norole-" + suffix)).topicArn();
+            String stream = "arn:aws:firehose:us-east-1:" + SUBSCRIBER + ":deliverystream/xfh-" + suffix;
+
+            SnsException refused = assertThrows(SnsException.class, () -> subscriberSns.subscribe(
+                    r -> r.topicArn(topicArn).protocol("firehose").endpoint(stream)));
+
+            assertEquals(400, refused.statusCode());
+            assertEquals("InvalidParameter", refused.awsErrorDetails().errorCode());
+            assertEquals("Invalid parameter: Delivery protocol firehose can only be subscribed with subscription role arn",
+                    refused.awsErrorDetails().errorMessage());
+        }
+    }
 }

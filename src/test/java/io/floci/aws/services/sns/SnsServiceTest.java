@@ -376,13 +376,17 @@ class SnsServiceTest {
         String streamArn = "arn:aws:firehose:us-east-1:000000000000:deliverystream/test-stream";
         for (Map<String, String> attributes : List.of(
                 Map.<String, String>of(),
-                Map.of("SubscriptionRoleArn", ""),
-                Map.of("SubscriptionRoleArn", "arn:aws:iam::000000000000:user/not-a-role"))) {
+                Map.of("SubscriptionRoleArn", ""))) {
             AwsException ex = assertThrows(AwsException.class, () -> snsService.subscribe(
                     topic.getTopicArn(), "firehose", streamArn, REGION, attributes));
             assertEquals("InvalidParameter", ex.getErrorCode());
-            assertTrue(ex.getMessage().contains("SubscriptionRoleArn"));
+            assertEquals("Invalid parameter: Delivery protocol firehose can only be subscribed with subscription role arn",
+                    ex.getMessage());
         }
+        AwsException ex = assertThrows(AwsException.class, () -> snsService.subscribe(topic.getTopicArn(), "firehose",
+                streamArn, REGION, Map.of("SubscriptionRoleArn", "arn:aws:iam::000000000000:user/not-a-role")));
+        assertEquals("InvalidParameter", ex.getErrorCode());
+        assertTrue(ex.getMessage().contains("SubscriptionRoleArn"));
         assertTrue(snsService.listSubscriptions(REGION).isEmpty());
     }
 

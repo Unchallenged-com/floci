@@ -157,7 +157,14 @@ Supported subscription protocols:
 - `firehose`: puts records to a Floci Firehose delivery stream; `Subscribe` requires a valid IAM
   `SubscriptionRoleArn` attribute, which is returned by `GetSubscriptionAttributes`. A role of
   another account than the caller's is refused with `403 AuthorizationError` "Cross-account pass
-  role is not allowed.", before the endpoint's owner is checked
+  role is not allowed.", before the endpoint's owner is checked. Only the stream's own account can
+  subscribe it, the topic's owner included: any other caller gets `403 AuthorizationError` "The
+  account <caller> is not the owner of the endpoint <stream ARN>", even without a role. A subscription
+  with no role is then refused with `400 InvalidParameter` "Invalid parameter: Delivery protocol
+  firehose can only be subscribed with subscription role arn". With IAM enforcement on, a role IAM
+  holds must let `sns.amazonaws.com` assume it, with the topic as `aws:SourceArn` and the topic's
+  owner as `aws:SourceAccount`; otherwise `Subscribe` and `SetSubscriptionAttributes` answer
+  `400 InvalidParameter` "... SubscriptionRoleArn: <role ARN> is not a valid role to be assumed by SNS"
 - `http` / `https`: posts to an HTTP endpoint
 - `application`: fans out to a mobile push platform endpoint (see [Mobile push](#mobile-push-mock))
 

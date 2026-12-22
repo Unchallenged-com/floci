@@ -103,7 +103,7 @@ class SnsFirehoseIntegrationTest {
             .post("/")
         .then()
             .statusCode(400)
-            .body(containsString("SubscriptionRoleArn"));
+            .body(containsString("Delivery protocol firehose can only be subscribed with subscription role arn"));
 
         envelopeSubArn = given()
             .contentType("application/x-www-form-urlencoded")

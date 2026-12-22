@@ -211,6 +211,8 @@ public class SnsService implements Resettable, ResourceProvider {
     private final SnsMessageSigner messageSigner;
     // Decides whether an endpoint's resource policy lets SNS deliver to it; null in unit tests, which allow every delivery.
     private final ServiceCallAuthorizer serviceCallAuthorizer;
+    // Decides whether SNS may assume a Firehose subscription's role; null in unit tests, which accept every role.
+    private SnsSubscriptionRoleTrust subscriptionRoleTrust;
     private final Map<String, Instant> fifoDeduplicationCache = new ConcurrentHashMap<>();
     private final RetryScheduler retryScheduler;
     // HTTP and HTTPS retries waiting on the scheduler, bounded so a failing endpoint cannot pile them up.
@@ -220,6 +222,17 @@ public class SnsService implements Resettable, ResourceProvider {
     private static final HexFormat HEX = HexFormat.of();
     
     @Inject
+    public SnsService(StorageFactory storageFactory, EmulatorConfig config,
+                      RegionResolver regionResolver, SqsService sqsService,
+                      LambdaService lambdaService, FirehoseService firehoseService,
+                      ObjectMapper objectMapper, SnsMessageSigner messageSigner,
+                      ServiceCallAuthorizer serviceCallAuthorizer, SnsSubscriptionRoleTrust subscriptionRoleTrust) {
+        this(storageFactory, config, regionResolver, sqsService, lambdaService, firehoseService, objectMapper,
+                messageSigner, serviceCallAuthorizer);
+        this.subscriptionRoleTrust = subscriptionRoleTrust;
+    }
+
+    /** As CDI builds it, without the check of a Firehose subscription's role. */
     public SnsService(StorageFactory storageFactory, EmulatorConfig config,
                       RegionResolver regionResolver, SqsService sqsService,
                       LambdaService lambdaService, FirehoseService firehoseService,
@@ -1130,6 +1143,13 @@ public class SnsService implements Resettable, ResourceProvider {
         String topicOwner = AwsArnUtils.accountOrDefault(topicArn, subscriber);
         requireDeadLetterQueueOf(subscriber, attributes == null ? null : attributes.get(SUBSCRIPTION_REDRIVE_POLICY),
                 topicOwner);
+        // SNS writes to a stream with the subscription's role, so only the stream's own account may subscribe it,
+        // the topic's owner included.
+        if ("firehose".equals(protocol) && endpoint != null && AwsArnUtils.isArn(endpoint)
+                && !subscriber.equals(AwsArnUtils.parse(endpoint).accountId())) {
+            throw new AwsException("AuthorizationError",
+                    "The account " + subscriber + " is not the owner of the endpoint " + endpoint, 403);
+        }
         if (subscriber.equals(topicOwner)) {
             return;
         }
@@ -1195,7 +1215,14 @@ public class SnsService implements Resettable, ResourceProvider {
             requireDeliverableEndpoint(endpoint);
         }
         if ("firehose".equals(protocol)) {
-            requireFirehoseRoleArn(attributes == null ? null : attributes.get(SUBSCRIPTION_ROLE_ARN));
+            String roleArn = attributes == null ? null : attributes.get(SUBSCRIPTION_ROLE_ARN);
+            if (roleArn == null || roleArn.isEmpty()) {
+                throw new AwsException("InvalidParameter",
+                        "Invalid parameter: Delivery protocol firehose can only be subscribed with subscription role arn",
+                        400);
+            }
+            requireFirehoseRoleArn(roleArn);
+            requireRoleSnsCanAssume(roleArn, topicArn, "Invalid parameter: Attributes Reason: ");
         }
         if (topicMaxMessageSize(topicArn, region) > DEFAULT_MAX_MESSAGE_SIZE) {
             requireLargePayloadProtocol(protocol);
@@ -1841,6 +1868,7 @@ public class SnsService implements Resettable, ResourceProvider {
                     .orElseThrow(() -> new AwsException("NotFound", "Subscription does not exist.", 404));
             if ("firehose".equals(sub.getProtocol()) && SUBSCRIPTION_ROLE_ARN.equals(attributeName)) {
                 requireFirehoseRoleArn(attributeValue);
+                requireRoleSnsCanAssume(attributeValue, sub.getTopicArn(), "Invalid parameter: ");
             }
             sub.getAttributes().put(attributeName, attributeValue);
             subscriptionStore.put(key, sub);
@@ -1855,6 +1883,13 @@ public class SnsService implements Resettable, ResourceProvider {
         if (roleArn != null && IAM_ROLE_ARN.matcher(roleArn).matches()
                 && !caller.equals(AwsArnUtils.parse(roleArn).accountId())) {
             throw new AwsException("AuthorizationError", "Cross-account pass role is not allowed.", 403);
+        }
+    }
+
+    private void requireRoleSnsCanAssume(String roleArn, String topicArn, String prefix) {
+        if (subscriptionRoleTrust != null && subscriptionRoleTrust.refuses(roleArn, topicArn)) {
+            throw new AwsException("InvalidParameter",
+                    prefix + "SubscriptionRoleArn: " + roleArn + " is not a valid role to be assumed by SNS", 400);
         }
     }
 
