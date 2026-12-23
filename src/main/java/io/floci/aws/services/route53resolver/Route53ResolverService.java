@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -51,8 +52,10 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * Route 53 Resolver: DNS Firewall (managed + custom domain lists), resolver
- * endpoints, resolver rules, and resolver rule / VPC associations.
+ * Route 53 Resolver: DNS Firewall (managed + custom domain lists, rule groups with
+ * their rules and VPC associations), resolver endpoints, resolver rules, resolver
+ * rule / VPC associations, and query logging configurations with their VPC
+ * associations.
  *
  * <p>LZA's {@code Custom::ResolverManagedDomainList} Lambda resolves a managed
  * list's Id by Name via {@code ListFirewallDomainLists}, so the AWS-managed
@@ -141,6 +144,44 @@ public class Route53ResolverService {
     /** botocore {@code ResolverEndpointType}. */
     private static final List<String> ENDPOINT_TYPES = List.of("IPV6", "IPV4", "DUALSTACK");
 
+    /**
+     * The field a query logging configuration is filtered on as {@code Destination}: "The Amazon Web Services service
+     * that you want to forward query logs to. Valid values include the following: S3, CloudWatchLogs,
+     * KinesisFirehose" (botocore's {@code Filter.Name}), the service of its {@code DestinationArn}.
+     */
+    private static final String QUERY_LOG_DESTINATION = "Destination";
+
+    /** The {@code Destination} each destination ARN's service is, by the ARN's service. */
+    private static final Map<String, String> QUERY_LOG_DESTINATIONS = Map.of(
+            "s3", "S3", "logs", "CloudWatchLogs", "firehose", "KinesisFirehose");
+
+    /**
+     * The ListResolverQueryLogConfigs filter names and sort keys, normalized as {@link #filtered} reads them, and the
+     * configuration field each one reads. {@code Destination} is the service of the destination's ARN, read through
+     * {@link #QUERY_LOG_DESTINATION}, which no stored field holds.
+     */
+    private static final Map<String, String> QUERY_LOG_CONFIG_FIELDS = Map.ofEntries(
+            Map.entry("arn", "Arn"),
+            Map.entry("associationcount", "AssociationCount"),
+            Map.entry("creationtime", "CreationTime"),
+            Map.entry("creatorrequestid", "CreatorRequestId"),
+            Map.entry("destination", QUERY_LOG_DESTINATION),
+            Map.entry("destinationarn", "DestinationArn"),
+            Map.entry("id", "Id"),
+            Map.entry("name", "Name"),
+            Map.entry("ownerid", "OwnerId"),
+            Map.entry("sharestatus", "ShareStatus"),
+            Map.entry("status", "Status"));
+
+    /** The ListResolverQueryLogConfigAssociations filter names and sort keys, as {@link #QUERY_LOG_CONFIG_FIELDS}. */
+    private static final Map<String, String> QUERY_LOG_ASSOCIATION_FIELDS = Map.of(
+            "creationtime", "CreationTime",
+            "error", "Error",
+            "id", "Id",
+            "resolverquerylogconfigid", "ResolverQueryLogConfigId",
+            "resourceid", "ResourceId",
+            "status", "Status");
+
     public record FirewallDomainList(String id, String arn, String name, String managedOwnerName) {
     }
 
@@ -170,6 +211,12 @@ public class Route53ResolverService {
      * shapes carries {@code Tags}, and the handlers return stored nodes verbatim.
      */
     private final StorageBackend<String, ObjectNode> tagStore;
+    private final StorageBackend<String, ObjectNode> queryLogConfigStore;
+    private final StorageBackend<String, ObjectNode> queryLogAssociationStore;
+    private final StorageBackend<String, ObjectNode> firewallRuleGroupStore;
+    /** A rule group's rules, keyed by the group's id and a key of the rule's own; a rule has no id or ARN of its own. */
+    private final StorageBackend<String, ObjectNode> firewallRuleStore;
+    private final StorageBackend<String, ObjectNode> firewallRuleGroupAssociationStore;
     private final ObjectMapper objectMapper;
     /** Null only in hermetic tests built without one; subnets are then treated as unknown. */
     private final Ec2Service ec2Service;
@@ -195,6 +242,18 @@ public class Route53ResolverService {
                 "route53resolver-endpoint-ip-requests.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.tagStore = storageFactory.create("route53resolver", "route53resolver-tags.json",
+                new TypeReference<Map<String, ObjectNode>>() {});
+        this.queryLogConfigStore = storageFactory.create("route53resolver",
+                "route53resolver-query-log-configs.json", new TypeReference<Map<String, ObjectNode>>() {});
+        this.queryLogAssociationStore = storageFactory.create("route53resolver",
+                "route53resolver-query-log-config-associations.json",
+                new TypeReference<Map<String, ObjectNode>>() {});
+        this.firewallRuleGroupStore = storageFactory.create("route53resolver",
+                "route53resolver-firewall-rule-groups.json", new TypeReference<Map<String, ObjectNode>>() {});
+        this.firewallRuleStore = storageFactory.create("route53resolver",
+                "route53resolver-firewall-rules.json", new TypeReference<Map<String, ObjectNode>>() {});
+        this.firewallRuleGroupAssociationStore = storageFactory.create("route53resolver",
+                "route53resolver-firewall-rule-group-associations.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
@@ -233,6 +292,11 @@ public class Route53ResolverService {
         this.dnssecConfigStore = dnssecConfigStore;
         this.endpointIpRequestStore = endpointIpRequestStore;
         this.tagStore = tagStore;
+        this.queryLogConfigStore = new InMemoryStorage<>();
+        this.queryLogAssociationStore = new InMemoryStorage<>();
+        this.firewallRuleGroupStore = new InMemoryStorage<>();
+        this.firewallRuleStore = new InMemoryStorage<>();
+        this.firewallRuleGroupAssociationStore = new InMemoryStorage<>();
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
         this.s3Service = null;
@@ -1015,6 +1079,736 @@ public class Route53ResolverService {
         return config;
     }
 
+    // ---------- DNS Firewall rule groups ----------
+
+    /** botocore {@code Action}. */
+    private static final List<String> FIREWALL_ACTIONS = List.of("ALLOW", "BLOCK", "ALERT");
+
+    /** botocore {@code BlockResponse}. */
+    private static final List<String> BLOCK_RESPONSES = List.of("NODATA", "NXDOMAIN", "OVERRIDE");
+
+    /** botocore {@code FirewallDomainRedirectionAction}; the first is the default, "(Default) inspects all domains". */
+    private static final List<String> REDIRECTION_ACTIONS = List.of(
+            "INSPECT_REDIRECTION_DOMAIN", "TRUST_REDIRECTION_DOMAIN");
+
+    /** botocore {@code MutationProtectionStatus}; "When you create the association, the default setting is DISABLED". */
+    private static final List<String> MUTATION_PROTECTION = List.of("ENABLED", "DISABLED");
+
+    /** The query types the {@code Qtype} documentation lists by name; any other is {@code TYPE<1-65534>}. */
+    private static final List<String> QUERY_TYPES = List.of(
+            "A", "AAAA", "CAA", "CNAME", "DS", "MX", "NAPTR", "NS", "PTR", "SOA", "SPF", "SRV", "TXT");
+
+    /** The match sources a rule may name besides a domain list, which Floci does not serve. */
+    private static final List<String> UNSERVED_MATCH_SOURCES = List.of("DnsThreatProtection", "FirewallRuleType");
+
+    /**
+     * Creates an empty rule group, "COMPLETE" at once as the other creates reach their terminal status, idempotent on
+     * {@code CreatorRequestId} ("This allows you to retry failed requests without the risk of running the operation
+     * twice"). The operation models no conflict error, so a replay with another {@code Name} returns the group it
+     * created, as {@link #createFirewallDomainList} does.
+     */
+    public synchronized ObjectNode createFirewallRuleGroup(JsonNode request, String region, String accountId) {
+        requireText(request, "CreatorRequestId", VALIDATION);
+        String name = requireName(request, true);
+        JsonNode tags = validatedTags(request.get("Tags"), VALIDATION);
+        Optional<ObjectNode> replay = replayOf(firewallRuleGroupStore, request, region);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+        String id = "rslvr-frg-" + hex(16);
+        String now = Instant.now().toString();
+        ObjectNode group = objectMapper.createObjectNode();
+        group.put("Id", id);
+        group.put("Arn", AwsArnUtils.Arn.of("route53resolver", region, accountId,
+                "firewall-rule-group/" + id).toString());
+        group.put("Name", name);
+        group.put("RuleCount", 0);
+        group.put("Status", "COMPLETE");
+        group.put("OwnerId", accountId);
+        group.put("CreatorRequestId", text(request, "CreatorRequestId"));
+        group.put("ShareStatus", "NOT_SHARED");
+        group.put("CreationTime", now);
+        group.put("ModificationTime", now);
+        firewallRuleGroupStore.put(id, group);
+        putTags(group, tags);
+        return group.deepCopy();
+    }
+
+    public ObjectNode getFirewallRuleGroup(String id, String region) {
+        return require(firewallRuleGroupStore, id, "firewall rule group", region).deepCopy();
+    }
+
+    /**
+     * One page of the region's rule groups as {@code FirewallRuleGroupMetadata}, the members that shape lists, in the
+     * order they were created. The operation models no {@code InvalidNextTokenException}, so a token it did not give
+     * is its {@code ValidationException}.
+     */
+    public ObjectNode listFirewallRuleGroups(JsonNode request, String region) {
+        List<ObjectNode> groups = recordsIn(firewallRuleGroupStore, region).stream()
+                .sorted(Comparator.comparing((ObjectNode g) -> text(g, "CreationTime")).thenComparing(g -> text(g, "Id")))
+                .map(g -> {
+                    ObjectNode metadata = objectMapper.createObjectNode();
+                    copyIfPresent(g, metadata, "Id", "Arn", "Name", "OwnerId", "CreatorRequestId", "ShareStatus");
+                    return metadata;
+                })
+                .toList();
+        return page(positioned(groups), Map.Entry::getKey, pageSize(request.get("MaxResults"), VALIDATION),
+                text(request, "NextToken"), "firewall-rule-groups", "FirewallRuleGroups",
+                (page, entry) -> page.add(entry.getValue()), VALIDATION);
+    }
+
+    /**
+     * Deletes a rule group with its rules, returned {@code DELETING}. "If you delete a rule group that's associated
+     * with a VPC, DNS Firewall removes the association" (DNS Firewall developer guide), so its associations go with
+     * it, unless one has mutation protection, which "disallows modification or removal of the association": the
+     * group is then not deleted, with the {@code ConflictException} the operation models for "The requested state
+     * transition isn't valid".
+     */
+    public synchronized ObjectNode deleteFirewallRuleGroup(String id, String region) {
+        ObjectNode group = require(firewallRuleGroupStore, id, "firewall rule group", region);
+        List<ObjectNode> associations = associationsOfRuleGroup(id);
+        for (ObjectNode association : associations) {
+            if ("ENABLED".equals(text(association, "MutationProtection"))) {
+                throw new AwsException("ConflictException", "Firewall rule group " + id + " is associated with VPC "
+                        + text(association, "VpcId") + " by " + text(association, "Id")
+                        + ", which has mutation protection enabled.", 400);
+            }
+        }
+        for (ObjectNode association : associations) {
+            firewallRuleGroupAssociationStore.delete(text(association, "Id"));
+            tagStore.delete(text(association, "Arn"));
+        }
+        rulesOf(id).forEach(rule -> firewallRuleStore.delete(text(rule, "RuleKey")));
+        firewallRuleGroupStore.delete(id);
+        tagStore.delete(text(group, "Arn"));
+        ObjectNode result = group.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    /**
+     * Adds a rule matching a domain list, the caller's or an AWS-managed one, to a rule group. What the reference
+     * requires is refused with {@code ValidationException}: the match source ("the chosen source must be supplied"),
+     * a {@code BlockResponse} for {@code BLOCK} ("This setting is required if the rule action setting is BLOCK"), the
+     * three {@code BlockOverride*} settings for {@code OVERRIDE}, and a priority no other rule of the group has ("You
+     * must specify a unique priority for each rule in a rule group"). A rule is named by its group, its domain list
+     * and its {@code Qtype} in {@code UpdateFirewallRule} and {@code DeleteFirewallRule}, so a second rule with the
+     * same three is refused too. The DNS Firewall Advanced sources ({@code DnsThreatProtection},
+     * {@code FirewallRuleType}) are not served. Idempotent on {@code CreatorRequestId} within the group.
+     */
+    public synchronized ObjectNode createFirewallRule(JsonNode request, String region) {
+        String creatorRequestId = requireText(request, "CreatorRequestId", VALIDATION);
+        String groupId = requireText(request, "FirewallRuleGroupId", VALIDATION);
+        String name = requireName(request, true);
+        int priority = requirePriority(request, true);
+        String action = requireText(request, "Action", VALIDATION);
+        requireEnum(action, "Action", FIREWALL_ACTIONS, VALIDATION);
+        for (String source : UNSERVED_MATCH_SOURCES) {
+            if (request.hasNonNull(source)) {
+                throw new AwsException(VALIDATION, source + " rules (DNS Firewall Advanced) are not supported by"
+                        + " Floci; a rule matches a FirewallDomainListId.", 400);
+            }
+        }
+        String listId = text(request, "FirewallDomainListId");
+        if (listId == null || listId.isBlank()) {
+            throw new AwsException(VALIDATION, "A rule needs a match source: FirewallDomainListId is required.", 400);
+        }
+        ObjectNode group = require(firewallRuleGroupStore, groupId, "firewall rule group", region);
+        requireDomainList(listId, region);
+        ObjectNode rule = objectMapper.createObjectNode();
+        rule.put("FirewallRuleGroupId", groupId);
+        rule.put("FirewallDomainListId", listId);
+        rule.put("Name", name);
+        rule.put("Priority", priority);
+        rule.put("Action", action);
+        copyIfPresent(request, rule, "BlockResponse", "BlockOverrideDomain", "BlockOverrideDnsType",
+                "BlockOverrideTtl", "Qtype");
+        rule.put("CreatorRequestId", creatorRequestId);
+        rule.put("FirewallDomainRedirectionAction", text(request, "FirewallDomainRedirectionAction") == null
+                ? REDIRECTION_ACTIONS.getFirst() : text(request, "FirewallDomainRedirectionAction"));
+        validateRule(rule);
+        Optional<ObjectNode> replay = rulesOf(groupId).stream()
+                .filter(existing -> creatorRequestId.equals(text(existing, "CreatorRequestId"))).findFirst();
+        if (replay.isPresent()) {
+            return wireRule(replay.get());
+        }
+        requireUniqueRule(rule, null);
+        String now = Instant.now().toString();
+        rule.put("CreationTime", now);
+        rule.put("ModificationTime", now);
+        String key = groupId + "/" + hex(16);
+        rule.put("RuleKey", key);
+        firewallRuleStore.put(key, rule);
+        touchRuleCount(group);
+        return wireRule(rule);
+    }
+
+    /**
+     * Changes the rule of the group that uses the domain list, the one with the request's {@code Qtype} where several
+     * do; its match source "cannot be changed after creation". The changed rule is checked as a created one is.
+     */
+    public synchronized ObjectNode updateFirewallRule(JsonNode request, String region) {
+        String groupId = requireText(request, "FirewallRuleGroupId", VALIDATION);
+        require(firewallRuleGroupStore, groupId, "firewall rule group", region);
+        for (String source : UNSERVED_MATCH_SOURCES) {
+            if (request.hasNonNull(source)) {
+                throw new AwsException(VALIDATION, "A rule's match source cannot be changed: " + source, 400);
+            }
+        }
+        ObjectNode stored = requireRule(groupId, text(request, "FirewallDomainListId"), text(request, "Qtype"),
+                false);
+        ObjectNode rule = stored.deepCopy();
+        if (request.hasNonNull("Name")) {
+            rule.put("Name", requireName(request, false));
+        }
+        if (request.hasNonNull("Priority")) {
+            rule.put("Priority", requirePriority(request, false));
+        }
+        if (request.hasNonNull("Action")) {
+            requireEnum(text(request, "Action"), "Action", FIREWALL_ACTIONS, VALIDATION);
+            rule.put("Action", text(request, "Action"));
+        }
+        copyIfPresent(request, rule, "BlockResponse", "BlockOverrideDomain", "BlockOverrideDnsType",
+                "BlockOverrideTtl", "Qtype", "FirewallDomainRedirectionAction");
+        validateRule(rule);
+        requireUniqueRule(rule, text(stored, "RuleKey"));
+        rule.put("ModificationTime", Instant.now().toString());
+        firewallRuleStore.put(text(rule, "RuleKey"), rule);
+        return wireRule(rule);
+    }
+
+    /** Removes the rule of the group that uses the domain list, with the request's {@code Qtype} where several do. */
+    public synchronized ObjectNode deleteFirewallRule(JsonNode request, String region) {
+        String groupId = requireText(request, "FirewallRuleGroupId", VALIDATION);
+        ObjectNode group = require(firewallRuleGroupStore, groupId, "firewall rule group", region);
+        if (request.hasNonNull("FirewallThreatProtectionId")) {
+            throw new AwsException("ResourceNotFoundException", "Unknown firewall rule: "
+                    + text(request, "FirewallThreatProtectionId"), 400);
+        }
+        ObjectNode rule = requireRule(groupId, text(request, "FirewallDomainListId"), text(request, "Qtype"),
+                true);
+        firewallRuleStore.delete(text(rule, "RuleKey"));
+        touchRuleCount(group);
+        return wireRule(rule);
+    }
+
+    /**
+     * One page of a group's rules in the order DNS Firewall processes them, "by order of priority, starting from the
+     * lowest setting", with only those of the request's {@code Priority} and {@code Action}, the "Optional additional
+     * filter[s]". A token it did not give is {@code ValidationException}, as for {@link #listFirewallRuleGroups}.
+     */
+    public ObjectNode listFirewallRules(JsonNode request, String region) {
+        String groupId = requireText(request, "FirewallRuleGroupId", VALIDATION);
+        require(firewallRuleGroupStore, groupId, "firewall rule group", region);
+        Integer priority = request.hasNonNull("Priority") ? requirePriority(request, false) : null;
+        String action = text(request, "Action");
+        if (action != null) {
+            requireEnum(action, "Action", FIREWALL_ACTIONS, VALIDATION);
+        }
+        List<ObjectNode> rules = rulesOf(groupId).stream()
+                .filter(rule -> priority == null || rule.path("Priority").asInt() == priority)
+                .filter(rule -> action == null || action.equals(text(rule, "Action")))
+                .sorted(Comparator.comparingInt(rule -> rule.path("Priority").asInt()))
+                .map(this::wireRule)
+                .toList();
+        return page(positioned(rules), Map.Entry::getKey, pageSize(request.get("MaxResults"), VALIDATION),
+                text(request, "NextToken"), "firewall-rules", "FirewallRules",
+                (page, entry) -> page.add(entry.getValue()), VALIDATION);
+    }
+
+    /**
+     * Associates a rule group with a VPC, {@code COMPLETE} at once, the status the console reports "When the
+     * association is complete". {@code Priority} is "between 100 and 9900" and unique among the VPC's rule groups
+     * ("You must specify a unique priority for each rule group that you associate with a single VPC"), else
+     * {@code ValidationException}; {@code MutationProtection} defaults to {@code DISABLED}. Idempotent on
+     * {@code CreatorRequestId}. The VPC id is not checked against EC2, as {@link #associateResolverRule} does not
+     * check it.
+     */
+    public synchronized ObjectNode associateFirewallRuleGroup(JsonNode request, String region, String accountId) {
+        requireText(request, "CreatorRequestId", VALIDATION);
+        String groupId = requireText(request, "FirewallRuleGroupId", VALIDATION);
+        String vpcId = requireText(request, "VpcId", VALIDATION);
+        int priority = requireAssociationPriority(request, true);
+        String name = requireName(request, true);
+        String protection = text(request, "MutationProtection") == null ? "DISABLED"
+                : text(request, "MutationProtection");
+        requireEnum(protection, "MutationProtection", MUTATION_PROTECTION, VALIDATION);
+        JsonNode tags = validatedTags(request.get("Tags"), VALIDATION);
+        require(firewallRuleGroupStore, groupId, "firewall rule group", region);
+        Optional<ObjectNode> replay = replayOf(firewallRuleGroupAssociationStore, request, region);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+        requireUniqueAssociationPriority(vpcId, priority, null, region);
+        String id = "rslvr-frgassoc-" + hex(16);
+        String now = Instant.now().toString();
+        ObjectNode association = objectMapper.createObjectNode();
+        association.put("Id", id);
+        association.put("Arn", AwsArnUtils.Arn.of("route53resolver", region, accountId,
+                "firewall-rule-group-association/" + id).toString());
+        association.put("FirewallRuleGroupId", groupId);
+        association.put("VpcId", vpcId);
+        association.put("Name", name);
+        association.put("Priority", priority);
+        association.put("MutationProtection", protection);
+        association.put("Status", "COMPLETE");
+        association.put("CreatorRequestId", text(request, "CreatorRequestId"));
+        association.put("CreationTime", now);
+        association.put("ModificationTime", now);
+        firewallRuleGroupAssociationStore.put(id, association);
+        putTags(association, tags);
+        return association.deepCopy();
+    }
+
+    /**
+     * Changes an association's {@code Priority}, {@code Name} or {@code MutationProtection}. Mutation protection
+     * "disallows modification or removal of the association", so while it is enabled only the setting itself may be
+     * changed, a request changing anything else being the modeled {@code ConflictException}.
+     */
+    public synchronized ObjectNode updateFirewallRuleGroupAssociation(JsonNode request, String region) {
+        String id = requireText(request, "FirewallRuleGroupAssociationId", VALIDATION);
+        ObjectNode association = require(firewallRuleGroupAssociationStore, id, "firewall rule group association",
+                region).deepCopy();
+        boolean renamed = request.hasNonNull("Name") && !requireName(request, false).equals(text(association, "Name"));
+        boolean moved = request.hasNonNull("Priority")
+                && requireAssociationPriority(request, false) != association.path("Priority").asInt();
+        String protection = text(request, "MutationProtection");
+        if (protection != null) {
+            requireEnum(protection, "MutationProtection", MUTATION_PROTECTION, VALIDATION);
+        }
+        if ((renamed || moved) && "ENABLED".equals(text(association, "MutationProtection"))) {
+            throw new AwsException("ConflictException", "Firewall rule group association " + id
+                    + " has mutation protection enabled; disable it before changing the association.", 400);
+        }
+        if (moved) {
+            int priority = requireAssociationPriority(request, false);
+            requireUniqueAssociationPriority(text(association, "VpcId"), priority, id, region);
+            association.put("Priority", priority);
+        }
+        if (renamed) {
+            association.put("Name", text(request, "Name"));
+        }
+        if (protection != null) {
+            association.put("MutationProtection", protection);
+        }
+        association.put("ModificationTime", Instant.now().toString());
+        firewallRuleGroupAssociationStore.put(id, association);
+        return association.deepCopy();
+    }
+
+    /**
+     * Removes an association, returned {@code DELETING}, the console's "Disassociating"; one with mutation protection
+     * enabled is the modeled {@code ConflictException}, as protection "disallows ... removal of the association".
+     */
+    public synchronized ObjectNode disassociateFirewallRuleGroup(String id, String region) {
+        ObjectNode association = require(firewallRuleGroupAssociationStore, id, "firewall rule group association",
+                region);
+        if ("ENABLED".equals(text(association, "MutationProtection"))) {
+            throw new AwsException("ConflictException", "Firewall rule group association " + id
+                    + " has mutation protection enabled; disable it before disassociating the rule group.", 400);
+        }
+        firewallRuleGroupAssociationStore.delete(id);
+        tagStore.delete(text(association, "Arn"));
+        ObjectNode result = association.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    public ObjectNode getFirewallRuleGroupAssociation(String id, String region) {
+        return require(firewallRuleGroupAssociationStore, id, "firewall rule group association", region).deepCopy();
+    }
+
+    /**
+     * One page of the region's associations, only those of the request's {@code FirewallRuleGroupId}, {@code VpcId},
+     * {@code Priority} and {@code Status} ("Leave this blank to retrieve associations for any rule group"), in the
+     * order they were made.
+     */
+    public ObjectNode listFirewallRuleGroupAssociations(JsonNode request, String region) {
+        String groupId = text(request, "FirewallRuleGroupId");
+        String vpcId = text(request, "VpcId");
+        Integer priority = request.hasNonNull("Priority") ? requirePriority(request, false) : null;
+        String status = text(request, "Status");
+        if (status != null) {
+            requireEnum(status, "Status", List.of("COMPLETE", "DELETING", "UPDATING"), VALIDATION);
+        }
+        List<ObjectNode> associations = recordsIn(firewallRuleGroupAssociationStore, region).stream()
+                .filter(a -> groupId == null || groupId.equals(text(a, "FirewallRuleGroupId")))
+                .filter(a -> vpcId == null || vpcId.equals(text(a, "VpcId")))
+                .filter(a -> priority == null || a.path("Priority").asInt() == priority)
+                .filter(a -> status == null || status.equals(text(a, "Status")))
+                .sorted(Comparator.comparing((ObjectNode a) -> text(a, "CreationTime")).thenComparing(a -> text(a, "Id")))
+                .toList();
+        return page(positioned(associations), Map.Entry::getKey, pageSize(request.get("MaxResults"), VALIDATION),
+                text(request, "NextToken"), "firewall-rule-group-associations", "FirewallRuleGroupAssociations",
+                (page, entry) -> page.add(entry.getValue()), VALIDATION);
+    }
+
+    private List<ObjectNode> rulesOf(String groupId) {
+        return firewallRuleStore.scan(key -> true).stream()
+                .filter(rule -> groupId.equals(text(rule, "FirewallRuleGroupId")))
+                .toList();
+    }
+
+    private List<ObjectNode> associationsOfRuleGroup(String groupId) {
+        return firewallRuleGroupAssociationStore.scan(key -> true).stream()
+                .filter(association -> groupId.equals(text(association, "FirewallRuleGroupId")))
+                .toList();
+    }
+
+    /**
+     * The group's rule using the domain list: the only one, or, where several do, the one with {@code qtype}.
+     * {@code DeleteFirewallRule}'s {@code Qtype} is "The DNS query type that the rule you are deleting evaluates", so
+     * it also names a lone rule, which one of another query type is not; {@code UpdateFirewallRule}'s is the value
+     * the rule is to take ({@code qtypeNames} false), which names a rule only among several.
+     */
+    private ObjectNode requireRule(String groupId, String listId, String qtype, boolean qtypeNames) {
+        if (listId == null || listId.isBlank()) {
+            throw new AwsException(VALIDATION, "FirewallDomainListId is required to name the rule.", 400);
+        }
+        List<ObjectNode> using = rulesOf(groupId).stream()
+                .filter(rule -> listId.equals(text(rule, "FirewallDomainListId"))).toList();
+        List<ObjectNode> matching = using.size() == 1 && (!qtypeNames || qtype == null) ? using
+                : using.stream().filter(rule -> Objects.equals(qtype, text(rule, "Qtype"))).toList();
+        if (matching.size() != 1) {
+            throw new AwsException("ResourceNotFoundException", "Unknown firewall rule: " + groupId + " / " + listId
+                    + (qtype == null ? "" : " / " + qtype), 400);
+        }
+        return matching.getFirst();
+    }
+
+    /** The custom list of the region or the AWS-managed list the id names, else {@code ResourceNotFoundException}. */
+    private void requireDomainList(String listId, String region) {
+        if (getCustomFirewallDomainList(listId, region).isEmpty()) {
+            getFirewallDomainList(region, listId);
+        }
+    }
+
+    /** What the reference requires of a rule's settings, created or changed. */
+    private void validateRule(ObjectNode rule) {
+        String blockResponse = text(rule, "BlockResponse");
+        if (blockResponse != null) {
+            requireEnum(blockResponse, "BlockResponse", BLOCK_RESPONSES, VALIDATION);
+        }
+        if ("BLOCK".equals(text(rule, "Action")) && blockResponse == null) {
+            throw new AwsException(VALIDATION, "BlockResponse is required when Action is BLOCK.", 400);
+        }
+        if ("OVERRIDE".equals(blockResponse)) {
+            for (String setting : List.of("BlockOverrideDomain", "BlockOverrideDnsType", "BlockOverrideTtl")) {
+                if (!rule.hasNonNull(setting)) {
+                    throw new AwsException(VALIDATION, setting + " is required when BlockResponse is OVERRIDE.", 400);
+                }
+            }
+        }
+        String domain = text(rule, "BlockOverrideDomain");
+        if (domain != null && (domain.isEmpty() || domain.length() > 255)) {
+            throw new AwsException(VALIDATION, "BlockOverrideDomain must be 1 to 255 characters long.", 400);
+        }
+        String dnsType = text(rule, "BlockOverrideDnsType");
+        if (dnsType != null) {
+            requireEnum(dnsType, "BlockOverrideDnsType", List.of("CNAME"), VALIDATION);
+        }
+        JsonNode ttl = rule.get("BlockOverrideTtl");
+        if (ttl != null && !ttl.isNull() && (!ttl.isIntegralNumber() || ttl.asLong() < 0 || ttl.asLong() > 604800)) {
+            throw new AwsException(VALIDATION, "BlockOverrideTtl must be an integer from 0 to 604800.", 400);
+        }
+        requireEnum(text(rule, "FirewallDomainRedirectionAction"), "FirewallDomainRedirectionAction",
+                REDIRECTION_ACTIONS, VALIDATION);
+        String qtype = text(rule, "Qtype");
+        if (qtype != null && !QUERY_TYPES.contains(qtype) && !isNumberedQueryType(qtype)) {
+            throw new AwsException(VALIDATION, "Qtype must be one of " + String.join(", ", QUERY_TYPES)
+                    + " or TYPE<NUMBER> with NUMBER from 1 to 65534: " + qtype, 400);
+        }
+    }
+
+    /** "The values must be defined as TYPENUMBER, where the NUMBER can be 1-65534, for example, TYPE28". */
+    private static boolean isNumberedQueryType(String qtype) {
+        if (!qtype.matches("TYPE[0-9]{1,5}")) {
+            return false;
+        }
+        int number = Integer.parseInt(qtype.substring(4));
+        return number >= 1 && number <= 65534;
+    }
+
+    /** Refuses a rule whose priority, or whose domain list and query type, another rule of its group has. */
+    private void requireUniqueRule(ObjectNode rule, String ownKey) {
+        for (ObjectNode other : rulesOf(text(rule, "FirewallRuleGroupId"))) {
+            if (text(other, "RuleKey").equals(ownKey)) {
+                continue;
+            }
+            if (other.path("Priority").asInt() == rule.path("Priority").asInt()) {
+                throw new AwsException(VALIDATION, "Another rule of the rule group has priority "
+                        + rule.path("Priority").asInt() + "; each rule needs a unique priority.", 400);
+            }
+            if (text(other, "FirewallDomainListId").equals(text(rule, "FirewallDomainListId"))
+                    && Objects.equals(text(other, "Qtype"), text(rule, "Qtype"))) {
+                throw new AwsException(VALIDATION, "The rule group already has a rule for domain list "
+                        + text(rule, "FirewallDomainListId") + (text(rule, "Qtype") == null ? ""
+                        : " and query type " + text(rule, "Qtype")) + ".", 400);
+            }
+        }
+    }
+
+    /** Refuses a priority another association of the VPC has in the region. */
+    private void requireUniqueAssociationPriority(String vpcId, int priority, String ownId, String region) {
+        boolean taken = recordsIn(firewallRuleGroupAssociationStore, region).stream()
+                .filter(a -> !text(a, "Id").equals(ownId))
+                .anyMatch(a -> vpcId.equals(text(a, "VpcId")) && a.path("Priority").asInt() == priority);
+        if (taken) {
+            throw new AwsException(VALIDATION, "Another rule group associated with VPC " + vpcId + " has priority "
+                    + priority + "; each rule group associated with a VPC needs a unique priority.", 400);
+        }
+    }
+
+    /** The rule as {@code FirewallRule} has it, without the key it is stored under. */
+    private ObjectNode wireRule(ObjectNode rule) {
+        ObjectNode wire = rule.deepCopy();
+        wire.remove("RuleKey");
+        return wire;
+    }
+
+    private void touchRuleCount(ObjectNode group) {
+        group.put("RuleCount", rulesOf(text(group, "Id")).size());
+        group.put("ModificationTime", Instant.now().toString());
+        firewallRuleGroupStore.put(text(group, "Id"), group);
+    }
+
+    /**
+     * The request's {@code Name}: at most 64 characters, matching {@code (?!^[0-9]+$)([a-zA-Z0-9\-_' ']+)}, else
+     * {@code ValidationException}.
+     */
+    private String requireName(JsonNode request, boolean required) {
+        String name = required ? requireText(request, "Name", VALIDATION) : text(request, "Name");
+        if (name.length() > 64 || !name.matches("[a-zA-Z0-9\\-_' ]+") || name.matches("[0-9]+")) {
+            throw new AwsException(VALIDATION, "Name must be at most 64 letters, digits, hyphens, underscores,"
+                    + " apostrophes or spaces, and not only digits: " + name, 400);
+        }
+        return name;
+    }
+
+    private int requirePriority(JsonNode request, boolean required) {
+        JsonNode priority = request.get("Priority");
+        if (priority == null || priority.isNull()) {
+            if (required) {
+                throw new AwsException(VALIDATION, "Priority is required", 400);
+            }
+            return 0;
+        }
+        if (!priority.isIntegralNumber() || !JsonNodes.canConvertToInt(priority)) {
+            throw new AwsException(VALIDATION, "Priority must be an integer", 400);
+        }
+        return JsonNodes.intValue(priority);
+    }
+
+    /** "The allowed values for Priority are between 100 and 9900." */
+    private int requireAssociationPriority(JsonNode request, boolean required) {
+        int priority = requirePriority(request, required);
+        if (priority < 100 || priority > 9900) {
+            throw new AwsException(VALIDATION, "Priority must be between 100 and 9900: " + priority, 400);
+        }
+        return priority;
+    }
+
+    // ---------- Query logging ----------
+
+    /**
+     * Creates a query logging configuration for {@code DestinationArn}, idempotent on {@code CreatorRequestId} as the
+     * other creates are: the request's {@code CreatorRequestId} "allows failed requests to be retried without the risk
+     * of running the operation twice" (API reference), so a replay returns the configuration it created, and one with
+     * another {@code Name} or {@code DestinationArn} is the modeled {@code ResourceExistsException}. Returned
+     * {@code CREATED} at once, the terminal status {@code CREATING} leads to. Nothing is written to the destination.
+     */
+    public synchronized ObjectNode createResolverQueryLogConfig(JsonNode request, String region, String accountId) {
+        String name = requireText(request, "Name", INVALID_PARAMETER);
+        // ResolverQueryLogConfigName: 1-64 characters, (?!^[0-9]+$)([a-zA-Z0-9\-_' ']+).
+        if (name.length() > 64 || !name.matches("[a-zA-Z0-9\\-_' ]+") || name.matches("[0-9]+")) {
+            throw new AwsException(INVALID_PARAMETER, "Name must be 1 to 64 letters, digits, hyphens, underscores,"
+                    + " apostrophes or spaces, and not only digits: " + name, 400);
+        }
+        String destinationArn = requireText(request, "DestinationArn", INVALID_PARAMETER);
+        if (destinationArn.length() > 600) {
+            throw new AwsException(INVALID_PARAMETER, "DestinationArn must be at most 600 characters.", 400);
+        }
+        requireText(request, "CreatorRequestId", INVALID_PARAMETER);
+        JsonNode tags = validatedTags(request.get("Tags"), INVALID_PARAMETER);
+        Optional<ObjectNode> replay = replayOf(queryLogConfigStore, request, region);
+        if (replay.isPresent()) {
+            requireReplayMatches(replay.get(), request, "Name", "DestinationArn");
+            return replay.get();
+        }
+        String id = "rqlc-" + hex(16);
+        ObjectNode config = objectMapper.createObjectNode();
+        config.put("Id", id);
+        config.put("OwnerId", accountId);
+        config.put("Status", "CREATED");
+        config.put("ShareStatus", "NOT_SHARED");
+        config.put("AssociationCount", 0);
+        config.put("Arn", AwsArnUtils.Arn.of("route53resolver", region, accountId,
+                "resolver-query-log-config/" + id).toString());
+        config.put("Name", name);
+        config.put("DestinationArn", destinationArn);
+        config.put("CreatorRequestId", text(request, "CreatorRequestId"));
+        config.put("CreationTime", Instant.now().toString());
+        queryLogConfigStore.put(id, config);
+        putTags(config, tags);
+        return config.deepCopy();
+    }
+
+    public ObjectNode getResolverQueryLogConfig(String id, String region) {
+        return require(queryLogConfigStore, id, "query logging configuration", region).deepCopy();
+    }
+
+    /**
+     * Deletes a configuration no VPC is associated with: "Before you can delete a query logging configuration, you
+     * must first disassociate all VPCs from the configuration" (API reference). One that still has VPCs is refused
+     * with {@code InvalidRequestException}, the error the operation models for a request it cannot run, as it models
+     * no {@code ResourceInUseException}. Returned {@code DELETING}, as the API reference's example and the 2024 records
+     * show it, and gone at once. {@code synchronized} with {@link #associateResolverQueryLogConfig}.
+     */
+    public synchronized ObjectNode deleteResolverQueryLogConfig(String id, String region) {
+        ObjectNode config = require(queryLogConfigStore, id, "query logging configuration", region);
+        if (!associationsOfQueryLogConfig(id).isEmpty()) {
+            throw new AwsException("InvalidRequestException", "Query logging configuration " + id
+                    + " is associated with one or more VPCs. Disassociate them before deleting it.", 400);
+        }
+        queryLogConfigStore.delete(id);
+        tagStore.delete(text(config, "Arn"));
+        ObjectNode result = config.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    /**
+     * One page of the region's configurations matching {@code Filters}, sorted by {@code SortBy} and
+     * {@code SortOrder}, with {@code TotalCount} (the region's configurations) and {@code TotalFilteredCount} (those
+     * matching), as the operation's response members say.
+     */
+    public synchronized ObjectNode listResolverQueryLogConfigs(JsonNode request, String region) {
+        List<ObjectNode> all = recordsIn(queryLogConfigStore, region).stream().map(config -> {
+            String destination = text(config, "DestinationArn");
+            String service = AwsArnUtils.isArn(destination) ? AwsArnUtils.parse(destination).service() : "";
+            return config.put(QUERY_LOG_DESTINATION, QUERY_LOG_DESTINATIONS.get(service));
+        }).toList();
+        List<ObjectNode> matching = sorted(filtered(all, request.get("Filters"), QUERY_LOG_CONFIG_FIELDS,
+                field -> false), request, QUERY_LOG_CONFIG_FIELDS);
+        matching.forEach(config -> config.remove(QUERY_LOG_DESTINATION));
+        ObjectNode result = page(positioned(matching), Map.Entry::getKey, pageSize(request.get("MaxResults")),
+                text(request, "NextToken"), "query-log-configs", "ResolverQueryLogConfigs",
+                (page, entry) -> page.add(entry.getValue()), "InvalidNextTokenException");
+        result.put("TotalCount", all.size());
+        result.put("TotalFilteredCount", matching.size());
+        return result;
+    }
+
+    /**
+     * Associates a VPC with a configuration of the region, which counts it in its {@code AssociationCount}. The
+     * association is returned {@code ACTIVE}, the status the model gives an association "successfully created", with
+     * no {@code Error}, which "If the value of Status is a value other than FAILED ... is null". A VPC already
+     * associated with the configuration is the modeled {@code ResourceExistsException}, "The resource that you tried
+     * to create already exists". The VPC id is not checked against EC2, as {@link #associateResolverRule} does not
+     * check it.
+     */
+    public synchronized ObjectNode associateResolverQueryLogConfig(JsonNode request, String region) {
+        String configId = requireText(request, "ResolverQueryLogConfigId", INVALID_PARAMETER);
+        String vpcId = requireText(request, "ResourceId", INVALID_PARAMETER);
+        ObjectNode config = require(queryLogConfigStore, configId, "query logging configuration", region);
+        if (associationsOfQueryLogConfig(configId).stream().anyMatch(a -> vpcId.equals(text(a, "ResourceId")))) {
+            throw new AwsException("ResourceExistsException", "VPC " + vpcId
+                    + " is already associated with query logging configuration " + configId + ".", 400);
+        }
+        String id = "rqlca-" + hex(16);
+        ObjectNode association = objectMapper.createObjectNode();
+        association.put("Id", id);
+        association.put("ResolverQueryLogConfigId", configId);
+        association.put("ResourceId", vpcId);
+        association.put("Status", "ACTIVE");
+        association.put("CreationTime", Instant.now().toString());
+        queryLogAssociationStore.put(id, association);
+        config.put("AssociationCount", associationsOfQueryLogConfig(configId).size());
+        queryLogConfigStore.put(configId, config);
+        return association.deepCopy();
+    }
+
+    /** Removes a VPC's association with a configuration, returned {@code DELETING} as the API reference's example. */
+    public synchronized ObjectNode disassociateResolverQueryLogConfig(JsonNode request, String region) {
+        String configId = requireText(request, "ResolverQueryLogConfigId", INVALID_PARAMETER);
+        String vpcId = requireText(request, "ResourceId", INVALID_PARAMETER);
+        ObjectNode config = require(queryLogConfigStore, configId, "query logging configuration", region);
+        ObjectNode association = associationsOfQueryLogConfig(configId).stream()
+                .filter(a -> vpcId.equals(text(a, "ResourceId")))
+                .findFirst()
+                .orElseThrow(() -> new AwsException("ResourceNotFoundException", "VPC " + vpcId
+                        + " is not associated with query logging configuration " + configId + ".", 400));
+        queryLogAssociationStore.delete(text(association, "Id"));
+        config.put("AssociationCount", associationsOfQueryLogConfig(configId).size());
+        queryLogConfigStore.put(configId, config);
+        ObjectNode result = association.deepCopy();
+        result.put("Status", "DELETING");
+        return result;
+    }
+
+    public ObjectNode getResolverQueryLogConfigAssociation(String id, String region) {
+        return require(queryLogAssociationStore, id, "query logging configuration association", region).deepCopy();
+    }
+
+    /**
+     * One page of the region's associations, as {@link #listResolverQueryLogConfigs} lists configurations. The
+     * operation models no {@code InvalidNextTokenException}, so a token it did not give is its
+     * {@code InvalidParameterException}.
+     */
+    public synchronized ObjectNode listResolverQueryLogConfigAssociations(JsonNode request, String region) {
+        List<ObjectNode> all = recordsIn(queryLogAssociationStore, region);
+        List<ObjectNode> matching = sorted(filtered(all, request.get("Filters"), QUERY_LOG_ASSOCIATION_FIELDS,
+                field -> false), request, QUERY_LOG_ASSOCIATION_FIELDS);
+        ObjectNode result = page(positioned(matching), Map.Entry::getKey, pageSize(request.get("MaxResults")),
+                text(request, "NextToken"), "query-log-config-associations", "ResolverQueryLogConfigAssociations",
+                (page, entry) -> page.add(entry.getValue()), INVALID_PARAMETER);
+        result.put("TotalCount", all.size());
+        result.put("TotalFilteredCount", matching.size());
+        return result;
+    }
+
+    /**
+     * {@code records} keyed by their position, as {@link #page} cursors them, so a page keeps the order
+     * {@link #sorted} gave: "you must use the same value for SortBy, if any, as in the previous request".
+     */
+    private static List<Map.Entry<String, ObjectNode>> positioned(List<ObjectNode> records) {
+        List<Map.Entry<String, ObjectNode>> entries = new ArrayList<>();
+        for (int i = 0; i < records.size(); i++) {
+            entries.add(Map.entry(String.format(Locale.ROOT, "%010d", i), records.get(i)));
+        }
+        return entries;
+    }
+
+    private List<ObjectNode> associationsOfQueryLogConfig(String configId) {
+        return queryLogAssociationStore.scan(key -> true).stream()
+                .filter(association -> configId.equals(text(association, "ResolverQueryLogConfigId")))
+                .toList();
+    }
+
+    /**
+     * {@code records} ordered by the field {@code SortBy} names, read as {@link #filtered} reads a filter's name,
+     * {@code DESCENDING} when {@code SortOrder} says so; a count compares as a number. A name the operation does not
+     * list leaves the order as it is, as a filter it does not list filters nothing.
+     */
+    private List<ObjectNode> sorted(List<ObjectNode> records, JsonNode request, Map<String, String> fields) {
+        String sortBy = text(request, "SortBy");
+        String field = sortBy == null ? null : fields.get(sortBy.replace("_", "").toLowerCase(Locale.ROOT));
+        if (field == null || QUERY_LOG_DESTINATION.equals(field)) {
+            return records;
+        }
+        String order = text(request, "SortOrder");
+        if (order != null) {
+            requireEnum(order, "SortOrder", List.of("ASCENDING", "DESCENDING"), INVALID_PARAMETER);
+        }
+        Comparator<ObjectNode> comparator = Comparator.comparing(
+                (ObjectNode record) -> record.path(field).isNumber()
+                        ? String.format(Locale.ROOT, "%020d", record.path(field).asLong())
+                        : record.path(field).asText(""));
+        List<ObjectNode> ordered = new ArrayList<>(records);
+        ordered.sort("DESCENDING".equals(order) ? comparator.reversed() : comparator);
+        return ordered;
+    }
+
     /**
      * The ids of the rules {@code accountId} has associated with {@code vpcId}. The DNS server reads
      * these off the packet path, where there is no caller, so the account comes from the resource the
@@ -1148,9 +1942,10 @@ public class Route53ResolverService {
      * firewall domain lists are not stored and so are not taggable here.
      */
     /**
-     * The tags of the caller's endpoint, rule or firewall domain list the ARN names, by key, as {@link #tagResource}
-     * set them; empty for a resource of another account, Region or ARN, or one this service holds none of. Read under
-     * the monitor tag changes hold, so the set read is one whole set.
+     * The tags of the caller's endpoint, rule, firewall domain list, query logging configuration, firewall rule group or
+     * firewall rule group association the ARN names, by
+     * key, as {@link #tagResource} set them; empty for a resource of another account, Region or ARN, or one this
+     * service holds none of. Read under the monitor tag changes hold, so the set read is one whole set.
      */
     public synchronized Map<String, String> storedTags(String arn, String accountId) {
         if (!AwsArnUtils.isArnFor(arn, "route53resolver")) {
@@ -1185,6 +1980,9 @@ public class Route53ResolverService {
             case "resolver-endpoint" -> endpointStore;
             case "resolver-rule" -> ruleStore;
             case "firewall-domain-list" -> domainListStore;
+            case "resolver-query-log-config" -> queryLogConfigStore;
+            case "firewall-rule-group" -> firewallRuleGroupStore;
+            case "firewall-rule-group-association" -> firewallRuleGroupAssociationStore;
             default -> null;
         };
         return Optional.ofNullable(store)
@@ -1517,12 +2315,17 @@ public class Route53ResolverService {
      * integer.
      */
     private static int pageSize(JsonNode maxResults) {
+        return pageSize(maxResults, INVALID_PARAMETER);
+    }
+
+    /** As above, an invalid {@code MaxResults} being {@code errorCode}, for the DNS Firewall family's operations. */
+    private static int pageSize(JsonNode maxResults, String errorCode) {
         if (maxResults == null || maxResults.isNull()) {
             return 100;
         }
         if (!maxResults.isIntegralNumber() || !JsonNodes.canConvertToInt(maxResults)
                 || JsonNodes.intValue(maxResults) < 1 || JsonNodes.intValue(maxResults) > 100) {
-            throw new AwsException(INVALID_PARAMETER, "MaxResults must be an integer between 1 and 100", 400);
+            throw new AwsException(errorCode, "MaxResults must be an integer between 1 and 100", 400);
         }
         return JsonNodes.intValue(maxResults);
     }
@@ -1534,8 +2337,15 @@ public class Route53ResolverService {
      */
     private <T> ObjectNode page(List<T> items, Function<T, String> cursor, int pageSize, String nextToken,
                                 String namespace, String member, BiConsumer<ArrayNode, T> write) {
+        return page(items, cursor, pageSize, nextToken, namespace, member, write, "InvalidNextTokenException");
+    }
+
+    /** As above, an invalid token being {@code invalidTokenCode}, for an operation that models no other. */
+    private <T> ObjectNode page(List<T> items, Function<T, String> cursor, int pageSize, String nextToken,
+                                String namespace, String member, BiConsumer<ArrayNode, T> write,
+                                String invalidTokenCode) {
         PaginatedResult<T> paged = Pagination.paginate(items, cursor, pageSize, nextToken, namespace,
-                token -> new AwsException("InvalidNextTokenException", "[RSLVR-00302] Invalid next token: \""
+                token -> new AwsException(invalidTokenCode, "[RSLVR-00302] Invalid next token: \""
                         + token + "\", invalid version.", 400));
         ObjectNode result = objectMapper.createObjectNode();
         ArrayNode page = result.putArray(member);
@@ -1559,6 +2369,14 @@ public class Route53ResolverService {
         String ruleId = text(record, "ResolverRuleId");
         if (!record.has("Arn") && ruleId != null) {
             return ruleStore.get(ruleId).map(rule -> inRegion(rule, region)).orElse(false);
+        }
+        String queryLogConfigId = text(record, "ResolverQueryLogConfigId");
+        if (!record.has("Arn") && queryLogConfigId != null) {
+            return queryLogConfigStore.get(queryLogConfigId).map(config -> inRegion(config, region)).orElse(false);
+        }
+        String ruleGroupId = text(record, "FirewallRuleGroupId");
+        if (!record.has("Arn") && ruleGroupId != null) {
+            return firewallRuleGroupStore.get(ruleGroupId).map(group -> inRegion(group, region)).orElse(false);
         }
         return arnNamesRegion(record, region);
     }
@@ -1602,6 +2420,11 @@ public class Route53ResolverService {
                 target.set(field, source.get(field).deepCopy());
             }
         }
+    }
+
+    /** {@code length} random lower-case hex digits, as the ids of query logging resources carry after their prefix. */
+    private static String hex(int length) {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, length);
     }
 
     private String id(String prefix) {

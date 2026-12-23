@@ -52,6 +52,29 @@ public class Route53ResolverJsonHandler {
                 case "GetFirewallConfig" -> firewallConfigResponse(
                         service.getFirewallConfig(text(request, "ResourceId"), region, accountId));
 
+                case "CreateFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.createFirewallRuleGroup(request, region, accountId));
+                case "GetFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.getFirewallRuleGroup(text(request, "FirewallRuleGroupId"), region));
+                case "DeleteFirewallRuleGroup" -> firewallRuleGroupResponse(
+                        service.deleteFirewallRuleGroup(text(request, "FirewallRuleGroupId"), region));
+                case "ListFirewallRuleGroups" -> Response.ok(service.listFirewallRuleGroups(request, region)).build();
+                case "CreateFirewallRule" -> firewallRuleResponse(service.createFirewallRule(request, region));
+                case "UpdateFirewallRule" -> firewallRuleResponse(service.updateFirewallRule(request, region));
+                case "DeleteFirewallRule" -> firewallRuleResponse(service.deleteFirewallRule(request, region));
+                case "ListFirewallRules" -> Response.ok(service.listFirewallRules(request, region)).build();
+                case "AssociateFirewallRuleGroup" -> firewallRuleGroupAssociationResponse(
+                        service.associateFirewallRuleGroup(request, region, accountId));
+                case "UpdateFirewallRuleGroupAssociation" -> firewallRuleGroupAssociationResponse(
+                        service.updateFirewallRuleGroupAssociation(request, region));
+                case "DisassociateFirewallRuleGroup" -> firewallRuleGroupAssociationResponse(
+                        service.disassociateFirewallRuleGroup(text(request, "FirewallRuleGroupAssociationId"), region));
+                case "GetFirewallRuleGroupAssociation" -> firewallRuleGroupAssociationResponse(
+                        service.getFirewallRuleGroupAssociation(text(request, "FirewallRuleGroupAssociationId"),
+                                region));
+                case "ListFirewallRuleGroupAssociations" -> Response.ok(
+                        service.listFirewallRuleGroupAssociations(request, region)).build();
+
                 case "CreateResolverEndpoint" -> resolverEndpointResponse(
                         service.createResolverEndpoint(request, region, accountId));
                 case "DeleteResolverEndpoint" -> resolverEndpointResponse(
@@ -95,6 +118,24 @@ public class Route53ResolverJsonHandler {
                 case "ListResolverDnssecConfigs" -> Response.ok(service.listResolverDnssecConfigs(
                         request.get("Filters"), request.get("MaxResults"), text(request, "NextToken"),
                         region)).build();
+
+                case "CreateResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.createResolverQueryLogConfig(request, region, accountId));
+                case "GetResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.getResolverQueryLogConfig(text(request, "ResolverQueryLogConfigId"), region));
+                case "DeleteResolverQueryLogConfig" -> queryLogConfigResponse(
+                        service.deleteResolverQueryLogConfig(text(request, "ResolverQueryLogConfigId"), region));
+                case "ListResolverQueryLogConfigs" -> Response.ok(
+                        service.listResolverQueryLogConfigs(request, region)).build();
+                case "AssociateResolverQueryLogConfig" -> queryLogConfigAssociationResponse(
+                        service.associateResolverQueryLogConfig(request, region));
+                case "DisassociateResolverQueryLogConfig" -> queryLogConfigAssociationResponse(
+                        service.disassociateResolverQueryLogConfig(request, region));
+                case "GetResolverQueryLogConfigAssociation" -> queryLogConfigAssociationResponse(
+                        service.getResolverQueryLogConfigAssociation(
+                                text(request, "ResolverQueryLogConfigAssociationId"), region));
+                case "ListResolverQueryLogConfigAssociations" -> Response.ok(
+                        service.listResolverQueryLogConfigAssociations(request, region)).build();
 
                 case "TagResource" -> {
                     service.tagResource(text(request, "ResourceArn"), request.get("Tags"), region, accountId);
@@ -170,6 +211,20 @@ public class Route53ResolverJsonHandler {
         return Response.ok(objectMapper.createObjectNode().set("FirewallConfig", config)).build();
     }
 
+    // ---------- Firewall rule groups ----------
+
+    private Response firewallRuleGroupResponse(ObjectNode group) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRuleGroup", group)).build();
+    }
+
+    private Response firewallRuleResponse(ObjectNode rule) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRule", rule)).build();
+    }
+
+    private Response firewallRuleGroupAssociationResponse(ObjectNode association) {
+        return Response.ok(objectMapper.createObjectNode().set("FirewallRuleGroupAssociation", association)).build();
+    }
+
     // ---------- Resolver endpoints ----------
 
     private Response resolverEndpointResponse(ObjectNode endpoint) {
@@ -193,6 +248,17 @@ public class Route53ResolverJsonHandler {
     private Response resolverRuleAssociationResponse(ObjectNode association) {
         return Response.ok(objectMapper.createObjectNode()
                 .set("ResolverRuleAssociation", association)).build();
+    }
+
+    // ---------- Query logging ----------
+
+    private Response queryLogConfigResponse(ObjectNode config) {
+        return Response.ok(objectMapper.createObjectNode().set("ResolverQueryLogConfig", config)).build();
+    }
+
+    private Response queryLogConfigAssociationResponse(ObjectNode association) {
+        return Response.ok(objectMapper.createObjectNode().set("ResolverQueryLogConfigAssociation", association))
+                .build();
     }
 
     private Response dnssecConfigResponse(ObjectNode config) {
