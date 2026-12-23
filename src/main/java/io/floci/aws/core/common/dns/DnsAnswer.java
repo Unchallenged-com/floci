@@ -51,6 +51,14 @@ public record DnsAnswer(List<DnsRecord> records, int ttlSeconds, boolean nameExi
                 new Authority(zoneName, soa, negativeTtl), responseCode);
     }
 
+    /** The response code of a query the server failed to answer. */
+    public static final int SERVFAIL = 2;
+
+    /** A query the server cannot answer, such as one DNS Firewall could not filter: SERVFAIL. */
+    public static DnsAnswer serverFailure() {
+        return new DnsAnswer(List.of(), DEFAULT_TTL_SECONDS, true, null, SERVFAIL);
+    }
+
     /** An owned public query whose type, routing policy, or zone identity cannot be served. */
     public static DnsAnswer refused() {
         return new DnsAnswer(List.of(), DEFAULT_TTL_SECONDS, true, null, 5);

@@ -83,7 +83,7 @@ class EmbeddedDnsServerAddressTest {
         Instance<DnsSuffixSource> noSuffixSources = mock(Instance.class);
         when(noSuffixSources.iterator()).thenReturn(Collections.emptyIterator());
         return new EmbeddedDnsServer(config, containerDetector, vertx, mock(Instance.class),
-                mock(Instance.class), mock(Instance.class), noSuffixSources, currentContainer, dockerBridge);
+                mock(Instance.class), mock(Instance.class), mock(Instance.class), noSuffixSources, currentContainer, dockerBridge);
     }
 
     @Test

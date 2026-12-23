@@ -224,13 +224,42 @@ AWS's behavior, from the Route 53 Resolver API reference and the DNS Firewall de
 - Rule groups and associations are tagged, read by `aws:ResourceTag`, and their tags go with them.
   The VPC id is not checked against EC2, as `AssociateResolverRule` does not check it.
 
-**No query is filtered.** Floci's embedded DNS server resolves the queries of the containers wired
-to it (see [Resolver Rules and DNS Resolution](#resolver-rules-and-dns-resolution)), but a domain
-list holds no domains here (`UpdateFirewallDomains`, `ImportFirewallDomains` and
-`ListFirewallDomains` are not served, and the AWS-managed lists' contents are AWS's), so a rule has
-nothing to match and an association does not change resolution. Not served either: the DNS Firewall
-Advanced rules (`DnsThreatProtection`, `FirewallRuleType`), which are refused with
-`ValidationException`; the batch rule calls; the rule group policy calls
+**Filtering.** Floci's embedded DNS server filters the queries of the containers wired to it (see
+[Resolver Rules and DNS Resolution](#resolver-rules-and-dns-resolution)) by the rule groups associated
+with the querying container's VPC, as the DNS Firewall developer guide describes:
+
+- The rule groups the querying account has associated with the VPC, in the querying region, are
+  evaluated "in order of the priority that you set in the association, starting with the lowest
+  numeric setting", and each group's rules "in order of priority". The first rule that matches ends the
+  evaluation: `ALLOW` and `ALERT` let the query through to the resolution it would have had, and
+  `BLOCK` answers it with the rule's `BlockResponse`: `NODATA` (`NOERROR` with no answer),
+  `NXDOMAIN`, or `OVERRIDE` (one `CNAME` record to `BlockOverrideDomain`, with `BlockOverrideTtl`).
+  A query no rule matches resolves "as normal".
+- A domain matches that name alone; `*.example.com` matches the names under `example.com` but not
+  `example.com` itself ("to add all of the example.com's subdomains, add `*.example.com`"); `*`
+  matches every name. Case and the trailing period do not matter. A rule with a `Qtype` inspects only
+  queries of that type.
+- The firewall comes before everything else ("VPC Resolver passes the query to DNS Firewall for
+  filtering"): before forwarding rules, private hosted zones and the names Floci owns, so a rule can
+  block the emulator's own names too, as a walled garden blocks AWS's endpoints in AWS.
+- A rule, a domain list's contents or an association that changes applies to the next query.
+- When the rules cannot be read, the query fails with `SERVFAIL`, the default failure mode ("VPC
+  Resolver blocks any queries for which it doesn't receive a reply from DNS Firewall and sends a
+  `SERVFAIL` DNS response").
+
+What the developer guide does not settle, chosen here and not confirmed against AWS: a leading `*`
+stands for one or more characters, so `*example.com` matches `badexample.com`; an `OVERRIDE` answer
+holds the `CNAME` record alone, without resolving its target; and a blocked `NODATA` or `NXDOMAIN`
+answer carries no SOA record.
+
+Not filtered: the domains a query's answer redirects to (`CNAME`, `DNAME`). AWS inspects every
+domain of the redirection chain unless the rule's `FirewallDomainRedirectionAction` is
+`TRUST_REDIRECTION_DOMAIN`; Floci inspects the query's name alone, whatever that setting says. A rule
+matching an AWS-managed domain list matches nothing, since the lists' contents are AWS's. `ALERT` and
+`BLOCK` log nothing, as no query is logged (see [Query logging](#query-logging)).
+
+Not served: the DNS Firewall Advanced rules (`DnsThreatProtection`, `FirewallRuleType`), which are
+refused with `ValidationException`; the batch rule calls; the rule group policy calls
 (`PutFirewallRuleGroupPolicy`, `GetFirewallRuleGroupPolicy`), which share a group with other
 accounts; and changing or listing the per-VPC firewall configuration (`UpdateFirewallConfig`,
 `ListFirewallConfigs`). Every rule group is `NOT_SHARED` and its associations carry no
@@ -290,13 +319,13 @@ resource and are checked on `*`.
 - **Cross-account rule sharing is not modelled.** AWS lets an account associate a rule shared with
   it through RAM; Floci reports every rule as `NOT_SHARED` and models no rule policy, so a rule and
   its associations always live in one account and resolution only ever consults that account's own.
-- **DNS Firewall rule groups, query logging and DNSSEC validation do not affect resolution.** Rule
-  groups and query logging configurations are served, but no query is filtered or logged (see
-  [DNS Firewall rule groups](#dns-firewall-rule-groups) and [Query logging](#query-logging)).
+- **Query logging and DNSSEC validation do not affect resolution.** Query logging configurations
+  are served, but no query is logged (see [Query logging](#query-logging)). DNS Firewall rule groups
+  filter queries (see [DNS Firewall rule groups](#dns-firewall-rule-groups)).
 - **The DNS Firewall failure mode cannot be changed.** `UpdateFirewallConfig` and
   `ListFirewallConfigs` are not modelled, so `GetFirewallConfig` reports the default
-  `DISABLED` for every VPC. Nothing sits behind that configuration, which is why its id is
-  derived from region plus VPC instead of allocated.
+  `DISABLED` for every VPC, and DNS Firewall fails closed, as that default does. Nothing is stored
+  behind that configuration, which is why its id is derived from region plus VPC instead of allocated.
 
 A domain list's domains are kept once each, whatever their case, with the trailing period AWS lists them
 with (`example.com` is listed as `example.com.`). An AWS-managed list's domains cannot be read or changed,

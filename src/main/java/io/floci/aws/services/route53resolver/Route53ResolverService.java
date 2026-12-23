@@ -1838,6 +1838,46 @@ public class Route53ResolverService {
         return List.copyOf(ruleIds);
     }
 
+    /**
+     * The DNS Firewall rules {@code accountId} has associated with {@code vpcId} in {@code region}, in the order DNS
+     * Firewall evaluates them ("DNS Firewall evaluates the rule groups in order of the priority that you set in the
+     * association, starting with the lowest numeric setting", then "the rules in order of priority, starting with the
+     * lowest numeric setting"), each with its domain list's domains as {@code Domains}. Read off the packet path as
+     * {@link #resolverRuleIdsAssociatedWith} is, and scoped to the querying account for the same reason: an
+     * association names whatever VPC id its caller gives.
+     */
+    public List<ObjectNode> firewallRulesAssociatedWith(String accountId, String region, String vpcId) {
+        if (accountId == null || accountId.isBlank() || region == null || region.isBlank()
+                || vpcId == null || vpcId.isBlank()) {
+            return List.of();
+        }
+        Comparator<ObjectNode> byPriority = Comparator.comparingInt(node -> JsonNodes.asInt(node.path("Priority"), 0));
+        List<ObjectNode> associations = AccountAwareStorageBackend
+                .scanInAccount(firewallRuleGroupAssociationStore, accountId, key -> true).stream()
+                .filter(association -> vpcId.equals(text(association, "VpcId")) && arnNamesRegion(association, region))
+                .sorted(byPriority)
+                .toList();
+        if (associations.isEmpty()) {
+            return List.of();
+        }
+        List<ObjectNode> rules = AccountAwareStorageBackend.scanInAccount(firewallRuleStore, accountId, key -> true);
+        List<ObjectNode> ordered = new ArrayList<>();
+        for (ObjectNode association : associations) {
+            String groupId = text(association, "FirewallRuleGroupId");
+            rules.stream().filter(rule -> Objects.equals(groupId, text(rule, "FirewallRuleGroupId")))
+                    .sorted(byPriority)
+                    .forEach(rule -> {
+                        ObjectNode withDomains = rule.deepCopy();
+                        ArrayNode domains = withDomains.putArray("Domains");
+                        AccountAwareStorageBackend.getInAccount(domainStore, accountId,
+                                        text(rule, "FirewallDomainListId"))
+                                .ifPresent(stored -> stored.path("Domains").forEach(domains::add));
+                        ordered.add(withDomains);
+                    });
+        }
+        return ordered;
+    }
+
     private List<ObjectNode> associationsForAccount(String accountId) {
         if (ruleAssociationStore instanceof AccountAwareStorageBackend<?> rawAccountAware) {
             @SuppressWarnings("unchecked")

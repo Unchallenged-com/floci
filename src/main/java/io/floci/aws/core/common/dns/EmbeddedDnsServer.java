@@ -59,6 +59,9 @@ import java.util.regex.Pattern;
  * Also answers for any name a {@link DnsRecordSource} owns, which is how a service that holds
  * a private DNS zone (Cloud Map) gets real records rather than only API responses.
  *
+ * A {@link DnsFirewallRuleSource} filters a query before anything else, which is how the DNS Firewall rule groups
+ * associated with the querying container's VPC block the names they match.
+ *
  * A {@link DnsForwardingRuleSource} can steer a query away from all of that before it is
  * resolved, which is how a Route 53 Resolver forwarding rule associated with the querying
  * container's VPC sends matching names to the resolvers the rule names instead.
@@ -119,6 +122,7 @@ public class EmbeddedDnsServer {
     // the packet path rather than at startup, where a source's storage must not be touched yet.
     private final Iterable<DnsRecordSource> recordSources;
     private final Iterable<DnsForwardingRuleSource> forwardingRuleSources;
+    private final Iterable<DnsFirewallRuleSource> firewallRuleSources;
     private final Iterable<DnsClientVpcSource> clientVpcSources;
     private final Iterable<DnsSuffixSource> suffixSources;
 
@@ -143,10 +147,18 @@ public class EmbeddedDnsServer {
     EmbeddedDnsServer(List<String> suffixes, Iterable<DnsRecordSource> recordSources,
                       Iterable<DnsForwardingRuleSource> forwardingRuleSources,
                       Iterable<DnsClientVpcSource> clientVpcSources) {
+        this(suffixes, recordSources, forwardingRuleSources, clientVpcSources, List.of());
+    }
+
+    EmbeddedDnsServer(List<String> suffixes, Iterable<DnsRecordSource> recordSources,
+                      Iterable<DnsForwardingRuleSource> forwardingRuleSources,
+                      Iterable<DnsClientVpcSource> clientVpcSources,
+                      Iterable<DnsFirewallRuleSource> firewallRuleSources) {
         this.suffixes.addAll(BUILTIN_SUFFIXES);
         this.suffixes.addAll(suffixes);
         this.recordSources = recordSources;
         this.forwardingRuleSources = forwardingRuleSources;
+        this.firewallRuleSources = firewallRuleSources;
         this.clientVpcSources = clientVpcSources;
         this.suffixSources = List.of();
     }
@@ -155,12 +167,14 @@ public class EmbeddedDnsServer {
     public EmbeddedDnsServer(EmulatorConfig config, ContainerDetector containerDetector, Vertx vertx,
                              Instance<DnsRecordSource> recordSources,
                              Instance<DnsForwardingRuleSource> forwardingRuleSources,
+                             Instance<DnsFirewallRuleSource> firewallRuleSources,
                              Instance<DnsClientVpcSource> clientVpcSources,
                              Instance<DnsSuffixSource> suffixSources,
                              CurrentContainerNetworkResolver currentContainer,
                              DockerBridgeAddress dockerBridge) {
         this.recordSources = recordSources;
         this.forwardingRuleSources = forwardingRuleSources;
+        this.firewallRuleSources = firewallRuleSources;
         this.clientVpcSources = clientVpcSources;
         this.suffixSources = suffixSources;
         try {
@@ -334,6 +348,8 @@ public class EmbeddedDnsServer {
                                 ? buildPublicResponse(data, txId, questionOffset, questionEnd, records)
                                 : !records.isEmpty()
                                 ? buildAResponse(data, txId, questionOffset, questionEnd, records)
+                                : records.responseCode() == DnsAnswer.SERVFAIL
+                                ? buildServerFailureResponse(data, txId, questionOffset, questionEnd)
                                 : buildEmptyResponse(data, txId, questionOffset, questionEnd,
                                         records.nameExists() ? 0 : 3);
                         socket.send(Buffer.buffer(response), senderPort, senderHost);
@@ -423,6 +439,11 @@ public class EmbeddedDnsServer {
      * autodefines system rules for, so that a rule for a broad domain (or for "." itself) cannot
      * send the platform's own names off to a resolver that knows nothing about them.
      *
+     * <p>The DNS Firewall rules of the querying VPC come before all of that: "When VPC Resolver receives a DNS query
+     * for a VPC that has a rule group associated with it, VPC Resolver passes the query to DNS Firewall for
+     * filtering", and "routes the query according to the response from DNS Firewall". A query a rule blocks is
+     * answered with the rule's block response, whatever name it is for, Floci's own included.
+     *
      * <p>A forwarding rule associated with the querying VPC is then applied before Floci resolves
      * the name from a record source, because a Resolver rule takes precedence over a private
      * hosted zone that matches the same name. For a standard address query under an emulator
@@ -439,6 +460,10 @@ public class EmbeddedDnsServer {
             return QueryPlan.answering(DnsAnswer.refused());
         }
         DnsClientVpcSource.ClientVpc origin = clientOrigin.vpc();
+        Optional<DnsAnswer> blocked = firewallBlock(name, type, origin);
+        if (blocked.isPresent()) {
+            return QueryPlan.answering(blocked.orElseThrow());
+        }
         boolean emulatorAddress = standardQuery && matchesSuffix(name) && (type == 1 || type == 28);
         Optional<DnsAnswer> stored = resolveFromRecordSources(name, type, true, myIp, origin, emulatorAddress);
         Optional<DnsAnswer> emulatorName = resolveEmulatorName(name, myIp, type);
@@ -499,6 +524,38 @@ public class EmbeddedDnsServer {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * The block response of the first DNS Firewall rule of the querying VPC that matches the query, when that rule
+     * blocks; empty when it allows or alerts, or when none matches. "When DNS Firewall finds a match [...] it
+     * terminates the query evaluation", and "If DNS Firewall evaluates all rule groups without finding a match, it
+     * responds to the query as normal."
+     *
+     * <p>A source that fails blocks the query with SERVFAIL, the VPC's default failure mode ("By default, the failure
+     * mode is closed, which means that VPC Resolver blocks any queries for which it doesn't receive a reply from DNS
+     * Firewall and sends a SERVFAIL DNS response"), which is the only one Floci serves.
+     */
+    private Optional<DnsAnswer> firewallBlock(String name, int type, DnsClientVpcSource.ClientVpc origin) {
+        if (firewallRuleSources == null || name == null || name.isBlank() || origin == null) {
+            return Optional.empty();
+        }
+        for (DnsFirewallRuleSource source : firewallRuleSources) {
+            List<DnsFirewallRule> rules;
+            try {
+                rules = source.rulesFor(origin.accountId(), origin.region(), origin.vpcId());
+            } catch (RuntimeException e) {
+                LOG.warnv("DNS Firewall rule source {0} failed for {1}, so the query fails closed: {2}",
+                        source.getClass().getSimpleName(), name, e.getMessage());
+                return Optional.of(DnsAnswer.serverFailure());
+            }
+            for (DnsFirewallRule rule : rules) {
+                if (rule.matches(name, type)) {
+                    return rule.blocks() ? Optional.of(rule.blockAnswer()) : Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private ClientVpcs.Origin originForClient(String clientAddress) {
