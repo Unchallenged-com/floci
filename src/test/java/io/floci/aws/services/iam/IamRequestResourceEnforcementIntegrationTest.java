@@ -4910,6 +4910,28 @@ class IamRequestResourceEnforcementIntegrationTest {
                 "{\"FirewallDomainListId\":\"" + other + "\"}"), "route53resolver:ListFirewallDomains");
     }
 
+    /**
+     * An import into a firewall domain list is checked on the list's ARN alone: a grant on one list imports into it
+     * without any grant on the file's bucket, and refuses another list.
+     */
+    @Test
+    void aRoute53ResolverDomainImportIsCheckedOnTheListsArnAlone() {
+        String allowed = domainList("res-fdi-" + suffix());
+        String other = domainList("res-fdi-other-" + suffix());
+        String bucket = "res-fdi-" + suffix();
+        admin("s3").put("/" + bucket).then().statusCode(200);
+        admin("s3").contentType("text/plain").body("a.example\n").put("/" + bucket + "/domains.txt").then()
+                .statusCode(200);
+        User user = user("res-resolver-import");
+        user.policy(allowOn("route53resolver:ImportFirewallDomains",
+                "arn:aws:route53resolver:" + REGION + ":" + ACCOUNT + ":firewall-domain-list/" + allowed));
+        String body = ",\"Operation\":\"REPLACE\",\"DomainFileUrl\":\"s3://" + bucket + "/domains.txt\"}";
+        send(user, "route53resolver", "Route53Resolver.ImportFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + allowed + "\"" + body).statusCode(200);
+        refusedJson(send(user, "route53resolver", "Route53Resolver.ImportFirewallDomains", "1.1",
+                "{\"FirewallDomainListId\":\"" + other + "\"" + body), "route53resolver:ImportFirewallDomains");
+    }
+
     /** A firewall domain list of the name, created as the admin and deleted after the test; its id. */
     private String domainList(String name) {
         String id = adminJson("route53resolver", "Route53Resolver.CreateFirewallDomainList")

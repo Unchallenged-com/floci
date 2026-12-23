@@ -6,6 +6,7 @@ import io.floci.aws.core.common.Digests;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.PaginatedResult;
 import io.floci.aws.core.common.Pagination;
+import io.floci.aws.core.common.S3Uri;
 import io.floci.aws.core.common.dns.DnsLookupHelper;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
@@ -13,6 +14,7 @@ import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.ec2.model.NetworkInterface;
 import io.floci.aws.services.ec2.model.Subnet;
 import io.floci.aws.services.ec2.model.Vpc;
+import io.floci.aws.services.s3.S3Service;
 import io.floci.core.storage.InMemoryStorage;
 import io.floci.core.storage.StorageBackend;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -24,8 +26,15 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -164,9 +173,12 @@ public class Route53ResolverService {
     private final ObjectMapper objectMapper;
     /** Null only in hermetic tests built without one; subnets are then treated as unknown. */
     private final Ec2Service ec2Service;
+    /** Reads the files {@code ImportFirewallDomains} names; null only in hermetic tests built without one. */
+    private final S3Service s3Service;
 
     @Inject
-    public Route53ResolverService(StorageFactory storageFactory, ObjectMapper objectMapper, Ec2Service ec2Service) {
+    public Route53ResolverService(StorageFactory storageFactory, ObjectMapper objectMapper, Ec2Service ec2Service,
+                                  S3Service s3Service) {
         this.domainListStore = storageFactory.create("route53resolver", "route53resolver-domain-lists.json",
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.domainStore = storageFactory.create("route53resolver", "route53resolver-domain-list-domains.json",
@@ -186,6 +198,7 @@ public class Route53ResolverService {
                 new TypeReference<Map<String, ObjectNode>>() {});
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
+        this.s3Service = s3Service;
     }
 
     // Package-private for hermetic tests: pass in-memory StorageBackends directly, so a test
@@ -222,6 +235,7 @@ public class Route53ResolverService {
         this.tagStore = tagStore;
         this.objectMapper = objectMapper;
         this.ec2Service = ec2Service;
+        this.s3Service = null;
     }
 
     public List<FirewallDomainList> listFirewallDomainLists(String region) {
@@ -314,13 +328,7 @@ public class Route53ResolverService {
                 held.putIfAbsent(key, domain);
             }
         }
-        ObjectNode stored = objectMapper.createObjectNode();
-        ArrayNode storedDomains = stored.putArray("Domains");
-        held.values().forEach(storedDomains::add);
-        domainStore.put(id, stored);
-        list.put("DomainCount", held.size());
-        list.put("ModificationTime", Instant.now().toString());
-        domainListStore.put(id, list);
+        storeDomains(id, list, held.values());
 
         ObjectNode result = objectMapper.createObjectNode();
         result.put("Id", id);
@@ -328,6 +336,96 @@ public class Route53ResolverService {
         result.put("Status", "UPDATING");
         result.put("StatusMessage", "Updating the Firewall Domain List");
         return result;
+    }
+
+    /**
+     * Replaces a custom domain list's domains with those of a text file in S3, one domain per line, each validated as
+     * {@code UpdateFirewallDomains} validates its {@code Domains}, kept as {@code REPLACE} keeps them. {@code REPLACE}
+     * is the only {@code Operation} the API reference allows. The file must be in a bucket of the list's Region.
+     *
+     * <p>The reference leaves the following open, and Floci chooses, unconfirmed against AWS: only an
+     * {@code s3://bucket/key} URI is taken; a file that cannot be read (no such bucket or key, a bucket of another
+     * Region) or that holds an invalid line is {@code ValidationException} and leaves the list unchanged, rather
+     * than a list marked {@code COMPLETE_IMPORT_FAILED}; blank lines and the spaces around a domain are ignored; the
+     * request is answered {@code IMPORTING} and the list reads {@code COMPLETE} at once, as the other writes here
+     * complete synchronously; and the file is read without checking the caller's {@code s3:GetObject}, the Service
+     * Authorization Reference naming no dependent action for {@code route53resolver:ImportFirewallDomains}.
+     *
+     * @see <a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_ImportFirewallDomains.html">ImportFirewallDomains</a>
+     */
+    public synchronized ObjectNode importFirewallDomains(JsonNode request, String region) {
+        String id = requireText(request, "FirewallDomainListId", VALIDATION);
+        String operation = requireText(request, "Operation", VALIDATION);
+        if (!"REPLACE".equals(operation)) {
+            throw new AwsException(VALIDATION, "Operation must be REPLACE", 400);
+        }
+        String url = requireText(request, "DomainFileUrl", VALIDATION);
+        S3Uri file;
+        try {
+            file = S3Uri.parse(url);
+        } catch (IllegalArgumentException e) {
+            throw new AwsException(VALIDATION, "DomainFileUrl must be an s3://bucket/key URI: " + url, 400);
+        }
+        if (file.key().isEmpty() || file.key().endsWith("/")) {
+            throw new AwsException(VALIDATION, "DomainFileUrl must name an object: " + url, 400);
+        }
+        ObjectNode list = require(domainListStore, id, "firewall domain list", region);
+
+        Map<String, String> held = new TreeMap<>();
+        for (String domain : readDomainFile(file, url, region)) {
+            held.putIfAbsent(domain.toLowerCase(Locale.ROOT), domain);
+        }
+        storeDomains(id, list, held.values());
+
+        ObjectNode result = objectMapper.createObjectNode();
+        result.put("Id", id);
+        result.put("Name", text(list, "Name"));
+        result.put("Status", "IMPORTING");
+        return result;
+    }
+
+    /** The domains of the file, each as a domain specification; any line that is not one refuses the whole file. */
+    private List<String> readDomainFile(S3Uri file, String url, String region) {
+        String bucketRegion = s3Service.findBucketRegion(file.bucket())
+                .orElseThrow(() -> unreadableDomainFile(url));
+        if (!bucketRegion.equals(region)) {
+            throw new AwsException(VALIDATION,
+                    "The domain file must be in a bucket in " + region + ", not " + bucketRegion + ": " + url, 400);
+        }
+        List<String> domains = new ArrayList<>();
+        try (InputStream raw = s3Service.openObjectStream(file.bucket(), file.key(), null);
+             BufferedReader lines = new BufferedReader(new InputStreamReader(raw, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = lines.readLine()) != null) {
+                String domain = line.strip();
+                if (!domain.isEmpty()) {
+                    domains.add(firewallDomain(domain));
+                }
+            }
+        } catch (AwsException e) {
+            if (VALIDATION.equals(e.getErrorCode())) {
+                throw e;
+            }
+            throw unreadableDomainFile(url);
+        } catch (IOException | UncheckedIOException e) {
+            throw unreadableDomainFile(url);
+        }
+        return domains;
+    }
+
+    private static AwsException unreadableDomainFile(String url) {
+        return new AwsException(VALIDATION, "Unable to read the domain file: " + url, 400);
+    }
+
+    /** Makes {@code domains} the list's domains, with its {@code DomainCount} and {@code ModificationTime}. */
+    private void storeDomains(String id, ObjectNode list, Collection<String> domains) {
+        ObjectNode stored = objectMapper.createObjectNode();
+        ArrayNode storedDomains = stored.putArray("Domains");
+        domains.forEach(storedDomains::add);
+        domainStore.put(id, stored);
+        list.put("DomainCount", domains.size());
+        list.put("ModificationTime", Instant.now().toString());
+        domainListStore.put(id, list);
     }
 
     /**
@@ -371,9 +469,16 @@ public class Route53ResolverService {
 
     /** {@code domain} as a domain specification, with the trailing period AWS lists it with. */
     private static String firewallDomain(JsonNode domain) {
-        String value = domain == null || !domain.isString() ? null : JsonNodes.asText(domain);
-        if (value == null || value.isEmpty() || value.length() > 255 || !FIREWALL_DOMAIN.matcher(value).matches()) {
+        if (domain == null || !domain.isString()) {
             throw new AwsException(VALIDATION, "Invalid domain: " + domain, 400);
+        }
+        return firewallDomain(JsonNodes.asText(domain));
+    }
+
+    /** {@code value} as a domain specification, with the trailing period AWS lists it with. */
+    private static String firewallDomain(String value) {
+        if (value == null || value.isEmpty() || value.length() > 255 || !FIREWALL_DOMAIN.matcher(value).matches()) {
+            throw new AwsException(VALIDATION, "Invalid domain: " + value, 400);
         }
         return value.endsWith(".") ? value : value + ".";
     }

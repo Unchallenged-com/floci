@@ -10,6 +10,7 @@
 | `CreateFirewallDomainList` | Creates a custom DNS Firewall domain list with a random-suffix `rslvr-fdl-` id. |
 | `DeleteFirewallDomainList` | Deletes a custom DNS Firewall domain list; AWS-managed lists cannot be deleted. |
 | `UpdateFirewallDomains` | Adds (`ADD`), removes (`REMOVE`) or replaces (`REPLACE`) a custom domain list's domains, each an optional leading `*` then letters, digits, hyphens and periods, 1 to 255 characters; anything else, or `DENY`, which only an AutoAllowlist rule's list takes, is `ValidationException`. Answered `UPDATING`; the list reads `COMPLETE` with its new `DomainCount` at once. |
+| `ImportFirewallDomains` | Replaces (`REPLACE`, the only `Operation`) a custom domain list's domains with those of a text file in S3, one domain per line, each validated as `UpdateFirewallDomains` validates them; the file must be in a bucket of the list's Region. Answered `IMPORTING`; the list reads `COMPLETE` with its new `DomainCount` at once. See the design notes for what is not confirmed against AWS. |
 | `ListFirewallDomains` | Lists a custom domain list's domains in name order, each with a trailing period, paginated by `MaxResults` (default 100, maximum 5000) and `NextToken`. |
 | `GetFirewallConfig` | Returns the VPC's DNS Firewall configuration, derived rather than stored: `Id` comes from region plus VPC and `FirewallFailOpen` is AWS's default `DISABLED`. A missing `ResourceId` is `ValidationException` and a VPC EC2 does not know is `ResourceNotFoundException`, not the `AccessDeniedException` the DNSSEC reads answer there. |
 | `CreateResolverEndpoint` | Creates an inbound (`rslvr-in-`) or outbound (`rslvr-out-`) resolver endpoint, returned immediately as `OPERATIONAL`. `HostVPCId` is the VPC of its subnets. Each address in a subnet EC2 knows gets its own EC2 network interface, with the requested `Ip` or one EC2 picks and the endpoint's security groups, held `in-use` for the endpoint; an `Ip` already in use is refused with `InvalidRequestException`. |
@@ -192,8 +193,19 @@ resource and are checked on `*`.
 A domain list's domains are kept once each, whatever their case, with the trailing period AWS lists them
 with (`example.com` is listed as `example.com.`). An AWS-managed list's domains cannot be read or changed,
 as in AWS; such a list is not found by `UpdateFirewallDomains` and `ListFirewallDomains`, as by
-`DeleteFirewallDomainList`. `ImportFirewallDomains`, which reads the domains from a file in S3, is not
-modelled, nor is the limit of 1000 domains per `UpdateFirewallDomains` request.
+`DeleteFirewallDomainList`. The limit of 1000 domains per `UpdateFirewallDomains` request is not modelled, nor
+the quota of 250,000 domains in an `ImportFirewallDomains` file.
+
+`ImportFirewallDomains` behaves as follows where the API reference does not say, unconfirmed against AWS:
+
+- `DomainFileUrl` must be an `s3://bucket/key` URI; an `https://` URL or anything else is `ValidationException`.
+- A file that cannot be read (no such bucket or key, a bucket in another Region) is `ValidationException`, and the
+  list is left unchanged, rather than accepted and marked `COMPLETE_IMPORT_FAILED`.
+- A line that is not a valid domain fails the whole import the same way; blank lines and the spaces around a
+  domain are ignored.
+- The request is answered `IMPORTING` and the list reads `COMPLETE` at once.
+- The file is read without checking the caller's `s3:GetObject`: the Service Authorization Reference names no
+  dependent action for `route53resolver:ImportFirewallDomains`.
 
 Tags passed to `CreateResolverEndpoint`, `CreateResolverRule` and `CreateFirewallDomainList`
 are stored and read back through `ListTagsForResource`; they never appear on the resource
