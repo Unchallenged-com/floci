@@ -29,9 +29,11 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 
 /**
  * The API Gateway calls Floci serves reach a trail's log files as management events, as "Amazon API Gateway logs
@@ -94,6 +96,8 @@ class ApiGatewayCloudTrailIntegrationTest {
         // As the 2026 records of GetAccount: a read-only call, "template": false its only member.
         JsonNode account1 = only(records, "GetAccount", false);
         assertThat(account1.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(account1.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(account1.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(account1.path("requestParameters").toString(), equalTo("{\"template\":false}"));
         assertThat(account1.path("responseElements").isNull(), equalTo(true));
         assertThat(account1.has("apiVersion"), equalTo(false));
@@ -246,6 +250,8 @@ class ApiGatewayCloudTrailIntegrationTest {
 
         JsonNode refused = only(apiGatewayRecords(account, bucket), "DeleteRestApi", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), containsString("apigateway:DELETE"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("readOnly").asBoolean(), equalTo(false));

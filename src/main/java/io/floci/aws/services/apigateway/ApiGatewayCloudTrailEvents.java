@@ -5,15 +5,14 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -179,9 +178,10 @@ public class ApiGatewayCloudTrailEvents implements ContainerRequestFilter, Conta
             }
             String authorization = request.getHeaderString(HttpHeaders.AUTHORIZATION);
             RoutingContext context = currentRequest.getCurrent();
+            RequestOrigin origin = RequestOrigin.of(context);
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, operation,
                     regions.resolveRegionFromAuth(authorization), accounts.extractAccessKeyId(authorization),
-                    parameters, result, readOnly, sourceIp(context), userAgent(context), null, errorCode,
+                    parameters, result, readOnly, origin.sourceIp(), origin.userAgent(), null, errorCode,
                     errorMessage, false, null, null, null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
@@ -206,8 +206,9 @@ public class ApiGatewayCloudTrailEvents implements ContainerRequestFilter, Conta
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
+        RequestOrigin origin = RequestOrigin.of(routingContext);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
-                catalog.isReadOnly(operation), sourceIp(routingContext), userAgent(routingContext), null, REFUSED,
+                catalog.isReadOnly(operation), origin.sourceIp(), origin.userAgent(), null, REFUSED,
                 refusalMessage(refusal));
     }
 
@@ -436,15 +437,5 @@ public class ApiGatewayCloudTrailEvents implements ContainerRequestFilter, Conta
      */
     private static boolean signedForApiGateway(String authorization) {
         return authorization != null && authorization.contains("/" + SERVICE + "/aws4_request");
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
