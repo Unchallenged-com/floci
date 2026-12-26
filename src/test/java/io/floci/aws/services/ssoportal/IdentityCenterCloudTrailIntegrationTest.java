@@ -36,6 +36,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -139,6 +140,7 @@ class IdentityCenterCloudTrailIntegrationTest {
         assertUser(identity, account, userId, storeArn);
         assertThat(created.path("eventType").asString(), equalTo("AwsApiCall"));
         assertThat(created.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
         assertThat(created.path("userAgent").asString(), equalTo(CLI));
         JsonNode request = created.path("requestParameters");
         assertThat(fieldNames(request), contains("clientId", "clientSecret", "grantType", "deviceCode"));
@@ -245,6 +247,8 @@ class IdentityCenterCloudTrailIntegrationTest {
         assertThat(created.path("userIdentity").path("accessKeyId").asString(), equalTo(DEFAULT_KEY));
         assertThat(created.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(created.path("eventType").asString(), equalTo("AwsApiCall"));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         JsonNode request = created.path("requestParameters");
         assertThat(fieldNames(request), containsInAnyOrder("clientId", "grantType", "code", "codeVerifier",
                 "redirectUri", "scope"));
@@ -271,6 +275,8 @@ class IdentityCenterCloudTrailIntegrationTest {
         assertThat(application.has("accountId"), equalTo(false));
 
         assertThat(failed.path("errorCode").asString(), equalTo("InvalidGrantException"));
+        assertThat(failed.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(failed.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(failed.has("errorMessage"), equalTo(false));
         assertThat(failed.path("responseElements").isNull(), equalTo(true));
         assertThat(failed.path("requestParameters").path("code").asString(), equalTo(HIDDEN));
@@ -295,6 +301,7 @@ class IdentityCenterCloudTrailIntegrationTest {
         assertThat(record.path("readOnly").asBoolean(), equalTo(true));
         assertThat(record.path("requestParameters").isNull(), equalTo(true));
         assertThat(record.path("responseElements").isNull(), equalTo(true));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
         assertThat(record.path("userAgent").asString(), equalTo(CLI));
     }
 

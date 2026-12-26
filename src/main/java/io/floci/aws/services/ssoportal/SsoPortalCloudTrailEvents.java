@@ -1,13 +1,12 @@
 package io.floci.aws.services.ssoportal;
 
 import io.floci.aws.core.common.AwsEndpoints;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.RoutedResource;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.ssooidc.IdentityCenterCallers;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -103,22 +102,13 @@ public class SsoPortalCloudTrailEvents implements ContainerResponseFilter {
             }
             RoutingContext context = currentRequest.getCurrent();
             String region = AwsEndpoints.regionOfHost(request.getHeaderString(HttpHeaders.HOST), "sso");
+            RequestOrigin origin = RequestOrigin.of(context);
             cloudTrail.emitServiceEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, region,
-                    null, null, null, true, sourceIp(context), userAgent(context), null, null, null, false,
+                    null, null, null, true, origin.sourceIp(), origin.userAgent(), null, null, null, false,
                     identity, null, null), details);
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", eventName);
         }
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }

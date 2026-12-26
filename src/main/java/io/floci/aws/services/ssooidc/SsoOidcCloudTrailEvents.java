@@ -5,12 +5,11 @@ import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -171,10 +170,11 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
                 .put("ARN", callers.identityStoreId());
         RoutingContext context = currentRequest.getCurrent();
         String region = AwsEndpoints.regionOfHost(request.getHeaderString(HttpHeaders.HOST), "oidc");
+        RequestOrigin origin = RequestOrigin.of(context);
         cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(CREATE_TOKEN_SOURCE,
                 "CreateToken", region, null, members(body, CREATE_TOKEN_REQUEST, HIDDEN_REQUEST),
-                members(answer, CREATE_TOKEN_RESPONSE, HIDDEN_RESPONSE), false, sourceIp(context),
-                userAgent(context), null, null, null, false, identity, null, resources));
+                members(answer, CREATE_TOKEN_RESPONSE, HIDDEN_RESPONSE), false, origin.sourceIp(),
+                origin.userAgent(), null, null, null, false, identity, null, resources));
     }
 
     private void recordCreateTokenWithIam(ContainerRequestContext request, ContainerResponseContext response,
@@ -200,10 +200,11 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
             }
         }
         RoutingContext context = currentRequest.getCurrent();
+        RequestOrigin origin = RequestOrigin.of(context);
         cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(CREATE_TOKEN_WITH_IAM_SOURCE,
                 "CreateTokenWithIAM", regions.resolveRegionFromAuth(authorization), accessKeyId,
-                members(body, CREATE_TOKEN_WITH_IAM_REQUEST, HIDDEN_REQUEST), result, false, sourceIp(context),
-                userAgent(context), null, errorCode, null, false, null, additional, resources));
+                members(body, CREATE_TOKEN_WITH_IAM_REQUEST, HIDDEN_REQUEST), result, false, origin.sourceIp(),
+                origin.userAgent(), null, errorCode, null, false, null, additional, resources));
     }
 
     /**
@@ -244,15 +245,5 @@ public class SsoOidcCloudTrailEvents implements ContainerRequestFilter, Containe
             // A body that is not JSON carries no member the record reads.
             return null;
         }
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
