@@ -1,6 +1,10 @@
 package io.floci.aws.services.cloudformation;
 
+import io.floci.aws.core.common.AwsException;
+import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.RequestScopes.OnBehalf;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
+import io.floci.aws.services.organizations.OrganizationsJsonHandler;
 import io.floci.aws.testing.CfnStackWaits;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
@@ -19,6 +23,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -32,6 +38,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * With IAM enforcement on, each Organizations call CloudFormation makes for a stack's {@code AWS::Organizations::*}
@@ -59,6 +66,9 @@ class OrganizationsCfnCallerAuthorizationIntegrationTest {
 
     @Inject
     CloudTrailLogWriter writer;
+
+    @Inject
+    OrganizationsJsonHandler organizationsHandler;
 
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
@@ -171,6 +181,78 @@ class OrganizationsCfnCallerAuthorizationIntegrationTest {
         assertThat(organizations(caller, "CreateOrganizationalUnit", unitRequest(root, "direct-unit"), 400)
                 .getString("__type"), equalTo("AccessDeniedException"));
         assertThat(units(account, root), hasSize(1));
+    }
+
+    @Test
+    void aDenyOnTheUnitsTagRefusesTheStacksDeleteAsItRefusesTheSameCallMadeDirectly() {
+        String account = account();
+        createOrganization(account);
+        String root = root(account);
+        UserCredentials creator = user(account, "cfn-tagger-" + suffix(), ALLOW_CLOUDFORMATION + ","
+                + "{\"Effect\":\"Allow\",\"Action\":\"organizations:*\",\"Resource\":\"*\"}");
+        String deleterName = "cfn-guarded-" + suffix();
+        UserCredentials deleter = user(account, deleterName, ALLOW_CLOUDFORMATION + ","
+                + "{\"Effect\":\"Allow\",\"Action\":\"organizations:*\",\"Resource\":\"*\"},"
+                + "{\"Effect\":\"Deny\",\"Action\":\"organizations:DeleteOrganizationalUnit\",\"Resource\":\"*\","
+                + "\"Condition\":{\"StringEquals\":{\"aws:ResourceTag/guard\":\"locked\"}}}");
+        String stack = "orgs-resource-tag-" + suffix();
+
+        createStack(account, creator, stack, """
+            {"Resources": {"Unit": {"Type": "AWS::Organizations::OrganizationalUnit",
+                                    "Properties": {"Name": "guarded-unit", "ParentId": "%s",
+                                                   "Tags": [{"Key": "guard", "Value": "locked"}]}}}}
+            """.formatted(root), "CREATE_COMPLETE");
+        List<String> units = units(account, root);
+        assertThat(units, hasSize(1));
+
+        given().contentType("application/x-www-form-urlencoded")
+                .header("Authorization", auth(deleter.accessKeyId(), STACK_REGION, "cloudformation"))
+                .formParam("Action", "DeleteStack").formParam("StackName", stack)
+                .when().post("/").then().statusCode(200);
+        CfnStackWaits.awaitStatus(stack, "DELETE_FAILED", auth(account, STACK_REGION, "cloudformation"));
+        assertThat(units(account, root), hasSize(1));
+        String events = given().contentType("application/x-www-form-urlencoded")
+                .header("Authorization", auth(account, STACK_REGION, "cloudformation"))
+                .formParam("Action", "DescribeStackEvents").formParam("StackName", stack)
+                .when().post("/").then().statusCode(200).extract().asString();
+        assertThat(events, containsString("arn:aws:iam::" + account + ":user/" + deleterName
+                + " is not authorized to perform: organizations:DeleteOrganizationalUnit"));
+        assertThat(events, containsString("with an explicit deny in an identity-based policy"));
+
+        assertThat(organizations(deleter, "DeleteOrganizationalUnit",
+                "{\"OrganizationalUnitId\":\"" + units.get(0) + "\"}", 400).getString("message"),
+                containsString("with an explicit deny in an identity-based policy"));
+    }
+
+    @Test
+    void aDenyOnTheRequestsPolicyTypeRefusesTheCallCloudFormationMakesAsTheSameCallMadeDirectly() {
+        String account = account();
+        createOrganization(account);
+        String root = root(account);
+        UserCredentials caller = user(account, "cfn-policy-type-" + suffix(), ALLOW_CLOUDFORMATION + ","
+                + "{\"Effect\":\"Allow\",\"Action\":\"organizations:*\",\"Resource\":\"*\"},"
+                + "{\"Effect\":\"Deny\",\"Action\":\"organizations:EnablePolicyType\",\"Resource\":\"*\","
+                + "\"Condition\":{\"StringEquals\":{\"organizations:PolicyType\":\"SERVICE_CONTROL_POLICY\"}}}");
+        OnBehalf throughStack = new OnBehalf(caller.accessKeyId(), null, CLOUDFORMATION);
+
+        AwsException refused = assertThrows(AwsException.class, () -> RequestScopes.runOnBehalf(account,
+                STACK_REGION, throughStack, () -> organizationsHandler.call("EnablePolicyType",
+                        policyTypeRequest(root, "SERVICE_CONTROL_POLICY"), STACK_REGION, account)));
+        String direct = organizations(caller, "EnablePolicyType", policyTypeRequest(root, "SERVICE_CONTROL_POLICY")
+                .toString(), 400).getString("message");
+
+        assertThat(refused.getMessage(), equalTo(direct));
+        assertThat(direct, containsString("is not authorized to perform: organizations:EnablePolicyType"));
+        assertThat(direct, containsString("with an explicit deny in an identity-based policy"));
+        RequestScopes.runOnBehalf(account, STACK_REGION, throughStack, () -> organizationsHandler.call(
+                "EnablePolicyType", policyTypeRequest(root, "TAG_POLICY"), STACK_REGION, account));
+    }
+
+    private static JsonNode policyTypeRequest(String root, String policyType) {
+        ObjectNode request = JsonNodeFactory.instance.objectNode();
+        request.put("RootId", root);
+        request.put("PolicyType", policyType);
+        return request;
     }
 
     private static String unitTemplate(String root, String name) {

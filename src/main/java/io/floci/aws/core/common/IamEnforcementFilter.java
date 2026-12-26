@@ -34,6 +34,7 @@ import io.floci.aws.services.iam.RequestPrincipal;
 import io.floci.aws.services.iam.ResourceArnBuilder;
 import io.floci.aws.services.iam.ResourcePolicyProvider;
 import io.floci.aws.services.iam.ResourcePolicyProviders;
+import io.floci.aws.services.iam.RoleResourceAccessAuthorizer;
 import io.floci.aws.services.iam.ScpProvider;
 import io.floci.aws.services.iam.TokenCreator;
 import io.floci.aws.services.iam.model.CallerContext;
@@ -181,6 +182,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     private final RequestEndpoints requestEndpoints;
     private final Instance<ManagementEventSource> managementEventSources;
     private final RequestOperationResolver operationResolver;
+    /** The condition keys a call a service makes as the caller carries, as a state machine's task's are read. */
+    private final RoleResourceAccessAuthorizer checkKeys;
 
     @Inject
     public IamEnforcementFilter(EmulatorConfig config,
@@ -203,7 +206,8 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                 @Context ResourceInfo resourceInfo,
                                 Instance<S3Service> s3ServiceProvider,
                                 RequestEndpoints requestEndpoints,
-                                Instance<ManagementEventSource> managementEventSources) {
+                                Instance<ManagementEventSource> managementEventSources,
+                                RoleResourceAccessAuthorizer checkKeys) {
         this.config = config;
         this.accountResolver = accountResolver;
         this.iamService = iamService;
@@ -225,8 +229,38 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         this.s3ServiceProvider = s3ServiceProvider;
         this.requestEndpoints = requestEndpoints;
         this.managementEventSources = managementEventSources;
+        this.checkKeys = checkKeys;
         this.operationResolver =
                 new RequestOperationResolver(actionRegistry, queryServiceResolver, arnBuilder, catalog);
+    }
+
+    /** Package-private constructor for callers predating the keys of calls a service makes as the caller. */
+    IamEnforcementFilter(EmulatorConfig config,
+                         AccountResolver accountResolver,
+                         IamService iamService,
+                         IamPolicyEvaluator evaluator,
+                         IamActionRegistry actionRegistry,
+                         AwsQueryServiceResolver queryServiceResolver,
+                         ResourceArnBuilder arnBuilder,
+                         RequestContext requestContext,
+                         IamConditionContextResolver conditionContextResolver,
+                         CloudTrailService cloudTrailService,
+                         CurrentVertxRequest currentVertxRequest,
+                         ResolvedServiceCatalog catalog,
+                         Instance<ScpProvider> scpProvider,
+                         SessionAccountLookup sessionAccountLookup,
+                         Instance<ResourcePolicyProvider> resourcePolicyProviders,
+                         Instance<PassedRoleLookup> passedRoleLookups,
+                         Clock clock,
+                         ResourceInfo resourceInfo,
+                         Instance<S3Service> s3ServiceProvider,
+                         RequestEndpoints requestEndpoints,
+                         Instance<ManagementEventSource> managementEventSources) {
+        this(config, accountResolver, iamService, evaluator, actionRegistry, queryServiceResolver, arnBuilder,
+                requestContext, conditionContextResolver, cloudTrailService, currentVertxRequest, catalog, scpProvider,
+                sessionAccountLookup, resourcePolicyProviders, passedRoleLookups, clock, resourceInfo, s3ServiceProvider,
+                requestEndpoints, managementEventSources, new RoleResourceAccessAuthorizer(iamService, evaluator,
+                        resourcePolicyProviders, scpProvider, arnBuilder, conditionContextResolver));
     }
 
     /** Package-private constructor for callers predating s3ServiceProvider. */
@@ -2413,7 +2447,11 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      *
      * <p>The JSON request {@code body} for {@code operation}, as {@code <namespace>:<Operation>}, is checked as the
      * same request made directly ({@link RequestChecks#asDirect}), each check decided as the caller's, its resource's
-     * policy beside its own, with the keys that say who is calling and those of a forward access session (IAM User
+     * policy beside its own, with the condition keys the same request made directly gives it: those its members carry,
+     * such as {@code organizations:PolicyType} ({@link RoleResourceAccessAuthorizer#checkContexts}, as a state
+     * machine's task is checked), and those its resource gives it, such as {@code aws:ResourceTag/<key>}
+     * ({@link IamConditionContextResolver#withResourceContext}); with the keys that say who is calling and those of a
+     * forward access session (IAM User
      * Guide, "AWS global condition context keys"): {@code aws:ViaAWSService} true, which "returns true when a service
      * uses forward access sessions to make a request on behalf of the original IAM principal", and
      * {@code aws:CalledVia}, {@code aws:CalledViaFirst} and {@code aws:CalledViaLast}, naming the service, which is
@@ -2439,29 +2477,41 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         }
         String region = requestContext.getRegion() == null ? config.defaultRegion() : requestContext.getRegion();
         String namespace = operation.substring(0, operation.indexOf(':'));
+        SentRequest request = SentRequest.json(body);
         for (RequestChecks.Check check : RequestChecks.asDirect(operation, body, requestPartition(), region,
                 accountId, arnBuilder.storedResourceArns(namespace), new PassedRoleLookups(iamService, roleLookups()))) {
-            Map<String, List<String>> context = new HashMap<>(check.context());
-            caller.arns().ifPresent(arns -> arns.putPrincipalKeys(context));
-            context.put("aws:ViaAWSService", List.of("true"));
-            context.put("aws:CalledVia", List.of(invokedBy));
-            context.put("aws:CalledViaFirst", List.of(invokedBy));
-            context.put("aws:CalledViaLast", List.of(invokedBy));
-            Decided decided = decideAs(caller, accountId, region, check.action(), check.resource(), context, null,
-                    null, requestConnection());
-            if (decided.decision() != Decision.DENY) {
-                continue;
+            for (Map<String, List<String>> requestKeys : checkKeys.checkContexts(operation, request, region,
+                    accountId, check)) {
+                Map<String, List<String>> context = new HashMap<>(conditionContextResolver.withResourceContext(
+                        requestKeys, check.action(), check.resource()));
+                caller.arns().ifPresent(arns -> arns.putPrincipalKeys(context));
+                context.put("aws:ViaAWSService", List.of("true"));
+                context.put("aws:CalledVia", List.of(invokedBy));
+                context.put("aws:CalledViaFirst", List.of(invokedBy));
+                context.put("aws:CalledViaLast", List.of(invokedBy));
+                Decided decided = decideAs(caller, accountId, region, check.action(), check.resource(), context,
+                        null, null, requestConnection());
+                if (decided.decision() == Decision.DENY) {
+                    refuseForwarded(credentialScope, protocol, operation, akid, caller, accountId, region, invokedBy,
+                            check, decided);
+                }
             }
-            LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which {3} makes as the caller",
-                    akid, check.action(), check.resource(), invokedBy);
-            String message = policyRefusal(caller.context(), akid, accountId, check.action(), check.resource(),
-                    decided.explained());
-            Response refusal = accessDeniedResponse(credentialScope, MediaType.APPLICATION_JSON_TYPE,
-                    check.resource(), protocol, false, message);
-            recordRefusal(credentialScope, operation.substring(operation.indexOf(':') + 1), akid, region, refusal);
-            AwsErrorResponse error = (AwsErrorResponse) refusal.getEntity();
-            throw new AwsException(error.type(), error.message(), refusal.getStatus());
         }
+    }
+
+    /** Refuses {@code check} of a forwarded call as {@link #authorizeForwarded} words and records it. */
+    private void refuseForwarded(String credentialScope, WireProtocol protocol, String operation, String akid,
+                                 Caller caller, String accountId, String region, String invokedBy,
+                                 RequestChecks.Check check, Decided decided) {
+        LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which {3} makes as the caller",
+                akid, check.action(), check.resource(), invokedBy);
+        String message = policyRefusal(caller.context(), akid, accountId, check.action(), check.resource(),
+                decided.explained());
+        Response refusal = accessDeniedResponse(credentialScope, MediaType.APPLICATION_JSON_TYPE,
+                check.resource(), protocol, false, message);
+        recordRefusal(credentialScope, operation.substring(operation.indexOf(':') + 1), akid, region, refusal);
+        AwsErrorResponse error = (AwsErrorResponse) refusal.getEntity();
+        throw new AwsException(error.type(), error.message(), refusal.getStatus());
     }
 
     /**

@@ -105,8 +105,11 @@ the stack operation: "By default, CloudFormation uses a temporary session that i
 credentials for stack operations" ([CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)),
 a forward access session, and "the service that receives a subsequent FAS request also checks the permissions of the
 same IAM principal" ([Forward access sessions](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_forward_access_sessions.html)).
-Each call is checked as the same request made directly by that caller, with `aws:ViaAWSService` set to `true` and
-`aws:CalledVia`, `aws:CalledViaFirst` and `aws:CalledViaLast` set to `cloudformation.amazonaws.com`
+Each call is checked as the same request made directly by that caller, with the condition keys that request gets
+from its members and from the resource it names (such as `aws:ResourceTag/<key>` of the organizational unit a
+delete removes, [Organizations' actions, resources and condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsorganizations.html)),
+and with `aws:ViaAWSService` set to `true` and `aws:CalledVia`, `aws:CalledViaFirst` and `aws:CalledViaLast` set to
+`cloudformation.amazonaws.com`
 ([global condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html)).
 A refused call fails its resource with the refusal the same call gets from a client as its reason, the stack rolls
 back, and the refusal is recorded in CloudTrail as made through CloudFormation
