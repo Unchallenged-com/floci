@@ -5,14 +5,13 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -140,10 +139,11 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
             }
             ObjectNode result = answered != null && !catalog.isReadOnly(action)
                     ? resultElements(action, shapes.result(action, answered, STYLE), keyArn) : null;
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region,
                     requestContext.getAccessKeyId(), parameters, result, catalog.isReadOnly(action),
-                    sourceIp(currentRequest.getCurrent()), userAgent(currentRequest.getCurrent()), null,
-                    errorCode, errorMessage, false, null, null, resources(action, request, answered, keyArn)));
+                    origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage, false, null, null,
+                    resources(action, request, answered, keyArn)));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
@@ -167,9 +167,10 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
+        RequestOrigin origin = RequestOrigin.of(routingContext);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
-                catalog.isReadOnly(operation), sourceIp(routingContext), userAgent(routingContext), null,
-                REFUSED, refusalMessage(refusal));
+                catalog.isReadOnly(operation), origin.sourceIp(), origin.userAgent(), null, REFUSED,
+                refusalMessage(refusal));
     }
 
     private ObjectNode decryptParameters(ObjectNode parameters, JsonNode answered, String keyArn) {
@@ -237,15 +238,5 @@ public class KmsCloudTrailEvents implements ManagementEventSource {
         if (arn != null && !arn.isBlank()) {
             arns.add(arn);
         }
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
