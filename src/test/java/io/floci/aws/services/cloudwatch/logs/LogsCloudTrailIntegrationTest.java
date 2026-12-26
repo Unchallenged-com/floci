@@ -83,6 +83,8 @@ class LogsCloudTrailIntegrationTest {
 
         JsonNode created = only(records, "CreateLogGroup", false);
         assertThat(created.path("eventSource").asString(), equalTo("logs.amazonaws.com"));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("apiVersion").asString(), equalTo("20140328"));
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
         assertThat(created.path("requestParameters").path("logGroupName").asString(), equalTo(group));
@@ -132,6 +134,8 @@ class LogsCloudTrailIntegrationTest {
         // AWS records a refusal as AccessDenied, with the message the refusal answered with.
         JsonNode refused = only(logsRecords(account, logs), "DeleteLogGroup", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));

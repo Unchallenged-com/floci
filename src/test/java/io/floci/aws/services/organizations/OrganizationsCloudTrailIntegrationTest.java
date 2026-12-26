@@ -29,6 +29,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -111,6 +112,8 @@ class OrganizationsCloudTrailIntegrationTest {
 
         JsonNode created = only(records, "CreateOrganization");
         assertThat(created.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("requestParameters").path("featureSet").asString(), equalTo("ALL"));
         assertThat(created.path("responseElements").path("organization").path("id").asString(),
                 matchesPattern("o-[a-z0-9]{10}"));
@@ -196,6 +199,8 @@ class OrganizationsCloudTrailIntegrationTest {
         List<JsonNode> records = organizationsRecords(account, logs);
         JsonNode describe = only(records, "DescribeOrganization");
         assertThat(describe.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(describe.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(describe.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(describe.path("errorMessage").asString(), containsString("organizations:DescribeOrganization"));
         assertThat(describe.path("readOnly").asBoolean(), equalTo(true));
         assertThat(describe.path("awsRegion").asString(), equalTo(RECORDED_REGION));

@@ -7,15 +7,14 @@ import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -183,7 +182,7 @@ public class AccountCloudTrailEvents implements ContainerRequestFilter, Containe
                                                                 RoutingContext context, String errorCode,
                                                                 String errorMessage) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
-        HttpServerRequest request = context == null ? null : context.request();
+        RequestOrigin origin = RequestOrigin.of(context);
         // Recorded in the Region Account's endpoint signs for in the request's partition, as a global service's
         // event, which only a trail including global service events records.
         Optional<AwsPartition.GlobalEndpoint> global = AwsPartitions.forRegionOrCommercial(region)
@@ -191,8 +190,7 @@ public class AccountCloudTrailEvents implements ContainerRequestFilter, Containe
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, catalog.eventName(operation),
                 global.map(AwsPartition.GlobalEndpoint::signingRegion).orElse(region), accessKeyId,
                 requestParameters, null, catalog.isReadOnly(operation),
-                request == null ? null : RequestSourceAddress.of(request),
-                request == null ? null : request.getHeader("User-Agent"), null, errorCode, errorMessage,
+                origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage,
                 global.isPresent(), null, null, null);
     }
 
