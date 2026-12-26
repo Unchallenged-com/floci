@@ -3,6 +3,7 @@ package io.floci.aws.services.cloudformation;
 import io.floci.aws.testing.CfnStackWaits;
 import io.floci.aws.testing.SqsQueueAssertions;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import static io.floci.aws.testing.StackSetErrors.assertNotFound;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 
 /**
@@ -631,23 +633,22 @@ class CloudFormationStackSetsIntegrationTest {
         assertQueueVisible(ACCOUNT_B, queue);
     }
 
-    @Test
-    void operationReportsFailedWhenAnInstanceRollsBack() {
-        String setName = "failset-" + UUID.randomUUID().toString().substring(0, 8);
-        // A nested stack with no TemplateURL fails to provision, rolling the instance stack back.
-        String badTemplate =
-            "{\"Resources\":{\"Nested\":{\"Type\":\"AWS::CloudFormation::Stack\",\"Properties\":{}}}}";
+    private static final String NESTED_WITHOUT_URL_TEMPLATE =
+        "{\"Resources\":{\"Nested\":{\"Type\":\"AWS::CloudFormation::Stack\",\"Properties\":{}}}}";
 
+    private void createStackSet(String setName, String templateBody) {
         given()
             .contentType("application/x-www-form-urlencoded")
             .formParam("Action", "CreateStackSet")
             .formParam("StackSetName", setName)
-            .formParam("TemplateBody", badTemplate)
+            .formParam("TemplateBody", templateBody)
             .header("Authorization", auth(ADMIN, "cloudformation"))
         .when().post("/")
         .then().statusCode(200);
+    }
 
-        String operationId = given()
+    private String createInstanceInAccountB(String setName) {
+        return given()
             .contentType("application/x-www-form-urlencoded")
             .formParam("Action", "CreateStackInstances")
             .formParam("StackSetName", setName)
@@ -657,74 +658,21 @@ class CloudFormationStackSetsIntegrationTest {
         .when().post("/")
         .then().statusCode(200)
             .extract().path("CreateStackInstancesResponse.CreateStackInstancesResult.OperationId");
-
-        // The rolled-back instance is INOPERABLE / FAILED...
-        given()
-            .contentType("application/x-www-form-urlencoded")
-            .formParam("Action", "DescribeStackInstance")
-            .formParam("StackSetName", setName)
-            .formParam("StackInstanceAccount", ACCOUNT_B)
-            .formParam("StackInstanceRegion", REGION)
-            .header("Authorization", auth(ADMIN, "cloudformation"))
-        .when().post("/")
-        .then().statusCode(200)
-            .body(containsString("<DetailedStatus>FAILED</DetailedStatus>"))
-            .body(containsString("<StatusReason>Missing TemplateURL</StatusReason>"));
-
-        // ...so the operation reports FAILED rather than a false SUCCEEDED.
-        given()
-            .contentType("application/x-www-form-urlencoded")
-            .formParam("Action", "DescribeStackSetOperation")
-            .formParam("StackSetName", setName)
-            .formParam("OperationId", operationId)
-            .header("Authorization", auth(ADMIN, "cloudformation"))
-        .when().post("/")
-        .then().statusCode(200)
-            .body(containsString("<Status>FAILED</Status>"));
     }
 
-    /**
-     * An instance whose stack rolled back is terminal, and the single-stack engine refuses to
-     * update it. That is one instance failing, not a malformed request: UpdateStackSet still
-     * answers, leaves the instance INOPERABLE, and reports the operation FAILED. Letting the
-     * refusal out would fail the whole call with a 400 and update no instance at all.
-     */
-    @Test
-    void updateStackSetReportsFailedRatherThanRefusingOverARolledBackInstance() {
-        String setName = "failset-update-" + UUID.randomUUID().toString().substring(0, 8);
-        String queueName = "failset-update-q-" + UUID.randomUUID().toString().substring(0, 8);
-        String badTemplate =
-            "{\"Resources\":{\"Nested\":{\"Type\":\"AWS::CloudFormation::Stack\",\"Properties\":{}}}}";
-
-        given()
-            .contentType("application/x-www-form-urlencoded")
-            .formParam("Action", "CreateStackSet")
-            .formParam("StackSetName", setName)
-            .formParam("TemplateBody", badTemplate)
-            .header("Authorization", auth(ADMIN, "cloudformation"))
-        .when().post("/")
-        .then().statusCode(200);
-
-        given()
-            .contentType("application/x-www-form-urlencoded")
-            .formParam("Action", "CreateStackInstances")
-            .formParam("StackSetName", setName)
-            .formParam("Accounts.member.1", ACCOUNT_B)
-            .formParam("Regions.member.1", REGION)
-            .header("Authorization", auth(ADMIN, "cloudformation"))
-        .when().post("/")
-        .then().statusCode(200);
-
-        String operationId = given()
+    private String updateStackSet(String setName, String templateBody) {
+        return given()
             .contentType("application/x-www-form-urlencoded")
             .formParam("Action", "UpdateStackSet")
             .formParam("StackSetName", setName)
-            .formParam("TemplateBody", queueTemplate(queueName))
+            .formParam("TemplateBody", templateBody)
             .header("Authorization", auth(ADMIN, "cloudformation"))
         .when().post("/")
         .then().statusCode(200)
             .extract().path("UpdateStackSetResponse.UpdateStackSetResult.OperationId");
+    }
 
+    private void assertOperationStatus(String setName, String operationId, String status) {
         given()
             .contentType("application/x-www-form-urlencoded")
             .formParam("Action", "DescribeStackSetOperation")
@@ -733,10 +681,12 @@ class CloudFormationStackSetsIntegrationTest {
             .header("Authorization", auth(ADMIN, "cloudformation"))
         .when().post("/")
         .then().statusCode(200)
-            .body(containsString("<Status>FAILED</Status>"));
+            .body("DescribeStackSetOperationResponse.DescribeStackSetOperationResult.StackSetOperation.Status",
+                    equalTo(status));
+    }
 
-        // The instance is kept and still INOPERABLE, carrying the refusal as its reason.
-        given()
+    private ValidatableResponse describeInstanceInAccountB(String setName) {
+        return given()
             .contentType("application/x-www-form-urlencoded")
             .formParam("Action", "DescribeStackInstance")
             .formParam("StackSetName", setName)
@@ -744,10 +694,94 @@ class CloudFormationStackSetsIntegrationTest {
             .formParam("StackInstanceRegion", REGION)
             .header("Authorization", auth(ADMIN, "cloudformation"))
         .when().post("/")
+        .then().statusCode(200);
+    }
+
+    private void assertInstanceStatus(String setName, String status, String detailedStatus) {
+        String path = "DescribeStackInstanceResponse.DescribeStackInstanceResult.StackInstance.";
+        describeInstanceInAccountB(setName)
+            .body(path + "Status", equalTo(status))
+            .body(path + "StackInstanceStatus.DetailedStatus", equalTo(detailedStatus));
+    }
+
+    private void assertInstanceStackStatus(String setName, String stackStatus) {
+        String stackId = describeInstanceInAccountB(setName)
+            .extract().path("DescribeStackInstanceResponse.DescribeStackInstanceResult.StackInstance.StackId");
+        given()
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("Action", "DescribeStacks")
+            .formParam("StackName", stackId)
+            .header("Authorization", auth(ACCOUNT_B, "cloudformation"))
+        .when().post("/")
         .then().statusCode(200)
-            .body(containsString("<DetailedStatus>FAILED</DetailedStatus>"))
-            .body(containsString(
-                    "Stack instance is in ROLLBACK_COMPLETE state and can not be updated"));
+            .body("DescribeStacksResponse.DescribeStacksResult.Stacks.member.StackStatus", equalTo(stackStatus));
+    }
+
+    /**
+     * A stack instance whose stack fails to create is OUTDATED with detailed status FAILED, and its
+     * stack is deleted, as the StackSets troubleshooting guide shows it; INOPERABLE is for a failed
+     * delete or import.
+     */
+    @Test
+    void operationReportsFailedWhenAnInstanceRollsBack() {
+        String setName = "failset-" + UUID.randomUUID().toString().substring(0, 8);
+        // A nested stack with no TemplateURL fails to provision, rolling the instance stack back.
+        createStackSet(setName, NESTED_WITHOUT_URL_TEMPLATE);
+
+        String operationId = createInstanceInAccountB(setName);
+
+        assertInstanceStatus(setName, "OUTDATED", "FAILED");
+        describeInstanceInAccountB(setName)
+            .body(containsString("<StatusReason>Missing TemplateURL</StatusReason>"));
+        assertInstanceStackStatus(setName, "DELETE_COMPLETE");
+        // The operation reports FAILED rather than a false SUCCEEDED.
+        assertOperationStatus(setName, operationId, "FAILED");
+    }
+
+    /**
+     * UpdateStackSet is how a failed stack instance is retried: it creates the stack of an instance
+     * whose create failed, as it does on AWS, rather than refusing the stack the failure left behind.
+     */
+    @Test
+    void updateStackSetCreatesTheStackOfAnInstanceWhoseCreateFailed() {
+        String setName = "failset-update-" + UUID.randomUUID().toString().substring(0, 8);
+        String queueName = "failset-update-q-" + UUID.randomUUID().toString().substring(0, 8);
+        createStackSet(setName, NESTED_WITHOUT_URL_TEMPLATE);
+        createInstanceInAccountB(setName);
+
+        String operationId = updateStackSet(setName, queueTemplate(queueName));
+
+        assertOperationStatus(setName, operationId, "SUCCEEDED");
+        assertInstanceStatus(setName, "CURRENT", "SUCCEEDED");
+        assertInstanceStackStatus(setName, "CREATE_COMPLETE");
+        assertQueueVisible(ACCOUNT_B, queueName);
+    }
+
+    /**
+     * An update that fails leaves the instance OUTDATED with detailed status FAILED and keeps its
+     * stack, rolled back to what it was; a later UpdateStackSet updates it again.
+     */
+    @Test
+    void anInstanceWhoseUpdateFailedIsOutdatedAndUpdatedAgain() {
+        String setName = "failset-retry-" + UUID.randomUUID().toString().substring(0, 8);
+        String queueName = "failset-retry-q-" + UUID.randomUUID().toString().substring(0, 8);
+        String otherQueueName = "failset-retry-q2-" + UUID.randomUUID().toString().substring(0, 8);
+        createStackSet(setName, queueTemplate(queueName));
+        createInstanceInAccountB(setName);
+        assertQueueVisible(ACCOUNT_B, queueName);
+
+        String failedUpdate = updateStackSet(setName, NESTED_WITHOUT_URL_TEMPLATE);
+
+        assertOperationStatus(setName, failedUpdate, "FAILED");
+        assertInstanceStatus(setName, "OUTDATED", "FAILED");
+        assertInstanceStackStatus(setName, "UPDATE_ROLLBACK_COMPLETE");
+        assertQueueVisible(ACCOUNT_B, queueName);
+
+        String retry = updateStackSet(setName, queueTemplate(otherQueueName));
+
+        assertOperationStatus(setName, retry, "SUCCEEDED");
+        assertInstanceStatus(setName, "CURRENT", "SUCCEEDED");
+        assertQueueVisible(ACCOUNT_B, otherQueueName);
     }
 
     @Test

@@ -28,7 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +39,8 @@ import static org.mockito.Mockito.when;
  * Focused coverage for how {@link StackSetService#deleteStackInstances} treats a failing underlying
  * {@code deleteStack}. A non-retained delete whose stack delete fails must report the operation as
  * FAILED and retain the instance record (AWS semantics) rather than swallowing the failure, dropping
- * the instance, and reporting a false SUCCEEDED.
+ * the instance, and reporting a false SUCCEEDED. Also how {@link StackSetService#updateStackSet} treats
+ * the instances such failures leave.
  */
 class StackSetServiceDeleteFailureTest {
 
@@ -58,11 +62,12 @@ class StackSetServiceDeleteFailureTest {
         created.setStackName("StackSet-" + SET + "-" + ACCOUNT);
         created.setStackId("stack-id");
         created.setStatus("CREATE_COMPLETE");
-        when(cfnService.describeStacks(anyString(), anyString())).thenReturn(List.of(created));
+        when(cfnService.describeStacks(anyString(), anyString(), anyString())).thenReturn(List.of(created));
 
         service = new StackSetService(cfnService, new InMemoryStorageFactory());
         service.createStackSet(SET, "{\"Resources\":{}}", null, null, null, null);
         service.createStackInstances(SET, List.of(ACCOUNT), List.of(REGION));
+        assertEquals("SUCCEEDED", service.describeStackInstance(SET, ACCOUNT, REGION).getDetailedStatus());
     }
 
     @Test
@@ -80,6 +85,39 @@ class StackSetServiceDeleteFailureTest {
         assertEquals(1, remaining.size(), "failed-delete instance must be retained");
         assertEquals("INOPERABLE", remaining.get(0).getStatus());
         assertEquals("FAILED", remaining.get(0).getDetailedStatus());
+    }
+
+    @Test
+    void updateStackSetLeavesAnInstanceWhoseDeleteFailedInoperable() {
+        when(cfnService.deleteStack(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("boom")));
+        service.deleteStackInstances(SET, List.of(ACCOUNT), List.of(REGION), false);
+
+        service.updateStackSet(SET, "{\"Resources\":{}}", null, null, null, null);
+
+        // INOPERABLE stacks are excluded from further UpdateStackSet operations (API_StackInstance).
+        StackInstance instance = service.describeStackInstance(SET, ACCOUNT, REGION);
+        assertEquals("INOPERABLE", instance.getStatus());
+        assertEquals("FAILED", instance.getDetailedStatus());
+        Mockito.verify(cfnService, Mockito.times(1))
+                .executeChangeSet(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void updateStackSetDeletesTheRolledBackStackOfAFailedCreateAndCreatesItAgain() {
+        // A stack a failed create left in ROLLBACK_COMPLETE, as stored before such a stack was deleted.
+        when(cfnService.stackStatus(anyString(), eq(REGION), eq(ACCOUNT)))
+                .thenReturn("ROLLBACK_COMPLETE", "DELETE_COMPLETE");
+        when(cfnService.deleteStack(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        StackSetOperation op = service.updateStackSet(SET, "{\"Resources\":{}}", null, null, null, null);
+
+        assertEquals("SUCCEEDED", op.getStatus());
+        assertEquals("CURRENT", service.describeStackInstance(SET, ACCOUNT, REGION).getStatus());
+        Mockito.verify(cfnService).deleteStack(anyString(), eq(REGION), eq(ACCOUNT));
+        Mockito.verify(cfnService, Mockito.times(2)).createChangeSet(anyString(), anyString(), eq("CREATE"),
+                anyString(), isNull(), any(), any(), any(), anyString(), anyString());
     }
 
     @Test

@@ -352,25 +352,12 @@ public class StackSetService implements PassedRoleLookup, AccountPlacementListen
         List<StackInstance> deployed = new ArrayList<>();
         try {
             for (StackInstance inst : listStackInstances(name, null, null)) {
-                // An instance whose stack is terminal - a failed create that rolled back, or a phase
-                // some earlier operation abandoned - is one the single-stack engine refuses to update.
-                // That is one instance failing, not a malformed request: AWS leaves such an instance
-                // INOPERABLE, updates the rest, and reports the operation FAILED. Deploying into it
-                // anyway would raise the refusal out of here and fail the whole UpdateStackSet call
-                // with a 400, updating no instance at all.
-                String stackStatus = cfnService.stackStatus(
-                        inst.getStackName(), inst.getRegion(), inst.getAccount());
-                if (CloudFormationService.refusesUpdate(stackStatus)) {
-                    inst.setStatus("INOPERABLE");
-                    inst.setDetailedStatus("FAILED");
-                    inst.setStatusReason("Stack instance is in " + stackStatus
-                            + " state and can not be updated");
-                    instances.put(instanceKey(name, inst.getAccount(), inst.getRegion()), inst);
-                    deployed.add(inst);
+                // An instance a failed delete left INOPERABLE is excluded from further UpdateStackSet
+                // operations until it is deleted again.
+                if ("INOPERABLE".equals(inst.getStatus())) {
                     continue;
                 }
-                StackInstance updated =
-                        deployInstance(ss, inst.getAccount(), inst.getRegion(), UPDATE_CHANGE_SET, "UPDATE");
+                StackInstance updated = redeployInstance(ss, inst);
                 applyDeploymentTargets(updated, deploymentTargetsFor(inst));
                 instances.put(instanceKey(name, updated.getAccount(), updated.getRegion()), updated);
                 deployed.add(updated);
@@ -497,7 +484,9 @@ public class StackSetService implements PassedRoleLookup, AccountPlacementListen
                         }
                         continue;
                     }
-                    StackInstance inst = deployInstance(ss, target.accountId(), region, INSTANCE_CHANGE_SET, "CREATE");
+                    StackInstance inst = existing == null
+                            ? deployInstance(ss, target.accountId(), region, INSTANCE_CHANGE_SET, "CREATE")
+                            : redeployInstance(ss, existing);
                     Set<String> associations = existing == null
                             ? new LinkedHashSet<>() : deploymentTargetsFor(existing);
                     associations.addAll(target.organizationalUnitIds());
@@ -642,7 +631,10 @@ public class StackSetService implements PassedRoleLookup, AccountPlacementListen
             runAutomaticOperation(name, "CREATE", () -> {
                 List<StackInstance> created = new ArrayList<>();
                 regionsToCreate.forEach((region, targets) -> {
-                    StackInstance instance = deployInstance(stackSet, accountId, region, INSTANCE_CHANGE_SET, "CREATE");
+                    StackInstance existing = instances.get(instanceKey(name, accountId, region)).orElse(null);
+                    StackInstance instance = existing == null
+                            ? deployInstance(stackSet, accountId, region, INSTANCE_CHANGE_SET, "CREATE")
+                            : redeployInstance(stackSet, existing);
                     applyDeploymentTargets(instance, targets);
                     instances.put(instanceKey(name, accountId, region), instance);
                     created.add(instance);
@@ -968,6 +960,34 @@ public class StackSetService implements PassedRoleLookup, AccountPlacementListen
     private record TargetAccount(String accountId, Set<String> organizationalUnitIds) {}
 
     /**
+     * Deploys the stack set again to an instance it already has: an update of its stack, or a create
+     * when a failed create left none. An instance whose stack is busy or cannot be updated is not
+     * deployed to; it fails alone, OUTDATED, and the operation goes on with the other instances, as
+     * StackSets reports a stack "part of a CreateStackSet or UpdateStackSet operation that failed or
+     * was stopped before the stack was created or updated". Raising the engine's refusal instead
+     * would fail the whole call with a 400 and deploy to no instance at all.
+     */
+    private StackInstance redeployInstance(StackSet ss, StackInstance inst) {
+        String stackStatus = cfnService.stackStatus(inst.getStackName(), inst.getRegion(), inst.getAccount());
+        // A stack a failed create left in ROLLBACK_COMPLETE, from before such a stack was deleted with
+        // its failure, is deleted now so that the instance's stack can be created again.
+        if ("ROLLBACK_COMPLETE".equals(stackStatus)
+                && await(cfnService.deleteStack(inst.getStackName(), inst.getRegion(), inst.getAccount()))) {
+            stackStatus = cfnService.stackStatus(inst.getStackName(), inst.getRegion(), inst.getAccount());
+        }
+        if (stackStatus == null || "DELETE_COMPLETE".equals(stackStatus)) {
+            return deployInstance(ss, inst.getAccount(), inst.getRegion(), INSTANCE_CHANGE_SET, "CREATE");
+        }
+        if (CloudFormationService.refusesUpdate(stackStatus)) {
+            inst.setStatus("OUTDATED");
+            inst.setDetailedStatus("FAILED");
+            inst.setStatusReason("Stack instance is in " + stackStatus + " state and can not be updated");
+            return inst;
+        }
+        return deployInstance(ss, inst.getAccount(), inst.getRegion(), UPDATE_CHANGE_SET, "UPDATE");
+    }
+
+    /**
      * Drives the single-stack engine to materialize one instance's resources into the target
      * account's namespace, then returns a {@link StackInstance} describing it.
      */
@@ -1007,9 +1027,15 @@ public class StackSetService implements PassedRoleLookup, AccountPlacementListen
         if (nothingToChange) {
             inst.setDetailedStatus("SUCCEEDED");
         } else if (!"CREATE_COMPLETE".equals(stackStatus) && !"UPDATE_COMPLETE".equals(stackStatus)) {
-            inst.setStatus("INOPERABLE");
+            // A failed create or update leaves the instance OUTDATED with detailed status FAILED, to be
+            // retried by UpdateStackSet; INOPERABLE is for a failed delete or import. The stack of a
+            // failed create is deleted, so the retry creates it again.
+            inst.setStatus("OUTDATED");
             inst.setDetailedStatus("FAILED");
             inst.setStatusReason(stacks.isEmpty() ? null : CloudFormationService.failureCause(stacks.get(0)));
+            if ("CREATE".equals(changeSetType) && stackStatus != null && !"DELETE_COMPLETE".equals(stackStatus)) {
+                await(cfnService.deleteStack(stackName, region, account));
+            }
         } else {
             inst.setDetailedStatus("SUCCEEDED");
         }
