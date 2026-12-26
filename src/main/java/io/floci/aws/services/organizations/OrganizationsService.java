@@ -1405,20 +1405,44 @@ public class OrganizationsService implements ScpProvider, RootAccessOrganization
      * none for an ARN naming nothing it keeps tags on. IAM reads them for an {@code aws:ResourceTag} condition.
      */
     public Map<String, String> storedTags(String arn) {
+        return holdingOrganization(arn)
+                .flatMap(organization -> heldTags(organization, lastId(arn), arn))
+                .<Map<String, String>>map(LinkedHashMap::new)
+                .orElse(Map.of());
+    }
+
+    /**
+     * The type of the policy the organization holds under {@code arn}, as DescribePolicy gives it; empty when it holds
+     * no policy under that ARN.
+     */
+    public Optional<String> storedPolicyType(String arn) {
+        return holdingOrganization(arn)
+                .flatMap(organization -> policyIn(organization, lastId(arn)))
+                .filter(policy -> arn.equals(policy.getArn()))
+                .map(OrganizationPolicy::getType);
+    }
+
+    /**
+     * The organization an Organizations ARN of one of its resources names ({@code <type>/o-<organization>/.../<id>}),
+     * held by the management account the ARN names; empty for any other ARN.
+     */
+    private Optional<Organization> holdingOrganization(String arn) {
         if (!AwsArnUtils.isArnFor(arn, "organizations")) {
-            return Map.of();
+            return Optional.empty();
         }
         AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
         String[] parts = parsed.resource().split("/");
         if (parts.length < 3) {
-            return Map.of();
+            return Optional.empty();
         }
-        String id = parts[parts.length - 1];
         return organizationById(parts[1])
-                .filter(organization -> organization.getMasterAccountId().equals(parsed.accountId()))
-                .flatMap(organization -> heldTags(organization, id, arn))
-                .<Map<String, String>>map(LinkedHashMap::new)
-                .orElse(Map.of());
+                .filter(organization -> organization.getMasterAccountId().equals(parsed.accountId()));
+    }
+
+    /** The id an Organizations ARN ends in. */
+    private static String lastId(String arn) {
+        String resource = AwsArnUtils.parse(arn).resource();
+        return resource.substring(resource.lastIndexOf('/') + 1);
     }
 
     private Optional<Map<String, String>> heldTags(Organization organization, String id, String arn) {

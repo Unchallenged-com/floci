@@ -1,0 +1,40 @@
+{
+  "_source": {
+    "pages": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_permissions_overview.html",
+      "https://servicereference.us-east-1.amazonaws.com/v1/organizations/organizations.json",
+      "https://docs.aws.amazon.com/organizations/latest/APIReference/API_<Operation>.html"
+    ],
+    "fetcher": "tools/aws/fetch_organizations_conditions.py",
+    "retrieved": "2026-12-26",
+    "note": "The Organizations user guide's sentences on what organizations:PolicyType holds, and, for each action the Service Reference gives it to whose request names the type of a policy in a parameter not named as the key is, the parameter the API reference gives with its sentence; and the policy the key is read from where the operation takes one as its argument, each copied as it stands."
+  },
+  "keys": [
+    {
+      "key": "organizations:PolicyType",
+      "operation": "CreatePolicy",
+      "member": "Type",
+      "guide": "You can use this condition key to restrict the Organizations policy-related API operations to work on only Organizations policies of the specified type.",
+      "memberSentence": "The type of policy to create. You can specify one of the following values:"
+    },
+    {
+      "key": "organizations:PolicyType",
+      "operation": "ListPolicies",
+      "member": "Filter",
+      "guide": "You can use this condition key to restrict the Organizations policy-related API operations to work on only Organizations policies of the specified type.",
+      "memberSentence": "Specifies the type of policy that you want to include in the response. You must specify one of the following values:"
+    },
+    {
+      "key": "organizations:PolicyType",
+      "operation": "ListPoliciesForTarget",
+      "member": "Filter",
+      "guide": "You can use this condition key to restrict the Organizations policy-related API operations to work on only Organizations policies of the specified type.",
+      "memberSentence": "The type of policy that you want to include in the returned list. You must specify one of the following values:"
+    },
+    {
+      "key": "organizations:PolicyType",
+      "stored": "policy",
+      "guide": "if the user performs an operation that takes a policy argument, the operation is allowed only if the specified policy is a tagging policy."
+    }
+  ]
+}

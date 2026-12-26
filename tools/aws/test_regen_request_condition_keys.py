@@ -2991,3 +2991,51 @@ def test_the_vendored_table_reads_the_s3_express_keys_the_user_guide_gives():
         "s3express:InventoryAccessibleOptionalFields":
             document["members"]["s3:PutBucketInventoryConfiguration"]["s3:InventoryAccessibleOptionalFields"]}
     assert key not in document["members"].get("s3express:PutObject", {})
+
+
+def test_the_policy_type_is_read_from_the_member_naming_it_or_from_the_policy_an_operation_takes():
+    import regen_request_condition_keys as r
+    key = "organizations:PolicyType"
+    organizations = r.vendored_service("organizations")
+    assert organizations["stored"] == (key,)
+    assert organizations["request"] == {key: {"CreatePolicy": "Type", "ListPolicies": "Filter",
+                                              "ListPoliciesForTarget": "Filter"}}
+    document = json.loads(OUTPUT.read_text())
+    # The members the guide's "specified type" is given by, beside those named as the key is.
+    assert {action: members[key] for action, members in document["members"].items() if key in members} == {
+        "organizations:CreatePolicy": ["Type"], "organizations:ListPolicies": ["Filter"],
+        "organizations:ListPoliciesForTarget": ["Filter"],
+        **{f"organizations:{action}": ["PolicyType"] for action in (
+            "DescribeEffectivePolicy", "DisablePolicyType", "EnablePolicyType",
+            "ListAccountsWithInvalidEffectivePolicy", "ListEffectivePolicyValidationErrors")}}
+    # An operation taking a policy as its argument takes the key, read from the policy it names.
+    for action in ("AttachPolicy", "DeletePolicy", "DescribePolicy", "DetachPolicy", "ListTargetsForPolicy",
+                   "UpdatePolicy"):
+        assert document["actions"][f"organizations:{action}"] == [key]
+        assert f"organizations:{action}" not in document["members"]
+
+
+def test_a_source_whose_pages_lead_to_others_is_verified_on_every_page_it_reads(monkeypatch):
+    import fetch_ec2_attribute_key
+    import fetch_organizations_conditions as f
+    import regen_request_condition_keys as r
+    read = {f.GUIDE_PAGE: "guide", f.REFERENCE: "reference", f.API_PAGE.format("CreatePolicy"): "api"}
+    compared = []
+    monkeypatch.setattr(r, "CONDITION_SOURCES", {"organizations": [
+        {"model": "organizations", "source": f.OUTPUT, "fetcher": f}]})
+    monkeypatch.setattr(r, "PARAMETER_SOURCES", {})
+    monkeypatch.setattr(r, "AVAILABLE_KEY_FETCHERS", ())
+    monkeypatch.setattr(fetch_ec2_attribute_key, "fetch_url", lambda url: "")
+    monkeypatch.setattr(fetch_ec2_attribute_key, "stale", lambda vendored, page: False)
+    monkeypatch.setattr(f, "sources", lambda fetch: read)
+    monkeypatch.setattr(f, "stale", lambda vendored, pages: compared.append(pages) or True)
+    problems = r.verify_condition_sources()
+    assert compared == [read]
+    assert len(problems) == 1 and problems[0].startswith(
+        "tools/aws/sources/organizations-condition-keys.json no longer says what " + ", ".join(read))
+
+    def unreadable(fetch):
+        raise OSError("refused")
+
+    monkeypatch.setattr(f, "sources", unreadable)
+    assert r.verify_condition_sources() == ["could not read fetch_organizations_conditions (refused)"]

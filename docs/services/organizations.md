@@ -195,7 +195,10 @@ while describing it, one of the listed actions, is judged across accounts like a
 parent or a target by its id (`ListChildren`, `ListPoliciesForTarget`), are checked on `*`, and
 `AttachPolicy` and `DetachPolicy` on the policy alone, as the generated table reads them. An
 `aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or resource
-policy.
+policy. `organizations:PolicyType` holds the type a `CreatePolicy` creates or a `ListPolicies` or
+`ListPoliciesForTarget` lists, and the type of the policy an `AttachPolicy`, `DetachPolicy`,
+`DescribePolicy`, `UpdatePolicy`, `DeletePolicy` or `ListTargetsForPolicy` names (see
+[IAM](iam.md)).
 
 ## Configuration
 

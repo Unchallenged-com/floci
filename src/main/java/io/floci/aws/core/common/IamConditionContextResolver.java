@@ -133,6 +133,9 @@ public class IamConditionContextResolver {
     private static final String ROUTED = "floci.routed.";
     private static final String RESOURCE_TAG_PREFIX = IamGlobalConditionKeys.tagKeyPrefix(ValueSource.RESOURCE_TAG);
     static final String RESOURCE_AUTH_TYPE = "lambda:Resource/WebFunctionAuthType";
+    private static final String POLICY_TYPE = "organizations:PolicyType";
+    /** Where botocore's `Policy`, the record Organizations answers DescribePolicy with, holds the policy's type. */
+    private static final String POLICY_TYPE_MEMBER = "PolicySummary.Type";
 
     private final Instance<DynamoDbFacade> dynamoDbFacade;
     private final Instance<Ec2Service> ec2Service;
@@ -630,6 +633,7 @@ public class IamConditionContextResolver {
             case "dynamodb" -> dynamoDbConditionContext(action, ctx);
             case "iam" -> iamConditionContext(action, ctx);
             case "lambda" -> lambdaConditionContext(action, ctx);
+            case "organizations" -> organizationsConditionContext(action, ctx);
             default -> null;
         });
         Map<String, List<String>> members = withApiConditions(
@@ -2264,6 +2268,38 @@ public class IamConditionContextResolver {
      */
     private static List<String> queryValues(List<String> sent, String type) {
         return sent.size() < 2 || type == null || "list".equals(type) ? sent : List.of(sent.getFirst());
+    }
+
+    // ── Organizations ───────────────────────────────────────────────────────────
+
+    /**
+     * The type of the policy an Organizations request takes as its argument, as {@code organizations:PolicyType}: the
+     * Organizations user guide says that "if the user performs an operation that takes a policy argument, the
+     * operation is allowed only if the specified policy is" of the type a condition on the key names. It is the type
+     * of the policy the organization holds under an ARN the request resources give, so a request naming no policy, or
+     * one the organization does not hold, carries none; the type a request names itself (CreatePolicy's {@code Type},
+     * ListPolicies' {@code Filter}) is read from its members, as every key the request condition key table reads.
+     */
+    private Map<String, List<String>> organizationsConditionContext(String action, ContainerRequestContext ctx) {
+        StoredResourceArns organizations = RequestConditionKeys.takes(action, POLICY_TYPE)
+                ? storedResourceArns("organizations") : null;
+        if (organizations == null) {
+            return null;
+        }
+        String region = RegionResolver.regionOrDefault(requestContext.getRegion(), config.defaultRegion());
+        List<String> types = RequestResources.of(action, ctx, regionResolver.partitionForRegion(region), region,
+                        requestContext.getAccountId(), organizations, IamActionRegistry.pathLabels("organizations", ctx))
+                .stream()
+                .map(arn -> organizations.recorded(arn, POLICY_TYPE_MEMBER))
+                .flatMap(Optional::stream)
+                .distinct()
+                .toList();
+        if (types.isEmpty()) {
+            return null;
+        }
+        Map<String, List<String>> conditions = new LinkedHashMap<>();
+        conditions.put(POLICY_TYPE, types);
+        return conditions;
     }
 
     // ── S3 ──────────────────────────────────────────────────────────────────────

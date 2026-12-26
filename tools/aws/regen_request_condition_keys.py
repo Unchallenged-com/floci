@@ -130,6 +130,13 @@ it. Two readings say which, and where:
     absence its policy's Null condition on the key holds on; and a PutBucketInventoryConfiguration request with its
     `OptionalFields` as `s3express:InventoryAccessibleOptionalFields`, the key the page says directory buckets use in
     place of `s3:InventoryAccessibleOptionalFields`, read from the member the page names for that key.
+  - `organizations`: a CreatePolicy request is checked with the type of the policy it creates as
+    `organizations:PolicyType`, read from its `Type`, and a ListPolicies or ListPoliciesForTarget request with the
+    type of the policies it lists, read from its `Filter`: the user guide restricts "the Organizations policy-related
+    API operations" to the "policies of the specified type", and the API reference gives each member as "the type of
+    policy". Every other action the reference gives the key to holds the type of the policy it takes as its argument,
+    which the guide says the key is ("the operation is allowed only if the specified policy is a tagging policy"),
+    read from the policy the organization stores (`stored`).
 - From the vendored tables of the operations a namespace's `Request/` keys are available during
   (`AVAILABLE_KEY_FETCHERS`), where the reference lists those keys on the resource types the namespace's actions act on
   and not on the actions: `apigateway`, whose actions are HTTP methods. A key is read by its name after `Request/`, as
@@ -246,6 +253,7 @@ import fetch_kms_conditions
 import fetch_lambda_conditions
 import fetch_lambda_function_url_permissions
 import fetch_mwaa_airflow_access
+import fetch_organizations_conditions
 import fetch_rds_conditions
 import fetch_route53_conditions
 import fetch_s3_conditions
@@ -358,7 +366,15 @@ EITHER_RE = re.compile(r"\bYou must specify either (?P<one>[a-z ]+?) or (?P<othe
 # header", and gives the key the format of a KMS key's ARN as the S3 page does; its page of example bucket policies
 # says "For directory buckets, use the s3express:InventoryAccessibleOptionalFields condition key instead of
 # s3:InventoryAccessibleOptionalFields", whose member its passage names; tools/aws/fetch_s3express_conditions.py vendors
-# them and `vendored_service` reads them (`header`). And granted for Step
+# them and `vendored_service` reads them (`header`). And granted for Organizations: its user guide's section on
+# `organizations:PolicyType` says it restricts "the Organizations policy-related API operations to work on only
+# Organizations policies of the specified type", and that "if the user performs an operation that takes a policy
+# argument, the operation is allowed only if the specified policy is" of the type the policy names; the API reference
+# gives CreatePolicy's `Type` as "The type of policy to create" and the `Filter` of ListPolicies and
+# ListPoliciesForTarget as the type of policy they list; tools/aws/fetch_organizations_conditions.py vendors those
+# pages, the API reference's of each action the Service Reference gives the key to, and `vendored_service` reads them,
+# the key read from those members and, on any other action, from the stored policy the request names. And granted
+# for Step
 # Functions: the developer guide's page on authorizing versions and aliases says "A qualifier refers to a version number
 # or an alias name", shows a state machine ARN that "uses an alias named PROD as the qualifier", names
 # `states:StateMachineQualifier` as the key scoping a version or an alias down, and lists the actions taking it; AWS's
@@ -423,6 +439,9 @@ CONDITION_SOURCES: dict[str, list[dict]] = {
                    "fetcher": fetch_s3express_conditions}],
     "rds": [{"model": "rds", "source": REPO_ROOT / "tools/aws/sources/rds-condition-keys.json",
              "fetcher": fetch_rds_conditions}],
+    "organizations": [{"model": "organizations",
+                       "source": REPO_ROOT / "tools/aws/sources/organizations-condition-keys.json",
+                       "fetcher": fetch_organizations_conditions}],
     "bedrock-agentcore": [{"model": "bedrock-agentcore",
                            "source": REPO_ROOT / "tools/aws/sources/bedrock-agentcore-condition-keys.json",
                            "fetcher": fetch_bedrock_agentcore_conditions}],
@@ -3184,12 +3203,17 @@ def verify_condition_sources() -> list[str]:
                     *PARAMETER_SOURCES.values(), {"source": ATTRIBUTE_KEY_SOURCE, "fetcher": fetch_ec2_attribute_key},
                     *({"source": fetcher.OUTPUT, "fetcher": fetcher} for fetcher in AVAILABLE_KEY_FETCHERS)]:
         fetcher = granted["fetcher"]
-        # A fetcher reading several pages names them all, in the order its `stale` takes them.
-        urls = fetcher.PAGES if hasattr(fetcher, "PAGES") else (fetcher.PAGE,)
+        # A fetcher reading several pages names them all, in the order its `stale` takes them; one whose pages lead
+        # to others reads them all itself (`sources`), and its `stale` takes them by URL.
+        urls = fetcher.PAGES if hasattr(fetcher, "PAGES") else (fetcher.PAGE,) if hasattr(fetcher, "PAGE") else ()
         try:
-            pages = [fetcher.fetch_url(page_url) for page_url in urls]
+            if hasattr(fetcher, "sources"):
+                read = fetcher.sources(fetcher.fetch_url)
+                urls, pages = tuple(read), [read]
+            else:
+                pages = [fetcher.fetch_url(page_url) for page_url in urls]
         except OSError as e:
-            problems.append(f"could not read {', '.join(urls)} ({e})")
+            problems.append(f"could not read {', '.join(urls) or fetcher.__name__} ({e})")
             continue
         if fetcher.stale(json.loads(granted["source"].read_text(encoding="utf-8")), *pages):
             problems.append(f"{granted['source'].relative_to(REPO_ROOT)} no longer says what {', '.join(urls)} does: "

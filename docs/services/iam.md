@@ -6041,6 +6041,18 @@ floci populates:
   it: "the job template arn present in the request", the resource type `jobTemplate` whose ARN ends in
   `${JobTemplateId}`, and `jobTemplateId` ("The job template ID to be used to start the job run."). The resource is
   in the `arnKeyResources` section of `request-condition-keys.json`, as for the keys above whose member takes a name.
+- `organizations:PolicyType`: the type of policy a `CreatePolicy` creates, its `Type`, and the one a `ListPolicies`
+  or `ListPoliciesForTarget` lists, its `Filter`; and, on `AttachPolicy`, `DetachPolicy`, `DescribePolicy`,
+  `UpdatePolicy`, `DeletePolicy` and `ListTargetsForPolicy`, the type of the policy the request names, read from the
+  policy the organization holds, absent when it holds none of that ID. The
+  [Organizations user guide](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_permissions_overview.html)
+  restricts "the Organizations policy-related API operations to work on only Organizations policies of the specified
+  type", and says that "if the user performs an operation that takes a policy argument, the operation is allowed only
+  if the specified policy is" of that type. A vendored source, `tools/aws/sources/organizations-condition-keys.json`,
+  written by `tools/aws/fetch_organizations_conditions.py` from that guide and the API reference page of each action
+  the Service Reference gives the key to, gives the guide's two sentences and each member the API reference calls the
+  type of policy ("The type of policy to create."). `TagResource`, `UntagResource` and `ListTagsForResource` are
+  checked on `*` (see [Organizations](organizations.md)), so a policy they name gives them no type.
 - `bedrock-agentcore:actorId` and `bedrock-agentcore:sessionId`: the actor and the session an AgentCore memory request
   names, in its body (`CreateEvent`, `IngestData`) or in the labels of its path (`GetEvent`, `DeleteEvent`,
   `ListEvents`, and `ListSessions`' actor). `bedrock-agentcore:namespace` on a `BatchCreateMemoryRecords` or

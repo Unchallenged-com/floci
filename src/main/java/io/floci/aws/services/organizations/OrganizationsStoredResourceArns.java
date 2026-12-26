@@ -15,11 +15,14 @@ import java.util.Optional;
  * of its organization ({@code account/o-<organization>/<account>}), found as the caller's handler finds it, in the
  * caller's organization or, for a handshake, where the caller sent or receives it; and the tags it keeps on an
  * account, root, OU, policy or resource policy, which the table's resource-tag keys for the type take as their values
- * ({@code aws:ResourceTag/<key>}). Organizations' ARNs carry no Region, so the Region a request gives finds nothing
+ * ({@code aws:ResourceTag/<key>}); and the type of a policy, which {@code organizations:PolicyType} holds on an
+ * operation taking it as its argument. Organizations' ARNs carry no Region, so the Region a request gives finds nothing
  * else.
  */
 @ApplicationScoped
 public class OrganizationsStoredResourceArns implements StoredResourceArns {
+
+    private static final String POLICY_TYPE_MEMBER = "PolicySummary.Type";
 
     private final OrganizationsService organizations;
     private final RegionResolver regionResolver;
@@ -50,6 +53,15 @@ public class OrganizationsStoredResourceArns implements StoredResourceArns {
             case "handshake" -> organizations.findHandshakeArn(caller, id);
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * The type of the policy stored under {@code arn}, in the member of botocore's {@code Policy} holding it
+     * ({@code PolicySummary.Type}); empty for any other member, or an ARN no policy of the organization has.
+     */
+    @Override
+    public Optional<String> recorded(String arn, String member) {
+        return POLICY_TYPE_MEMBER.equals(member) ? organizations.storedPolicyType(arn) : Optional.empty();
     }
 
     @Override

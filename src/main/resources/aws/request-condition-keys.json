@@ -1959,10 +1959,25 @@
     "oam:UpdateLink": [
       "oam:ResourceTypes"
     ],
+    "organizations:AttachPolicy": [
+      "organizations:PolicyType"
+    ],
+    "organizations:CreatePolicy": [
+      "organizations:PolicyType"
+    ],
+    "organizations:DeletePolicy": [
+      "organizations:PolicyType"
+    ],
     "organizations:DeregisterDelegatedAdministrator": [
       "organizations:ServicePrincipal"
     ],
     "organizations:DescribeEffectivePolicy": [
+      "organizations:PolicyType"
+    ],
+    "organizations:DescribePolicy": [
+      "organizations:PolicyType"
+    ],
+    "organizations:DetachPolicy": [
       "organizations:PolicyType"
     ],
     "organizations:DisableAWSServiceAccess": [
@@ -1986,8 +2001,29 @@
     "organizations:ListEffectivePolicyValidationErrors": [
       "organizations:PolicyType"
     ],
+    "organizations:ListPolicies": [
+      "organizations:PolicyType"
+    ],
+    "organizations:ListPoliciesForTarget": [
+      "organizations:PolicyType"
+    ],
+    "organizations:ListTagsForResource": [
+      "organizations:PolicyType"
+    ],
+    "organizations:ListTargetsForPolicy": [
+      "organizations:PolicyType"
+    ],
     "organizations:RegisterDelegatedAdministrator": [
       "organizations:ServicePrincipal"
+    ],
+    "organizations:TagResource": [
+      "organizations:PolicyType"
+    ],
+    "organizations:UntagResource": [
+      "organizations:PolicyType"
+    ],
+    "organizations:UpdatePolicy": [
+      "organizations:PolicyType"
     ],
     "payment-cryptography:CreateKey": [
       "payment-cryptography:DeriveKeyUsage",
@@ -10423,6 +10459,11 @@
         "ResourceTypes.*"
       ]
     },
+    "organizations:CreatePolicy": {
+      "organizations:PolicyType": [
+        "Type"
+      ]
+    },
     "organizations:DeregisterDelegatedAdministrator": {
       "organizations:ServicePrincipal": [
         "ServicePrincipal"
@@ -10466,6 +10507,16 @@
     "organizations:ListEffectivePolicyValidationErrors": {
       "organizations:PolicyType": [
         "PolicyType"
+      ]
+    },
+    "organizations:ListPolicies": {
+      "organizations:PolicyType": [
+        "Filter"
+      ]
+    },
+    "organizations:ListPoliciesForTarget": {
+      "organizations:PolicyType": [
+        "Filter"
       ]
     },
     "organizations:RegisterDelegatedAdministrator": {
@@ -13920,6 +13971,9 @@
     "oam:UpdateLink": {
       "ResourceTypes.*": "ResourceType"
     },
+    "organizations:CreatePolicy": {
+      "Type": "PolicyType"
+    },
     "organizations:DeregisterDelegatedAdministrator": {
       "ServicePrincipal": "ServicePrincipal"
     },
@@ -13946,6 +14000,12 @@
     },
     "organizations:ListEffectivePolicyValidationErrors": {
       "PolicyType": "EffectivePolicyType"
+    },
+    "organizations:ListPolicies": {
+      "Filter": "PolicyType"
+    },
+    "organizations:ListPoliciesForTarget": {
+      "Filter": "PolicyType"
     },
     "organizations:RegisterDelegatedAdministrator": {
       "ServicePrincipal": "ServicePrincipal"
@@ -16518,6 +16578,9 @@
     "oam:UpdateLink": {
       "ResourceTypes.*": "string"
     },
+    "organizations:CreatePolicy": {
+      "Type": "string"
+    },
     "organizations:DeregisterDelegatedAdministrator": {
       "ServicePrincipal": "string"
     },
@@ -16544,6 +16607,12 @@
     },
     "organizations:ListEffectivePolicyValidationErrors": {
       "PolicyType": "string"
+    },
+    "organizations:ListPolicies": {
+      "Filter": "string"
+    },
+    "organizations:ListPoliciesForTarget": {
+      "Filter": "string"
     },
     "organizations:RegisterDelegatedAdministrator": {
       "ServicePrincipal": "string"
@@ -17805,6 +17874,7 @@
     "memorydb:CreateMultiRegionCluster": "smithy-rpc-v2-cbor",
     "oam:CreateLink": "rest-json",
     "oam:UpdateLink": "rest-json",
+    "organizations:CreatePolicy": "json",
     "organizations:DeregisterDelegatedAdministrator": "json",
     "organizations:DescribeEffectivePolicy": "json",
     "organizations:DisableAWSServiceAccess": "json",
@@ -17814,6 +17884,8 @@
     "organizations:ListAccountsWithInvalidEffectivePolicy": "json",
     "organizations:ListDelegatedAdministrators": "json",
     "organizations:ListEffectivePolicyValidationErrors": "json",
+    "organizations:ListPolicies": "json",
+    "organizations:ListPoliciesForTarget": "json",
     "organizations:RegisterDelegatedAdministrator": "json",
     "payment-cryptography:CreateKey": "json",
     "payment-cryptography:ExportKey": "json",
