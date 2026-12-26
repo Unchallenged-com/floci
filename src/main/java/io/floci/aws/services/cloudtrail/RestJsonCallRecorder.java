@@ -5,11 +5,9 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -199,10 +197,11 @@ public class RestJsonCallRecorder {
             Draft draft = new Draft(call, answer, errorCode, call.requestParameters(), result);
             completion.accept(draft);
             String authorization = request.getHeaderString(HttpHeaders.AUTHORIZATION);
+            RequestOrigin origin = RequestOrigin.of(context);
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(ServicePrincipals.of(service),
                     catalog.eventName(operation), regions.resolveRegionFromAuth(authorization),
                     accounts.extractAccessKeyId(authorization), draft.requestParameters, draft.responseElements,
-                    readOnly, sourceIp(context), userAgent(context), null, errorCode, errorMessage, false, null,
+                    readOnly, origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage, false, null,
                     draft.additionalEventData, null));
         } catch (RuntimeException e) {
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
@@ -223,9 +222,10 @@ public class RestJsonCallRecorder {
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
+        RequestOrigin origin = RequestOrigin.of(context);
         return new CloudTrailService.ManagementEventInput(ServicePrincipals.of(service),
                 catalog.eventName(operation), region, accessKeyId, requestParameters, responseElements,
-                catalog.isReadOnly(operation), sourceIp(context), userAgent(context), null,
+                catalog.isReadOnly(operation), origin.sourceIp(), origin.userAgent(), null,
                 ManagementEventSource.REFUSED, errorMessage);
     }
 
@@ -263,15 +263,5 @@ public class RestJsonCallRecorder {
 
     private static boolean signedFor(String service, String authorization) {
         return authorization != null && authorization.contains("/" + service + "/aws4_request");
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
