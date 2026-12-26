@@ -30,6 +30,7 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -99,6 +100,8 @@ class KmsCloudTrailIntegrationTest {
 
         JsonNode created = only(records, "CreateKey");
         assertThat(created.path("eventSource").asString(), equalTo("kms.amazonaws.com"));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
         assertThat(created.path("requestParameters").path("description").asString(), equalTo("key-" + suffix));
         JsonNode keyMetadata = created.path("responseElements").path("keyMetadata");
@@ -174,6 +177,8 @@ class KmsCloudTrailIntegrationTest {
         // AWS records a refusal as AccessDenied, with the message the refusal answered with.
         JsonNode refused = only(kmsRecords(account, logs), "CreateKey");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
