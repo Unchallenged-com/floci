@@ -2,6 +2,7 @@ package io.floci.aws.services.signin;
 
 import io.floci.aws.core.common.Base64Url;
 import io.floci.aws.core.common.Digests;
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -56,6 +58,9 @@ class SigninCloudTrailIntegrationTest {
     @Inject
     CloudTrailLogWriter writer;
 
+    @Inject
+    RegionResolver regions;
+
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
 
@@ -68,7 +73,7 @@ class SigninCloudTrailIntegrationTest {
     void loginRecordsAuthorizationAndTokenCallsWithoutSecrets() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-signin-logs-" + suffix;
-        startTrail("ct-signin-" + suffix, logs);
+        startTrail("ct-signin-" + suffix, logs, false);
         String verifier = "verifier-" + UUID.randomUUID() + "-" + UUID.randomUUID();
         String state = "state-" + UUID.randomUUID();
 
@@ -117,10 +122,34 @@ class SigninCloudTrailIntegrationTest {
     }
 
     @Test
+    void loginRecordsTheRegionOfTheSignInEndpointCalled() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-signin-region-" + suffix;
+        startTrail("ct-signin-region-" + suffix, logs, true);
+        String verifier = verifierOf(suffix);
+
+        String code = authorize(verifier, "state-" + suffix, "eu-west-1.signin.aws.amazon.com");
+        String refreshToken = given().header("Host", "ap-southeast-2.signin.aws.amazon.com")
+                .contentType("application/json")
+                .body(Map.of("clientId", CLIENT_ID, "grantType", "authorization_code", "code", code,
+                        "redirectUri", REDIRECT_URI, "codeVerifier", verifier))
+                .when().post("/v1/token").then().statusCode(200).extract().path("refreshToken");
+        given().contentType("application/json")
+                .body(Map.of("clientId", CLIENT_ID, "grantType", "refresh_token", "refreshToken", refreshToken))
+                .when().post("/v1/token").then().statusCode(200);
+
+        List<JsonNode> records = signinRecords(logs);
+        assertThat(regionsOf(named(records, "AuthorizeOAuth2Access")), contains("eu-west-1"));
+        assertThat("an endpoint name without a Region is the default Region's",
+                regionsOf(named(records, "CreateOAuth2Token")),
+                containsInAnyOrder("ap-southeast-2", regions.getDefaultRegion()));
+    }
+
+    @Test
     void cancelledConsentIsNotRecordedAsAnAuthorization() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-signin-cancel-" + suffix;
-        startTrail("ct-signin-cancel-" + suffix, logs);
+        startTrail("ct-signin-cancel-" + suffix, logs, false);
 
         String consent = consentLocation(verifierOf(suffix), "state-" + suffix);
         given().redirects().follow(false).contentType("application/x-www-form-urlencoded")
@@ -150,8 +179,13 @@ class SigninCloudTrailIntegrationTest {
     }
 
     private String authorize(String verifier, String state) throws Exception {
-        String consent = consentLocation(verifier, state);
-        String redirect = given().redirects().follow(false).header("User-Agent", BROWSER)
+        return authorize(verifier, state, baseUri.getAuthority());
+    }
+
+    /** Grants the code on the sign-in endpoint {@code host}, as a browser sent there by the CLI does. */
+    private String authorize(String verifier, String state, String host) throws Exception {
+        String consent = consentLocation(verifier, state, host);
+        String redirect = given().redirects().follow(false).header("User-Agent", BROWSER).header("Host", host)
                 .contentType("application/x-www-form-urlencoded")
                 .formParam("request_id", queryParams(URI.create(consent).getRawQuery()).get("request_id"))
                 .formParam("action", "continue")
@@ -160,7 +194,11 @@ class SigninCloudTrailIntegrationTest {
     }
 
     private static String consentLocation(String verifier, String state) throws Exception {
-        return given().redirects().follow(false).header("User-Agent", BROWSER)
+        return consentLocation(verifier, state, baseUri.getAuthority());
+    }
+
+    private static String consentLocation(String verifier, String state, String host) throws Exception {
+        return given().redirects().follow(false).header("User-Agent", BROWSER).header("Host", host)
                 .queryParam("client_id", CLIENT_ID)
                 .queryParam("code_challenge", challenge(verifier))
                 .queryParam("code_challenge_method", "SHA-256")
@@ -171,10 +209,11 @@ class SigninCloudTrailIntegrationTest {
                 .when().get("/v1/authorize").then().statusCode(302).extract().header("Location");
     }
 
-    private void startTrail(String trail, String bucket) {
+    private void startTrail(String trail, String bucket, boolean multiRegion) {
         given().header("Authorization", auth(DEFAULT_KEY, "s3")).when().put("/" + bucket).then().statusCode(200);
         cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(DEFAULT_KEY, "s3"), bucket));
-        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket + "\"}");
+        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket
+                + "\",\"IsMultiRegionTrail\":" + multiRegion + "}");
         cleanup.register(() -> cloudTrail("DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
         cloudTrail("StartLogging", "{\"Name\":\"" + trail + "\"}");
     }
@@ -188,6 +227,10 @@ class SigninCloudTrailIntegrationTest {
         return CloudTrailLogFiles.records(bucket, auth(DEFAULT_KEY, "s3")).stream()
                 .filter(record -> "signin.amazonaws.com".equals(record.path("eventSource").asString()))
                 .toList();
+    }
+
+    private static List<String> regionsOf(List<JsonNode> records) {
+        return records.stream().map(record -> record.path("awsRegion").asString()).toList();
     }
 
     private static List<JsonNode> named(List<JsonNode> records, String eventName) {
