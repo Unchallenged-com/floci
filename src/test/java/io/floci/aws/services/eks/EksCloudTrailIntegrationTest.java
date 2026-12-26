@@ -36,8 +36,10 @@ import static io.floci.aws.testing.IamTestPolicies.EMPTY_POLICY_DOCUMENT;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -113,6 +115,8 @@ class EksCloudTrailIntegrationTest {
 
         JsonNode create = only(records, "CreateCluster");
         assertThat(create.path("eventSource").asString(), equalTo("eks.amazonaws.com"));
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("eventType").asString(), equalTo("AwsApiCall"));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.has("resources"), equalTo(false));
@@ -211,6 +215,8 @@ class EksCloudTrailIntegrationTest {
         List<JsonNode> records = eksRecords(account, logs);
         JsonNode delete = only(records, "DeleteCluster");
         assertThat(delete.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(delete.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(delete.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(delete.has("errorMessage"), equalTo(false));
         assertThat(delete.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(delete.path("requestParameters").path("name").asString(), equalTo(cluster));
