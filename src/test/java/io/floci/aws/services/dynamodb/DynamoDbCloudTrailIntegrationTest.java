@@ -84,6 +84,8 @@ class DynamoDbCloudTrailIntegrationTest {
 
         JsonNode created = only(records, "CreateTable", false);
         assertThat(created.path("eventSource").asString(), equalTo("dynamodb.amazonaws.com"));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("apiVersion").asString(), equalTo("2012-08-10"));
         assertThat(created.path("managementEvent").asBoolean(), equalTo(true));
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
@@ -237,6 +239,8 @@ class DynamoDbCloudTrailIntegrationTest {
         JsonNode refused = only(records, "DeleteTable", true);
         assertThat(refused.has("resources"), equalTo(false));
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
