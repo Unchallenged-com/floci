@@ -27,8 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -120,6 +122,25 @@ class ChannelAuthenticationTest {
                 Map.of("X-Amz-Security-Token", TOKEN), EMPTY);
         assertEquals(Optional.of(KEY),
                 authentication.authorizeClient(request(HttpMethod.GET, presigned, Map.of()), ACCOUNT, REGION, SESSION_ARN));
+    }
+
+    @Test
+    void onlyAClientUpgradeWhoseSignatureVerifiesIsAUseOfItsKey() throws Exception {
+        when(iam.resolveAccountId(KEY)).thenReturn(Optional.of(ACCOUNT));
+        when(iam.findSecretKey(KEY, TOKEN)).thenReturn(Optional.of(SECRET));
+        URI forged = signer(KEY, "not-the-secret-of-this-key", GATEWAY).presignedUri("GET", DATA,
+                Map.of("X-Amz-Security-Token", TOKEN), EMPTY);
+        HttpServerRequest forgedRequest = request(HttpMethod.GET, forged, Map.of());
+        assertThrows(AwsException.class,
+                () -> authentication.authorizeClient(forgedRequest, ACCOUNT, REGION, SESSION_ARN));
+        verify(iam, never()).recordAccessKeyUse(anyString(), anyString(), any());
+
+        URI presigned = signer(KEY, SECRET, GATEWAY).presignedUri("GET", DATA,
+                Map.of("X-Amz-Security-Token", TOKEN), EMPTY);
+
+        authentication.authorizeClient(request(HttpMethod.GET, presigned, Map.of()), ACCOUNT, REGION, SESSION_ARN);
+
+        verify(iam).recordAccessKeyUse(eq(KEY), eq(REGION), argThat(service -> GATEWAY.equals(service.get())));
     }
 
     @Test

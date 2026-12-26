@@ -26,7 +26,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Validates the SigV4-presigned STS request embedded in an EKS IAM bearer token.
+ * Validates the SigV4-presigned STS request embedded in an EKS IAM bearer token. A token whose signature verifies is
+ * a use of its key, recorded for {@code sts}, the service the presigned {@code GetCallerIdentity} it carries is made
+ * to, as AWS's authenticator sends it there, in the Region its credential scope names.
  */
 @ApplicationScoped
 class EksTokenValidator {
@@ -105,8 +107,12 @@ class EksTokenValidator {
             boolean valid = MessageDigest.isEqual(
                     expectedSignature.getBytes(StandardCharsets.UTF_8),
                     parameters.get("X-Amz-Signature").getBytes(StandardCharsets.UTF_8));
-            return valid ? Optional.of(new VerifiedToken(scope.accessKeyId(), scope.region(), key.accountId()))
-                    : Optional.empty();
+            if (!valid) {
+                return Optional.empty();
+            }
+            iamService.recordAccessKeyUseInAccount(key.accountId(), scope.accessKeyId(), scope.region(),
+                    scope::service);
+            return Optional.of(new VerifiedToken(scope.accessKeyId(), scope.region(), key.accountId()));
         } catch (Exception exception) {
             // Only the exception's kind: its message can quote the decoded request, session token included (a
             // URISyntaxException repeats its whole input).

@@ -3603,6 +3603,26 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
         }
     }
 
+    /**
+     * As {@link #recordAccessKeyUse(String, String, Supplier)}, for a key an entry point verified outside the request
+     * that names it, where the calling account may not be the one holding the key: the use is recorded in
+     * {@code accountId}, the account the verifier found the key in, or in the calling account when it is null.
+     */
+    public void recordAccessKeyUseInAccount(String accountId, String accessKeyId, String region,
+                                            Supplier<String> serviceName) {
+        if (accountId == null) {
+            recordAccessKeyUse(accessKeyId, region, serviceName);
+            return;
+        }
+        if (accessKeyId == null) {
+            return;
+        }
+        RequestScopes.callAs(accountId, () -> {
+            recordAccessKeyUse(accessKeyId, region, serviceName);
+            return null;
+        });
+    }
+
     private static boolean startsAUseSpan(AccessKey key, Instant now) {
         AccessKeyLastUsed recorded = key.getLastUsed();
         return CREDENTIAL_STATUS_ACTIVE.equals(key.getStatus())

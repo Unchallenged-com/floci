@@ -38,6 +38,12 @@ import java.util.stream.Collectors;
  *
  * <p>{@link #verifyFromAnyAccount} verifies a token whose signer signed another method and whose key any account may
  * hold, as an Amazon Bedrock short-term API key is.
+ *
+ * <p>A token {@link #validate} accepts is a use of the key it was signed with, recorded under the service and the
+ * Region its credential scope names ({@code rds-db}, {@code elasticache}, {@code memorydb}, {@code dsql}), as
+ * {@code AccessKeyUseFilter} records a request: every caller checks a token a client presented, none one Floci signed
+ * for itself. A token {@link #verifyFromAnyAccount} accepts is not recorded here: the request that carries it is,
+ * by that filter, once the other request filters have accepted it.
  */
 public final class SigV4RequestValidator {
 
@@ -177,8 +183,10 @@ public final class SigV4RequestValidator {
                     region, service, signature);
             if (!valid) {
                 LOG.debugv("{0} signature mismatch for accessKey={1}", logLabel, sanitizeForLog(accessKeyId));
+                return false;
             }
-            return valid;
+            iamService.recordAccessKeyUseInAccount(ownerAccountId, accessKeyId, region, () -> service);
+            return true;
 
         } catch (Exception e) {
             LOG.debugv("{0} validation error: {1}", logLabel, sanitizeForLog(e.getMessage()));

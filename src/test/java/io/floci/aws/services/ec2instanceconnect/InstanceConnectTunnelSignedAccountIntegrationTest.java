@@ -4,6 +4,7 @@ import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.services.ec2.Ec2Service;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.iam.model.AccessKey;
+import io.floci.aws.services.iam.model.AccessKeyLastUsed;
 import io.floci.aws.testing.TestAccounts;
 import io.floci.aws.testing.ValidateSignaturesProfile;
 import io.floci.aws.testutil.AwsRequestSigner;
@@ -15,8 +16,11 @@ import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class InstanceConnectTunnelSignedAccountIntegrationTest {
 
     private static final String REGION = "us-east-1";
+    private static final UnaryOperator<String> LOCALHOST = name -> "host".equals(name) ? "localhost" : null;
 
     @Inject
     InstanceConnectTunnelHandler handler;
@@ -64,11 +69,53 @@ class InstanceConnectTunnelSignedAccountIntegrationTest {
                 () -> handler.resolve("/openTunnel", tampered, name -> "host".equals(name) ? "localhost" : null)).status);
     }
 
-    /** A presigned tunnel URL as the AWS CLI signs it: GET, the query, the host header, an empty body. */
+    @Test
+    void onlyATunnelWhoseSignatureVerifiesIsAUseOfItsKey() throws Exception {
+        String account = TestAccounts.randomId();
+        AccessKey used = RequestScopes.callAs(account, () -> {
+            iam.createUser("eice-used", "/");
+            return iam.createAccessKey("eice-used");
+        });
+        String endpointId = endpoint(account, "10.93");
+
+        String tampered = signedQuery(used, endpointId, "10.93.1.200").replace("remotePort=22", "remotePort=3389");
+        assertEquals(403, assertThrows(InstanceConnectTunnelHandler.Refusal.class,
+                () -> handler.resolve("/openTunnel", tampered, LOCALHOST)).status);
+        assertNull(lastUsed(account, used));
+
+        assertEquals(404, assertThrows(InstanceConnectTunnelHandler.Refusal.class, () -> handler.resolve(
+                "/openTunnel", signedQuery(used, endpointId, "10.93.1.200"), LOCALHOST)).status);
+
+        AccessKeyLastUsed recorded = lastUsed(account, used);
+        assertNotNull(recorded);
+        assertEquals("ec2-instance-connect", recorded.serviceName());
+        assertEquals(REGION, recorded.region());
+    }
+
+    private String endpoint(String account, String network) {
+        return RequestScopes.callAs(account, REGION, () -> {
+            String vpcId = ec2.createVpc(REGION, network + ".0.0/16", false).getVpcId();
+            String subnetId = ec2.createSubnet(REGION, vpcId, network + ".1.0/24", "us-east-1a").getSubnetId();
+            return ec2.createInstanceConnectEndpoint(REGION, subnetId, List.of(), null, null, List.of(), null)
+                    .getInstanceConnectEndpointId();
+        });
+    }
+
+    /** The key's last use as GetAccessKeyLastUsed reads it, in the account that holds the key. */
+    private AccessKeyLastUsed lastUsed(String account, AccessKey key) {
+        return RequestScopes.callAs(account, () -> iam.findAccessKeyInThisAccount(key.getAccessKeyId())
+                .map(AccessKey::getLastUsed).orElse(null));
+    }
+
     private static String signedQuery(AccessKey key, String endpointId) throws Exception {
+        return signedQuery(key, endpointId, "10.92.1.200");
+    }
+
+    /** A presigned tunnel URL as the AWS CLI signs it: GET, the query, the host header, an empty body. */
+    private static String signedQuery(AccessKey key, String endpointId, String privateIp) throws Exception {
         return AwsRequestSigner.signedAs(key.getAccessKeyId(), key.getSecretAccessKey(), "ec2-instance-connect")
                 .presignedUri("GET", URI.create("http://localhost/openTunnel"), Map.of(
                         "instanceConnectEndpointId", endpointId, "remotePort", "22",
-                        "privateIpAddress", "10.92.1.200"), new byte[0]).getRawQuery();
+                        "privateIpAddress", privateIp), new byte[0]).getRawQuery();
     }
 }

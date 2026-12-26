@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.core.common.auth.BedrockApiKeys;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.s3.PreSignedUrlFilter;
 import jakarta.annotation.Priority;
@@ -24,7 +25,9 @@ import org.jboss.logging.Logger;
  * {@link IamEnforcementFilter}, which decides whether the caller may act: a call the caller's policies refuse was
  * still signed with the key. A request no filter authenticates is not recorded
  * ({@link SigV4HeaderSignatureFilter#unauthenticatedByFilters}): one for a resource that verifies its own signature
- * later, and a CloudFront viewer request whose presigned query S3 verifies, and records, once the distribution
+ * later, and records its use once it does (API Gateway's {@code ExecuteApiSigV4Authorizer}, AppSync's
+ * {@code IamAuthValidator}), as every entry point outside JAX-RS that verifies a signature or a presigned token does,
+ * and a CloudFront viewer request whose presigned query S3 verifies, and records, once the distribution
  * forwards it. Nor is a browser's CORS preflight, which no filter verifies: it carries the credential of a presigned
  * URL, but the signature is the request's that follows it. A browser POST upload names its key in its form, which S3 reads, and
  * records, itself ({@code S3Controller}).
@@ -71,14 +74,17 @@ public class AccessKeyUseFilter implements ContainerRequestFilter {
 
     /**
      * The namespace of the IAM action the request is authorized as, which is the service that serves it, as
-     * {@link IamEnforcementFilter} resolves it. A request that maps no action keeps the service it was signed for;
-     * one with no SigV4 scope, the Signature Version 2 that only a service accepting it (S3) reads, the service of
-     * the resource it reached.
+     * {@link IamEnforcementFilter} resolves it, an Amazon Bedrock API key's as signed for {@code bedrock}, whichever
+     * Bedrock endpoint it reaches. A request that maps no action keeps the service it was signed for; one with no
+     * SigV4 scope, the Signature Version 2 that only a service accepting it (S3) reads, the service of the resource
+     * it reached.
      */
     private String serviceNamespace(ContainerRequestContext ctx, Class<?> resource) {
         String auth = IamEnforcementFilter.requestAuthorization(ctx.getHeaderString("Authorization"),
                 ctx.getUriInfo().getQueryParameters());
-        String signedScope = auth == null ? null : SigV4CredentialScope.serviceName(auth).orElse(null);
+        String signedScope = ctx.getProperty(BedrockApiKeys.PROPERTY) instanceof BedrockApiKeys.ApiKey
+                ? BedrockApiKeys.SIGNING_NAME
+                : auth == null ? null : SigV4CredentialScope.serviceName(auth).orElse(null);
         if (signedScope == null) {
             return resource == null ? null : catalog.byResourceClass(resource)
                     .map(ServiceDescriptor::externalKey).orElse(null);

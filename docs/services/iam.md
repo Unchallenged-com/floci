@@ -828,8 +828,18 @@ verify (with `FLOCI_AUTH_VALIDATE_SIGNATURES=true`), or signed with an inactive 
 the credential report documents, "When an access key is used more than once in a 15-minute span,
 only the first use is recorded", and `GetAccessKeyLastUsed` answers the same recorded use. Temporary
 credentials, the `test` credential and an account-root key are not IAM access keys and record
-nothing; nor do the API Gateway execute and AppSync GraphQL endpoints, which verify their signatures
-after the request filters. A presigned request a viewer sends to a CloudFront distribution is
+nothing. An entry point that verifies a signature itself, outside the request filters, records the
+use once the signature verifies, whatever the checks after it decide, with the service its signature
+is scoped to and the Region of its credential scope: API Gateway's REST, HTTP and WebSocket APIs
+called with `AWS_IAM` (`execute-api`), AppSync's GraphQL endpoint (`appsync`), Lambda Web
+endpoints (`lambda`, in the Region that serves the endpoint, which a SigV4a region set only
+covers), OpenSearch domains (`es`), the RDS, ElastiCache, MemoryDB and Aurora DSQL IAM
+authentication tokens (`rds-db`, `elasticache`, `memorydb`, `dsql`), EKS tokens (`sts`,
+the service of the `GetCallerIdentity` they presign), the Session Manager message gateway
+(`ssmmessages`) and EC2 Instance Connect Endpoint tunnels (`ec2-instance-connect`, also recorded
+when signatures go unchecked, as the request filters record a request). An Amazon Bedrock API key
+is recorded as `bedrock`, the service a short-term key is signed for, whichever Bedrock endpoint it
+calls. A presigned request a viewer sends to a CloudFront distribution is
 recorded when the distribution forwards it to S3, which verifies it, not when the viewer sends it.
 A browser's CORS preflight is no use either: it carries the `X-Amz-Credential` of the presigned
 URL it asks about, but is signed with nothing, and is answered

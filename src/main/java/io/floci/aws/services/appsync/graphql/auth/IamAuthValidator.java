@@ -110,7 +110,8 @@ public class IamAuthValidator {
      * Returns the access key that signed the request. The checks run in AppSync's order with its
      * wording. AppSync names the scope region it refuses, but Floci takes the request's region from
      * that scope, so it is not checked. There is no default secret and no path that authenticates
-     * an unregistered key.
+     * an unregistered key. A request that passes them is a use of its key, which the request filters
+     * leave to this check, recorded whatever the caller's policies then decide.
      */
     private String verifySignature(String authorization, String apiId, AuthRequestInfo info) {
         Map<String, String> headers = info.requestHeaders();
@@ -191,6 +192,7 @@ public class IamAuthValidator {
                     + canonicalRequest + "'\n\nThe String-to-Sign should have been\n'" + stringToSign + "'\n");
         }
         checkSessionToken(accessKeyId, headers);
+        iamService.recordAccessKeyUse(accessKeyId, scope[2], () -> SIGNING_SERVICE);
         return accessKeyId;
     }
 

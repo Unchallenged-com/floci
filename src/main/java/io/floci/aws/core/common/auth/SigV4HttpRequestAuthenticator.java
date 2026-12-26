@@ -84,7 +84,10 @@ public final class SigV4HttpRequestAuthenticator {
 
     /**
      * The access key that signed the request for {@code service} in {@code region}, or null when no signature holds.
-     * A failure inside Floci computing the signature is thrown rather than taken for a refusal.
+     * A failure inside Floci computing the signature is thrown rather than taken for a refusal. A signature that holds
+     * is a use of its key, recorded for {@code service} in {@code region}, the region that serves the request, which a
+     * SigV4a signature's region set only covers: every front that calls this checks a request a client sent, which no
+     * request filter records.
      */
     public String authenticate(Request request, String service, String region) {
         Signed found = signed(request);
@@ -105,7 +108,7 @@ public final class SigV4HttpRequestAuthenticator {
         if (found.asymmetric() && IamService.isTemporaryAccessKey(scope.accessKeyId())) {
             return null;
         }
-        String secretKey = secretKey(scope.accessKeyId(), found.sessionToken());
+        OwnedSecretKey secretKey = secretKey(scope.accessKeyId(), found.sessionToken());
         if (secretKey == null) {
             LOG.debugv("A signed request for {0} names an unknown access key {1}", service,
                     SigV4RequestValidator.sanitizeForLog(scope.accessKeyId()));
@@ -124,11 +127,15 @@ public final class SigV4HttpRequestAuthenticator {
         try {
             matches = SigV4Canonicalization.signatureMatches(request.method(), request.signedPath(), canonicalQuery,
                     canonicalHeaders, signed.signedHeaders(), request.payloadHash(), signed.amzDate(), scope,
-                    secretKey, signed.signature());
+                    secretKey.secretAccessKey(), signed.signature());
         } catch (Exception e) {
             throw new IllegalStateException("Could not compute a SigV4 signature", e);
         }
-        return matches ? scope.accessKeyId() : null;
+        if (!matches) {
+            return null;
+        }
+        iamService.recordAccessKeyUseInAccount(secretKey.accountId(), scope.accessKeyId(), region, () -> service);
+        return scope.accessKeyId();
     }
 
     /**
@@ -178,19 +185,17 @@ public final class SigV4HttpRequestAuthenticator {
     }
 
     /**
-     * The secret of a key Floci issued, when the session token fits it. The local {@code test} key
-     * signs with {@code test}.
+     * The secret of a key Floci issued, when the session token fits it, with the account holding it. The local
+     * {@code test} key signs with {@code test}.
      */
-    private String secretKey(String accessKeyId, String sessionToken) {
+    private OwnedSecretKey secretKey(String accessKeyId, String sessionToken) {
         if (LEGACY_ACCESS_KEY_ID.equals(accessKeyId)) {
-            return LEGACY_SECRET_KEY;
+            return new OwnedSecretKey(LEGACY_SECRET_KEY, null);
         }
         if (SessionTokenCheck.of(iamService, accessKeyId, sessionToken) != SessionTokenCheck.VALID) {
             return null;
         }
-        return iamService.findSecretKeyInAnyAccount(accessKeyId, sessionToken)
-                .map(OwnedSecretKey::secretAccessKey)
-                .orElse(null);
+        return iamService.findSecretKeyInAnyAccount(accessKeyId, sessionToken).orElse(null);
     }
 
     private static boolean isBlank(String value) {

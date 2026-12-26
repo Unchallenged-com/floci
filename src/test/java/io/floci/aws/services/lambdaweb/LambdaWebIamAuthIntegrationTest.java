@@ -3,6 +3,7 @@ package io.floci.aws.services.lambdaweb;
 import com.github.dockerjava.api.DockerClient;
 import io.floci.aws.services.iam.IamService;
 import io.floci.aws.services.s3.S3Service;
+import io.floci.aws.testing.AwsTestClients;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.IamEnforcementProfile;
@@ -18,12 +19,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.iam.IamClient;
+import software.amazon.awssdk.services.iam.model.AccessKeyLastUsed;
 
 import java.net.URI;
 import java.util.Map;
 
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** Under IAM enforcement an IamAuth endpoint evaluates lambda:InvokeWebFunctionEndpoint for the signer. */
 @QuarkusTest
@@ -98,6 +105,36 @@ class LambdaWebIamAuthIntegrationTest {
     }
 
     @Test
+    void aSignatureThatVerifiesIsAUseOfItsKeyThoughThePoliciesRefuseTheCall() {
+        UserCredentials refused = user(userName(), null);
+        invoke(new UserCredentials(refused.accessKeyId(), "not-the-secret-of-this-key")).statusCode(403);
+        assertNull(lastUsed(refused.accessKeyId()).lastUsedDate());
+
+        invoke(refused).statusCode(403);
+
+        AccessKeyLastUsed used = lastUsed(refused.accessKeyId());
+        assertNotNull(used.lastUsedDate());
+        assertEquals("lambda", used.serviceName());
+        assertEquals("us-east-1", used.region());
+    }
+
+    @Test
+    void aSigV4aSignatureIsAUseInTheRegionThatServesTheEndpoint() {
+        UserCredentials user = user(userName(), null);
+        LambdaWebRequestSigner.Signed signed = new LambdaWebRequestSigner()
+                .credentials(user.accessKeyId(), user.secretAccessKey(), null)
+                .sigV4a("us-*")
+                .sign("GET", domain, "/");
+
+        given().header("Host", domain).headers(signed.headers()).when().get("/").then().statusCode(403);
+
+        AccessKeyLastUsed used = lastUsed(user.accessKeyId());
+        assertNotNull(used.lastUsedDate());
+        assertEquals("lambda", used.serviceName());
+        assertEquals("us-east-1", used.region());
+    }
+
+    @Test
     @Timeout(180)
     void anIdentityPolicyOrTheFunctionPolicyAllowsTheSigner() {
         Assumptions.assumeTrue(isDockerAvailable(), "Docker must be available for the Lambda Web data plane");
@@ -141,6 +178,12 @@ class LambdaWebIamAuthIntegrationTest {
                 .credentials(credentials.accessKeyId(), credentials.secretAccessKey(), null)
                 .sign("GET", domain, "/");
         return given().header("Host", domain).headers(signed.headers()).when().get("/").then();
+    }
+
+    private static AccessKeyLastUsed lastUsed(String accessKeyId) {
+        try (IamClient iam = AwsTestClients.create(IamClient.builder(), "000000000000", Region.US_EAST_1)) {
+            return iam.getAccessKeyLastUsed(request -> request.accessKeyId(accessKeyId)).accessKeyLastUsed();
+        }
     }
 
     private boolean isDockerAvailable() {

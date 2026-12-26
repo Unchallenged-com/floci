@@ -2,6 +2,8 @@ package io.floci.aws.services.eks;
 
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.services.iam.IamService;
+import io.floci.aws.services.iam.model.AccessKey;
+import io.floci.aws.services.iam.model.AccessKeyLastUsed;
 import io.floci.aws.testutil.IamServiceTestHelper;
 import io.floci.aws.testutil.SigV4TokenTestHelper;
 import jakarta.ws.rs.core.Response;
@@ -14,6 +16,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -135,6 +139,27 @@ class EksTokenWebhookControllerTest {
         Map<?, ?> body = (Map<?, ?>) response.getEntity();
         assertEquals("authentication.k8s.io/v1beta1", body.get("apiVersion"));
         assertEquals(Boolean.TRUE, status(response).get("authenticated"));
+    }
+
+    @Test
+    void onlyATokenWhoseSignatureVerifiesIsAUseOfItsKeyBySts() throws Exception {
+        String forged = SigV4TokenTestHelper.createEksToken(
+                CLUSTER_NAME, ACCESS_KEY_ID, "not-the-secret-of-this-key", Instant.now(), 60);
+        assertFalse((Boolean) status(controller.review(CLUSTER_NAME, null, null, null, tokenReview(forged)))
+                .get("authenticated"));
+        assertNull(lastUsed());
+
+        assertTrue((Boolean) status(controller.review(CLUSTER_NAME, null, null, null, tokenReview(validToken())))
+                .get("authenticated"));
+
+        AccessKeyLastUsed used = lastUsed();
+        assertNotNull(used);
+        assertEquals("sts", used.serviceName());
+        assertEquals("us-east-1", used.region());
+    }
+
+    private AccessKeyLastUsed lastUsed() {
+        return iamService.findAccessKeyInThisAccount(ACCESS_KEY_ID).map(AccessKey::getLastUsed).orElse(null);
     }
 
     @Test

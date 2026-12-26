@@ -46,6 +46,10 @@ import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_SECRET_
  * <p>A temporary credential must also present the session token it was issued with, and a long-term
  * one must present none. {@link #checkSessionToken} checks this.
  *
+ * <p>A signature that verifies is a use of its key, recorded for {@code execute-api} in its credential scope's
+ * Region, whatever the authorization that follows decides; the request filters, which record every other request,
+ * leave this one to it.
+ *
  * <h2>Deliberate deviations from real AWS</h2>
  * <ul>
  *   <li><strong>No authorization, only authentication.</strong> A valid signature from any known
@@ -250,7 +254,10 @@ public class ExecuteApiSigV4Authorizer {
         if (SigV4Canonicalization.signatureMatches(httpMethod, request.rawPath(), canonicalQueryString,
                 canonicalHeaders,
                 signed.signedHeaders(), payloadHash, signed.amzDate(), scope, secretKey, signed.signature())) {
-            return new Result(null, null, resolveIdentity(scope.accessKeyId()), signed.credential());
+            CallerIdentity identity = resolveIdentity(scope.accessKeyId());
+            iamService.recordAccessKeyUseInAccount(identity.accountId(), scope.accessKeyId(), scope.region(),
+                    () -> SIGNING_SERVICE);
+            return new Result(null, null, identity, signed.credential());
         }
 
         LOG.debugv("execute-api SigV4 signature mismatch for accessKey={0}",

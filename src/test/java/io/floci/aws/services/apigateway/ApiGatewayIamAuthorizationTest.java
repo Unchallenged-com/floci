@@ -1,5 +1,6 @@
 package io.floci.aws.services.apigateway;
 
+import io.floci.aws.testing.AwsTestClients;
 import io.floci.aws.testing.EnforcementFixtures;
 import io.floci.aws.testing.EnforcementFixtures.UserCredentials;
 import io.floci.aws.testing.PartitionCleanup;
@@ -14,6 +15,9 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.iam.IamClient;
+import software.amazon.awssdk.services.iam.model.AccessKeyLastUsed;
 
 import java.net.URI;
 import java.time.Instant;
@@ -26,6 +30,9 @@ import static io.floci.aws.services.apigateway.ApiGatewayMockMethodFixtures.crea
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The REST (v1) half: a method with {@code authorizationType: AWS_IAM} was recorded and
@@ -173,6 +180,28 @@ class ApiGatewayIamAuthorizationTest {
     }
 
     @Test
+    @Order(16)
+    void onlyARequestWhoseSignatureVerifiesIsAUseOfItsKeyForExecuteApi() throws Exception {
+        UserCredentials user = EnforcementFixtures.createUser(cleanup, baseUri.getPort(),
+                EnforcementFixtures.auth(ACCESS_KEY, "iam"), "rest-iam-used-key-user");
+        given().headers(ExecuteApiRequestSigner.signedHeaders("GET", userRequestPath("iam"), Map.of(), host(), null,
+                        user.accessKeyId(), "not-the-secret-of-this-key", REGION, Instant.now()))
+                .when().get(userRequestPath("iam"))
+                .then().statusCode(403);
+        assertNull(lastUsed(user.accessKeyId()).lastUsedDate());
+
+        given().headers(ExecuteApiRequestSigner.signedHeaders("GET", userRequestPath("iam"), Map.of(), host(), null,
+                        user.accessKeyId(), user.secretAccessKey(), REGION, Instant.now()))
+                .when().get(userRequestPath("iam"))
+                .then().statusCode(200);
+
+        AccessKeyLastUsed used = lastUsed(user.accessKeyId());
+        assertNotNull(used.lastUsedDate());
+        assertEquals("execute-api", used.serviceName());
+        assertEquals(REGION, used.region());
+    }
+
+    @Test
     @Order(17)
     void methodWithoutIamAuthorizationStillAcceptsUnsignedRequests() {
         given().when().get(userRequestPath("open"))
@@ -234,6 +263,12 @@ class ApiGatewayIamAuthorizationTest {
 
     private static String userRequestPath(String pathPart) {
         return "/restapis/" + apiId + "/" + STAGE + "/_user_request_/" + pathPart;
+    }
+
+    private static AccessKeyLastUsed lastUsed(String accessKeyId) {
+        try (IamClient iam = AwsTestClients.create(IamClient.builder(), ACCESS_KEY, SECRET_KEY, Region.US_EAST_1)) {
+            return iam.getAccessKeyLastUsed(request -> request.accessKeyId(accessKeyId)).accessKeyLastUsed();
+        }
     }
 
     private static String host() {

@@ -227,6 +227,9 @@ public class InstanceConnectTunnelHandler {
             if (config.auth().validateSignatures()) {
                 verifySignature(signed, scope, rawPath, rawQuery, header, query.apply("X-Amz-Security-Token"));
             }
+            // A use of the key, as AccessKeyUseFilter records a request: once its signature verifies, or when
+            // signatures go unchecked, whatever the checks that follow decide.
+            iamService.recordAccessKeyUse(akid, scope.region(), () -> SIGNING_SERVICE);
             return resolveTarget(scope, account, signed.credential(), query);
         });
     }

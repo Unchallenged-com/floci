@@ -174,20 +174,28 @@ public class ChannelAuthentication {
         }
     }
 
-    private static void verify(HttpServerRequest request, byte[] body, Claim claim, String secret) {
+    /**
+     * Verifies the claim's signature, in the account the caller runs as, which holds its key. A signature that
+     * verifies is a use of its key, recorded for the gateway's service whatever the authorization that follows
+     * decides: the request filters never see these requests.
+     */
+    private void verify(HttpServerRequest request, byte[] body, Claim claim, String secret) {
         SigV4SignedRequest signed = claim.signature();
+        boolean verified = false;
         try {
             String headers = SigV4Canonicalization.canonicalHeaders(signed.signedHeaders(),
                     name -> "host".equals(name) ? SigV4RequestValidator.normalizeHeaderValue(claim.host())
                             : request.headers().getAll(name).stream().map(SigV4RequestValidator::normalizeHeaderValue)
                             .collect(Collectors.joining(",")));
             String query = SigV4Canonicalization.canonicalQueryString(request.query(), signed.presigned());
-            if (matches(request, claim, secret, headers, query, Digests.sha256Hex(body))
-                    || (signed.presigned() && matches(request, claim, secret, headers, query, "UNSIGNED-PAYLOAD"))) {
-                return;
-            }
+            verified = matches(request, claim, secret, headers, query, Digests.sha256Hex(body))
+                    || (signed.presigned() && matches(request, claim, secret, headers, query, "UNSIGNED-PAYLOAD"));
         } catch (Exception e) {
             LOG.debugv(e, "Message gateway signature could not be verified");
+        }
+        if (verified) {
+            iamService.recordAccessKeyUse(claim.scope().accessKeyId(), claim.scope().region(), () -> SIGNING_SERVICE);
+            return;
         }
         throw denied();
     }
