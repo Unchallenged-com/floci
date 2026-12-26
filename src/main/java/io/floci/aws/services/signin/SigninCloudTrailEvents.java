@@ -2,9 +2,9 @@ package io.floci.aws.services.signin;
 
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.signin.model.AuthorizationRequest;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -86,9 +86,9 @@ public class SigninCloudTrailEvents {
         RoutingContext context = currentRequest.getCurrent();
         HttpServerRequest http = context == null ? null : context.request();
         String region = http == null ? null : AwsEndpoints.regionOfHost(http.getHeader("Host"), "signin");
+        RequestOrigin origin = RequestOrigin.of(http);
         cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, region,
-                null, parameters, null, true, http == null ? null : RequestSourceAddress.of(http),
-                http == null ? null : http.getHeader("User-Agent"), null, null, null, false, identity, additional,
-                null));
+                null, parameters, null, true, origin.sourceIp(), origin.userAgent(), null, null, null, false,
+                identity, additional, null));
     }
 }
