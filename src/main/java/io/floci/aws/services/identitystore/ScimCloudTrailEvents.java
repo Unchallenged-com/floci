@@ -1,5 +1,6 @@
 package io.floci.aws.services.identitystore;
 
+import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestSourceAddress;
@@ -49,6 +50,12 @@ import java.util.Set;
  *   them.</li>
  *   <li>{@code responseElements} is the answered user or group in the same form, null for a read-only call, for
  *   a call that answers nothing and for a failed one, which is recorded under its error's type and message.</li>
+ *   <li>The calls carry a bearer token rather than a signature, so their Region is the one of the SCIM endpoint
+ *   ({@code scim.<region>.amazonaws.com}) the client called, CloudTrail's {@code awsRegion} being "the AWS Region
+ *   that the request was made to"
+ *   (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html),
+ *   as the page's records of {@code scim.us-east-1.amazonaws.com} carry {@code "awsRegion": "us-east-1"}. A name
+ *   that carries no Region, such as Floci's own address, gives the default Region.</li>
  * </ul>
  *
  * The page's examples carry the caller's {@code accessKeyId} redacted, so its value is not documented and the
@@ -115,8 +122,9 @@ public class ScimCloudTrailEvents {
             identity.put("type", error == null ? "WebIdentityUser" : "Unknown");
             identity.put("accountId", regions.getAccountId());
             HttpServerRequest request = request(currentRequest.getCurrent());
+            String region = request == null ? null : AwsEndpoints.regionOfHost(request.getHeader("Host"), "scim");
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName,
-                    null, null, requestParameters, responseElements, readOnly,
+                    region, null, requestParameters, responseElements, readOnly,
                     request == null ? null : RequestSourceAddress.of(request),
                     request == null ? null : request.getHeader("User-Agent"), null,
                     error == null ? null : error.getErrorCode(), error == null ? null : error.getMessage(),

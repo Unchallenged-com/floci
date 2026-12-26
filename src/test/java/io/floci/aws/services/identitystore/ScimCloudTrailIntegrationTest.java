@@ -1,5 +1,6 @@
 package io.floci.aws.services.identitystore;
 
+import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.cloudtrail.CloudTrailLogWriter;
 import io.floci.aws.testing.CloudTrailLogFiles;
 import io.floci.aws.testing.CloudTrailRequests;
@@ -51,6 +52,9 @@ class ScimCloudTrailIntegrationTest {
 
     @Inject
     CloudTrailLogWriter writer;
+
+    @Inject
+    RegionResolver regions;
 
     @RegisterExtension
     final PartitionCleanup cleanup = new PartitionCleanup();
@@ -233,6 +237,24 @@ class ScimCloudTrailIntegrationTest {
     }
 
     @Test
+    void scimCallsAreRecordedInTheRegionOfTheScimEndpointCalled() throws IOException {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String logs = "ct-scim-region-" + suffix;
+        startTrail("ct-scim-region-" + suffix, logs, true);
+        String tenant = tenant();
+
+        scim().header("Host", "scim.eu-west-1.amazonaws.com")
+                .get("/" + tenant + "/scim/v2/ServiceProviderConfig").then().statusCode(200);
+        scim().get("/" + tenant + "/scim/v2/ResourceTypes").then().statusCode(200);
+
+        List<JsonNode> records = scimRecords(logs);
+        assertThat(only(records, "ServiceProviderConfig").path("awsRegion").asString(), equalTo("eu-west-1"));
+        assertThat("an endpoint name without a Region is the default Region's",
+                only(records, "ListResourceTypes").path("awsRegion").asString(),
+                equalTo(regions.getDefaultRegion()));
+    }
+
+    @Test
     void aCallTheBearerTokenDoesNotAuthorizeIsNotRecorded() throws IOException {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String logs = "ct-scim-logs-" + suffix;
@@ -262,10 +284,15 @@ class ScimCloudTrailIntegrationTest {
     }
 
     private void startTrail(String trail, String bucket) {
+        startTrail(trail, bucket, false);
+    }
+
+    private void startTrail(String trail, String bucket, boolean multiRegion) {
         given().port(baseUri.getPort()).header("Authorization", auth(ROOT, "s3"))
                 .when().put("/" + bucket).then().statusCode(200);
         cleanup.register(() -> EnforcementFixtures.removeBucket(baseUri.getPort(), auth(ROOT, "s3"), bucket));
-        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket + "\"}");
+        cloudTrail("CreateTrail", "{\"Name\":\"" + trail + "\",\"S3BucketName\":\"" + bucket
+                + "\",\"IsMultiRegionTrail\":" + multiRegion + "}");
         cleanup.register(() -> cloudTrail("DeleteTrail", "{\"Name\":\"" + trail + "\"}"));
         cloudTrail("StartLogging", "{\"Name\":\"" + trail + "\"}");
     }

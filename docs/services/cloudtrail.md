@@ -589,6 +589,9 @@ management events under `identitystore-scim.amazonaws.com`, as the guide's examp
   written `Oct 10, 2024, 1:23:45 PM`; null for a read-only call (`Get`, `List`, `ServiceProviderConfig`), for a
   call that answers nothing (`PatchGroup`, `Delete`) and for a failed one, which is recorded under its error's type
   (`ConflictException`, `ValidationException`) and message.
+- The calls are recorded in the Region of the SCIM endpoint the client called, as the guide's records of
+  `scim.us-east-1.amazonaws.com` carry `"awsRegion": "us-east-1"`: `scim.eu-west-1.amazonaws.com` gives `eu-west-1`.
+  A client that reaches Floci at an address carrying no Region has its calls recorded in the default Region.
 
 ## EventBridge delivery
 
