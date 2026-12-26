@@ -93,6 +93,7 @@ class SecretsManagerCloudTrailIntegrationTest {
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
         assertThat(created.path("awsRegion").asString(), equalTo(REGION));
         assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("requestParameters").path("name").asString(), equalTo(name));
         assertThat(created.path("requestParameters").path("tags").get(0).path("value").asString(), equalTo(suffix));
         assertThat(created.path("requestParameters").has("secretString"), equalTo(false));
@@ -204,6 +205,8 @@ class SecretsManagerCloudTrailIntegrationTest {
         List<JsonNode> records = secretRecords(logs, suffix, user);
         JsonNode refused = only(records, "GetSecretValue");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("errorMessage").asString(), containsString("secretsmanager:GetSecretValue"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
