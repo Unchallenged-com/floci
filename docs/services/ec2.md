@@ -794,7 +794,7 @@ and `sk-ecdsa-sha2-nistp256@openssh.com`.
 |--------|-------------|
 | CreateKeyPair | Creates an RSA or ED25519 key pair and returns its private key as PEM or as a PuTTY `.ppk` file, with `key-pair` tags from `TagSpecification` returned in `tagSet`. |
 | DescribeKeyPairs | Lists or returns stored key pairs. `DryRun=true` is answered with `DryRunOperation` before any ID or filter is checked, as AWS answers it. |
-| DeleteKeyPair | Deletes a key pair from the local EC2 store. `DryRun=true` is answered with `DryRunOperation` and deletes nothing. An unknown `KeyName`, or the `KeyPairId` of a key pair already deleted, is answered with success; a `KeyPairId` no key pair has had is refused with `InvalidParameterValue`, as is one that is not a key pair ID. |
+| DeleteKeyPair | Deletes a key pair from the local EC2 store. `DryRun=true` is answered with `DryRunOperation` and deletes nothing, even when the request names no key pair. An unknown `KeyName`, or the `KeyPairId` of a key pair already deleted, is answered with success; a `KeyPairId` no key pair has had is refused with `InvalidParameterValue`, as is one that is not a key pair ID. |
 | ImportKeyPair | Imports a public key as a local key pair, with `key-pair` tags from `TagSpecification` returned in `tagSet`. `DryRun=true` is answered with `DryRunOperation` and changes nothing once the tags are valid; as on AWS, base64 material that isn't a key is answered `DryRunOperation`. A request without `PublicKeyMaterial`, or with material that isn't base64, is still refused. |
 
 `CreateKeyPair` creates a 2048-bit RSA key unless `KeyType=ed25519` asks for an ED25519 key, and

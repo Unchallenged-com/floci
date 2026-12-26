@@ -4415,10 +4415,11 @@ public class Ec2QueryHandler {
         String keyPairId = p.getFirst("KeyPairId");
         boolean noName = keyName == null || keyName.isBlank();
         boolean noId = keyPairId == null || keyPairId.isBlank();
+        // EC2 answers a dry run before it asks for a key pair to delete.
+        checkDryRun(p);
         if (noName && noId) {
             throw new AwsException("MissingParameter", "KeyName or KeyPairId must be provided", 400);
         }
-        checkDryRun(p);
         KeyPair deleted = service.deleteKeyPair(region, keyName, keyPairId);
         XmlBuilder xml = new XmlBuilder()
                 .start("DeleteKeyPairResponse", AwsNamespaces.EC2)

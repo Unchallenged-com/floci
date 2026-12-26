@@ -69,6 +69,9 @@ class Ec2ControlPlaneDryRunIntegrationTest {
             "DescribeNetworkAcls|",
             "DescribeNetworkInterfaces|",
             "DeleteKeyPair|KeyName=no-such-key",
+            // Measured on AWS: answered with no key pair named, where the real call is refused with MissingParameter.
+            "DeleteKeyPair|",
+            "DeleteKeyPair|KeyName=",
             "DisassociateAddress|AssociationId=eipassoc-0123456789abcdef0",
             "DeleteFlowLogs|FlowLogId.1=fl-0123456789abcdef0",
             "AcceptTransitGatewayPeeringAttachment|TransitGatewayAttachmentId=" + ATTACHMENT,
@@ -187,7 +190,6 @@ class Ec2ControlPlaneDryRunIntegrationTest {
             "DeleteLaunchTemplate|LaunchTemplateName=no-such-template|InvalidLaunchTemplateName.NotFoundException",
             "ModifyCapacityReservation|CapacityReservationId=cr-0123456789abcdef0&InstanceCount=2"
                     + "|InvalidCapacityReservationId.NotFound",
-            "DeleteKeyPair||MissingParameter",
             "ExportTransitGatewayRoutes|TransitGatewayRouteTableId=" + ROUTE_TABLE + "&S3Bucket=b"
                     + "|InvalidRouteTableID.NotFound",
             // Measured on AWS: CreateLaunchTemplateVersion looks its template up first.
