@@ -33,6 +33,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -104,6 +105,8 @@ class CloudFormationCloudTrailIntegrationTest {
         assertThat(creates, hasSize(2));
         JsonNode create = creates.stream().filter(record -> !record.has("errorCode")).findFirst().orElseThrow();
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("eventType").asString(), equalTo("AwsApiCall"));
         assertThat(create.path("awsRegion").asString(), equalTo(REGION.id()));
         JsonNode created = create.path("requestParameters");
@@ -117,6 +120,8 @@ class CloudFormationCloudTrailIntegrationTest {
 
         JsonNode duplicate = creates.stream().filter(record -> record.has("errorCode")).findFirst().orElseThrow();
         assertThat(duplicate.path("errorCode").asString(), equalTo("AlreadyExistsException"));
+        assertThat(duplicate.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(duplicate.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(duplicate.path("errorMessage").asString().isEmpty(), equalTo(false));
         assertThat(duplicate.path("requestParameters").path("stackName").asString(), equalTo(stack));
         assertThat(duplicate.path("responseElements").isNull(), equalTo(true));
