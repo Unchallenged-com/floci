@@ -99,6 +99,47 @@ class BedrockCloudTrailIntegrationTest {
     }
 
     @Test
+    void aFinishedConverseStreamAddsItsStreamCompletionEvent() throws IOException {
+        String account = account();
+        String logs = startTrail(account);
+        String prompt = "{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"" + SECRET + "\"}]}]}";
+
+        runtime(account, "converse-stream", prompt).then().statusCode(200);
+        runtime(account, "converse-stream", "{}").then().statusCode(400);
+
+        List<JsonNode> records = bedrockRecords(account, logs);
+        assertThat(records.toString(), not(containsString(SECRET)));
+        List<JsonNode> completions = records.stream()
+                .filter(record -> "AwsServiceEvent".equals(record.path("eventType").asString())).toList();
+        assertThat(completions, hasSize(1));
+        JsonNode completion = completions.getFirst();
+        JsonNode call = only(records, "ConverseStream");
+        assertThat(completion.path("eventName").asString(), equalTo("ConverseStream"));
+        assertThat(completion.path("eventSource").asString(), equalTo("bedrock.amazonaws.com"));
+        assertThat(completion.path("awsRegion").asString(), equalTo(REGION.id()));
+        assertThat(completion.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(completion.path("eventCategory").asString(), equalTo("Management"));
+        assertThat(completion.path("userIdentity"), equalTo(call.path("userIdentity")));
+        assertThat(completion.path("sourceIPAddress"), equalTo(call.path("sourceIPAddress")));
+        assertThat(completion.path("userAgent"), equalTo(call.path("userAgent")));
+        assertThat(completion.path("requestID").asString(), not(equalTo(call.path("requestID").asString())));
+        assertThat(completion.path("requestParameters").isNull(), equalTo(true));
+        JsonNode details = completion.path("serviceEventDetails");
+        assertThat(details.path("parentRequestId").asString(), equalTo(call.path("requestID").asString()));
+        JsonNode entries = details.path("AdditionalEventData").path("additionalEntries");
+        assertThat(entries.path("inferenceRegion").asString(), equalTo(REGION.id()));
+        // The stub backend's metadata event reports 10 input and 12 output tokens.
+        assertThat(entries.path("inputTokens").asInt(), equalTo(10));
+        assertThat(entries.path("outputTokens").asInt(), equalTo(12));
+        assertThat(completion.path("resources").size(), equalTo(1));
+        assertThat(completion.path("resources").path(0).path("type").asString(), equalTo("AWS::Bedrock::Model"));
+        assertThat(completion.path("resources").path(0).path("ARN").asString(),
+                equalTo("arn:aws:bedrock:us-east-1::foundation-model/" + MODEL));
+        assertThat(call.path("eventType").asString(), equalTo("AwsApiCall"));
+        assertThat(call.has("serviceEventDetails"), equalTo(false));
+    }
+
+    @Test
     void controlPlaneCallsAreRecordedWithTheirMembers() throws IOException {
         String account = account();
         String logs = startTrail(account);
@@ -271,12 +312,15 @@ class BedrockCloudTrailIntegrationTest {
                 .toList();
     }
 
+    /** The one record of a call named {@code eventName}, the successful one when it failed too. */
     private static JsonNode only(List<JsonNode> records, String eventName) {
-        List<JsonNode> found = records.stream()
-                .filter(record -> eventName.equals(record.path("eventName").asString()) && !record.has("errorCode"))
+        List<JsonNode> calls = records.stream()
+                .filter(record -> eventName.equals(record.path("eventName").asString())
+                        && "AwsApiCall".equals(record.path("eventType").asString()))
                 .toList();
+        List<JsonNode> found = calls.stream().filter(record -> !record.has("errorCode")).toList();
         if (found.isEmpty()) {
-            found = records.stream().filter(record -> eventName.equals(record.path("eventName").asString())).toList();
+            found = calls;
         }
         assertThat(eventName + " in " + records, found, hasSize(1));
         return found.getFirst();

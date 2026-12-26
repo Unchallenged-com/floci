@@ -535,6 +535,24 @@ public class BedrockService implements ResourceProvider {
     }
 
     /**
+     * The foundation model an invocation naming {@code modelId} runs, as the {@code AWS::Bedrock::Model} resource of
+     * its stream-completion record: an inference profile Floci holds stands for the model it routes to, named in the
+     * Region of the call, as the guide's example names {@code foundation-model/anthropic.claude-opus-4-7} in its
+     * {@code awsRegion} for a call served in another Region; any other ARN as given; a model ID as the Region's
+     * foundation model.
+     */
+    public String invokedModelArn(String modelId, String region) {
+        Optional<InferenceProfileView> profile = heldProfile(modelId, region);
+        if (profile.isPresent() && profile.get().models() != null && !profile.get().models().isEmpty()) {
+            AwsArnUtils.Arn model = arnOf(profile.get().models().getFirst());
+            if (model != null && model.resource().startsWith(FOUNDATION_MODEL_PREFIX)) {
+                return foundationModelArn(model.resource().substring(FOUNDATION_MODEL_PREFIX.length()), region);
+            }
+        }
+        return arnOf(modelId) != null ? modelId : foundationModelArn(modelId, region);
+    }
+
+    /**
      * The inference profile an identifier names, by its id or its ARN: the one Floci holds of it, a system-defined or
      * an application one, as it is; an ARN naming none Floci holds as given, of another account or Region, which the
      * lookup then refuses; empty for an id naming none.

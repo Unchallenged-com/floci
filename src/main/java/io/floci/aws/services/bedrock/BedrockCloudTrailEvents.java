@@ -2,9 +2,11 @@ package io.floci.aws.services.bedrock;
 
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsErrorResponse;
+import io.floci.aws.core.common.AwsRequestIds;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.RequestScopes;
 import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
@@ -25,22 +27,26 @@ import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 import jakarta.ws.rs.ext.Provider;
 import org.jboss.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Records Amazon Bedrock's calls as CloudTrail management events: "Amazon Bedrock logs Amazon Bedrock Runtime
  * API operations ({@code InvokeModel}, {@code InvokeModelWithResponseStream}, {@code Converse}, and
  * {@code ConverseStream}) as management events" and "the remainder of Amazon Bedrock API operations as
  * management events" (https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html).
+ * A streamed answer that finishes adds its stream-completion event (below).
  * Which calls, and which are read-only, is the vendored {@code aws/bedrock-cloudtrail-events.json}
  * ({@link CloudTrailEventCatalog}): the calls Floci serves.
  *
@@ -68,6 +74,18 @@ import java.util.Set;
  * event" (https://aws.amazon.com/blogs/machine-learning/getting-started-with-cross-region-inference-in-amazon-bedrock/).
  *
  * <p>The call is read before IAM enforcement runs, so the record of a refusal can carry its members.
+ *
+ * <p>"When you call {@code InvokeModelWithResponseStream} or {@code ConverseStream}, Amazon Bedrock records an
+ * additional CloudTrail event after the response stream finishes", an {@code AwsServiceEvent} that "carries the token
+ * counts for the invocation" and "has the same {@code eventName}, {@code eventSource}, {@code userIdentity},
+ * {@code sourceIPAddress}, and {@code userAgent} as the API call that produced it" (same guide). It is written as the
+ * guide's example of 2026 writes it: read-only, its own {@code requestID}, the call's in
+ * {@code serviceEventDetails.parentRequestId}, {@code AdditionalEventData.additionalEntries} with
+ * {@code inferenceRegion}, {@code inputTokens} and {@code outputTokens}, and "no {@code requestParameters}": "The model
+ * that was invoked is identified by the {@code AWS::Bedrock::Model} entry in the {@code resources} list"
+ * ({@link BedrockService#invokedModelArn}). Floci answers in the Region called, which is the {@code inferenceRegion}.
+ * The counts are the ones the stream itself reports ({@link BedrockStreamUsage}); a stream that ends on an exception or
+ * reports none adds no event.
  */
 @Provider
 @Priority(Priorities.USER - 100)
@@ -80,21 +98,27 @@ public class BedrockCloudTrailEvents implements ContainerRequestFilter, Containe
     /** The routing context entry that holds the call a request makes until one record of it is written. */
     private static final String CALL = BedrockCloudTrailEvents.class.getName() + ".call";
     /** The runtime's calls, whose records carry the model they name and nothing of their body. */
-    private static final Set<String> RUNTIME_CALLS = Set.of("InvokeModel", "Converse", "ConverseStream");
+    private static final Set<String> RUNTIME_CALLS = Set.of("InvokeModel", "InvokeModelWithResponseStream",
+            "Converse", "ConverseStream");
+    /** The runtime's calls whose finished stream adds a stream-completion event. */
+    private static final Set<String> STREAMED_CALLS = Set.of("InvokeModelWithResponseStream", "ConverseStream");
+    private static final String MODEL_RESOURCE_TYPE = "AWS::Bedrock::Model";
     private static final String MODEL_ID = "modelId";
     private static final CloudTrailShapes.JsonStyle STYLE =
             new CloudTrailShapes.JsonStyle(false, null, CloudTrailShapes.HIDDEN);
 
     private final CloudTrailService cloudTrail;
+    private final BedrockService bedrock;
     private final AccountResolver accounts;
     private final RegionResolver regions;
     private final CurrentVertxRequest currentRequest;
     private final ObjectMapper mapper;
 
     @Inject
-    public BedrockCloudTrailEvents(CloudTrailService cloudTrail, AccountResolver accounts, RegionResolver regions,
-                                   CurrentVertxRequest currentRequest, ObjectMapper mapper) {
+    public BedrockCloudTrailEvents(CloudTrailService cloudTrail, BedrockService bedrock, AccountResolver accounts,
+                                   RegionResolver regions, CurrentVertxRequest currentRequest, ObjectMapper mapper) {
         this.cloudTrail = cloudTrail;
+        this.bedrock = bedrock;
         this.accounts = accounts;
         this.regions = regions;
         this.currentRequest = currentRequest;
@@ -154,14 +178,54 @@ public class BedrockCloudTrailEvents implements ContainerRequestFilter, Containe
                 result = CloudTrailShapes.of(SERVICE).result(call.operation(), answer(response.getEntity()), STYLE);
             }
             String authorization = request.getHeaderString(HttpHeaders.AUTHORIZATION);
-            cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
+            CloudTrailService.ManagementEventInput record = new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
                     catalog.eventName(call.operation()), regions.resolveRegionFromAuth(authorization),
                     accounts.extractAccessKeyId(authorization), requestParameters(call), result, readOnly,
-                    sourceIp(context), userAgent(context), null, errorCode, errorMessage));
+                    sourceIp(context), userAgent(context), null, errorCode, errorMessage);
+            cloudTrail.emitManagementEvent(record);
+            if (STREAMED_CALLS.contains(call.operation()) && response.getStatus() == Response.Status.OK.getStatusCode()
+                    && response.getEntity() instanceof StreamingOutput answer) {
+                response.setEntity(new BedrockStreamUsage(answer, mapper, completion(record, call)),
+                        response.getEntityAnnotations(), response.getMediaType());
+            }
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
         }
+    }
+
+    /**
+     * Records the stream-completion event of the call {@code call} records, once its answer finishes. What it needs
+     * of the request is read now, while the request is current, and the event is written as the caller's account.
+     */
+    private Consumer<BedrockStreamUsage.Usage> completion(
+            CloudTrailService.ManagementEventInput call, Call noted) {
+        String accountId = regions.getAccountId();
+        String parentRequestId = AwsRequestIds.current();
+        String modelId = noted.labels().get(MODEL_ID);
+        ArrayNode resources = mapper.createArrayNode();
+        if (modelId != null) {
+            resources.addObject().put("type", MODEL_RESOURCE_TYPE)
+                    .put("ARN", bedrock.invokedModelArn(modelId, call.region()));
+        }
+        CloudTrailService.ManagementEventInput event = new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
+                call.eventName(), call.region(), call.accessKeyId(), null, null, true, call.sourceIp(),
+                call.userAgent(), AwsRequestIds.mint(), null, null, false, null, null, resources);
+        return usage -> {
+            try {
+                ObjectNode details = mapper.createObjectNode().put("parentRequestId", parentRequestId);
+                // The guide's example capitalizes this one key: "The AdditionalEventData key inside
+                // serviceEventDetails is capitalized, unlike the camel-case keys around it."
+                details.putObject("AdditionalEventData").putObject("additionalEntries")
+                        .put("inferenceRegion", call.region())
+                        .put("inputTokens", usage.inputTokens())
+                        .put("outputTokens", usage.outputTokens());
+                RequestScopes.runAs(accountId, call.region(), () -> cloudTrail.emitServiceEvent(event, details));
+            } catch (RuntimeException e) {
+                // The caller has its answer; an event that could not be written is logged, not raised.
+                LOG.warnv(e, "Failed to record the stream-completion event of {0}", call.eventName());
+            }
+        };
     }
 
     @Override

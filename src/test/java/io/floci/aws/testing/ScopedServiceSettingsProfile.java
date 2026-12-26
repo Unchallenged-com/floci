@@ -54,7 +54,8 @@ import java.util.Map;
  *   running {@value #BEDROCK_CLI_FIXTURE_RESOURCE}, answers Converse and ConverseStream through that
  *   fixture, whose behavior depends on the model ID. Its {@code cli-slow} model writes the pid of the
  *   child it leaves running to {@link #BEDROCK_CLI_CHILD_PID_FILE}.
- *   {@code BedrockRuntimeCliIntegrationTest} relies on them. {@code floci.services.bedrock-runtime.guardrails.enabled}
+ *   {@code BedrockRuntimeCliIntegrationTest} relies on them, and {@code BedrockStreamCompletionCloudTrailIntegrationTest}
+ *   on the token counts the fixture reports. {@code floci.services.bedrock-runtime.guardrails.enabled}
  *   applies a Converse request's {@code guardrailConfig}; {@code ConverseGuardrailIntegrationTest} relies on it, and
  *   {@code BedrockRuntimeCliIntegrationTest} sends none. They are left out on Windows, which has no
  *   {@code /bin/sh}, so the startup check for the command cannot stop the other classes there; that
@@ -77,9 +78,10 @@ import java.util.Map;
  * default account's outbound web identity federation, which no class here but
  * {@code FixedOutboundFederationIssuerIntegrationTest} enables, and that class reaches only IAM, STS
  * and the unauthenticated discovery routes, so the ECS, Docker, CORS, partition and EC2 settings
- * above never answer one of its requests differently. Only {@code BedrockRuntimeCliIntegrationTest}
- * and {@code ConverseGuardrailIntegrationTest} call bedrock-runtime, so the cli backend reaches no other
- * class; their requests are signed for
+ * above never answer one of its requests differently. Only {@code BedrockRuntimeCliIntegrationTest},
+ * {@code ConverseGuardrailIntegrationTest} and {@code BedrockStreamCompletionCloudTrailIntegrationTest} call
+ * bedrock-runtime, so the cli backend reaches no other class; the last also reaches S3 and CloudTrail for its trail,
+ * which none of the settings above changes; their requests are signed for
  * {@code us-east-1}, carry no {@code Origin} header and reach no ECS, EC2 or IAM route, so none of the
  * other settings answers them differently.
  *

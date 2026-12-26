@@ -91,18 +91,17 @@ class Service:
 SERVICES: dict[str, Service] = {
     "bedrock": Service(
         guide="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html",
-        # The calls Floci serves, control plane and runtime. InvokeModelWithResponseStream, which Floci
-        # answers as unsupported, is left out. Records since 2024 name each by its own name (InvokeModel,
-        # ConverseStream, UpdateGuardrail, DeleteGuardrail, ListGuardrails).
+        # The calls Floci serves, control plane and runtime. Records since 2024 name each by its own name
+        # (InvokeModel, ConverseStream, UpdateGuardrail, DeleteGuardrail, ListGuardrails).
         management_events=(
             "Converse", "ConverseStream", "CreateGuardrail", "CreateGuardrailVersion", "CreateInferenceProfile",
             "DeleteEnforcedGuardrailConfiguration", "DeleteGuardrail", "DeleteInferenceProfile",
             "DeleteModelInvocationLoggingConfiguration", "DeleteResourcePolicy", "GetFoundationModel",
             "GetGuardrail", "GetInferenceProfile", "GetModelInvocationLoggingConfiguration", "GetResourcePolicy",
-            "InvokeModel", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels", "ListGuardrails",
-            "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
-            "PutModelInvocationLoggingConfiguration", "PutResourcePolicy", "TagResource", "UntagResource",
-            "UpdateGuardrail",
+            "InvokeModel", "InvokeModelWithResponseStream", "ListEnforcedGuardrailsConfiguration",
+            "ListFoundationModels", "ListGuardrails", "ListInferenceProfiles", "ListTagsForResource",
+            "PutEnforcedGuardrailConfiguration", "PutModelInvocationLoggingConfiguration", "PutResourcePolicy",
+            "TagResource", "UntagResource", "UpdateGuardrail",
         ),
         # InvokeModel's 2024 record and ListGuardrails' 2025 one carry "readOnly": true, UpdateGuardrail's
         # and DeleteGuardrail's (2025) "readOnly": false.

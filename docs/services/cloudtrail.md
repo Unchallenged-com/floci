@@ -492,9 +492,9 @@ guide gives without a version where records of its neighbors carry one.
 `Converse`, and `ConverseStream`) as management events" and "the remainder of Amazon Bedrock API operations as
 management events" ([Amazon Bedrock User Guide](https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html)).
 Floci records every Amazon Bedrock call it serves (`bedrock-cloudtrail-events.json`) under the call's own name:
-`InvokeModel`, `Converse` and `ConverseStream`; guardrails, the enforced guardrail configuration, foundation models,
-inference profiles, resource policies, tags and the model invocation logging configuration.
-`InvokeModelWithResponseStream`, which Floci answers as unsupported, is not recorded.
+`InvokeModel`, `InvokeModelWithResponseStream`, `Converse` and `ConverseStream`; guardrails, the enforced guardrail
+configuration, foundation models, inference profiles, resource policies, tags and the model invocation logging
+configuration.
 
 - `eventSource` is `bedrock.amazonaws.com`, the runtime's calls included.
 - `readOnly` is `true` for the calls AWS's service reference
@@ -515,10 +515,19 @@ inference profiles, resource policies, tags and the model invocation logging con
   `AccessDenied` with the refusal's message.
 - A call is answered in the Region it is made in, so its record carries no `additionalEventData`: an
   `inferenceRegion` is written only for a request re-routed to another Region, which Floci does not emulate.
-- No record carries `resources`, as none of the records of these calls from 2024 on shows any.
-- The stream-completion event `ConverseStream` adds once its answer is consumed (`"eventType": "AwsServiceEvent"`),
-  and the calls the guide lists as data events (`ApplyGuardrail`, the asynchronous invocations, the agents' calls),
-  are not recorded.
+- No call's record carries `resources`, as none of the records of these calls from 2024 on shows any.
+- "When you call `InvokeModelWithResponseStream` or `ConverseStream`, Amazon Bedrock records an additional CloudTrail
+  event after the response stream finishes", with "the same `eventName`, `eventSource`, `userIdentity`,
+  `sourceIPAddress`, and `userAgent` as the API call that produced it". Floci writes it as the guide's example does:
+  `"eventType": "AwsServiceEvent"`, read-only, a `requestID` of its own, the call's in
+  `serviceEventDetails.parentRequestId`, and `serviceEventDetails.AdditionalEventData.additionalEntries` with
+  `inferenceRegion` (the Region called, where Floci answers) and the `inputTokens` and `outputTokens` the stream
+  reported (ConverseStream's `metadata` event, the `amazon-bedrock-invocationMetrics` of InvokeModelWithResponseStream's
+  last chunk). It names the model in `resources` (`AWS::Bedrock::Model`): the foundation model's ARN in the Region
+  called, the model an inference profile routes to for a profile, an ARN as given. A stream that ends on an exception
+  or reports no counts adds no event.
+- The calls the guide lists as data events (`ApplyGuardrail`, the asynchronous invocations, the agents' calls), and
+  the data event copy a trail recording Amazon Bedrock data events receives of each streamed call, are not recorded.
 
 ## Sign-in and IAM Identity Center Coverage
 
