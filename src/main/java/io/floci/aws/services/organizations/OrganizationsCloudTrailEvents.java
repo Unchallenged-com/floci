@@ -25,9 +25,6 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -111,7 +108,7 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource, Acc
      * CreateAccountResult and CloseAccountResult records and the guide's examples of both write them.
      */
     private static final CloudTrailShapes.JsonStyle SERVICE_EVENT_STYLE = new CloudTrailShapes.JsonStyle(false,
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC), "****");
+            CloudTrailShapes.RECORD_TIMESTAMP, "****");
 
     private final CloudTrailService cloudTrail;
     private final RegionResolver regionResolver;
