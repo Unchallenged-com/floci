@@ -4,12 +4,12 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsPartition;
 import io.floci.aws.core.common.AwsPartitions;
 import io.floci.aws.core.common.RequestContext;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -130,8 +130,7 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
                                                                 String accessKeyId, String region,
                                                                 HttpServerRequest request, ObjectNode result,
                                                                 String errorCode, String errorMessage) {
-        String sourceIp = request == null ? null : RequestSourceAddress.of(request);
-        String userAgent = request == null ? null : request.getHeader("User-Agent");
+        RequestOrigin origin = RequestOrigin.of(request);
         // Recorded in the Region Organizations' endpoint signs for in the request's partition, as a global
         // service's event, which only a trail including global service events records.
         Optional<AwsPartition.GlobalEndpoint> global = AwsPartitions.forRegionOrCommercial(region)
@@ -139,8 +138,8 @@ public class OrganizationsCloudTrailEvents implements ManagementEventSource {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, catalog.eventName(action),
                 global.map(AwsPartition.GlobalEndpoint::signingRegion).orElse(region), accessKeyId,
-                requestParameters, result, catalog.isReadOnly(action), sourceIp, userAgent, null, errorCode,
-                errorMessage, global.isPresent(), null, null, null);
+                requestParameters, result, catalog.isReadOnly(action), origin.sourceIp(), origin.userAgent(), null,
+                errorCode, errorMessage, global.isPresent(), null, null, null);
     }
 
     private static HttpServerRequest request(RoutingContext routingContext) {
