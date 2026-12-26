@@ -92,6 +92,8 @@ class ConfigCloudTrailIntegrationTest {
 
         JsonNode put = only(records, "PutConfigurationRecorder", false);
         assertThat(put.path("eventSource").asString(), equalTo("config.amazonaws.com"));
+        assertThat(put.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(put.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(put.has("apiVersion"), equalTo(false));
         assertThat(put.path("readOnly").asBoolean(), equalTo(false));
         assertThat(put.path("managementEvent").asBoolean(), equalTo(true));
@@ -148,6 +150,8 @@ class ConfigCloudTrailIntegrationTest {
         List<JsonNode> records = configRecords(account, logs);
         JsonNode refused = only(records, "StopConfigurationRecorder", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));

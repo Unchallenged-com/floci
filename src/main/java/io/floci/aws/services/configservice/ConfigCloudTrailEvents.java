@@ -3,14 +3,13 @@ package io.floci.aws.services.configservice;
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -20,9 +19,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.concurrent.Callable;
 
 /**
@@ -52,7 +48,7 @@ public class ConfigCloudTrailEvents implements ManagementEventSource {
     private static final String SERVICE = "config";
     private static final String EVENT_SOURCE = ServicePrincipals.of(SERVICE);
     private static final CloudTrailShapes.JsonStyle STYLE = new CloudTrailShapes.JsonStyle(false,
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a", Locale.US).withZone(ZoneOffset.UTC));
+            CloudTrailShapes.RECORD_TIMESTAMP);
 
     private final CloudTrailService cloudTrail;
     private final AccountResolver accounts;
@@ -133,11 +129,9 @@ public class ConfigCloudTrailEvents implements ManagementEventSource {
                                                                 String accessKeyId, String region,
                                                                 RoutingContext context, ObjectNode result,
                                                                 String errorCode, String errorMessage) {
-        HttpServerRequest request = context == null ? null : context.request();
-        String sourceIp = request == null ? null : RequestSourceAddress.of(request);
-        String userAgent = request == null ? null : request.getHeader("User-Agent");
+        RequestOrigin origin = RequestOrigin.of(context);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
-                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), sourceIp,
-                userAgent, null, errorCode, errorMessage, false, null, null, null);
+                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
+                origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage, false, null, null, null);
     }
 }
