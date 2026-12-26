@@ -1497,7 +1497,8 @@ public class IamQueryHandler {
 
     private Response handleGetRole(MultivaluedMap<String, String> params) {
         IamRole role = iamService.getValidatedRole(getParam(params, "RoleName"));
-        String result = new XmlBuilder().start("Role").raw(roleXml(role, true)).end("Role").build();
+        String result = new XmlBuilder().start("Role").raw(roleXml(role, true)).raw(roleLastUsedXml(role))
+                .end("Role").build();
         return Response.ok(AwsQueryResponse.envelope("GetRole", AwsNamespaces.IAM, result)).build();
     }
 
@@ -1887,7 +1888,23 @@ public class IamQueryHandler {
                 .raw(policyDetailListXml("RolePolicyList", r.getInlinePolicies()))
                 .raw(attachedManagedPoliciesXml(iamService.listAttachedRolePolicies(r.getRoleName(), null)))
                 .raw(permissionsBoundaryXml(r.getPermissionsBoundaryArn()))
+                .raw(roleLastUsedXml(r))
                 .build();
+    }
+
+    /**
+     * {@code RoleLastUsed}, which GetRole and GetAccountAuthorizationDetails carry and no other
+     * operation does: the type's reference says so, and CreateRole's example response has none. A
+     * role not used within the tracking period still carries the element, empty: "If
+     * {@code RoleLastUsed} is present but does not contain a value, then the role has not been used
+     * within the tracking period", in the IAM User Guide's "Viewing role access".
+     */
+    private String roleLastUsedXml(IamRole role) {
+        XmlBuilder xml = new XmlBuilder().start("RoleLastUsed");
+        iamService.findRoleLastUsed(role).ifPresent(use -> xml
+                .elem("LastUsedDate", isoDate(use.lastUsedDate()))
+                .elem("Region", use.region()));
+        return xml.end("RoleLastUsed").build();
     }
 
     // AttachmentCount and PermissionsBoundaryUsageCount come from the caller's account-scoped

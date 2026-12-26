@@ -144,6 +144,20 @@ An operation AWS starts paging later needs `make aws-data-sync`, not new handler
 
 A role `Description` is held to the shape AWS publishes for it on every action that takes one, `CreateRole`, `UpdateRole`, `UpdateRoleDescription` and `CreateServiceLinkedRole`: at most 1000 characters of `[\u0009\u000A\u000D\u0020-\u007E\u00A1-\u00FF]`, which admits tab, newline and carriage return and no other control character, otherwise `ValidationError`. The check runs before the role is looked up or created, so a refused description never reaches a stored role, and the `Role` these actions and `GetRole` answer always stays parsable XML.
 
+A request signed with a role session's credentials is recorded as the role's last use, which `GetRole` and the
+`RoleDetailList` of `GetAccountAuthorizationDetails` answer as `RoleLastUsed`: the time, to the second as the
+reference's example gives it, and the Region the request was signed for. The IAM User Guide says "The date of the role
+last activity includes the last attempt to access any service in AWS", so every request the session signs counts,
+whichever service it reaches, and it is recorded before IAM enforcement decides it, so a call the role's policies
+refuse still counts. Assuming the role is the caller's request, not the role's, and is no use of it. A role never used
+carries the element empty, as "If `RoleLastUsed` is present but does not contain a value, then the role has not been
+used within the tracking period" describes; `CreateRole`, `ListRoles` and the roles an instance profile lists carry
+none. The guide's tracking rules apply: a use is reported for "the trailing 400 days" only, and a use in a Region the
+guide's "Where AWS tracks last accessed information" table does not list is not recorded ("If a Region is not listed in
+the previous table, then that Region does not yet provide last accessed information"). The guide's "Recent activity
+appears in the IAM console within four hours" is a bound, not a delay: a use is answered at once. The last use belongs
+to the role's ID, so a role deleted and created again under its name starts unused.
+
 ### Role Templates
 
 | Action | Description |
@@ -828,7 +842,7 @@ verify (with `FLOCI_AUTH_VALIDATE_SIGNATURES=true`), or signed with an inactive 
 the credential report documents, "When an access key is used more than once in a 15-minute span,
 only the first use is recorded", and `GetAccessKeyLastUsed` answers the same recorded use. Temporary
 credentials, the `test` credential and an account-root key are not IAM access keys and record
-nothing; nor do the API Gateway execute and AppSync GraphQL endpoints, which verify their signatures
+no key use (a role session's request is its role's last use, see Roles); nor do the API Gateway execute and AppSync GraphQL endpoints, which verify their signatures
 after the request filters. A presigned request a viewer sends to a CloudFront distribution is
 recorded when the distribution forwards it to S3, which verifies it, not when the viewer sends it.
 A browser's CORS preflight is no use either: it carries the `X-Amz-Credential` of the presigned

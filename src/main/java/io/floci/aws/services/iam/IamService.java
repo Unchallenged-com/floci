@@ -30,6 +30,7 @@ import io.floci.aws.core.resource.ResourceProvider;
 import io.floci.aws.core.resource.SupportedResourceType;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
+import io.floci.aws.core.storage.WriteProfile;
 import io.floci.aws.services.iam.model.AccessKey;
 import io.floci.aws.services.iam.model.AccessKeyLastUsed;
 import io.floci.aws.services.iam.model.AccountPasswordPolicy;
@@ -48,6 +49,7 @@ import io.floci.aws.services.iam.model.OrganizationRootFeatures;
 import io.floci.aws.services.iam.model.OutboundWebIdentityFederation;
 import io.floci.aws.services.iam.model.PolicySource;
 import io.floci.aws.services.iam.model.PolicyVersion;
+import io.floci.aws.services.iam.model.RoleLastUsed;
 import io.floci.aws.services.iam.model.ServerCertificate;
 import io.floci.aws.services.iam.model.ServiceSpecificCredential;
 import io.floci.aws.services.iam.model.SessionCredential;
@@ -83,6 +85,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -521,6 +524,9 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
     private final StorageBackend<String, OutboundWebIdentityFederation> outboundFederation;
     /** The access key ids of permanently closed accounts, each with the account it belonged to. */
     private final StorageBackend<String, String> purgedAccessKeys;
+    /** Each role's last use, by role ID: a role deleted and created again under its name is a new role. */
+    private final StorageBackend<String, RoleLastUsed> roleLastUsed;
+    private final Object roleUseLock = new Object();
     /**
      * Guards the check-then-act in enable and disable. Both answer an error when the feature is
      * already in the state asked for, so two racing enables must not both mint an issuer and both
@@ -708,6 +714,8 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
             // Kept in Organizations' storage mode, so it lives as long as the record of the closed accounts.
             storageFactory.createGlobal("organizations", "organizations-purged-access-keys.json",
                     new TypeReference<>() {}),
+            // Written on every request a role's session signs, so journaled rather than rewritten whole.
+            storageFactory.create("iam", "iam-role-last-used.json", new TypeReference<>() {}, WriteProfile.APPEND_HEAVY),
             regionResolver,
             config.services().iam().seedDeployerPrincipal(),
             config.services().iam().seedDeployerAccessKeyId(),
@@ -958,6 +966,47 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                Map<String, String> partnerPermissionBoundaries,
                Clock clock,
                Iterable<ServicePrincipalKeys> servicePrincipalKeys) {
+        this(users, groups, roles, policies, accessKeys, instanceProfiles, sessions, accountAliases, passwordPolicies,
+                loginProfiles, oidcProviders, serviceLinkedRoleDeletions, orgRootFeatures, credentialReports,
+                virtualMfaDevices, serverCertificates, signingCertificates, sshPublicKeys, serviceCredentials,
+                accountProperties, stsPreferences, outboundFederation, purgedAccessKeys, new InMemoryStorage<>(),
+                regionResolver, seedDeployerPrincipal, seededDeployerAccessKeyId, seededAccountAlias,
+                outboundFederationIssuerId, partnerPermissionBoundaries, clock, servicePrincipalKeys);
+    }
+
+    /** As the one above, with the store of each role's last use. */
+    IamService(StorageBackend<String, IamUser> users,
+               StorageBackend<String, IamGroup> groups,
+               StorageBackend<String, IamRole> roles,
+               StorageBackend<String, IamPolicy> policies,
+               StorageBackend<String, AccessKey> accessKeys,
+               StorageBackend<String, InstanceProfile> instanceProfiles,
+               StorageBackend<String, SessionCredential> sessions,
+               StorageBackend<String, String> accountAliases,
+               StorageBackend<String, AccountPasswordPolicy> passwordPolicies,
+               StorageBackend<String, LoginProfile> loginProfiles,
+               StorageBackend<String, OpenIDConnectProvider> oidcProviders,
+               StorageBackend<String, String> serviceLinkedRoleDeletions,
+               StorageBackend<String, OrganizationRootFeatures> orgRootFeatures,
+               StorageBackend<String, CredentialReport> credentialReports,
+               StorageBackend<String, VirtualMfaDevice> virtualMfaDevices,
+               StorageBackend<String, ServerCertificate> serverCertificates,
+               StorageBackend<String, SigningCertificate> signingCertificates,
+               StorageBackend<String, SshPublicKey> sshPublicKeys,
+               StorageBackend<String, ServiceSpecificCredential> serviceCredentials,
+               StorageBackend<String, String> accountProperties,
+               StorageBackend<String, String> stsPreferences,
+               StorageBackend<String, OutboundWebIdentityFederation> outboundFederation,
+               StorageBackend<String, String> purgedAccessKeys,
+               StorageBackend<String, RoleLastUsed> roleLastUsed,
+               RegionResolver regionResolver,
+               boolean seedDeployerPrincipal,
+               String seededDeployerAccessKeyId,
+               String seededAccountAlias,
+               String outboundFederationIssuerId,
+               Map<String, String> partnerPermissionBoundaries,
+               Clock clock,
+               Iterable<ServicePrincipalKeys> servicePrincipalKeys) {
         this.users = users;
         this.groups = groups;
         this.roles = roles;
@@ -981,6 +1030,7 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
         this.stsPreferences = stsPreferences;
         this.outboundFederation = outboundFederation;
         this.purgedAccessKeys = purgedAccessKeys;
+        this.roleLastUsed = roleLastUsed;
         this.regionResolver = regionResolver;
         this.seedDeployerPrincipal = seedDeployerPrincipal;
         this.seededDeployerAccessKeyId = seededDeployerAccessKeyId;
@@ -1920,6 +1970,8 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                 throw new AwsException("DeleteConflict", MUST_DELETE_POLICIES_FIRST, 409);
             }
             roles.delete(roleName);
+            AccountAwareStorageBackend.deleteInAccount(roleLastUsed,
+                    AwsArnUtils.accountOrDefault(role.getArn(), regionResolver.getAccountId()), role.getRoleId());
             LOG.infov("Deleted IAM role: {0}", roleName);
         }
     }
@@ -3584,10 +3636,15 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
      * use recorded meanwhile, a status change or a delete is never undone.
      *
      * <p>Temporary credentials, the {@code test} stand-in and an account-root key are no IAM access
-     * key, and are not recorded.
+     * key, and are not recorded as one; a role session's credentials are a use of its role
+     * ({@link #recordRoleUse}).
      */
     public void recordAccessKeyUse(String accessKeyId, String region, Supplier<String> serviceName) {
-        if (accessKeyId == null || isTemporaryAccessKey(accessKeyId)) {
+        if (accessKeyId == null) {
+            return;
+        }
+        if (isTemporaryAccessKey(accessKeyId)) {
+            recordRoleUse(accessKeyId, region);
             return;
         }
         Instant now = clock.instant();
@@ -3601,6 +3658,62 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                 accessKeys.put(accessKeyId, key);
             });
         }
+    }
+
+    /**
+     * Records a request signed with a role session's credentials as the role's last use, which
+     * {@code GetRole} and {@code GetAccountAuthorizationDetails} answer as {@code RoleLastUsed}. The
+     * IAM User Guide's "Viewing role access" says "The date of the role last activity includes the
+     * last attempt to access any service in AWS", so every request counts, whichever service it
+     * reaches and whether the role's policies allow it; the call that assumed the role is the
+     * caller's, not the role's. A use in a Region IAM does not track is not recorded
+     * ({@link LastAccessedTracking}).
+     *
+     * <p>{@code RoleLastUsed}'s date is given to the second, as the reference's own example gives
+     * it, so a use within the second of the recorded one in the same Region changes nothing and
+     * writes nothing: the role's sessions sign every call a workload makes.
+     */
+    private void recordRoleUse(String accessKeyId, String region) {
+        if (!LastAccessedTracking.tracks(region)) {
+            return;
+        }
+        Optional<IamRole> role = currentSession(accessKeyId)
+                .filter(IamService::isRoleSession)
+                .flatMap(session -> roleFromArnOrName(session.getRoleArn()));
+        if (role.isEmpty()) {
+            return;
+        }
+        String accountId = AwsArnUtils.accountOrDefault(role.get().getArn(), regionResolver.getAccountId());
+        String roleId = role.get().getRoleId();
+        RoleLastUsed use = new RoleLastUsed(clock.instant().truncatedTo(ChronoUnit.SECONDS), region);
+        synchronized (roleUseLock) {
+            RoleLastUsed recorded = AccountAwareStorageBackend.getInAccount(roleLastUsed, accountId, roleId)
+                    .orElse(null);
+            if (recorded == null || recorded.lastUsedDate().isBefore(use.lastUsedDate())
+                    || recorded.lastUsedDate().equals(use.lastUsedDate()) && !recorded.region().equals(region)) {
+                AccountAwareStorageBackend.putInAccount(roleLastUsed, accountId, roleId, use);
+            }
+        }
+    }
+
+    /**
+     * The role's last use within the tracking period, empty for a role not used within it:
+     * {@code LastUsedDate} "is null if the role has not been used within the IAM tracking period".
+     */
+    public Optional<RoleLastUsed> findRoleLastUsed(IamRole role) {
+        String accountId = AwsArnUtils.accountOrDefault(role.getArn(), regionResolver.getAccountId());
+        return AccountAwareStorageBackend.getInAccount(roleLastUsed, accountId, role.getRoleId())
+                .filter(use -> LastAccessedTracking.reports(use.lastUsedDate(), clock.instant()));
+    }
+
+    /**
+     * A session that acts as a role it assumed: not a GetSessionToken or GetFederationToken
+     * session, a privileged root session, a delegation, or one Floci minted for a presigned URL.
+     */
+    private static boolean isRoleSession(SessionCredential session) {
+        String roleArn = session.getRoleArn();
+        return session.getDelegatedApproverArn() == null && session.getPresignedAction() == null
+                && AwsArnUtils.isArnFor(roleArn, "iam", "role");
     }
 
     private static boolean startsAUseSpan(AccessKey key, Instant now) {
