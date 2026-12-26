@@ -1,7 +1,7 @@
 {
   "_source": {
     "generator": "tools/aws/regen_bedrock_cloudtrail_shapes.py",
-    "botocore": "botocore 1.44.18 (installed package)"
+    "botocore": "botocore 1.45.5 (installed package)"
   },
   "operations": {
     "CreateGuardrail": "CreateGuardrailRequest",
@@ -10,10 +10,12 @@
     "DeleteEnforcedGuardrailConfiguration": "DeleteEnforcedGuardrailConfigurationRequest",
     "DeleteGuardrail": "DeleteGuardrailRequest",
     "DeleteInferenceProfile": "DeleteInferenceProfileRequest",
+    "DeleteModelInvocationLoggingConfiguration": "DeleteModelInvocationLoggingConfigurationRequest",
     "DeleteResourcePolicy": "DeleteResourcePolicyRequest",
     "GetFoundationModel": "GetFoundationModelRequest",
     "GetGuardrail": "GetGuardrailRequest",
     "GetInferenceProfile": "GetInferenceProfileRequest",
+    "GetModelInvocationLoggingConfiguration": "GetModelInvocationLoggingConfigurationRequest",
     "GetResourcePolicy": "GetResourcePolicyRequest",
     "ListEnforcedGuardrailsConfiguration": "ListEnforcedGuardrailsConfigurationRequest",
     "ListFoundationModels": "ListFoundationModelsRequest",
@@ -21,6 +23,7 @@
     "ListInferenceProfiles": "ListInferenceProfilesRequest",
     "ListTagsForResource": "ListTagsForResourceRequest",
     "PutEnforcedGuardrailConfiguration": "PutEnforcedGuardrailConfigurationRequest",
+    "PutModelInvocationLoggingConfiguration": "PutModelInvocationLoggingConfigurationRequest",
     "PutResourcePolicy": "PutResourcePolicyRequest",
     "TagResource": "TagResourceRequest",
     "UntagResource": "UntagResourceRequest",
@@ -51,6 +54,10 @@
       "shape": "DeleteInferenceProfileResponse",
       "resultWrapper": null
     },
+    "DeleteModelInvocationLoggingConfiguration": {
+      "shape": "DeleteModelInvocationLoggingConfigurationResponse",
+      "resultWrapper": null
+    },
     "DeleteResourcePolicy": {
       "shape": "DeleteResourcePolicyResponse",
       "resultWrapper": null
@@ -65,6 +72,10 @@
     },
     "GetInferenceProfile": {
       "shape": "GetInferenceProfileResponse",
+      "resultWrapper": null
+    },
+    "GetModelInvocationLoggingConfiguration": {
+      "shape": "GetModelInvocationLoggingConfigurationResponse",
       "resultWrapper": null
     },
     "GetResourcePolicy": {
@@ -93,6 +104,10 @@
     },
     "PutEnforcedGuardrailConfiguration": {
       "shape": "PutEnforcedGuardrailConfigurationResponse",
+      "resultWrapper": null
+    },
+    "PutModelInvocationLoggingConfiguration": {
+      "shape": "PutModelInvocationLoggingConfigurationResponse",
       "resultWrapper": null
     },
     "PutResourcePolicy": {
@@ -160,6 +175,17 @@
     },
     "BrandedName": {
       "type": "string"
+    },
+    "BucketName": {
+      "type": "string"
+    },
+    "CloudWatchConfig": {
+      "type": "structure",
+      "members": {
+        "logGroupName": "LogGroupName",
+        "roleArn": "RoleArn",
+        "largeDataDeliveryS3Config": "S3Config"
+      }
     },
     "ConfigurationOwner": {
       "type": "string"
@@ -280,6 +306,14 @@
       }
     },
     "DeleteInferenceProfileResponse": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteModelInvocationLoggingConfigurationRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "DeleteModelInvocationLoggingConfigurationResponse": {
       "type": "structure",
       "members": {}
     },
@@ -453,6 +487,16 @@
         "inferenceProfileId": "InferenceProfileId",
         "status": "InferenceProfileStatus",
         "type": "InferenceProfileType"
+      }
+    },
+    "GetModelInvocationLoggingConfigurationRequest": {
+      "type": "structure",
+      "members": {}
+    },
+    "GetModelInvocationLoggingConfigurationResponse": {
+      "type": "structure",
+      "members": {
+        "loggingConfig": "LoggingConfig"
       }
     },
     "GetResourcePolicyRequest": {
@@ -1088,6 +1132,9 @@
     "InputTags": {
       "type": "string"
     },
+    "KeyPrefix": {
+      "type": "string"
+    },
     "KmsKeyArn": {
       "type": "string"
     },
@@ -1226,6 +1273,21 @@
         "tags": "TagList"
       }
     },
+    "LogGroupName": {
+      "type": "string"
+    },
+    "LoggingConfig": {
+      "type": "structure",
+      "members": {
+        "cloudWatchConfig": "CloudWatchConfig",
+        "s3Config": "S3Config",
+        "textDataDeliveryEnabled": "Boolean",
+        "imageDataDeliveryEnabled": "Boolean",
+        "embeddingDataDeliveryEnabled": "Boolean",
+        "videoDataDeliveryEnabled": "Boolean",
+        "audioDataDeliveryEnabled": "Boolean"
+      }
+    },
     "MaxResults": {
       "type": "integer"
     },
@@ -1274,6 +1336,16 @@
         "updatedBy": "String"
       }
     },
+    "PutModelInvocationLoggingConfigurationRequest": {
+      "type": "structure",
+      "members": {
+        "loggingConfig": "LoggingConfig"
+      }
+    },
+    "PutModelInvocationLoggingConfigurationResponse": {
+      "type": "structure",
+      "members": {}
+    },
     "PutResourcePolicyRequest": {
       "type": "structure",
       "members": {
@@ -1292,6 +1364,16 @@
     },
     "ResourcePolicyResourceArn": {
       "type": "string"
+    },
+    "RoleArn": {
+      "type": "string"
+    },
+    "S3Config": {
+      "type": "structure",
+      "members": {
+        "bucketName": "BucketName",
+        "keyPrefix": "KeyPrefix"
+      }
     },
     "SelectiveContentGuarding": {
       "type": "structure",

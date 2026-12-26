@@ -97,10 +97,12 @@ SERVICES: dict[str, Service] = {
         management_events=(
             "Converse", "ConverseStream", "CreateGuardrail", "CreateGuardrailVersion", "CreateInferenceProfile",
             "DeleteEnforcedGuardrailConfiguration", "DeleteGuardrail", "DeleteInferenceProfile",
-            "DeleteResourcePolicy", "GetFoundationModel", "GetGuardrail", "GetInferenceProfile",
-            "GetResourcePolicy", "InvokeModel", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels",
-            "ListGuardrails", "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
-            "PutResourcePolicy", "TagResource", "UntagResource", "UpdateGuardrail",
+            "DeleteModelInvocationLoggingConfiguration", "DeleteResourcePolicy", "GetFoundationModel",
+            "GetGuardrail", "GetInferenceProfile", "GetModelInvocationLoggingConfiguration", "GetResourcePolicy",
+            "InvokeModel", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels", "ListGuardrails",
+            "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
+            "PutModelInvocationLoggingConfiguration", "PutResourcePolicy", "TagResource", "UntagResource",
+            "UpdateGuardrail",
         ),
         # InvokeModel's 2024 record and ListGuardrails' 2025 one carry "readOnly": true, UpdateGuardrail's
         # and DeleteGuardrail's (2025) "readOnly": false.

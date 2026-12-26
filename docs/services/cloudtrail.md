@@ -493,8 +493,8 @@ guide gives without a version where records of its neighbors carry one.
 management events" ([Amazon Bedrock User Guide](https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html)).
 Floci records every Amazon Bedrock call it serves (`bedrock-cloudtrail-events.json`) under the call's own name:
 `InvokeModel`, `Converse` and `ConverseStream`; guardrails, the enforced guardrail configuration, foundation models,
-inference profiles, resource policies and tags. `InvokeModelWithResponseStream`, which Floci answers as unsupported,
-is not recorded.
+inference profiles, resource policies, tags and the model invocation logging configuration.
+`InvokeModelWithResponseStream`, which Floci answers as unsupported, is not recorded.
 
 - `eventSource` is `bedrock.amazonaws.com`, the runtime's calls included.
 - `readOnly` is `true` for the calls AWS's service reference

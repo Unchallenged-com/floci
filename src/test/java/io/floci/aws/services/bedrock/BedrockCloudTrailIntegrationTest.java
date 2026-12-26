@@ -175,6 +175,35 @@ class BedrockCloudTrailIntegrationTest {
     }
 
     @Test
+    void modelInvocationLoggingCallsAreRecordedWithTheirMembers() throws IOException {
+        String account = account();
+        String logs = startTrail(account);
+        String bucket = "invocation-logs-" + UUID.randomUUID().toString().substring(0, 8);
+
+        try (BedrockClient bedrock = AwsTestClients.create(BedrockClient.builder(), account, REGION, baseUri)) {
+            bedrock.putModelInvocationLoggingConfiguration(request -> request.loggingConfig(config -> config
+                    .s3Config(s3 -> s3.bucketName(bucket).keyPrefix("bedrock/"))
+                    .textDataDeliveryEnabled(true)));
+            bedrock.getModelInvocationLoggingConfiguration(request -> { });
+            bedrock.deleteModelInvocationLoggingConfiguration(request -> { });
+        }
+
+        List<JsonNode> records = bedrockRecords(account, logs);
+        JsonNode put = only(records, "PutModelInvocationLoggingConfiguration");
+        assertThat(put.path("readOnly").asBoolean(true), equalTo(false));
+        JsonNode config = put.path("requestParameters").path("loggingConfig");
+        assertThat(config.path("s3Config").path("bucketName").asString(), equalTo(bucket));
+        assertThat(config.path("s3Config").path("keyPrefix").asString(), equalTo("bedrock/"));
+        assertThat(config.path("textDataDeliveryEnabled").asBoolean(false), equalTo(true));
+        JsonNode get = only(records, "GetModelInvocationLoggingConfiguration");
+        assertThat(get.path("readOnly").asBoolean(), equalTo(true));
+        assertThat(get.path("responseElements").isNull(), equalTo(true));
+        JsonNode delete = only(records, "DeleteModelInvocationLoggingConfiguration");
+        assertThat(delete.path("readOnly").asBoolean(true), equalTo(false));
+        assertThat(delete.path("responseElements").isNull(), equalTo(true));
+    }
+
+    @Test
     void aRefusedCallIsRecordedWithItsMembers() throws IOException {
         String account = account();
         String logs = startTrail(account);

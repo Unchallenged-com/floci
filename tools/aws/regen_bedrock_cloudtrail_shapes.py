@@ -40,10 +40,11 @@ MODEL = Path("bedrock/2023-04-20")
 # The Amazon Bedrock control plane calls Floci serves, whose shapes are vendored.
 OPERATIONS = (
     "CreateGuardrail", "CreateGuardrailVersion", "CreateInferenceProfile", "DeleteEnforcedGuardrailConfiguration",
-    "DeleteGuardrail", "DeleteInferenceProfile", "DeleteResourcePolicy", "GetFoundationModel", "GetGuardrail",
-    "GetInferenceProfile", "GetResourcePolicy", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels",
-    "ListGuardrails", "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
-    "PutResourcePolicy", "TagResource", "UntagResource", "UpdateGuardrail",
+    "DeleteGuardrail", "DeleteInferenceProfile", "DeleteModelInvocationLoggingConfiguration", "DeleteResourcePolicy",
+    "GetFoundationModel", "GetGuardrail", "GetInferenceProfile", "GetModelInvocationLoggingConfiguration",
+    "GetResourcePolicy", "ListEnforcedGuardrailsConfiguration", "ListFoundationModels", "ListGuardrails",
+    "ListInferenceProfiles", "ListTagsForResource", "PutEnforcedGuardrailConfiguration",
+    "PutModelInvocationLoggingConfiguration", "PutResourcePolicy", "TagResource", "UntagResource", "UpdateGuardrail",
 )
 
 MEMBER_TRAITS = {"shape", "documentation", "location", "locationName", "deprecated", "deprecatedMessage",
