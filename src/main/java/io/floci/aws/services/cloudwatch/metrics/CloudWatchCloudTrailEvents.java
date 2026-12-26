@@ -42,7 +42,10 @@ import java.util.function.Supplier;
  *   <li>{@code responseElements} the answer in the same form, null for a read-only call (2025 records of
  *   {@code DescribeAlarms} and {@code DescribeAlarmsForMetric}), for a call that answers nothing ({@code DeleteAlarms},
  *   2024; {@code PutMetricAlarm}, the guide's example) and for a failed one.</li>
- *   <li>A failed call keeps its members, under the code it answered; one IAM enforcement refuses is recorded as
+ *   <li>A failed call keeps its members, under the name of the error shape its operation declares for the code it
+ *   answered, as IAM's are recorded ({@link CloudTrailShapes#recordedErrorCode(String, String)}), whichever protocol
+ *   answered it: {@code ResourceNotFound} is {@code DashboardNotFoundError} for {@code GetDashboard}, and
+ *   {@code MissingParameter} {@code MissingRequiredParameterException}. One IAM enforcement refuses is recorded as
  *   {@code AccessDenied} with {@code "requestParameters": null} (a refused {@code DeleteAlarms}, 2024).</li>
  * </ul>
  */
@@ -159,7 +162,8 @@ public class CloudWatchCloudTrailEvents implements ManagementEventSource {
             HttpServerRequest request = context == null ? null : context.request();
             String authorization = request == null ? null : request.getHeader("Authorization");
             cloudTrail.emitManagementEvent(event(action, parameters.from(shapes), answered,
-                    accounts.extractAccessKeyId(authorization), region, context, errorCode, errorMessage));
+                    accounts.extractAccessKeyId(authorization), region, context,
+                    shapes.recordedErrorCode(action, errorCode), errorMessage));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
