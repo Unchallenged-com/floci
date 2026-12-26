@@ -30,6 +30,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 
@@ -71,6 +72,8 @@ class GuardDutyCloudTrailIntegrationTest {
                 .post("/detector").then().statusCode(200).extract().path("detectorId");
         cleanup.register(() -> call(key).delete("/detector/" + detectorId));
         call(key).get("/detector/" + detectorId).then().statusCode(200);
+        // A failed call is not recorded: GetDetector below has the one record of the call that succeeded.
+        call(key).get("/detector/missing-" + suffix).then().statusCode(greaterThanOrEqualTo(400));
         call(key).queryParam("maxResults", 5).get("/detector").then().statusCode(200);
         call(key).body("{\"enable\":false,\"findingPublishingFrequency\":\"ONE_HOUR\"}")
                 .post("/detector/" + detectorId).then().statusCode(200);
@@ -114,6 +117,7 @@ class GuardDutyCloudTrailIntegrationTest {
         assertThat(create.path("eventSource").asString(), equalTo("guardduty.amazonaws.com"));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("userAgent").asString(), equalTo(AGENT));
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
         assertThat(create.path("requestParameters").path("enable").asBoolean(), equalTo(true));
         assertThat(create.path("requestParameters").path("clientToken").asString(), equalTo("token-" + suffix));
         assertThat(create.path("responseElements").path("detectorId").asString(), equalTo(detectorId));
@@ -196,6 +200,8 @@ class GuardDutyCloudTrailIntegrationTest {
         assertThat(update.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(update.has("errorMessage"), equalTo(false));
         assertThat(update.path("userIdentity").path("userName").asString(), equalTo(user));
+        assertThat(update.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(update.path("userAgent").asString(), equalTo(AGENT));
         assertThat(update.path("requestParameters").path("detectorId").asString(), equalTo(detectorId));
         assertThat(update.path("requestParameters").path("enable").isBoolean(), equalTo(true));
         assertThat(update.path("responseElements").path("message").asString(),
