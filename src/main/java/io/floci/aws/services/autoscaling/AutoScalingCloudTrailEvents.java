@@ -2,7 +2,6 @@ package io.floci.aws.services.autoscaling;
 
 import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.AwsArnUtils;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.core.common.XmlParser;
 import io.floci.aws.services.autoscaling.model.AutoScalingGroup;
@@ -10,8 +9,8 @@ import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -182,11 +181,9 @@ public class AutoScalingCloudTrailEvents implements ManagementEventSource {
                                                                 RoutingContext context, ObjectNode result,
                                                                 String requestId, String errorCode,
                                                                 String errorMessage, ObjectNode additional) {
-        HttpServerRequest request = context == null ? null : context.request();
-        String sourceIp = request == null ? null : RequestSourceAddress.of(request);
-        String userAgent = request == null ? null : request.getHeader("User-Agent");
+        RequestOrigin origin = RequestOrigin.of(context);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
-                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), sourceIp,
-                userAgent, requestId, errorCode, errorMessage, false, null, additional, null);
+                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), origin.sourceIp(),
+                origin.userAgent(), requestId, errorCode, errorMessage, false, null, additional, null);
     }
 }
