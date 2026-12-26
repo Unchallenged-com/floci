@@ -22,9 +22,13 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Constructs the target resource ARN for a request so the policy evaluator
@@ -229,6 +233,57 @@ public class ResourceArnBuilder {
         }
         return RequestResources.forwarded(operation, resources, accountId,
                 storedResourceArns(operation.substring(0, operation.indexOf(':'))), this::storedResourceArns);
+    }
+
+    /**
+     * A request an operation's service makes to another as the caller on what the record of a resource the operation
+     * acts on holds: {@code forwarded}, not held when the action's service no longer acts on its target (a disabled
+     * key, or one pending deletion); {@code use}, the table's entry for it; the Region and account of the resource
+     * whose record names the target; and {@code request}, the body the request sends.
+     */
+    public record HeldRequest(RequestResources.Forwarded forwarded, IamAuthorizedActions.Forwarded use, String region,
+                              String accountId, JsonNode request) {
+    }
+
+    /**
+     * The requests {@code operation}, as {@code <namespace>:<Operation>}, has its service make to another as the
+     * caller on what the record of the resource of a type each of {@code resources} is or lies in holds
+     * ({@link IamAuthorizedActions#heldUses}): a call on a DynamoDB table's items, or an index's, {@code kms:Decrypt}
+     * on the customer managed key the table is encrypted under, through DynamoDB's endpoint in the table's Region, with
+     * the table's name and account in the encryption context. Each such resource once. None for one its service does
+     * not hold or whose record holds nothing there (a table not encrypted under a KMS key), for a value naming nothing
+     * the action's service holds, or for a target whose record holds another manager (an AWS managed key), none of
+     * which the service decides for its caller.
+     */
+    public List<HeldRequest> heldRequests(String operation, List<String> resources) {
+        List<HeldRequest> requests = new ArrayList<>();
+        for (IamAuthorizedActions.HeldUse held : IamAuthorizedActions.heldUses(operation)) {
+            IamAuthorizedActions.Forwarded use = held.use();
+            StoredResourceArns service = storedResourceArns(use.action().substring(0, use.action().indexOf(':')));
+            if (service == null) {
+                continue;
+            }
+            Set<RequestResources.Within> holders = new LinkedHashSet<>();
+            resources.forEach(resource -> RequestResources.within(resource, held.of()).ifPresent(holders::add));
+            for (RequestResources.Within holder : holders) {
+                AwsArnUtils.Arn arn = AwsArnUtils.parse(holder.arn());
+                StoredResourceArns stored = storedResourceArns(arn.service());
+                List<String> named = stored == null ? List.of() : stored
+                        .recordedValues(holder.arn(), List.of(held.held())).getOrDefault(held.held(), List.of());
+                Optional<String> target = named.stream().findFirst()
+                        .flatMap(value -> service.findInAccount(use.type(), List.of(value), arn.accountId(),
+                                arn.region()))
+                        .filter(found -> service.recorded(found, held.managerMember()).filter(held.manager()::equals)
+                                .isPresent());
+                if (target.isEmpty()) {
+                    continue;
+                }
+                requests.add(new HeldRequest(new RequestResources.Forwarded(use.action(), target.get(),
+                        use.viaService(), use.endpoint(), service.usable(target.get())), use, arn.region(),
+                        arn.accountId(), held.request(holder.variables())));
+            }
+        }
+        return List.copyOf(requests);
     }
 
     /**

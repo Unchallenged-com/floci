@@ -515,6 +515,10 @@ or when the role may not make the calls the action makes, each checked as the sa
 | `firehose` | `firehose:PutRecord`, or `firehose:PutRecordBatch` for a `batchMode` array |
 | `cloudwatchLogs` | `logs:CreateLogStream`, `logs:DescribeLogStreams` and `logs:PutLogEvents` |
 
+Where the target is encrypted under a customer managed KMS key, the role also needs what the same request made
+directly needs of the key: the `s3` action `kms:GenerateDataKey` on the key the bucket's default encryption writes
+the object under, and the `dynamoDBv2` action `kms:Decrypt` on the key the table is encrypted with.
+
 The `errorAction` acts as its own role the same way, and a refused one is only logged. The `lambda` action takes no
 role. With enforcement off, no action's role is checked.
 

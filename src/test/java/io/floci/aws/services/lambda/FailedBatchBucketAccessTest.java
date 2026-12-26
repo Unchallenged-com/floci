@@ -3,6 +3,7 @@ package io.floci.aws.services.lambda;
 import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.services.iam.IamAuthorizedActions;
 import io.floci.aws.services.iam.RoleResourceAccessAuthorizer;
+import io.floci.aws.services.s3.S3ObjectKeyAccess;
 import io.floci.aws.services.s3.S3Service;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -26,12 +27,13 @@ class FailedBatchBucketAccessTest {
         when(config.services().iam().enforcementEnabled()).thenReturn(false);
         RoleResourceAccessAuthorizer roleAccess = mock(RoleResourceAccessAuthorizer.class);
         S3Service s3Service = mock(S3Service.class);
+        S3ObjectKeyAccess objectKeys = mock(S3ObjectKeyAccess.class);
 
-        Optional<String> refusal = new FailedBatchBucketAccess(config, roleAccess, s3Service).writeRefusal(
+        Optional<String> refusal = new FailedBatchBucketAccess(config, roleAccess, s3Service, objectKeys).writeRefusal(
                 "arn:aws:iam::000000000000:role/unknown", "arn:aws:s3:::failures", "aws/lambda/esm-1/record", "us-east-1");
 
         assertEquals(Optional.empty(), refusal);
-        verifyNoInteractions(roleAccess, s3Service);
+        verifyNoInteractions(roleAccess, s3Service, objectKeys);
     }
 
     /** An object's ARN fits the format of a bucket's, whose name takes any value, and is the object's alone. */

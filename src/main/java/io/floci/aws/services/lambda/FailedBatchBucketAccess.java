@@ -4,6 +4,7 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.services.iam.IamAuthorizedActions;
 import io.floci.aws.services.iam.RoleResourceAccessAuthorizer;
+import io.floci.aws.services.s3.S3ObjectKeyAccess;
 import io.floci.aws.services.s3.S3ResourceArns;
 import io.floci.aws.services.s3.S3Service;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -17,7 +18,7 @@ import java.util.Optional;
  * Lambda developer guide: "Your execution role must have permissions for the destination", listing the actions the
  * generated table gives ({@link IamAuthorizedActions#onFailureDestinationRoleActions}), and "If you've enabled
  * encryption with your own KMS key for an S3 destination, your function's execution role must also have permission to
- * call kms:GenerateDataKey."
+ * call kms:GenerateDataKey" ({@link S3ObjectKeyAccess}).
  */
 @ApplicationScoped
 public class FailedBatchBucketAccess {
@@ -25,13 +26,15 @@ public class FailedBatchBucketAccess {
     private final EmulatorConfig config;
     private final RoleResourceAccessAuthorizer roleAccess;
     private final S3Service s3Service;
+    private final S3ObjectKeyAccess objectKeys;
 
     @Inject
     public FailedBatchBucketAccess(EmulatorConfig config, RoleResourceAccessAuthorizer roleAccess,
-                                   S3Service s3Service) {
+                                   S3Service s3Service, S3ObjectKeyAccess objectKeys) {
         this.config = config;
         this.roleAccess = roleAccess;
         this.s3Service = s3Service;
+        this.objectKeys = objectKeys;
     }
 
     /**
@@ -60,7 +63,10 @@ public class FailedBatchBucketAccess {
                 return refusal;
             }
         }
-        return keyRefusal(roleArn, actions, bucket, key, calledIn);
+        return actions.stream()
+                .map(needed -> objectKeys.writeRefusal(roleArn, needed.action(), bucket, key, calledIn))
+                .flatMap(Optional::stream)
+                .findFirst();
     }
 
     /** The one ARN of {@code written} that is of a resource {@code needed} is on. */
@@ -72,18 +78,4 @@ public class FailedBatchBucketAccess {
         return own.getFirst();
     }
 
-    private Optional<String> keyRefusal(String roleArn, List<IamAuthorizedActions.DestinationAction> actions,
-                                        String bucket, String key, String region) {
-        S3Service.NamedKmsKey kmsKey = s3Service.creationKmsKey(bucket, key, null, null, false, null, null);
-        if (kmsKey == null) {
-            return Optional.empty();
-        }
-        String account = AwsArnUtils.parse(roleArn).accountId();
-        return actions.stream()
-                .flatMap(needed -> IamAuthorizedActions.forwarded(needed.action()).stream())
-                .map(use -> roleAccess.forwardedRefusal(roleArn, use, kmsKey.name(), account, region,
-                        s3Service.forwardedKmsRequest(use.context(), kmsKey)))
-                .flatMap(Optional::stream)
-                .findFirst();
-    }
 }

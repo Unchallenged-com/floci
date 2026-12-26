@@ -1360,36 +1360,14 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                          CallerArns callerArns, String action, String operation,
                                          String credentialScope, List<String> resources, String region,
                                          String accountId, String akid) {
-        for (IamAuthorizedActions.HeldUse held : IamAuthorizedActions.heldUses(operation)) {
-            IamAuthorizedActions.Forwarded use = held.use();
-            StoredResourceArns service = forwardedService(use);
-            if (service == null) {
-                continue;
-            }
-            Set<RequestResources.Within> holders = new LinkedHashSet<>();
-            resources.forEach(resource -> RequestResources.within(resource, held.of()).ifPresent(holders::add));
-            for (RequestResources.Within holder : holders) {
-                AwsArnUtils.Arn arn = AwsArnUtils.parse(holder.arn());
-                StoredResourceArns stored = arnBuilder.storedResourceArns(arn.service());
-                List<String> named = stored == null ? List.of() : stored
-                        .recordedValues(holder.arn(), List.of(held.held())).getOrDefault(held.held(), List.of());
-                Optional<String> target = named.stream().findFirst()
-                        .flatMap(value -> service.findInAccount(use.type(), List.of(value), arn.accountId(),
-                                arn.region()))
-                        .filter(found -> service.recorded(found, held.managerMember()).filter(held.manager()::equals)
-                                .isPresent());
-                if (target.isEmpty()) {
-                    continue;
-                }
-                boolean usable = service.usable(target.get());
-                Map<String, List<String>> context = !usable ? Map.of() : new HashMap<>(conditionContextResolver
-                        .forwardedConditions(use, target.get(), arn.region(), requestPartition(), arn.accountId(),
-                                held.request(holder.variables())));
-                if (abortIfForwardedRequestDenied(ctx, caller, principal, callerArns, new RequestResources.Forwarded(
-                        use.action(), target.get(), use.viaService(), use.endpoint(), usable), context, action,
-                        credentialScope, region, accountId, akid)) {
-                    return true;
-                }
+        for (ResourceArnBuilder.HeldRequest held : arnBuilder.heldRequests(operation, resources)) {
+            RequestResources.Forwarded forwarded = held.forwarded();
+            Map<String, List<String>> context = !forwarded.held() ? Map.of() : new HashMap<>(conditionContextResolver
+                    .forwardedConditions(held.use(), forwarded.resource(), held.region(), requestPartition(),
+                            held.accountId(), held.request()));
+            if (abortIfForwardedRequestDenied(ctx, caller, principal, callerArns, forwarded, context, action,
+                    credentialScope, region, accountId, akid)) {
+                return true;
             }
         }
         return false;

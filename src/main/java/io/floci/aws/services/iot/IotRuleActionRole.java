@@ -8,6 +8,7 @@ import io.floci.aws.core.common.SentRequest;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.iam.RoleResourceAccessAuthorizer;
 import io.floci.aws.services.iam.ServiceRoleAuthorizer;
+import io.floci.aws.services.s3.S3ObjectKeyAccess;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tools.jackson.databind.JsonNode;
@@ -16,13 +17,16 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The role a topic rule action acts as. "The rules engine assumes that role when the rule's action is invoked. The
  * role must be defined in the same AWS account as the rule" (AWS IoT developer guide, Passing role permissions), and
  * each action's guide page names the operations the role performs. With IAM enforcement on, an action whose role IoT
  * may not assume for the rule, or that may not make one of the action's calls, fails before it calls anything, and
- * the rule's error action receives the failure. With it off, no role is checked.
+ * the rule's error action receives the failure. Each call is checked as the same request made directly, the requests
+ * its service then makes to KMS as the role included, as each action's page says of a customer managed key: "the
+ * service must have permission to use the AWS KMS key on the caller's behalf". With it off, no role is checked.
  */
 @ApplicationScoped
 public class IotRuleActionRole {
@@ -42,13 +46,15 @@ public class IotRuleActionRole {
     private final EmulatorConfig config;
     private final ServiceRoleAuthorizer serviceRoles;
     private final RoleResourceAccessAuthorizer roleAccess;
+    private final S3ObjectKeyAccess objectKeys;
 
     @Inject
     public IotRuleActionRole(EmulatorConfig config, ServiceRoleAuthorizer serviceRoles,
-                             RoleResourceAccessAuthorizer roleAccess) {
+                             RoleResourceAccessAuthorizer roleAccess, S3ObjectKeyAccess objectKeys) {
         this.config = config;
         this.serviceRoles = serviceRoles;
         this.roleAccess = roleAccess;
+        this.objectKeys = objectKeys;
     }
 
     /**
@@ -56,10 +62,27 @@ public class IotRuleActionRole {
      * the rule {@code ruleArn}, or the role may not make every one of {@code calls} in {@code region}.
      */
     void authorize(String ruleArn, JsonNode action, String region, Call... calls) {
+        authorize(ruleArn, action, region, List.of(calls), roleArn -> Optional.empty());
+    }
+
+    /**
+     * As {@link #authorize(String, JsonNode, String, Call...)} for the s3 action's write of {@code key} to
+     * {@code bucket}, which also needs the requests S3 makes to KMS as the role for the key the bucket's default
+     * encryption writes it under ({@link S3ObjectKeyAccess}).
+     */
+    void authorizeObjectWrite(String ruleArn, JsonNode action, String region, String bucket, String key) {
+        Call put = Call.of("s3:PutObject", "Bucket", bucket, "Key", key);
+        authorize(ruleArn, action, region, List.of(put),
+                roleArn -> objectKeys.writeRefusal(roleArn, put.operation(), bucket, key, region));
+    }
+
+    private void authorize(String ruleArn, JsonNode action, String region, List<Call> calls,
+                           Function<String, Optional<String>> keyRefusal) {
         if (!config.services().iam().enforcementEnabled()) {
             return;
         }
-        refusal(ruleArn, JsonNodes.asText(action.path("roleArn"), null), region, List.of(calls)).ifPresent(reason -> {
+        String roleArn = JsonNodes.asText(action.path("roleArn"), null);
+        refusal(ruleArn, roleArn, region, calls).or(() -> keyRefusal.apply(roleArn)).ifPresent(reason -> {
             throw new AwsException("AccessDeniedException", reason, 403);
         });
     }

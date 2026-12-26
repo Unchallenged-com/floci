@@ -2138,8 +2138,7 @@ public class IotService {
                 String bucketName = JsonNodes.asText(action.path("bucketName"), null);
                 String key = JsonNodes.asText(action.path("key"), null);
                 if (bucketName != null && !bucketName.isBlank() && key != null && !key.isBlank()) {
-                    actionRole.authorize(rule.getRuleArn(), action, region,
-                            Call.of("s3:PutObject", "Bucket", bucketName, "Key", key));
+                    actionRole.authorizeObjectWrite(rule.getRuleArn(), action, region, bucketName, key);
                     s3Service.putObject(bucketName, key, payload, "application/octet-stream", Map.of());
                 }
             }

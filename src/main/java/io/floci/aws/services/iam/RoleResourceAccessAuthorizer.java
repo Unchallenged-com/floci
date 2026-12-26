@@ -4,6 +4,7 @@ import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.PassedRoleLookups;
 import io.floci.aws.core.common.RequestChecks;
+import io.floci.aws.core.common.RequestResources;
 import io.floci.aws.core.common.SentRequest;
 import io.floci.aws.core.common.StoredResourceArns;
 import io.floci.aws.services.iam.AccessDeniedMessages.PolicyType;
@@ -75,8 +76,11 @@ public class RoleResourceAccessAuthorizer {
      */
     public Optional<String> requestRefusal(String roleArn, String operation, SentRequest request, String partition,
                                            String region, String accountId) {
-        return requestRefusalAs(operation, request, partition, region, accountId, (check, context) ->
-                refusal(roleArn, check.action(), check.resource(), region, context, request.body()));
+        List<RequestChecks.Check> checks = resourceArns.requestChecks(operation, request, partition, region, accountId,
+                null);
+        return checksRefusal(operation, request, region, accountId, checks, (check, context) ->
+                refusal(roleArn, check.action(), check.resource(), region, context, request.body()))
+                .or(() -> heldRefusal(roleArn, operation, checks, partition));
     }
 
     /**
@@ -99,9 +103,37 @@ public class RoleResourceAccessAuthorizer {
     public Optional<String> requestRefusal(String roleArn, String operation, JsonNode request, String partition,
                                            String region, String accountId, PassedRoleLookups roles) {
         SentRequest sent = SentRequest.json(request);
-        return checksRefusal(operation, sent, region, accountId,
-                resourceArns.requestChecks(operation, sent, partition, region, accountId, roles),
-                (check, context) -> refusal(roleArn, check.action(), check.resource(), region, context, request));
+        List<RequestChecks.Check> checks = resourceArns.requestChecks(operation, sent, partition, region, accountId,
+                roles);
+        return checksRefusal(operation, sent, region, accountId, checks,
+                (check, context) -> refusal(roleArn, check.action(), check.resource(), region, context, request))
+                .or(() -> heldRefusal(roleArn, operation, checks, partition));
+    }
+
+    /**
+     * Why {@code roleArn} may not make a request the service of {@code operation} makes to another as the role, on
+     * what the record of a resource one of {@code checks} is on holds ({@link ResourceArnBuilder#heldRequests}), as
+     * the enforcement filter checks it for a signed request: a DynamoDB call on a table's items, {@code kms:Decrypt}
+     * on the customer managed key the table is encrypted under. One on a target its service no longer acts on (a
+     * disabled key) is refused whatever the policies say, as the operation's service refuses it.
+     */
+    private Optional<String> heldRefusal(String roleArn, String operation, List<RequestChecks.Check> checks,
+                                         String partition) {
+        List<String> resources = checks.stream().map(RequestChecks.Check::resource).filter(AwsArnUtils::isArn)
+                .distinct().toList();
+        for (ResourceArnBuilder.HeldRequest held : resourceArns.heldRequests(operation, resources)) {
+            RequestResources.Forwarded forwarded = held.forwarded();
+            Optional<String> refused = !forwarded.held()
+                    ? Optional.of(denied(roleArn, forwarded.action(), forwarded.resource(),
+                            "its service does not act on " + forwarded.resource()))
+                    : refusal(roleArn, forwarded.action(), forwarded.resource(), held.region(),
+                            conditionContext.forwardedConditions(held.use(), forwarded.resource(), held.region(),
+                                    partition, held.accountId(), held.request()), held.request());
+            if (refused.isPresent()) {
+                return refused;
+            }
+        }
+        return Optional.empty();
     }
 
     /**
