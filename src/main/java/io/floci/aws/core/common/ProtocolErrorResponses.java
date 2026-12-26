@@ -6,6 +6,7 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Error responses a filter answers with before any controller runs, built in the envelope the caller's wire protocol
@@ -13,7 +14,52 @@ import java.util.Map;
  */
 public final class ProtocolErrorResponses {
 
+    /** The namespace AWS's front end names its own failures in, ahead of the service's model. */
+    private static final String CORAL_NAMESPACE = "com.amazon.coral.service#";
+
+    /** The services whose JSON errors name a front-end failure in {@link #CORAL_NAMESPACE}, as CloudWatch's do. */
+    private static final Set<String> CORAL_NAMESPACED_JSON_SERVICES = Set.of("monitoring");
+
+    private static final String UNRECOGNIZED_CLIENT = "UnrecognizedClientException";
+    private static final String INVALID_SECURITY_TOKEN = "The security token included in the request is invalid.";
+
     private ProtocolErrorResponses() {
+    }
+
+    /**
+     * The refusal of an access key AWS does not know, outside S3 and EC2, as AWS's front end answers it before the
+     * service sees the request. Recorded on CloudWatch in its three protocols and on CloudWatch Logs in JSON and
+     * CBOR: Query answers {@code InvalidClientTokenId}, 403, in the service's namespace; awsJson answers
+     * {@code UnrecognizedClientException} with 400, CloudWatch naming it in the Coral namespace, Logs not; rpcv2Cbor
+     * answers it with 403, in the Coral namespace. A REST-JSON call, and a CBOR call routed by {@code X-Amz-Target},
+     * keep 403 and the bare name, which no record contradicts.
+     */
+    public static Response unrecognizedClient(ContainerRequestContext ctx) {
+        ProtocolClaim claim = ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim c
+                ? c : ProtocolClaim.rest();
+        WireProtocol protocol = claim.protocol();
+        ServiceDescriptor service = claim.service();
+        if (protocol == WireProtocol.RPCV2_CBOR) {
+            return cbor(ctx, new AwsException(UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403) {
+                @Override
+                public String jsonType() {
+                    return CORAL_NAMESPACE + UNRECOGNIZED_CLIENT;
+                }
+            });
+        }
+        if (isCbor(protocol)) {
+            return cbor(ctx, UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403);
+        }
+        if (protocol == WireProtocol.AWS_QUERY || isFormEncoded(ResteasyRequests.mediaType(ctx))) {
+            return queryXml("InvalidClientTokenId", INVALID_SECURITY_TOKEN, 403, "Sender", AwsRequestIds.current(),
+                    service == null ? null : service.xmlNamespace());
+        }
+        if (protocol == WireProtocol.AWS_JSON_1_0 || protocol == WireProtocol.AWS_JSON_1_1) {
+            String type = service != null && CORAL_NAMESPACED_JSON_SERVICES.contains(service.externalKey())
+                    ? CORAL_NAMESPACE + UNRECOGNIZED_CLIENT : UNRECOGNIZED_CLIENT;
+            return json(type, INVALID_SECURITY_TOKEN, 400);
+        }
+        return json(UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403);
     }
 
     /**
@@ -44,8 +90,13 @@ public final class ProtocolErrorResponses {
 
     /** {@link #queryXml(String, String, int, String)} naming {@code requestId}, the request's ID in its own shape. */
     public static Response queryXml(String code, String message, int status, String type, String requestId) {
+        return queryXml(code, message, status, type, requestId, null);
+    }
+
+    private static Response queryXml(String code, String message, int status, String type, String requestId,
+                                     String xmlns) {
         String xml = new XmlBuilder()
-                .start("ErrorResponse")
+                .start("ErrorResponse", xmlns)
                   .start("Error")
                     .elem("Type", type)
                     .elem("Code", code)
@@ -108,12 +159,16 @@ public final class ProtocolErrorResponses {
      * shape the rpcv2 controller returns for its own errors.
      */
     public static Response cbor(ContainerRequestContext ctx, String code, String message, int status) {
+        return cbor(ctx, new AwsException(code, message, status));
+    }
+
+    private static Response cbor(ContainerRequestContext ctx, AwsException error) {
         String requestContentType = ctx.getHeaderString(AwsCborContentTypeFilter.ORIGINAL_CONTENT_TYPE_HEADER);
         if (requestContentType == null) {
             requestContentType = ctx.getHeaderString("Content-Type");
         }
-        return CborErrorResponses.of(new AwsException(code, message, status),
-                CborErrorResponses.mediaTypeFor(requestContentType), ProtocolClaim.serviceOf(ctx));
+        return CborErrorResponses.of(error, CborErrorResponses.mediaTypeFor(requestContentType),
+                ProtocolClaim.serviceOf(ctx));
     }
 
     public static boolean isCbor(WireProtocol protocol) {

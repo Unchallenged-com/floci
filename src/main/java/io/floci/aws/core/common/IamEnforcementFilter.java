@@ -3808,8 +3808,7 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
         if ("s3".equals(credentialScope)) {
             return s3XmlError("InvalidAccessKeyId", S3_INVALID_ACCESS_KEY_ID, 403);
         }
-        return ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, "InvalidClientTokenId",
-                "UnrecognizedClientException", INVALID_SECURITY_TOKEN, 403);
+        return ProtocolErrorResponses.unrecognizedClient(ctx);
     }
 
     /** {@link #unrecognizedClientResponse} for a caller that renders the error itself. */

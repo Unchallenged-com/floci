@@ -92,7 +92,7 @@ class SsmSessionApiIntegrationTest {
         try (SsmClient caller = AwsTestClients.create(SsmClient.builder(), "local", Region.US_EAST_1, endpoint)) {
             SsmException error = assertThrows(SsmException.class,
                     () -> caller.startSession(r -> r.target(target)));
-            assertEquals(403, error.statusCode());
+            assertEquals(400, error.statusCode());
             assertEquals("UnrecognizedClientException", error.awsErrorDetails().errorCode());
             assertNoSessionsForTarget(target);
         }

@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.dataformat.cbor.CBORMapper;
 
 import java.nio.charset.StandardCharsets;
 
@@ -15,6 +17,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -44,6 +47,75 @@ class UnknownAccessKeyEnforcementIntegrationTest {
         .then()
                 .statusCode(403)
                 .body(containsString("UnrecognizedClientException"));
+    }
+
+    @Test
+    void cloudWatchQueryRefusesAnUnknownAccessKeyInItsNamespace() {
+        // Recorded on CloudWatch: an ErrorResponse in the service's own namespace, as its other Query errors.
+        given()
+                .contentType("application/x-www-form-urlencoded")
+                .header("Authorization", UNKNOWN_KEY_AUTH.formatted("monitoring"))
+                .formParam("Action", "ListMetrics")
+                .formParam("Version", "2010-08-01")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(403)
+                .body(containsString("<ErrorResponse xmlns=\"http://monitoring.amazonaws.com/doc/2010-08-01/\">"))
+                .body("ErrorResponse.Error.Code", equalTo("InvalidClientTokenId"));
+    }
+
+    @Test
+    void cloudWatchJsonRefusesAnUnknownAccessKeyWith400InTheCoralNamespace() {
+        // Recorded on CloudWatch: 400, the type in the Coral namespace CloudWatch's JSON errors carry.
+        given()
+                .contentType("application/x-amz-json-1.0")
+                .header("Authorization", UNKNOWN_KEY_AUTH.formatted("monitoring"))
+                .header("X-Amz-Target", "GraniteServiceVersion20100801.ListMetrics")
+                .body("{}")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(400)
+                .body("__type", equalTo("com.amazon.coral.service#UnrecognizedClientException"))
+                .body("message", equalTo("The security token included in the request is invalid."));
+    }
+
+    @Test
+    void cloudWatchLogsJsonRefusesAnUnknownAccessKeyWith400() {
+        // Recorded on CloudWatch Logs: 400, the type without a namespace.
+        given()
+                .contentType("application/x-amz-json-1.1")
+                .header("Authorization", UNKNOWN_KEY_AUTH.formatted("logs"))
+                .header("X-Amz-Target", "Logs_20140328.DescribeLogGroups")
+                .body("{}")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(400)
+                .body("__type", equalTo("UnrecognizedClientException"))
+                .body("message", equalTo("The security token included in the request is invalid."));
+    }
+
+    @Test
+    void anRpcV2CborServiceRefusesAnUnknownAccessKeyInTheCoralNamespace() throws Exception {
+        // Recorded on CloudWatch and CloudWatch Logs: 403, the type in the Coral namespace.
+        byte[] body = given()
+                .contentType("application/cbor")
+                .accept("application/cbor")
+                .header("smithy-protocol", "rpc-v2-cbor")
+                .header("Authorization", UNKNOWN_KEY_AUTH.formatted("monitoring"))
+                .body(new byte[] {(byte) 0xa0})
+        .when()
+                .post("/service/GraniteServiceVersion20100801/operation/ListMetrics")
+        .then()
+                .statusCode(403)
+                .contentType(containsString("cbor"))
+                .extract().asByteArray();
+
+        JsonNode error = new CBORMapper().readTree(body);
+        assertEquals("com.amazon.coral.service#UnrecognizedClientException", error.path("__type").asString());
+        assertEquals("The security token included in the request is invalid.", error.path("message").asString());
     }
 
     @Test

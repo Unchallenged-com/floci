@@ -116,7 +116,7 @@ class OrganizationsCloseAccountIntegrationTest {
         closeAccount(closed);
 
         assertRefused(key, StsClient.builder(), StsClient::getCallerIdentity, 403, "InvalidClientTokenId");
-        assertRefused(key, DynamoDbClient.builder(), DynamoDbClient::listTables, 403, "UnrecognizedClientException");
+        assertRefused(key, DynamoDbClient.builder(), DynamoDbClient::listTables, 400, "UnrecognizedClientException");
         assertRefused(key, S3Client.builder(), S3Client::listBuckets, 403, "InvalidAccessKeyId");
         // URLConnection cannot read the body of EC2's 401, so the SDK would see no error code: read it directly.
         given().header("Authorization", auth(closed, "ec2"))

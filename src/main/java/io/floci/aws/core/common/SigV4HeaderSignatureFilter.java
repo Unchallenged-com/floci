@@ -247,7 +247,11 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
                 ctx.abortWith(Ec2ErrorResponses.authFailure());
                 return;
             }
-            abort(ctx, resource, 403, "InvalidClientTokenId", "UnrecognizedClientException", INVALID_TOKEN_MESSAGE);
+            if (isRestXml(resource)) {
+                abort(ctx, resource, 403, "InvalidClientTokenId", "UnrecognizedClientException", INVALID_TOKEN_MESSAGE);
+                return;
+            }
+            ctx.abortWith(ProtocolErrorResponses.unrecognizedClient(ctx));
             return;
         }
 

@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.dataformat.cbor.CBORMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -252,7 +254,7 @@ class SigV4HeaderSignatureIntegrationTest {
         .when()
             .post("/")
         .then()
-            .statusCode(403)
+            .statusCode(400)
             .body("__type", equalTo("UnrecognizedClientException"));
 
         given()
@@ -585,5 +587,77 @@ class SigV4HeaderSignatureIntegrationTest {
         .then()
             .statusCode(403)
             .body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
+    }
+
+    @Test
+    @Order(22)
+    void unknownAccessKeyIsRefusedInCloudWatchQueryInItsNamespace() {
+        // Recorded on CloudWatch: an ErrorResponse in the service's own namespace, as its other Query errors.
+        given()
+            .filter(AwsRequestSigner.signedAs("AKIAUNKNOWNACCESSKEY", "some-secret", "monitoring"))
+            .contentType(FORM)
+            .body("Action=ListMetrics&Version=2010-08-01")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(403)
+            .body(containsString("<ErrorResponse xmlns=\"http://monitoring.amazonaws.com/doc/2010-08-01/\">"))
+            .body("ErrorResponse.Error.Code", equalTo("InvalidClientTokenId"));
+    }
+
+    @Test
+    @Order(23)
+    void unknownAccessKeyIsRefusedWith400InCloudWatchJson() {
+        // Recorded on CloudWatch: 400, the type in the Coral namespace CloudWatch's JSON errors carry.
+        given()
+            .filter(AwsRequestSigner.signedAs("AKIAUNKNOWNACCESSKEY", "some-secret", "monitoring"))
+            .contentType(JSON_1_0)
+            .header("X-Amz-Target", "GraniteServiceVersion20100801.ListMetrics")
+            .body("{}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("com.amazon.coral.service#UnrecognizedClientException"))
+            .body("message", equalTo("The security token included in the request is invalid."));
+    }
+
+    @Test
+    @Order(24)
+    void unknownAccessKeyIsRefusedWith400InCloudWatchLogsJson() {
+        // Recorded on CloudWatch Logs: 400, the type without a namespace.
+        given()
+            .filter(AwsRequestSigner.signedAs("AKIAUNKNOWNACCESSKEY", "some-secret", "logs"))
+            .contentType(JSON_1_1)
+            .header("X-Amz-Target", "Logs_20140328.DescribeLogGroups")
+            .body("{}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("UnrecognizedClientException"))
+            .body("message", equalTo("The security token included in the request is invalid."));
+    }
+
+    @Test
+    @Order(25)
+    void unknownAccessKeyIsRefusedInRpcV2CborWithTheCoralNamespace() throws Exception {
+        // Recorded on CloudWatch and CloudWatch Logs: 403, the type in the Coral namespace.
+        byte[] body = given()
+            .filter(AwsRequestSigner.signedAs("AKIAUNKNOWNACCESSKEY", "some-secret", "monitoring"))
+            .contentType("application/cbor")
+            .accept("application/cbor")
+            .header("smithy-protocol", "rpc-v2-cbor")
+            .body(new byte[] {(byte) 0xa0})
+        .when()
+            .post("/service/GraniteServiceVersion20100801/operation/ListMetrics")
+        .then()
+            .statusCode(403)
+            .contentType(containsString("cbor"))
+            .extract().asByteArray();
+
+        JsonNode error = new CBORMapper().readTree(body);
+        assertEquals("com.amazon.coral.service#UnrecognizedClientException", error.path("__type").asString());
+        assertEquals("The security token included in the request is invalid.", error.path("message").asString());
     }
 }
