@@ -196,7 +196,8 @@ notifications.
 Floci retries an `http`/`https` notification the way AWS does: a `5xx` or `429` answer, or an
 endpoint that cannot be reached (connection refused, timeout), is retried by the subscription's
 effective delivery policy, and any other answer, such as `400` or `404`, is a permanent failure
-that is not retried. Retries are scheduled, so a slow or failing endpoint never holds up `Publish`
+that is not retried. As on AWS, an endpoint that has not answered within 15 seconds has failed the
+attempt. Retries are scheduled, so a slow or failing endpoint never holds up `Publish`
 or other subscribers.
 
 The policy is the subscription's `DeliveryPolicy` `healthyRetryPolicy`, unless the topic's

@@ -67,6 +67,7 @@ class SnsHttpDeliveryRetryTest {
     private volatile String subscriptionArn;
     private volatile String accountId = ACCOUNT;
     private volatile CountDownLatch answers = new CountDownLatch(0);
+    private volatile Duration answerDelay = Duration.ZERO;
     private RegionResolver regionResolver;
     private SqsService sqsService;
     private SnsService snsService;
@@ -80,6 +81,7 @@ class SnsHttpDeliveryRetryTest {
             if ("Notification".equals(exchange.getRequestHeaders().getFirst("x-amz-sns-message-type"))) {
                 attempts.incrementAndGet();
                 awaitLatch(answers);
+                pause(answerDelay);
                 Integer scripted = scriptedStatuses.pollFirst();
                 status = scripted != null ? scripted : finalStatus;
                 if (status >= 200 && status < 300) {
@@ -135,6 +137,20 @@ class SnsHttpDeliveryRetryTest {
         assertEquals(3, attempts.get());
         assertEquals(List.of(Duration.ofSeconds(20), Duration.ofSeconds(20)), scheduledDelays,
                 "the default policy retries 20 seconds apart");
+    }
+
+    @Test
+    void endpointAnsweringAfterTenSecondsIsDeliveredWithoutRetry() throws Exception {
+        answerDelay = Duration.ofSeconds(10);
+        String topicArn = topicWithConfirmedSubscription(hookUrl(), Map.of(), null);
+
+        snsService.publish(topicArn, null, "slow but answered", null, REGION);
+
+        String body = delivered.poll(30, TimeUnit.SECONDS);
+        assertNotNull(body, "an answer within SNS's 15-second timeout is a delivery");
+        assertTrue(body.contains("slow but answered"));
+        assertEquals(1, attempts.get());
+        assertTrue(scheduledDelays.isEmpty(), "an answered attempt is not retried");
     }
 
     @Test
@@ -364,6 +380,14 @@ class SnsHttpDeliveryRetryTest {
             Thread.sleep(20);
         }
         throw new AssertionError("no notification reached the subscription's dead-letter queue");
+    }
+
+    private static void pause(Duration delay) {
+        try {
+            Thread.sleep(delay.toMillis());
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void awaitLatch(CountDownLatch latch) {

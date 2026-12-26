@@ -106,6 +106,9 @@ public class SnsService implements Resettable, ResourceProvider, AccountPurgeabl
 
     private static final Logger LOG = Logger.getLogger(SnsService.class);
     private static final Duration FIFO_DEDUP_WINDOW = Duration.ofMinutes(5);
+    // The SNS guide: "The connection times out in about 15 seconds. If your endpoint does not respond in time,
+    // Amazon SNS considers the delivery a failed attempt."
+    private static final Duration HTTP_DELIVERY_TIMEOUT = Duration.ofSeconds(15);
     private static final DateTimeFormatter MESSAGE_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final Set<String> SMS_ATTRIBUTE_NAMES = Set.of("MonthlySpendLimit",
@@ -439,7 +442,7 @@ public class SnsService implements Resettable, ResourceProvider, AccountPurgeabl
     private static HttpClient deliveryClient(SSLContext sslContext) {
         return ContainerCaBundle.httpClientBuilder(sslContext)
                 .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(HTTP_DELIVERY_TIMEOUT)
                 .build();
     }
 
@@ -3115,7 +3118,7 @@ public class SnsService implements Resettable, ResourceProvider, AccountPurgeabl
                                     sub.getSubscriptionArn());
                     HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                             .uri(URI.create(sub.getEndpoint()))
-                            .timeout(Duration.ofSeconds(5))
+                            .timeout(HTTP_DELIVERY_TIMEOUT)
                             .header("Content-Type", "text/plain; charset=UTF-8")
                             .header("x-amz-sns-message-type", "Notification")
                             .header("x-amz-sns-message-id", messageId)
@@ -3527,7 +3530,7 @@ public class SnsService implements Resettable, ResourceProvider, AccountPurgeabl
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(subscription.getEndpoint()))
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(HTTP_DELIVERY_TIMEOUT)
                     .header("Content-Type", "text/plain; charset=UTF-8")
                     .header("x-amz-sns-message-type", "SubscriptionConfirmation")
                     .header("x-amz-sns-topic-arn", topicArn)
