@@ -41,6 +41,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -60,7 +61,8 @@ import java.util.regex.Pattern;
  * a private DNS zone (Cloud Map) gets real records rather than only API responses.
  *
  * A {@link DnsFirewallRuleSource} filters a query before anything else, which is how the DNS Firewall rule groups
- * associated with the querying container's VPC block the names they match.
+ * associated with the querying container's VPC block the names they match, and then the domains the answer redirects
+ * to.
  *
  * A {@link DnsForwardingRuleSource} can steer a query away from all of that before it is
  * resolved, which is how a Route 53 Resolver forwarding rule associated with the querying
@@ -101,6 +103,8 @@ public class EmbeddedDnsServer {
     // shared worker pool that planQuery and the rest of the emulator also run on.
     private static final String FORWARD_POOL_NAME = "floci-dns-forward";
     private static final int FORWARD_POOL_SIZE = 8;
+    private static final int CNAME_TYPE = 5;
+    private static final int DNAME_TYPE = 39;
     public static final String DEFAULT_SUFFIX = "localhost.floci.io";
     public static final String LOCALSTACK_SUFFIX = "localhost.localstack.cloud";
     private static final Pattern EC2_PRIVATE_DNS_NAME =
@@ -327,12 +331,17 @@ public class EmbeddedDnsServer {
 
             vertx.<QueryPlan>executeBlocking(() -> planQuery(qname, senderHost, myIp, qtype, standardQuery), false)
                     .onSuccess(plan -> {
+                        UnaryOperator<byte[]> screen = response -> redirectionBlock(response, qtype,
+                                plan.redirectionRules())
+                                .map(block -> responseFor(block, data, txId, questionOffset, questionEnd,
+                                        standardQuery))
+                                .orElse(response);
                         if (plan.answer().isEmpty()) {
                             if (!plan.ruleTargets().isEmpty()) {
                                 forwardToRuleTargets(vertx, socket, data, senderHost, senderPort,
-                                        plan.ruleTargets(), qname, txId, questionOffset, questionEnd);
+                                        plan.ruleTargets(), qname, txId, questionOffset, questionEnd, screen);
                             } else if (forwardsUnknownNames) {
-                                forwardAsync(vertx, socket, data, senderHost, senderPort);
+                                forwardAsync(vertx, socket, data, senderHost, senderPort, screen);
                             } else {
                                 byte[] refused = buildPublicResponse(data, txId, questionOffset, questionEnd,
                                         DnsAnswer.refused());
@@ -340,24 +349,26 @@ public class EmbeddedDnsServer {
                             }
                             return;
                         }
-                        DnsAnswer records = plan.answer().orElseThrow();
-                        if (records.isPublicAuthorityAnswer() && !standardQuery) {
-                            records = DnsAnswer.refused();
-                        }
-                        byte[] response = records.isPublicAuthorityAnswer()
-                                ? buildPublicResponse(data, txId, questionOffset, questionEnd, records)
-                                : !records.isEmpty()
-                                ? buildAResponse(data, txId, questionOffset, questionEnd, records)
-                                : records.responseCode() == DnsAnswer.SERVFAIL
-                                ? buildServerFailureResponse(data, txId, questionOffset, questionEnd)
-                                : buildEmptyResponse(data, txId, questionOffset, questionEnd,
-                                        records.nameExists() ? 0 : 3);
-                        socket.send(Buffer.buffer(response), senderPort, senderHost);
+                        byte[] response = responseFor(plan.answer().orElseThrow(), data, txId, questionOffset,
+                                questionEnd, standardQuery);
+                        socket.send(Buffer.buffer(screen.apply(response)), senderPort, senderHost);
                     })
                     .onFailure(e -> LOG.warnv("DNS record lookup failed for {0}: {1}", qname, e.getMessage()));
         } catch (Exception e) {
             LOG.debugv("DNS packet error: {0}", e.getMessage());
         }
+    }
+
+    private byte[] responseFor(DnsAnswer answer, byte[] query, short txId, int questionOffset, int questionEnd,
+                               boolean standardQuery) {
+        DnsAnswer records = answer.isPublicAuthorityAnswer() && !standardQuery ? DnsAnswer.refused() : answer;
+        return records.isPublicAuthorityAnswer()
+                ? buildPublicResponse(query, txId, questionOffset, questionEnd, records)
+                : !records.isEmpty()
+                ? buildAResponse(query, txId, questionOffset, questionEnd, records)
+                : records.responseCode() == DnsAnswer.SERVFAIL
+                ? buildServerFailureResponse(query, txId, questionOffset, questionEnd)
+                : buildEmptyResponse(query, txId, questionOffset, questionEnd, records.nameExists() ? 0 : 3);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -413,18 +424,24 @@ public class EmbeddedDnsServer {
     /**
      * What happens to one query, decided on a worker thread because every step behind it reads
      * storage: an answer Floci owns, a set of resolvers a rule forwards the query to, or neither,
-     * which leaves it to the upstream resolvers.
+     * which leaves it to the upstream resolvers. Whichever it is, the domains the answer redirects to are then
+     * inspected against {@code redirectionRules}, none when DNS Firewall trusts them.
      */
-    record QueryPlan(Optional<DnsAnswer> answer, List<DnsForwardingRule.Target> ruleTargets) {
+    record QueryPlan(Optional<DnsAnswer> answer, List<DnsForwardingRule.Target> ruleTargets,
+                     List<DnsFirewallRule> redirectionRules) {
 
-        static final QueryPlan UPSTREAM = new QueryPlan(Optional.empty(), List.of());
+        static final QueryPlan UPSTREAM = new QueryPlan(Optional.empty(), List.of(), List.of());
 
         static QueryPlan answering(DnsAnswer answer) {
-            return new QueryPlan(Optional.of(answer), List.of());
+            return new QueryPlan(Optional.of(answer), List.of(), List.of());
         }
 
         static QueryPlan forwardingTo(List<DnsForwardingRule.Target> targets) {
-            return new QueryPlan(Optional.empty(), targets);
+            return new QueryPlan(Optional.empty(), targets, List.of());
+        }
+
+        QueryPlan inspectingRedirectionsAgainst(List<DnsFirewallRule> rules) {
+            return new QueryPlan(answer, ruleTargets, rules);
         }
     }
 
@@ -442,7 +459,8 @@ public class EmbeddedDnsServer {
      * <p>The DNS Firewall rules of the querying VPC come before all of that: "When VPC Resolver receives a DNS query
      * for a VPC that has a rule group associated with it, VPC Resolver passes the query to DNS Firewall for
      * filtering", and "routes the query according to the response from DNS Firewall". A query a rule blocks is
-     * answered with the rule's block response, whatever name it is for, Floci's own included.
+     * answered with the rule's block response, whatever name it is for, Floci's own included. The domains the answer
+     * redirects to are inspected once it is known, unless the rule that let the query through trusts them.
      *
      * <p>A forwarding rule associated with the querying VPC is then applied before Floci resolves
      * the name from a record source, because a Resolver rule takes precedence over a private
@@ -460,10 +478,16 @@ public class EmbeddedDnsServer {
             return QueryPlan.answering(DnsAnswer.refused());
         }
         DnsClientVpcSource.ClientVpc origin = clientOrigin.vpc();
-        Optional<DnsAnswer> blocked = firewallBlock(name, type, origin);
-        if (blocked.isPresent()) {
-            return QueryPlan.answering(blocked.orElseThrow());
+        FirewallVerdict verdict = firewall(name, type, origin);
+        if (verdict.block().isPresent()) {
+            return QueryPlan.answering(verdict.block().orElseThrow());
         }
+        return resolutionPlan(name, myIp, type, standardQuery, origin)
+                .inspectingRedirectionsAgainst(verdict.redirectionRules());
+    }
+
+    private QueryPlan resolutionPlan(String name, String myIp, int type, boolean standardQuery,
+                                     DnsClientVpcSource.ClientVpc origin) {
         boolean emulatorAddress = standardQuery && matchesSuffix(name) && (type == 1 || type == 28);
         Optional<DnsAnswer> stored = resolveFromRecordSources(name, type, true, myIp, origin, emulatorAddress);
         Optional<DnsAnswer> emulatorName = resolveEmulatorName(name, myIp, type);
@@ -527,35 +551,123 @@ public class EmbeddedDnsServer {
     }
 
     /**
-     * The block response of the first DNS Firewall rule of the querying VPC that matches the query, when that rule
-     * blocks; empty when it allows or alerts, or when none matches. "When DNS Firewall finds a match [...] it
-     * terminates the query evaluation", and "If DNS Firewall evaluates all rule groups without finding a match, it
-     * responds to the query as normal."
+     * What DNS Firewall makes of a query's own name: the answer of a rule that blocks it, or else the rules the domains
+     * its answer redirects to are inspected against, none when the rule that let it through trusts them.
+     */
+    record FirewallVerdict(Optional<DnsAnswer> block, List<DnsFirewallRule> redirectionRules) {
+
+        static final FirewallVerdict UNFILTERED = new FirewallVerdict(Optional.empty(), List.of());
+
+        static FirewallVerdict blocking(DnsAnswer answer) {
+            return new FirewallVerdict(Optional.of(answer), List.of());
+        }
+    }
+
+    /**
+     * The verdict of the first DNS Firewall rule of the querying VPC that matches the query: its block response when it
+     * blocks; when it allows or alerts, or when none matches, the query goes through. "When DNS Firewall finds a match
+     * [...] it terminates the query evaluation", and "If DNS Firewall evaluates all rule groups without finding a
+     * match, it responds to the query as normal." The domains its answer redirects to are then inspected, the rule's
+     * default ("INSPECT_REDIRECTION_DOMAIN: (Default) inspects all domains in the redirection chain"), unless the
+     * matching rule is {@code TRUST_REDIRECTION_DOMAIN} ("Inspects only the first domain in the redirection chain").
      *
      * <p>A source that fails blocks the query with SERVFAIL, the VPC's default failure mode ("By default, the failure
      * mode is closed, which means that VPC Resolver blocks any queries for which it doesn't receive a reply from DNS
      * Firewall and sends a SERVFAIL DNS response"), which is the only one Floci serves.
      */
-    private Optional<DnsAnswer> firewallBlock(String name, int type, DnsClientVpcSource.ClientVpc origin) {
+    private FirewallVerdict firewall(String name, int type, DnsClientVpcSource.ClientVpc origin) {
         if (firewallRuleSources == null || name == null || name.isBlank() || origin == null) {
-            return Optional.empty();
+            return FirewallVerdict.UNFILTERED;
         }
+        List<DnsFirewallRule> rules = new ArrayList<>();
         for (DnsFirewallRuleSource source : firewallRuleSources) {
-            List<DnsFirewallRule> rules;
             try {
-                rules = source.rulesFor(origin.accountId(), origin.region(), origin.vpcId());
+                rules.addAll(source.rulesFor(origin.accountId(), origin.region(), origin.vpcId()));
             } catch (RuntimeException e) {
                 LOG.warnv("DNS Firewall rule source {0} failed for {1}, so the query fails closed: {2}",
                         source.getClass().getSimpleName(), name, e.getMessage());
-                return Optional.of(DnsAnswer.serverFailure());
+                return FirewallVerdict.blocking(DnsAnswer.serverFailure());
             }
-            for (DnsFirewallRule rule : rules) {
-                if (rule.matches(name, type)) {
-                    return rule.blocks() ? Optional.of(rule.blockAnswer()) : Optional.empty();
-                }
+        }
+        Optional<DnsFirewallRule> match = firstMatch(rules, name, type);
+        if (match.isPresent() && match.orElseThrow().blocks()) {
+            return FirewallVerdict.blocking(match.orElseThrow().blockAnswer());
+        }
+        if (match.isPresent() && match.orElseThrow().trustsRedirection()) {
+            return FirewallVerdict.UNFILTERED;
+        }
+        return new FirewallVerdict(Optional.empty(), List.copyOf(rules));
+    }
+
+    private static Optional<DnsFirewallRule> firstMatch(List<DnsFirewallRule> rules, String name, int type) {
+        for (DnsFirewallRule rule : rules) {
+            if (rule.matches(name, type)) {
+                return Optional.of(rule);
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The block response for an answer whose redirection chain reaches a domain {@code rules} block. Each domain the
+     * answer redirects to, in the answer's order, is evaluated as the query's name was, with the query's type: the
+     * first rule matching it decides, a rule that lets it through goes on to the next domain, and one that trusts the
+     * redirection lets the rest of the chain through.
+     */
+    static Optional<DnsAnswer> redirectionBlock(byte[] response, int type, List<DnsFirewallRule> rules) {
+        if (rules.isEmpty()) {
+            return Optional.empty();
+        }
+        for (String domain : redirectionTargets(response)) {
+            Optional<DnsFirewallRule> match = firstMatch(rules, domain, type);
+            if (match.isPresent() && match.orElseThrow().blocks()) {
+                return Optional.of(match.orElseThrow().blockAnswer());
+            }
+            if (match.isPresent() && match.orElseThrow().trustsRedirection()) {
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The domains a response's answer section redirects to, in order: the target of each CNAME record and each DNAME
+     * record. A section cut short ends the list where it breaks.
+     */
+    static List<String> redirectionTargets(byte[] response) {
+        List<String> targets = new ArrayList<>();
+        if (response.length < 12) {
+            return targets;
+        }
+        ByteBuffer buf = ByteBuffer.wrap(response);
+        int questions = Short.toUnsignedInt(buf.getShort(4));
+        int answers = Short.toUnsignedInt(buf.getShort(6));
+        buf.position(12);
+        for (int i = 0; i < questions; i++) {
+            readName(buf, response);
+            if (buf.remaining() < 4) {
+                return targets;
+            }
+            buf.position(buf.position() + 4);
+        }
+        for (int i = 0; i < answers; i++) {
+            readName(buf, response);
+            if (buf.remaining() < 10) {
+                return targets;
+            }
+            int recordType = Short.toUnsignedInt(buf.getShort());
+            buf.position(buf.position() + 6);
+            int dataLength = Short.toUnsignedInt(buf.getShort());
+            if (buf.remaining() < dataLength) {
+                return targets;
+            }
+            int dataEnd = buf.position() + dataLength;
+            if (recordType == CNAME_TYPE || recordType == DNAME_TYPE) {
+                targets.add(readName(buf, response));
+            }
+            buf.position(dataEnd);
+        }
+        return targets;
     }
 
     private ClientVpcs.Origin originForClient(String clientAddress) {
@@ -835,15 +947,16 @@ public class EmbeddedDnsServer {
         }
     }
 
+    /** Relays the upstream resolvers' answer to the client, through {@code screen}. */
     private void forwardAsync(Vertx vertx, DatagramSocket socket, byte[] query,
-                              String senderHost, int senderPort) {
+                              String senderHost, int senderPort, UnaryOperator<byte[]> screen) {
         List<String> upstreams = upstreamDnsServers;
         if (upstreams.isEmpty()) {
             return;
         }
         submitForward(forwardPool(vertx), () -> forwardToUpstreams(query, upstreams, DNS_PORT))
                 .onSuccess(response ->
-                        socket.send(Buffer.buffer(response), senderPort, senderHost))
+                        socket.send(Buffer.buffer(screen.apply(response)), senderPort, senderHost))
                 .onFailure(e ->
                         LOG.warnv("DNS forwarding failed on all upstreams {0}: {1}",
                                 upstreams, e.getMessage()));
@@ -856,15 +969,17 @@ public class EmbeddedDnsServer {
      *
      * <p>A rule whose targets are all unreachable fails this query with SERVFAIL rather than
      * falling back to the upstream resolvers. The rule said where the name lives, so an upstream
-     * answer for it would be the wrong answer, and resolution of every other name is untouched.
+     * answer for it would be the wrong answer, and resolution of every other name is untouched. A target's answer
+     * reaches the client through {@code screen}.
      */
     private void forwardToRuleTargets(Vertx vertx, DatagramSocket socket, byte[] query,
                                       String senderHost, int senderPort,
                                       List<DnsForwardingRule.Target> targets, String qname,
-                                      short txId, int questionOffset, int questionEnd) {
+                                      short txId, int questionOffset, int questionEnd,
+                                      UnaryOperator<byte[]> screen) {
         submitForward(forwardPool(vertx), () -> forwardToTargets(query, shuffled(targets)))
                 .onSuccess(response ->
-                        socket.send(Buffer.buffer(response), senderPort, senderHost))
+                        socket.send(Buffer.buffer(screen.apply(response)), senderPort, senderHost))
                 .onFailure(e -> {
                     LOG.warnv("Resolver rule forwarding for {0} failed on every target {1}: {2}",
                             qname, targets, e.getMessage());

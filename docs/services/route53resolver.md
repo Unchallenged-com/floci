@@ -242,6 +242,13 @@ with the querying container's VPC, as the DNS Firewall developer guide describes
 - The firewall comes before everything else ("VPC Resolver passes the query to DNS Firewall for
   filtering"): before forwarding rules, private hosted zones and the names Floci owns, so a rule can
   block the emulator's own names too, as a walled garden blocks AWS's endpoints in AWS.
+- The domains the answer redirects to, the targets of its `CNAME` and `DNAME` records in the
+  answer's order, are inspected too: `INSPECT_REDIRECTION_DOMAIN`, a rule's default
+  `FirewallDomainRedirectionAction`, "inspects all domains in the redirection chain", and
+  `TRUST_REDIRECTION_DOMAIN` "inspects only the first domain in the redirection chain". Each domain is
+  evaluated as the query's name was; a rule that blocks one answers the query with its block response,
+  and a rule that trusts the redirection lets the rest of the chain through. The trust "only applies
+  within a single DNS query transaction": the target queried on its own is filtered as any name.
 - A rule, a domain list's contents or an association that changes applies to the next query.
 - When the rules cannot be read, the query fails with `SERVFAIL`, the default failure mode ("VPC
   Resolver blocks any queries for which it doesn't receive a reply from DNS Firewall and sends a
@@ -249,12 +256,12 @@ with the querying container's VPC, as the DNS Firewall developer guide describes
 
 What the developer guide does not settle, chosen here and not confirmed against AWS: a leading `*`
 stands for one or more characters, so `*example.com` matches `badexample.com`; an `OVERRIDE` answer
-holds the `CNAME` record alone, without resolving its target; and a blocked `NODATA` or `NXDOMAIN`
-answer carries no SOA record.
+holds the `CNAME` record alone, without resolving its target; a blocked `NODATA` or `NXDOMAIN`
+answer carries no SOA record; the redirection chain of a query no rule matches is inspected; a domain
+of the chain is evaluated with the query's type; and a `DNAME` record's target is a domain of the chain.
 
-Not filtered: the domains a query's answer redirects to (`CNAME`, `DNAME`). AWS inspects every
-domain of the redirection chain unless the rule's `FirewallDomainRedirectionAction` is
-`TRUST_REDIRECTION_DOMAIN`; Floci inspects the query's name alone, whatever that setting says. A rule
+Not filtered: the redirection chain of an address answered from a private hosted zone, which Floci
+answers with the addresses its `CNAME` records lead to rather than with the records. A rule
 matching an AWS-managed domain list matches nothing, since the lists' contents are AWS's. `ALERT` and
 `BLOCK` log nothing, as no query is logged (see [Query logging](#query-logging)).
 

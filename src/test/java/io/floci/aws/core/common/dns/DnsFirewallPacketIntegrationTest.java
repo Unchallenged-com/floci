@@ -20,8 +20,11 @@ import software.amazon.awssdk.services.route53resolver.model.Action;
 import software.amazon.awssdk.services.route53resolver.model.BlockOverrideDnsType;
 import software.amazon.awssdk.services.route53resolver.model.BlockResponse;
 import software.amazon.awssdk.services.route53resolver.model.CreateFirewallRuleRequest;
+import software.amazon.awssdk.services.route53resolver.model.FirewallDomainRedirectionAction;
 import software.amazon.awssdk.services.route53resolver.model.FirewallDomainUpdateOperation;
 
+import java.net.DatagramPacket;
+import java.net.InetAddress;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -41,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * @see <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-overview.html">How Resolver DNS Firewall works</a>
  * @see <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-rule-actions.html">Rule actions in DNS Firewall</a>
+ * @see <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-rule-settings.html">Rule settings in DNS Firewall</a>
  */
 @QuarkusTest
 class DnsFirewallPacketIntegrationTest {
@@ -52,6 +56,11 @@ class DnsFirewallPacketIntegrationTest {
     private static final String ADDRESS = "10.0.0.5";
     private static final int A = 1;
     private static final int MX = 15;
+    private static final int CNAME = 5;
+    private static final int DNAME = 39;
+    private static final String FORWARDED_DOMAIN = "corp.internal";
+    private static final String EDGE = "edge.blocked.example";
+    private static final String EDGE_ADDRESS = "10.0.0.9";
 
     @TestHTTPResource("/")
     static URI baseUri;
@@ -218,6 +227,77 @@ class DnsFirewallPacketIntegrationTest {
         assertEquals(2, DnsTestQuery.rcode(response), "SERVFAIL");
     }
 
+    @Test
+    void aRedirectionToABlockedDomainIsBlockedWhenTheChainIsInspected() throws Exception {
+        String group = ruleGroup();
+        rule(group, domainList("*.blocked.example"), 2, Action.BLOCK, r -> r.blockResponse(BlockResponse.NXDOMAIN));
+        associate(group, VPC, 101);
+
+        byte[] request = DnsTestQuery.query("www.corp.internal", A, 0x1357);
+        byte[] unmatched = forwardedQuery(request, cnameChain(request, EDGE));
+        assertEquals(3, DnsTestQuery.rcode(unmatched), "a chain no rule trusts is inspected");
+        assertEquals(0, answerCount(unmatched));
+        assertArrayEquals(Arrays.copyOfRange(request, 12, request.length),
+                Arrays.copyOfRange(unmatched, 12, request.length), "the block answers the query's own question");
+
+        rule(group, domainList("www.corp.internal"), 1, Action.ALLOW, r -> r.firewallDomainRedirectionAction(
+                FirewallDomainRedirectionAction.INSPECT_REDIRECTION_DOMAIN));
+        assertEquals(3, DnsTestQuery.rcode(forwardedQuery(request, cnameChain(request, EDGE))),
+                "INSPECT_REDIRECTION_DOMAIN inspects all domains in the redirection chain");
+    }
+
+    @Test
+    void aRuleTrustingTheRedirectionLetsTheChainThroughForThatQueryAlone() throws Exception {
+        String group = ruleGroup();
+        String allowed = domainList("www.corp.internal");
+        rule(group, allowed, 1, Action.ALLOW, r -> r.firewallDomainRedirectionAction(
+                FirewallDomainRedirectionAction.TRUST_REDIRECTION_DOMAIN));
+        rule(group, domainList("*.blocked.example"), 2, Action.BLOCK, r -> r.blockResponse(BlockResponse.NXDOMAIN));
+        associate(group, VPC, 101);
+
+        byte[] request = DnsTestQuery.query("www.corp.internal", A, 0x1357);
+        byte[] chain = cnameChain(request, EDGE);
+        assertArrayEquals(chain, forwardedQuery(request, chain),
+                "TRUST_REDIRECTION_DOMAIN inspects only the first domain in the redirection chain");
+        assertEquals(3, DnsTestQuery.rcode(query(VPC, EDGE, A)),
+                "the redirection target queried on its own is an independent query");
+
+        resolver.updateFirewallRule(r -> r.firewallRuleGroupId(group).firewallDomainListId(allowed)
+                .firewallDomainRedirectionAction(FirewallDomainRedirectionAction.INSPECT_REDIRECTION_DOMAIN));
+        assertEquals(3, DnsTestQuery.rcode(forwardedQuery(request, chain)), "the rule inspects the chain again");
+    }
+
+    @Test
+    void aDnameRedirectionIsInspected() throws Exception {
+        String group = ruleGroup();
+        rule(group, domainList("renamed.blocked.example"), 1, Action.BLOCK,
+                r -> r.blockResponse(BlockResponse.NODATA));
+        associate(group, VPC, 101);
+
+        byte[] request = DnsTestQuery.query("www.corp.internal", A, 0x1357);
+        byte[] blocked = forwardedQuery(request, dname(request, FORWARDED_DOMAIN, "renamed.blocked.example"));
+
+        assertEquals(0, DnsTestQuery.rcode(blocked));
+        assertEquals(0, answerCount(blocked));
+    }
+
+    @Test
+    void aCnameFlociAnswersItselfIsInspected() throws Exception {
+        String group = ruleGroup();
+        rule(group, domainList("*.blocked.example"), 1, Action.BLOCK, r -> r.blockResponse(BlockResponse.NXDOMAIN));
+        associate(group, VPC, 101);
+
+        DnsRecordSource records = name -> "alias.internal".equals(name)
+                ? Optional.of(DnsAnswer.typedRecords(List.of(new DnsRecord.Cname(EDGE),
+                        new DnsRecord.Address(A, EDGE_ADDRESS)), 60))
+                : Optional.empty();
+        EmbeddedDnsServer dns = new EmbeddedDnsServer(List.of(), List.of(records), List.of(),
+                List.of(clientAddress -> Optional.of(new DnsClientVpcSource.ClientVpc(account, REGION, VPC))),
+                List.of(firewallRules));
+
+        assertEquals(3, DnsTestQuery.rcode(query(dns, DnsTestQuery.query("alias.internal", A, 0x1357))));
+    }
+
     private String domainList(String... domains) {
         String id = resolver.createFirewallDomainList(r -> r.creatorRequestId(UUID.randomUUID().toString())
                 .name("fdl-" + UUID.randomUUID().toString().substring(0, 8))).firewallDomainList().id();
@@ -269,6 +349,66 @@ class DnsFirewallPacketIntegrationTest {
                 ? Optional.of(DnsAnswer.records(List.of(ADDRESS), 60)) : Optional.empty();
         return new EmbeddedDnsServer(List.of(), List.of(records), List.of(),
                 List.of(clientAddress -> Optional.of(origin)), List.of(rules));
+    }
+
+    /**
+     * {@code request} sent from a container of {@link #VPC}, where a forwarding rule sends {@link #FORWARDED_DOMAIN}
+     * to a resolver that answers it with {@code answer}.
+     */
+    private byte[] forwardedQuery(byte[] request, byte[] answer) throws Exception {
+        try (java.net.DatagramSocket target = new java.net.DatagramSocket(0, InetAddress.getByName(LISTENER))) {
+            respondOnce(target, answer);
+            DnsForwardingRule rule = DnsForwardingRule.forwardTo(FORWARDED_DOMAIN,
+                    List.of(new DnsForwardingRule.Target(LISTENER, target.getLocalPort())));
+            EmbeddedDnsServer dns = new EmbeddedDnsServer(List.of(), List.of(),
+                    List.of((accountId, region, vpcId) -> List.of(rule)), List.of(clientAddress -> Optional.of(new DnsClientVpcSource.ClientVpc(account, REGION, VPC))),
+                    List.of(firewallRules));
+            return query(dns, request);
+        }
+    }
+
+    /** Answers the first datagram with {@code payload}, on a daemon thread. */
+    private static void respondOnce(java.net.DatagramSocket socket, byte[] payload) {
+        Thread responder = new Thread(() -> {
+            try {
+                DatagramPacket received = new DatagramPacket(new byte[4096], 4096);
+                socket.receive(received);
+                socket.send(new DatagramPacket(payload, payload.length, received.getAddress(), received.getPort()));
+            } catch (Exception ignored) {
+                // the socket is closed when the test completes
+            }
+        });
+        responder.setDaemon(true);
+        responder.start();
+    }
+
+    /** A resolver's answer to {@code request}: its name is a CNAME to {@code target}, whose address follows. */
+    private static byte[] cnameChain(byte[] request, String target) {
+        byte[] targetName = DnsRecord.encodeName(target);
+        ByteBuffer response = answer(request, 2, 12 + targetName.length + targetName.length + 14);
+        response.putShort((short) 0xC00C).putShort((short) CNAME).putShort((short) 1).putInt(30)
+                .putShort((short) targetName.length).put(targetName);
+        response.put(targetName).putShort((short) A).putShort((short) 1).putInt(30).putShort((short) 4)
+                .put(new DnsRecord.Address(A, EDGE_ADDRESS).data());
+        return response.array();
+    }
+
+    /** A resolver's answer to {@code request} holding one DNAME record, from {@code owner} to {@code target}. */
+    private static byte[] dname(byte[] request, String owner, String target) {
+        byte[] ownerName = DnsRecord.encodeName(owner);
+        byte[] targetName = DnsRecord.encodeName(target);
+        ByteBuffer response = answer(request, 1, ownerName.length + 10 + targetName.length);
+        response.put(ownerName).putShort((short) DNAME).putShort((short) 1).putInt(30)
+                .putShort((short) targetName.length).put(targetName);
+        return response.array();
+    }
+
+    private static ByteBuffer answer(byte[] request, int answers, int answersLength) {
+        ByteBuffer response = ByteBuffer.allocate(request.length + answersLength);
+        response.put(request);
+        response.putShort(2, (short) 0x8180);
+        response.putShort(6, (short) answers);
+        return response;
     }
 
     private byte[] query(EmbeddedDnsServer dns, byte[] request) throws Exception {

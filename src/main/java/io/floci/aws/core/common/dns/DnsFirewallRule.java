@@ -13,10 +13,16 @@ import java.util.OptionalInt;
  * {@code example.com} but not {@code example.com} itself; {@code *} matches every name. Names are compared without
  * their trailing period and ignoring ASCII case.
  *
+ * <p>A rule that lets a query through either inspects the domains its answer redirects to (CNAME, DNAME), the
+ * default, or trusts them: {@code TRUST_REDIRECTION_DOMAIN} "inspects only the first domain in the redirection
+ * chain".
+ *
  * @see <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-getting-started.html">Getting started with Resolver DNS Firewall</a>
  * @see <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-rule-actions.html">Rule actions in DNS Firewall</a>
+ * @see <a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_FirewallRule.html">FirewallRule</a>
  */
-public record DnsFirewallRule(List<String> domains, OptionalInt queryType, Action action, DnsAnswer blockAnswer) {
+public record DnsFirewallRule(List<String> domains, OptionalInt queryType, Action action, DnsAnswer blockAnswer,
+                              boolean trustsRedirection) {
 
     /** What DNS Firewall does with a query the rule matches; each one stops the evaluation. */
     public enum Action {
@@ -32,17 +38,26 @@ public record DnsFirewallRule(List<String> domains, OptionalInt queryType, Actio
         domains = domains.stream().map(DnsFirewallRule::normalize).toList();
     }
 
-    /** A rule that lets a matching query through, as {@code ALLOW} or {@code ALERT}. */
+    /** A rule that lets a matching query through, as {@code ALLOW} or {@code ALERT}, inspecting its redirections. */
     public static DnsFirewallRule permitting(List<String> domains, OptionalInt queryType, Action action) {
+        return permitting(domains, queryType, action, false);
+    }
+
+    /**
+     * A rule that lets a matching query through, as {@code ALLOW} or {@code ALERT}; with {@code trustsRedirection},
+     * the domains its answer redirects to are let through uninspected.
+     */
+    public static DnsFirewallRule permitting(List<String> domains, OptionalInt queryType, Action action,
+                                             boolean trustsRedirection) {
         if (action == Action.BLOCK) {
             throw new IllegalArgumentException("A BLOCK rule needs its block answer");
         }
-        return new DnsFirewallRule(domains, queryType, action, null);
+        return new DnsFirewallRule(domains, queryType, action, null, trustsRedirection);
     }
 
     /** A {@code BLOCK} rule, answering a matching query with {@code blockAnswer}. */
     public static DnsFirewallRule blocking(List<String> domains, OptionalInt queryType, DnsAnswer blockAnswer) {
-        return new DnsFirewallRule(domains, queryType, Action.BLOCK, blockAnswer);
+        return new DnsFirewallRule(domains, queryType, Action.BLOCK, blockAnswer, false);
     }
 
     /** {@code OVERRIDE}: the custom {@code CNAME} record, cached for {@code ttlSeconds}. */

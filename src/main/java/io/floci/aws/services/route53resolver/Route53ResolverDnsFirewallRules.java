@@ -66,10 +66,12 @@ public class Route53ResolverDnsFirewallRules implements DnsFirewallRuleSource {
         rule.path("Domains").forEach(domain -> domains.add(JsonNodes.asText(domain)));
         OptionalInt queryType = queryType(text(rule, "Qtype"));
         String action = text(rule, "Action");
+        boolean trustsRedirection = "TRUST_REDIRECTION_DOMAIN".equals(text(rule, "FirewallDomainRedirectionAction"));
         return switch (action == null ? "" : action) {
             case "BLOCK" -> DnsFirewallRule.blocking(domains, queryType, blockAnswer(rule));
-            case "ALERT" -> DnsFirewallRule.permitting(domains, queryType, DnsFirewallRule.Action.ALERT);
-            default -> DnsFirewallRule.permitting(domains, queryType, DnsFirewallRule.Action.ALLOW);
+            case "ALERT" -> DnsFirewallRule.permitting(domains, queryType, DnsFirewallRule.Action.ALERT,
+                    trustsRedirection);
+            default -> DnsFirewallRule.permitting(domains, queryType, DnsFirewallRule.Action.ALLOW, trustsRedirection);
         };
     }
 
