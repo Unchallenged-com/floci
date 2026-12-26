@@ -86,6 +86,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -112,6 +113,22 @@ public class SnsService implements Resettable, ResourceProvider {
             "ConfirmationToken", "ConfirmationWasAuthenticated", "SubscriptionArn", "TopicArn", "Protocol",
             "Endpoint", "Owner");
     private static final Set<String> ARN_ENDPOINT_PROTOCOLS = Set.of("sqs", "lambda", "firehose");
+    /**
+     * Runs an HTTP or HTTPS answer's handling with Floci's class loader as the thread's context class loader. The
+     * client completes a delivery on the common fork-join pool, whose threads carry the JVM's application class
+     * loader unless Quarkus's runner gave the pool its own; in a test JVM they keep it, and creating a bean first
+     * used there, such as the delivery status logs, fails.
+     */
+    private static final Executor ANSWER_HANDLER = task -> {
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(SnsService.class.getClassLoader());
+        try {
+            task.run();
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    };
     private static final Pattern SMS_SENDER_ID = Pattern.compile("(?=.*[A-Za-z])[A-Za-z0-9]{1,11}");
     /** The format AWS accepts for a number it opts in or checks the opt-out status of. */
     private static final Pattern E164_PHONE_NUMBER = Pattern.compile("\\+[1-9][0-9]{1,14}");
@@ -3688,7 +3705,7 @@ public class SnsService implements Resettable, ResourceProvider {
     private void postAttempt(HttpDelivery delivery, int retriesDone) {
         String endpoint = delivery.subscription().getEndpoint();
         httpClient.sendAsync(delivery.request(), HttpResponse.BodyHandlers.discarding())
-                .whenComplete((response, failure) -> {
+                .whenCompleteAsync((response, failure) -> {
                     if (!current(delivery)) {
                         return;
                     }
@@ -3734,7 +3751,7 @@ public class SnsService implements Resettable, ResourceProvider {
                     } catch (RuntimeException e) {
                         LOG.warnv("SNS delivery to {0} failed: {1}", endpoint, e.getMessage());
                     }
-                });
+                }, ANSWER_HANDLER);
     }
 
     /** Logs an answered HTTP or HTTPS attempt; a response arrives outside the publishing account's request. */
