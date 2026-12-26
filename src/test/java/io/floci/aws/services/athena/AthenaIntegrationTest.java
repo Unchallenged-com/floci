@@ -110,7 +110,7 @@ class AthenaIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("QueryExecution nonexistent-id was not found"));
+            .body("Message", equalTo("QueryExecution nonexistent-id was not found"));
     }
 
     @Test
@@ -351,7 +351,7 @@ class AthenaIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("The primary workgroup cannot be deleted."));
+            .body("Message", equalTo("The primary workgroup cannot be deleted."));
     }
 
     @Test
@@ -554,7 +554,7 @@ class AthenaIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("Query did not finish successfully. Final query state: FAILED"));
+            .body("Message", equalTo("Query did not finish successfully. Final query state: FAILED"));
     }
 
     @Test
@@ -655,7 +655,7 @@ class AthenaIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("Only one sql statement is allowed. Got: SELECT 1; -- done"))
+            .body("Message", equalTo("Only one sql statement is allowed. Got: SELECT 1; -- done"))
             .body("AthenaErrorCode", equalTo("MALFORMED_QUERY"));
     }
 
@@ -683,7 +683,7 @@ class AthenaIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("QueryExecution " + id + " was not found"));
+            .body("Message", equalTo("QueryExecution " + id + " was not found"));
 
         given()
             .header("Authorization", elsewhere)

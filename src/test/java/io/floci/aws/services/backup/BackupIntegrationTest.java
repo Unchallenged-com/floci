@@ -878,7 +878,7 @@ class BackupIntegrationTest {
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"Policy\":\"{}\"}")
         .when().put("/backup-vaults/no-such-vault/access-policy")
-        .then().statusCode(400).body("message", containsString("no-such-vault"));
+        .then().statusCode(400).body("Message", containsString("no-such-vault"));
     }
 
     @Test
@@ -941,7 +941,7 @@ class BackupIntegrationTest {
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("NOT_AN_EVENT"));
+            .body("Message", containsString("NOT_AN_EVENT"));
     }
 
     @Test
@@ -956,28 +956,28 @@ class BackupIntegrationTest {
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
         .then().statusCode(400)
             .body("__type", equalTo("MissingParameterValueException"))
-            .body("message", containsString("SNSTopicArn"));
+            .body("Message", containsString("SNSTopicArn"));
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\"}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
         .then().statusCode(400)
             .body("__type", equalTo("MissingParameterValueException"))
-            .body("message", containsString("BackupVaultEvents"));
+            .body("Message", containsString("BackupVaultEvents"));
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"\",\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("SNSTopicArn"));
+            .body("Message", containsString("SNSTopicArn"));
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\",\"BackupVaultEvents\":[]}")
         .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("BackupVaultEvents"));
+            .body("Message", containsString("BackupVaultEvents"));
     }
 
     @Test
@@ -1100,7 +1100,7 @@ class BackupIntegrationTest {
         .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("ChangeableForDays"));
+            .body("Message", containsString("ChangeableForDays"));
     }
 
     @Test
@@ -1135,7 +1135,7 @@ class BackupIntegrationTest {
             .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
             .then().statusCode(400)
                 .body("__type", equalTo("InvalidParameterValueException"))
-                .body("message", containsString("MinRetentionDays"));
+                .body("Message", containsString("MinRetentionDays"));
         }
     }
 
@@ -1239,7 +1239,7 @@ class BackupIntegrationTest {
             .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
             .then().statusCode(400)
                 .body("__type", equalTo("InvalidParameterValueException"))
-                .body("message", containsString(field));
+                .body("Message", containsString(field));
         }
 
         // MinRetentionDays is the exception: the reference gives it a floor, "The shortest
@@ -1271,7 +1271,7 @@ class BackupIntegrationTest {
         .when().put("/backup-vaults/" + SUB_VAULT + "/vault-lock")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("ChangeableForDays"));
+            .body("Message", containsString("ChangeableForDays"));
     }
 
     // ── What the lock enforces, and the validation that stops a bad value looking good ──
@@ -1322,7 +1322,7 @@ class BackupIntegrationTest {
         .when().delete("/backup-vaults/" + LOCK_VAULT + "/recovery-points/" + rpArn)
         .then().statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", containsString("30"));
+            .body("Message", containsString("30"));
 
         // And the vault is still non-empty, so the refusal really did refuse rather than
         // reporting an error after deleting. A 400 with the row gone would be worse than
@@ -1387,7 +1387,7 @@ class BackupIntegrationTest {
         .when().put("/backup-jobs")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("minimum retention"));
+            .body("Message", containsString("minimum retention"));
 
         given().header("Authorization", AUTH).contentType("application/json")
             .body("""
@@ -1401,7 +1401,7 @@ class BackupIntegrationTest {
         .when().put("/backup-jobs")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("maximum retention"));
+            .body("Message", containsString("maximum retention"));
 
         // Omitting the lifecycle entirely is refused too, and this one is worth spelling out
         // because the first version of the fix got it backwards and waved it through, on the
@@ -1419,7 +1419,7 @@ class BackupIntegrationTest {
         .when().put("/backup-jobs")
         .then().statusCode(400)
             .body("__type", equalTo("InvalidParameterValueException"))
-            .body("message", containsString("DeleteAfterDays is required"));
+            .body("Message", containsString("DeleteAfterDays is required"));
 
         // Inside the window: accepted. The guard has to let a valid job through, or a locked
         // vault could never be backed up at all.
@@ -1529,7 +1529,7 @@ class BackupIntegrationTest {
             .when().put("/backup-vaults/" + SUB_VAULT + "/notification-configuration")
             .then().statusCode(400)
                 .body("__type", equalTo("InvalidParameterValueException"))
-                .body("message", containsString("SNSTopicArn"));
+                .body("Message", containsString("SNSTopicArn"));
         }
         given().header("Authorization", AUTH).contentType("application/json")
             .body("{\"SNSTopicArn\":\"" + TOPIC + "\",\"BackupVaultEvents\":[\"BACKUP_JOB_COMPLETED\"]}")
@@ -2008,7 +2008,7 @@ class BackupIntegrationTest {
         .when().delete("/backup-vaults/" + vault + "/recovery-points/" + rpArn)
         .then().statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", containsString("7"));
+            .body("Message", containsString("7"));
 
         given().header("Authorization", AUTH)
         .when().get("/backup-vaults/" + vault + "/recovery-points/" + rpArn)

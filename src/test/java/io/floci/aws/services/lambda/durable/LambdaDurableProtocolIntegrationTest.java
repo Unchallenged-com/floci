@@ -443,7 +443,7 @@ class LambdaDurableProtocolIntegrationTest {
         .then()
             .statusCode(409)
             .body("__type", equalTo("DurableExecutionAlreadyStartedException"))
-            .body("message", equalTo("Execution already started: " + arn));
+            .body("Message", equalTo("Execution already started: " + arn));
 
         given()
         .when()
@@ -466,7 +466,7 @@ class LambdaDurableProtocolIntegrationTest {
         .then()
             .statusCode(404)
             .body("__type", equalTo("ResourceNotFoundException"))
-            .body("message", equalTo("Function not found"));
+            .body("Message", equalTo("Function not found"));
 
         given()
             .urlEncodingEnabled(false)
@@ -644,7 +644,7 @@ class LambdaDurableProtocolIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("CallbackTimeoutException"))
-            .body("message", equalTo("The callback is either timed out or already completed"));
+            .body("Message", equalTo("The callback is either timed out or already completed"));
 
         given()
             .urlEncodingEnabled(false)

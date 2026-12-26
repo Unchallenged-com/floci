@@ -364,6 +364,6 @@ class CodeGuruReviewerIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("ValidationException"))
-            .body("message", containsString("association ARN"));
+            .body("Message", containsString("association ARN"));
     }
 }

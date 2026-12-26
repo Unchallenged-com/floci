@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.iam.IamActionRegistry;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
@@ -8,42 +9,81 @@ import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.ext.Provider;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Optional;
 
-/** Adds the modeled AWS error type header to REST JSON error responses. */
+/**
+ * Finishes REST JSON error responses as the service's model writes them: the modeled AWS error type header, and the
+ * message under the member the error's model names ({@link JsonErrorMessageMembers}), read from the botocore model
+ * whose route the request matched.
+ */
 @Provider
 public class AwsRestJsonErrorHeaderFilter implements ContainerResponseFilter {
 
     private static final String ERROR_TYPE_HEADER = "X-Amzn-Errortype";
+    private static final String MESSAGE = "Message";
 
     @Context
     ResourceInfo resourceInfo;
 
     private final ResolvedServiceCatalog catalog;
+    private final IamActionRegistry actionRegistry;
+    private final ObjectMapper objectMapper;
 
     @Inject
-    public AwsRestJsonErrorHeaderFilter(ResolvedServiceCatalog catalog) {
+    public AwsRestJsonErrorHeaderFilter(ResolvedServiceCatalog catalog, IamActionRegistry actionRegistry,
+                                        ObjectMapper objectMapper) {
         this.catalog = catalog;
+        this.actionRegistry = actionRegistry;
+        this.objectMapper = objectMapper;
     }
 
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
-        if (response.getStatus() < 400 || response.getHeaderString(ERROR_TYPE_HEADER) != null) {
+        if (response.getStatus() < 400) {
             return;
         }
         Object claimValue = request.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY);
         if (claimValue instanceof ProtocolClaim claim && claim.protocol() != WireProtocol.REST) {
             return;
         }
-        if (resolveDescriptor(request)
-                .filter(descriptor -> descriptor.supportsProtocol(ServiceProtocol.REST_JSON))
-                .isEmpty()) {
+        Optional<ServiceDescriptor> descriptor = resolveDescriptor(request)
+                .filter(service -> service.supportsProtocol(ServiceProtocol.REST_JSON));
+        if (descriptor.isEmpty()) {
             return;
         }
 
-        errorType(response.getEntity()).ifPresent(type ->
-                response.getHeaders().putSingle(ERROR_TYPE_HEADER, normalize(type)));
+        String sentType = response.getHeaderString(ERROR_TYPE_HEADER);
+        Optional<String> type = errorType(response.getEntity());
+        if (sentType == null) {
+            type.ifPresent(found -> response.getHeaders().putSingle(ERROR_TYPE_HEADER, normalize(found)));
+        }
+        Optional<String> modeledType = type.or(() -> Optional.ofNullable(sentType)).map(this::normalize);
+        modeledType.ifPresent(found -> {
+            ObjectNode capitalized = JsonErrorMessageMembers.capitalized(response.getEntity(),
+                    messageMember(descriptor.get(), found, request), objectMapper);
+            if (capitalized != null) {
+                response.setEntity(capitalized);
+            }
+        });
+    }
+
+    /**
+     * The member the error's message is written under: as the model whose route the request matched writes it, or,
+     * for a request no route of the service matches, as every model signed for its scopes writes it.
+     */
+    private String messageMember(ServiceDescriptor descriptor, String errorType, ContainerRequestContext request) {
+        for (String scope : descriptor.routeScopes()) {
+            Optional<IamActionRegistry.ModelOperation> route = actionRegistry.routeModelOperation(scope, request);
+            if (route.isPresent()) {
+                return JsonErrorMessageMembers.restJsonMemberFor(route.get().model(), errorType);
+            }
+        }
+        return descriptor.routeScopes().stream()
+                .anyMatch(scope -> MESSAGE.equals(JsonErrorMessageMembers.scopeMemberFor(scope, errorType)))
+                ? MESSAGE : "message";
     }
 
     private Optional<ServiceDescriptor> resolveDescriptor(ContainerRequestContext request) {

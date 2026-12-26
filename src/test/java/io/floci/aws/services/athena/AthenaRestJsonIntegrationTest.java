@@ -267,15 +267,15 @@ class AthenaRestJsonIntegrationTest {
         athena().when().get("/query-executions/" + missing)
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", containsString(missing));
+                .body("Message", containsString(missing));
         athena().when().get("/query-executions/" + missing + "/results")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", containsString(missing));
+                .body("Message", containsString(missing));
         athena().when().post("/query-executions/" + missing + "/stop")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", containsString(missing));
+                .body("Message", containsString(missing));
     }
 
     @Test
@@ -284,7 +284,7 @@ class AthenaRestJsonIntegrationTest {
                 .then().statusCode(400)
                 .header("X-Amzn-Errortype", equalTo("InvalidRequestException"))
                 .body("__type", equalTo("InvalidRequestException"))
-                .body("message", containsString("rest-missing"));
+                .body("Message", containsString("rest-missing"));
     }
 
     @Test

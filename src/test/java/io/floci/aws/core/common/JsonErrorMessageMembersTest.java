@@ -40,6 +40,58 @@ class JsonErrorMessageMembersTest {
     }
 
     @Test
+    void memberFor_rpcV2CborService_followsItsModelBySmithyServiceName() {
+        assertEquals("Message", JsonErrorMessageMembers.memberFor("AWSEventsV2", "ResourceNotFoundException"));
+        assertEquals("Message", JsonErrorMessageMembers.memberFor("AWSShineFrontendService_20170701",
+                "ResourceNotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.memberFor("AWSShineFrontendService_20170701",
+                "TooManyTagsException"));
+        assertEquals("Message", JsonErrorMessageMembers.memberFor("GraniteServiceVersion20100801", "ConflictException"));
+        assertEquals("message", JsonErrorMessageMembers.memberFor("GraniteServiceVersion20100801", "ResourceNotFound"));
+    }
+
+    @Test
+    void restJsonMemberFor_followsTheModelAndTheNameItsBodyWrites() {
+        assertEquals("Message", JsonErrorMessageMembers.restJsonMemberFor("lambda", "ResourceNotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.restJsonMemberFor("lambda", "ResourceConflictException"));
+        assertEquals("message", JsonErrorMessageMembers.restJsonMemberFor("lambda-microvms",
+                "ResourceNotFoundException"));
+        // API Gateway V2's member is Message, written as message.
+        assertEquals("message", JsonErrorMessageMembers.restJsonMemberFor("apigatewayv2", "NotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.restJsonMemberFor("no-such-model", "NotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.restJsonMemberFor(null, "NotFoundException"));
+    }
+
+    @Test
+    void scopeMemberFor_isCapitalizedOnlyWhenEveryModelOfTheScopeWritesMessage() {
+        assertEquals("Message", JsonErrorMessageMembers.scopeMemberFor("athena", "InvalidRequestException"));
+        assertEquals("message", JsonErrorMessageMembers.scopeMemberFor("lambda", "ResourceNotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.scopeMemberFor("kms", "NotFoundException"));
+        assertEquals("message", JsonErrorMessageMembers.scopeMemberFor("athena", null));
+    }
+
+    @Test
+    void memberFor_targetPrefixNoModelGives_readsTheRestJsonModelsOfItsScopes() {
+        assertEquals("Message", JsonErrorMessageMembers.memberFor("AmazonAthena.", List.of("athena"),
+                "InvalidRequestException"));
+        assertEquals("message", JsonErrorMessageMembers.memberFor("AmazonAthena.", "InvalidRequestException"));
+        assertEquals("message", JsonErrorMessageMembers.memberFor("TrentService.", List.of("kms"),
+                "NotFoundException"));
+    }
+
+    @Test
+    void apply_athenaJsonError_isRenamedThroughItsScope() {
+        Response response = JsonErrorResponseUtils.createErrorResponse(
+                new AwsException("InvalidRequestException", "WorkGroup is not found.", 400));
+
+        JsonNode body = JSON.valueToTree(JsonErrorMessageMembers.apply("AmazonAthena.", List.of("athena"), response,
+                JSON).getEntity());
+
+        assertEquals("WorkGroup is not found.", body.path("Message").asString());
+        assertFalse(body.has("message"), body.toString());
+    }
+
+    @Test
     void apply_renamesTheMessageInPlaceAndKeepsTheOtherMembers() {
         ObjectNode error = JSON.createObjectNode();
         error.put("__type", "TransactionCanceledException");

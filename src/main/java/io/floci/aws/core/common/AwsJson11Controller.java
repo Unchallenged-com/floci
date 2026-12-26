@@ -324,10 +324,11 @@ public class AwsJson11Controller {
             if (delegated == null) {
                 return JsonErrorResponseUtils.createUnknownOperationErrorResponse(target);
             }
-            return JsonErrorMessageMembers.apply(targetMatch.prefix(), delegated, objectMapper);
+            return JsonErrorMessageMembers.apply(targetMatch.prefix(), targetMatch.descriptor().routeScopes(),
+                    delegated, objectMapper);
         } catch (AwsException e) {
-            return JsonErrorMessageMembers.apply(targetMatch.prefix(), JsonErrorResponseUtils.createErrorResponse(e),
-                    objectMapper);
+            return JsonErrorMessageMembers.apply(targetMatch.prefix(), targetMatch.descriptor().routeScopes(),
+                    JsonErrorResponseUtils.createErrorResponse(e), objectMapper);
         } catch (Exception e) {
             LOG.errorf(e, "Error processing %s request", serviceKey);
             return JsonErrorResponseUtils.createErrorResponse(e);

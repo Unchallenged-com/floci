@@ -134,7 +134,7 @@ class KinesisVideoIntegrationTest {
         post("/deleteStream", "{\"StreamARN\":\"" + arn + "\",\"CurrentVersion\":\"stale1\"}")
                 .then().statusCode(400)
                 .body("__type", equalTo("VersionMismatchException"))
-                .body("message", equalTo("The provided stream version does not match the existing stream version."));
+                .body("Message", equalTo("The provided stream version does not match the existing stream version."));
 
         String version = post("/describeStream", "{\"StreamARN\":\"" + arn + "\"}")
                 .then().statusCode(200).extract().path("StreamInfo.Version");
@@ -151,11 +151,11 @@ class KinesisVideoIntegrationTest {
         post("/describeStream", "{}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidArgumentException"))
-                .body("message", equalTo(expected));
+                .body("Message", equalTo(expected));
         post("/describeStream", "{\"StreamName\":\"camera-1\",\"StreamARN\":\"" + arn + "\"}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidArgumentException"))
-                .body("message", equalTo(expected));
+                .body("Message", equalTo(expected));
     }
 
     @Test
@@ -163,7 +163,7 @@ class KinesisVideoIntegrationTest {
         post("/listStreams", "{\"NextToken\":\"IA==\"}")
                 .then().statusCode(400)
                 .body("__type", equalTo("InvalidArgumentException"))
-                .body("message", equalTo("The NextToken provided is not valid."));
+                .body("Message", equalTo("The NextToken provided is not valid."));
     }
 
     @Test

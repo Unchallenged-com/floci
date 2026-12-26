@@ -1,5 +1,6 @@
 package io.floci.aws.core.common;
 
+import io.floci.aws.services.iam.IamActionRegistry;
 import jakarta.enterprise.inject.IllegalProductException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
@@ -28,7 +29,8 @@ class AwsRestJsonErrorHeaderFilterTest {
         when(response.getStatus()).thenReturn(400);
         when(response.getHeaderString("X-Amzn-Errortype")).thenReturn(null);
 
-        new AwsRestJsonErrorHeaderFilter(catalog).filter(request, response);
+        new AwsRestJsonErrorHeaderFilter(catalog, mock(IamActionRegistry.class), JacksonConfig.jsonMapper())
+                .filter(request, response);
 
         verify(response, never()).getEntity();
         verify(response, never()).getHeaders();
@@ -43,7 +45,8 @@ class AwsRestJsonErrorHeaderFilterTest {
         ContainerResponseContext response = mock(ContainerResponseContext.class);
         when(response.getStatus()).thenReturn(415);
 
-        AwsRestJsonErrorHeaderFilter filter = new AwsRestJsonErrorHeaderFilter(mock(ResolvedServiceCatalog.class));
+        AwsRestJsonErrorHeaderFilter filter = new AwsRestJsonErrorHeaderFilter(mock(ResolvedServiceCatalog.class),
+                mock(IamActionRegistry.class), JacksonConfig.jsonMapper());
         filter.resourceInfo = noMethodChosen;
         filter.filter(request, response);
 

@@ -357,8 +357,9 @@ public class AwsJsonCborController {
             Response delegated = dispatchCbor(serviceId, operation, request, region, httpHeaders, uriInfo);
             if (delegated == null) {
                 return cborUnknownOperationError("Unknown service or operation: " + serviceId + "." + operation,
-                        httpHeaders, service);
+                        httpHeaders, service, serviceId);
             }
+            delegated = JsonErrorMessageMembers.apply(serviceId, delegated, objectMapper);
 
             boolean successful = delegated.getStatus() >= 200 && delegated.getStatus() < 300;
             Response.ResponseBuilder response = Response.fromResponse(delegated)
@@ -380,10 +381,10 @@ public class AwsJsonCborController {
                     : nodeToSmithyCbor(responseNode, timestampMembers(serviceId));
             return response.type(responseContentType(httpHeaders)).entity(cborBytes).build();
         } catch (AwsException e) {
-            return cborErrorResponse(e, "smithy-protocol", responseContentType(httpHeaders), service);
+            return cborErrorResponse(e, "smithy-protocol", responseContentType(httpHeaders), service, serviceId);
         } catch (JacksonException e) {
            return cborErrorResponse(new AwsException("SerializationException", e.getMessage(), 400),
-                    "smithy-protocol", responseContentType(httpHeaders), service);
+                    "smithy-protocol", responseContentType(httpHeaders), service, serviceId);
         } catch (Exception e) {
             LOG.error("Error processing Smithy CBOR request: " + serviceId + "." + operation, e);
             return Response.status(500).build();
@@ -491,6 +492,7 @@ public class AwsJsonCborController {
             if (delegated == null) {
                 return null;
             }
+            delegated = JsonErrorMessageMembers.apply(targetMatch.prefix(), delegated, objectMapper);
 
             JsonNode responseNode = delegated.getEntity() instanceof JsonNode
                     ? (JsonNode) delegated.getEntity()
@@ -503,10 +505,11 @@ public class AwsJsonCborController {
                     .entity(cborBytes)
                     .build();
         } catch (AwsException e) {
-            return cborErrorResponse(e, "smithy-protocol", responseContentType(httpHeaders));
+            return cborErrorResponse(e, "smithy-protocol", responseContentType(httpHeaders), null,
+                    targetMatch.prefix());
         } catch (JacksonException e) {
             return cborErrorResponse(new AwsException("SerializationException", e.getMessage(), 400),
-                    "smithy-protocol", responseContentType(httpHeaders));
+                    "smithy-protocol", responseContentType(httpHeaders), null, targetMatch.prefix());
         } catch (Exception e) {
             LOG.error("Error processing CBOR request: " + serviceKey + "." + action, e);
             return Response.status(500).build();
@@ -607,22 +610,19 @@ public class AwsJsonCborController {
     }
 
     private Response cborUnknownOperationError(String message, HttpHeaders httpHeaders) {
-        return cborUnknownOperationError(message, httpHeaders, null);
+        return cborUnknownOperationError(message, httpHeaders, null, null);
     }
 
-    private Response cborUnknownOperationError(String message, HttpHeaders httpHeaders, ServiceDescriptor service) {
+    private Response cborUnknownOperationError(String message, HttpHeaders httpHeaders, ServiceDescriptor service,
+                                               String serviceName) {
         return cborErrorResponse(
                 new AwsException("UnknownOperationException", message, 404),
-                "smithy-protocol", responseContentType(httpHeaders), service);
-    }
-
-    private Response cborErrorResponse(AwsException e, String protocolHeader, String mediaType) {
-        return cborErrorResponse(e, protocolHeader, mediaType, null);
+                "smithy-protocol", responseContentType(httpHeaders), service, serviceName);
     }
 
     private Response cborErrorResponse(AwsException e, String protocolHeader, String mediaType,
-                                       ServiceDescriptor service) {
-        return CborErrorResponses.of(e, mediaType, service);
+                                       ServiceDescriptor service, String serviceName) {
+        return CborErrorResponses.of(e, mediaType, service, serviceName);
     }
 
     private String responseContentType(HttpHeaders httpHeaders) {

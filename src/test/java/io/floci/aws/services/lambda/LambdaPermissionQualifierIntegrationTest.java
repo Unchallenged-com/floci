@@ -144,7 +144,7 @@ class LambdaPermissionQualifierIntegrationTest {
         .then()
             .statusCode(404)
             .body("__type", equalTo("ResourceNotFoundException"))
-            .body("message", equalTo("The resource you requested does not exist."));
+            .body("Message", equalTo("The resource you requested does not exist."));
     }
 
     // ── the qualified and unqualified policies are independent ────────────────

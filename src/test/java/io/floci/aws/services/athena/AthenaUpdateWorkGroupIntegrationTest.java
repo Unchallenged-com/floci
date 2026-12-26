@@ -162,7 +162,7 @@ class AthenaUpdateWorkGroupIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("WorkGroup missing-update-workgroup is not found."));
+            .body("Message", equalTo("WorkGroup missing-update-workgroup is not found."));
     }
 
     @Test

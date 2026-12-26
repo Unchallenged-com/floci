@@ -2,19 +2,18 @@ package io.floci.aws.core.common;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.floci.aws.services.eventbridgev2.EventBridgeV2Handler;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 import tools.jackson.databind.ObjectMapper;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The one shape a CBOR error takes: a CBOR-encoded {@link AwsErrorResponse}, the
  * {@code smithy-protocol} header, and the query-error header AWS sends alongside it. Shared so the
  * rpcv2 controller and {@link IamEnforcementFilter} cannot drift into answering the same failure
  * two different ways, which is how a CBOR client ends up unable to decode a rejection.
- * EventBridge V2 sends no query-error header, and writes its modeled errors with {@code Message} and
- * their full shape id.
+ * The message is written under the member the service's model names ({@link JsonErrorMessageMembers}).
+ * EventBridge V2 sends no query-error header, and writes its modeled errors with their full shape id.
  */
 public final class CborErrorResponses {
 
@@ -25,6 +24,8 @@ public final class CborErrorResponses {
     private static final ObjectMapper CBOR_MAPPER = JacksonConfig.cborMapperBuilder()
             .changeDefaultPropertyInclusion(incl -> incl.withContentInclusion(JsonInclude.Include.NON_NULL).withValueInclusion(JsonInclude.Include.NON_NULL))
             .build();
+
+    private static final ObjectMapper JSON_MAPPER = JacksonConfig.jsonMapper();
 
     private CborErrorResponses() {
     }
@@ -37,17 +38,24 @@ public final class CborErrorResponses {
     }
 
     public static Response of(AwsException e, String mediaType) {
-        return of(e, mediaType, null);
+        return of(e, mediaType, null, null);
     }
 
-    /** As {@link #of(AwsException, String)}, in the envelope the given service writes, null for the generic one. */
-    public static Response of(AwsException e, String mediaType, ServiceDescriptor service) {
+    /**
+     * As {@link #of(AwsException, String)}, in the envelope the given service writes, null for the generic one, its
+     * message under the member the model of {@code serviceName} names: the Smithy service an rpcv2Cbor request's
+     * path names, or the prefix of an {@code X-Amz-Target}; null for none.
+     */
+    public static Response of(AwsException e, String mediaType, ServiceDescriptor service, String serviceName) {
         try {
             boolean eventBridgeV2 = service != null && "eventsv2".equals(service.externalKey());
-            Object entity = eventBridgeV2 && EventBridgeV2Handler.MODELED_ERRORS.contains(e.jsonType())
-                    ? modeledBody(e)
-                    : AwsErrorResponse.omittingNullMessage(e.jsonType(), e.getMessage());
-            byte[] body = CBOR_MAPPER.writeValueAsBytes(entity);
+            String type = eventBridgeV2 && EventBridgeV2Handler.MODELED_ERRORS.contains(e.jsonType())
+                    ? EventBridgeV2Handler.ERROR_NAMESPACE + e.jsonType()
+                    : e.jsonType();
+            Object entity = AwsErrorResponse.omittingNullMessage(type, e.getMessage());
+            ObjectNode capitalized = JsonErrorMessageMembers.capitalized(entity,
+                    JsonErrorMessageMembers.memberFor(serviceName, e.jsonType()), JSON_MAPPER);
+            byte[] body = CBOR_MAPPER.writeValueAsBytes(capitalized != null ? capitalized : entity);
             String fault = e.getHttpStatus() < 500 ? "Sender" : "Receiver";
             Response.ResponseBuilder response = Response.status(e.getHttpStatus())
                     .header("smithy-protocol", "rpc-v2-cbor");
@@ -60,12 +68,15 @@ public final class CborErrorResponses {
         }
     }
 
-    private static Map<String, String> modeledBody(AwsException e) {
-        Map<String, String> body = new LinkedHashMap<>();
-        body.put("__type", EventBridgeV2Handler.ERROR_NAMESPACE + e.jsonType());
-        if (e.getMessage() != null) {
-            body.put("Message", e.getMessage());
+    /**
+     * The Smithy service an rpcv2Cbor request names in its path, or the prefix of the {@code X-Amz-Target} a CBOR
+     * request carries; null for neither.
+     */
+    public static String serviceName(ContainerRequestContext ctx) {
+        String target = ctx.getHeaderString("X-Amz-Target");
+        if (target != null && target.lastIndexOf('.') > 0) {
+            return target.substring(0, target.lastIndexOf('.'));
         }
-        return body;
+        return ProtocolClaimer.rpcV2ServiceName(ctx.getUriInfo() == null ? null : ctx.getUriInfo().getPath());
     }
 }

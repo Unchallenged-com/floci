@@ -336,7 +336,8 @@ public class AccountContextFilter implements ContainerRequestFilter {
                 contentType = ctx.getHeaderString("Content-Type");
             }
             ctx.abortWith(CborErrorResponses.of(new AwsException("InvalidSignatureException", message, 400),
-                    CborErrorResponses.mediaTypeFor(contentType), ProtocolClaim.serviceOf(ctx)));
+                    CborErrorResponses.mediaTypeFor(contentType), ProtocolClaim.serviceOf(ctx),
+                    CborErrorResponses.serviceName(ctx)));
             return;
         }
         if (protocol == WireProtocol.AWS_QUERY || isFormEncoded(ResteasyRequests.mediaType(ctx))) {

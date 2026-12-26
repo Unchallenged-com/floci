@@ -134,7 +134,7 @@ class AthenaGetWorkGroupIntegrationTest {
         .then()
             .statusCode(400)
             .body("__type", equalTo("InvalidRequestException"))
-            .body("message", equalTo("WorkGroup athena-workgroup-missing is not found."));
+            .body("Message", equalTo("WorkGroup athena-workgroup-missing is not found."));
     }
 
     @Test

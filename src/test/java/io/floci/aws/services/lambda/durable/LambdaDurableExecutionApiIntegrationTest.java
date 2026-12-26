@@ -76,7 +76,7 @@ class LambdaDurableExecutionApiIntegrationTest {
             .then()
             .statusCode(404)
             .body("__type", equalTo("ResourceNotFoundException"))
-            .body("message", equalTo("Durable Execution does not exist"));
+            .body("Message", equalTo("Durable Execution does not exist"));
 
         raw().get(DURABLE + "/durable-executions/" + ENCODED_UNKNOWN_EXECUTION)
             .then()

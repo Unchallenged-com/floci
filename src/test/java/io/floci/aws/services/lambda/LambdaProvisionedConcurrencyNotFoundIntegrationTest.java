@@ -63,7 +63,7 @@ class LambdaProvisionedConcurrencyNotFoundIntegrationTest {
                         .pathParam("function", reference).body("{\"ProvisionedConcurrentExecutions\":1}")
                         .request(method, path).then().statusCode(404)
                         .body("__type", equalTo("ResourceNotFoundException"))
-                        .body("message", equalTo(message));
+                        .body("Message", equalTo(message));
             }
         }
     }

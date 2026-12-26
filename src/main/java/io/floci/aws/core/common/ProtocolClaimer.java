@@ -69,6 +69,12 @@ public class ProtocolClaimer {
         this.catalog = catalog;
     }
 
+    /** The Smithy service an rpcv2 path names, null for a path that is not one. */
+    static String rpcV2ServiceName(String path) {
+        Matcher rpcV2Path = RPC_V2_PATH.matcher(path == null ? "" : path);
+        return rpcV2Path.matches() ? rpcV2Path.group(1) : null;
+    }
+
     public Optional<ProtocolClaim> claim(ClaimSignals signals) {
         boolean post = "POST".equalsIgnoreCase(signals.method());
         String mediaType = baseMediaType(signals.contentType());

@@ -21,7 +21,7 @@ class CborErrorResponsesTest {
     void eventBridgeV2ModeledErrorCarriesTheNexusTypeAndAMessageMember() throws Exception {
         Response response = CborErrorResponses.of(
                 new AwsException("ResourceNotFoundException", "Resource does not exist", 404), MEDIA_TYPE,
-                service("eventsv2"));
+                service("eventsv2"), "AWSEventsV2");
         JsonNode body = CBOR.readTree((byte[]) response.getEntity());
         assertEquals("com.amazon.nexus.v20250515.exceptions#ResourceNotFoundException", body.path("__type").asString());
         assertEquals("Resource does not exist", body.path("Message").asString());
@@ -33,7 +33,7 @@ class CborErrorResponsesTest {
     @Test
     void eventBridgeV2UnmodeledErrorKeepsItsShortTypeAndHasNoQueryHeader() throws Exception {
         Response response = CborErrorResponses.of(new AwsException("SerializationException", null, 400), MEDIA_TYPE,
-                service("eventsv2"));
+                service("eventsv2"), "AWSEventsV2");
         JsonNode body = CBOR.readTree((byte[]) response.getEntity());
         assertEquals("SerializationException", body.path("__type").asString());
         assertFalse(body.has("message"), body.toString());
@@ -42,11 +42,33 @@ class CborErrorResponsesTest {
     }
 
     @Test
+    void errorModeledWithMessage_isWrittenWithMessageAndKeepsTheQueryHeader() throws Exception {
+        Response response = CborErrorResponses.of(
+                new AwsException("ResourceNotFoundException", "Terminology not found", 400), MEDIA_TYPE,
+                service("translate"), "AWSShineFrontendService_20170701");
+        JsonNode body = CBOR.readTree((byte[]) response.getEntity());
+        assertEquals("ResourceNotFoundException", body.path("__type").asString());
+        assertEquals("Terminology not found", body.path("Message").asString());
+        assertFalse(body.has("message"), body.toString());
+        assertTrue(response.getHeaderString("x-amzn-query-error").startsWith("ResourceNotFoundException;"));
+    }
+
+    @Test
+    void constraintViolation_keepsTheLowerCaseMessage() throws Exception {
+        Response response = CborErrorResponses.of(new AwsException("InvalidRequestException",
+                "1 validation error detected: Value null at 'name' failed to satisfy constraint", 400), MEDIA_TYPE,
+                service("translate"), "AWSShineFrontendService_20170701");
+        JsonNode body = CBOR.readTree((byte[]) response.getEntity());
+        assertTrue(body.has("message"), body.toString());
+        assertFalse(body.has("Message"), body.toString());
+    }
+
+    @Test
     void otherServicesKeepTheShortTypeTheLowerCaseMessageAndTheQueryHeader() throws Exception {
         for (ServiceDescriptor service : new ServiceDescriptor[] {service("monitoring"), null}) {
             Response response = CborErrorResponses.of(
                     new AwsException("ResourceNotFoundException", "Resource does not exist", 404), MEDIA_TYPE,
-                    service);
+                    service, service == null ? null : "GraniteServiceVersion20100801");
             JsonNode body = CBOR.readTree((byte[]) response.getEntity());
             assertEquals("ResourceNotFoundException", body.path("__type").asString());
             assertEquals("Resource does not exist", body.path("message").asString());

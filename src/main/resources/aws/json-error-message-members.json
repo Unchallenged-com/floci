@@ -4,6 +4,11 @@
     "botocore": "botocore 1.45.5 (installed package)"
   },
   "services": {
+    "ACMPrivateCA": [],
+    "AWS242ServiceCatalogService": [],
+    "AWSBCMDashboardsService": [],
+    "AWSBCMPricingCalculator": [],
+    "AWSBilling": [],
     "AWSBillingAndCostManagementDataExports": [
       "AccessDeniedException",
       "InternalServerException",
@@ -12,6 +17,7 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "AWSBillingAndCostManagementRecommendedActions": [],
     "AWSBudgetServiceGateway": [
       "AccessDeniedException",
       "BillingViewHealthStatusException",
@@ -26,6 +32,9 @@
       "ServiceQuotaExceededException",
       "ThrottlingException"
     ],
+    "AWSCloud9WorkspaceManagementService": [],
+    "AWSCognitoIdentityProviderService": [],
+    "AWSCognitoIdentityService": [],
     "AWSEC2InstanceConnectService": [
       "AuthException",
       "EC2InstanceNotFoundException",
@@ -40,6 +49,24 @@
       "ServiceException",
       "ThrottlingException"
     ],
+    "AWSEvents": [],
+    "AWSEventsV2": [
+      "AccessDeniedException",
+      "ConcurrentModificationException",
+      "ConflictException",
+      "IdempotentParameterMismatchException",
+      "InternalException",
+      "InvalidInputException",
+      "InvalidStateException",
+      "LimitExceededException",
+      "PolicyLengthExceededException",
+      "PublicPolicyException",
+      "ResourceAlreadyExistsException",
+      "ResourceInUseException",
+      "ResourceNotFoundException",
+      "SchemaRegistryUnavailableException",
+      "ThrottlingException"
+    ],
     "AWSFMS_20180101": [
       "InternalErrorException",
       "InvalidInputException",
@@ -48,6 +75,7 @@
       "LimitExceededException",
       "ResourceNotFoundException"
     ],
+    "AWSFreeTierService": [],
     "AWSGlue": [
       "AccessDeniedException",
       "AlreadyExistsException",
@@ -99,6 +127,8 @@
       "ValidationException",
       "VersionMismatchException"
     ],
+    "AWSHawksNestServiceFacade": [],
+    "AWSHealth_20160804": [],
     "AWSIESnowballJobManagementService": [
       "ClusterLimitExceededException",
       "ConflictException",
@@ -190,6 +220,9 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "AWSMPCommerceService_v20200301": [],
+    "AWSMPEntitlementService": [],
+    "AWSMPMeteringService": [],
     "AWSMigrationHub": [
       "AccessDeniedException",
       "DryRunOperation",
@@ -270,6 +303,7 @@
       "ResourceNotFoundException",
       "ValidationException"
     ],
+    "AWSParallelComputingService": [],
     "AWSPartnerCentralSelling": [
       "AccessDeniedException",
       "ConflictException",
@@ -279,6 +313,17 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "AWSPartnerDemandGenerator": [
+      "AccessDeniedException",
+      "ConflictException",
+      "InternalServerException",
+      "ResourceNotFoundException",
+      "ServiceQuotaExceededException",
+      "ThrottlingException",
+      "ValidationException"
+    ],
+    "AWSPayments": [],
+    "AWSPoseidonService_V2015_11_01": [],
     "AWSPriceListService": [
       "AccessDeniedException",
       "ExpiredNextTokenException",
@@ -289,6 +334,7 @@
       "ResourceNotFoundException",
       "ThrottlingException"
     ],
+    "AWSShield_20160616": [],
     "AWSShineFrontendService_20170701": [
       "ConcurrentModificationException",
       "ConflictException",
@@ -352,6 +398,9 @@
       "UnsupportedOperation",
       "VolumeNotFound"
     ],
+    "AWSStepFunctions": [],
+    "AWSSupport_20130415": [],
+    "AWSWAF_20150824": [],
     "AWSWAF_20190729": [
       "WAFAssociatedItemException",
       "WAFConfigurationWarningException",
@@ -372,6 +421,13 @@
       "WAFUnavailableEntityException",
       "WAFUnsupportedAggregateKeyTypeException"
     ],
+    "AWSWAF_Regional_20161128": [],
+    "AmazonBedrockKeystoneRuntimeService": [],
+    "AmazonDAXV3": [],
+    "AmazonDMSv20160101": [],
+    "AmazonEC2ContainerRegistry_V20150921": [],
+    "AmazonEC2ContainerServiceV20141113": [],
+    "AmazonElasticVMwareService": [],
     "AmazonForecast": [
       "InvalidInputException",
       "InvalidNextTokenException",
@@ -387,6 +443,7 @@
       "ResourceInUseException",
       "ResourceNotFoundException"
     ],
+    "AmazonML_20141212": [],
     "AmazonMWAAServerless": [
       "AccessDeniedException",
       "ConflictException",
@@ -397,6 +454,9 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "AmazonMemoryDB": [],
+    "AmazonPersonalize": [],
+    "AmazonSQS": [],
     "AmazonSSM": [
       "AccessDeniedException",
       "AlreadyExistsException",
@@ -499,6 +559,7 @@
       "UnsupportedPlatformType",
       "ValidationException"
     ],
+    "AmazonTimestreamInfluxDB": [],
     "AnyScaleFrontendService": [
       "ConcurrentUpdateException",
       "FailedResourceAccessException",
@@ -518,6 +579,7 @@
       "ObjectNotFoundException",
       "ValidationException"
     ],
+    "AppConfig": [],
     "AppRunner": [
       "InternalServiceErrorException",
       "InvalidRequestException",
@@ -525,6 +587,9 @@
       "ResourceNotFoundException",
       "ServiceQuotaExceededException"
     ],
+    "ArcRegionSwitch": [],
+    "Assurance": [],
+    "AwsProton20200720": [],
     "B2BI": [
       "ValidationException"
     ],
@@ -586,6 +651,12 @@
       "TypeNotFoundException",
       "UnsupportedActionException"
     ],
+    "CloudHsmFrontendService": [],
+    "CloudWatchOmniFrontend": [],
+    "CodeBuild_20161006": [],
+    "CodeCommit_20150413": [],
+    "CodeDeploy_20141006": [],
+    "CodePipeline_20150709": [],
     "ComprehendMedical_20181030": [
       "InternalServerException",
       "InvalidEncodingException",
@@ -614,6 +685,12 @@
       "TooManyTagsException",
       "UnsupportedLanguageException"
     ],
+    "ComputeOptimizerAutomationService": [],
+    "ComputeOptimizerService": [],
+    "Context": [],
+    "CostOptimizationHubService": [],
+    "DataPipeline": [],
+    "DeviceFarm_20150623": [],
     "DirectoryService_20150416": [
       "ADAssessmentLimitExceededException",
       "AccessDeniedException",
@@ -656,6 +733,7 @@
       "UnsupportedSettingsException",
       "UserDoesNotExistException"
     ],
+    "DynamoDBStreams_20120810": [],
     "DynamoDB_20120810": [
       "IdempotentParameterMismatchException",
       "TransactionCanceledException",
@@ -671,6 +749,7 @@
       "TooManyTagsException",
       "ValidationException"
     ],
+    "ELBProxy": [],
     "EUCMIFrontendAPIService": [
       "AccessDeniedException",
       "ConflictException",
@@ -689,6 +768,8 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "Firehose_20150804": [],
+    "FmrsService": [],
     "GameLift": [
       "ConflictException",
       "FleetCapacityExceededException",
@@ -746,6 +827,15 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "InspectorService": [],
+    "Interconnect": [],
+    "Invoicing": [],
+    "IoTAutobahnControlPlane": [],
+    "IoTSecuredTunneling": [],
+    "IotThingsGraphFrontEndService": [],
+    "KeyspacesService": [],
+    "KeyspacesStreams": [],
+    "KinesisAnalytics_20150814": [],
     "KinesisAnalytics_20180523": [
       "CodeValidationException",
       "ConcurrentModificationException",
@@ -760,6 +850,9 @@
       "UnableToDetectSchemaException",
       "UnsupportedOperationException"
     ],
+    "Kinesis_20131202": [],
+    "Lightsail_20161128": [],
+    "Logs_20140328": [],
     "MTurkRequesterServiceV20170117": [
       "RequestError",
       "ServiceFault"
@@ -772,6 +865,7 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "MarketplaceCommerceAnalytics20150701": [],
     "MediaStore_20170901": [
       "ContainerInUseException",
       "ContainerNotFoundException",
@@ -794,6 +888,10 @@
       "ThrottlingException",
       "UnsupportedOperationException"
     ],
+    "Odb": [],
+    "OpenSearchMemory": [],
+    "OpenSearchServerless": [],
+    "OvertureService": [],
     "PartnerCentralAccount": [
       "AccessDeniedException",
       "ConflictException",
@@ -804,6 +902,16 @@
       "ValidationException"
     ],
     "PartnerCentralBenefitsService": [
+      "AccessDeniedException",
+      "ConflictException",
+      "InternalServerException",
+      "ResourceNotFoundException",
+      "ServiceQuotaExceededException",
+      "ThrottlingException",
+      "ValidationException"
+    ],
+    "PartnerCentralChannel": [],
+    "PartnerCentralRevenueMeasurement": [
       "AccessDeniedException",
       "ConflictException",
       "InternalServerException",
@@ -865,6 +973,8 @@
       "ResourceNotFoundException",
       "ValidationException"
     ],
+    "RedshiftServerless": [],
+    "RekognitionService": [],
     "ResourceGroupsTaggingAPI_20170126": [
       "ConcurrentModificationException",
       "ConstraintViolationException",
@@ -890,6 +1000,7 @@
       "ServiceNotFound",
       "TooManyTagsException"
     ],
+    "Route53Domains_v20140515": [],
     "Route53Resolver": [
       "AccessDeniedException",
       "ConflictException",
@@ -954,6 +1065,12 @@
       "TooManyRequestsException",
       "TooManyTagsException"
     ],
+    "SimpleWorkflowService": [],
+    "SpencerFrontendService": [],
+    "StarlingDoveService": [],
+    "Startups": [],
+    "StorageGateway_20130630": [],
+    "Textract": [],
     "Timestream_20181101": [
       "AccessDeniedException",
       "ConflictException",
@@ -966,6 +1083,7 @@
       "ThrottlingException",
       "ValidationException"
     ],
+    "ToggleCustomerAPI": [],
     "Transcribe": [
       "BadRequestException",
       "ConflictException",
@@ -983,6 +1101,8 @@
       "ResourceNotFoundException",
       "ServiceUnavailableException"
     ],
+    "TrentService": [],
+    "VerifiedPermissions": [],
     "VoiceID": [
       "AccessDeniedException",
       "ConflictException",
@@ -1016,6 +1136,8 @@
       "TooManyTagsException",
       "UnsupportedOperationException"
     ],
+    "WorkspacesService": [],
+    "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101": [],
     "com.amazonaws.codeconnections.CodeConnections_20231201": [
       "AccessDeniedException",
       "ConcurrentModificationException",
@@ -1068,5 +1190,1955 @@
       "ResourceExistsException",
       "ResourceNotFoundException"
     ]
+  },
+  "restJsonModels": {
+    "abuse-signal": {
+      "credentialScope": "abuse",
+      "errors": []
+    },
+    "accessanalyzer": {
+      "credentialScope": "access-analyzer",
+      "errors": []
+    },
+    "account": {
+      "credentialScope": "account",
+      "errors": []
+    },
+    "account-access": {
+      "credentialScope": "account-access",
+      "errors": []
+    },
+    "account-access-runtime": {
+      "credentialScope": "account-access",
+      "errors": []
+    },
+    "agent-discovery": {
+      "credentialScope": "agent-discovery",
+      "errors": []
+    },
+    "agent-registry": {
+      "credentialScope": "agent-registry",
+      "errors": []
+    },
+    "agent-registry-control": {
+      "credentialScope": "agent-registry",
+      "errors": []
+    },
+    "aiops": {
+      "credentialScope": "aiops",
+      "errors": []
+    },
+    "amp": {
+      "credentialScope": "aps",
+      "errors": []
+    },
+    "amplify": {
+      "credentialScope": "amplify",
+      "errors": []
+    },
+    "amplifybackend": {
+      "credentialScope": "amplifybackend",
+      "errors": []
+    },
+    "amplifygen3": {
+      "credentialScope": "amplifygen3",
+      "errors": []
+    },
+    "amplifyuibuilder": {
+      "credentialScope": "amplifyuibuilder",
+      "errors": []
+    },
+    "apigateway": {
+      "credentialScope": "apigateway",
+      "errors": []
+    },
+    "apigatewaymanagementapi": {
+      "credentialScope": "execute-api",
+      "errors": []
+    },
+    "apigatewayv2": {
+      "credentialScope": "apigateway",
+      "errors": []
+    },
+    "apiportal": {
+      "credentialScope": "apiportal",
+      "errors": []
+    },
+    "appconfig": {
+      "credentialScope": "appconfig",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "InternalServerException",
+        "PayloadTooLargeException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException"
+      ]
+    },
+    "appconfigdata": {
+      "credentialScope": "appconfig",
+      "errors": [
+        "BadRequestException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException"
+      ]
+    },
+    "appfabric": {
+      "credentialScope": "appfabric",
+      "errors": []
+    },
+    "appflow": {
+      "credentialScope": "appflow",
+      "errors": []
+    },
+    "appintegrations": {
+      "credentialScope": "app-integrations",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "DuplicateResourceException",
+        "InternalServiceError",
+        "InvalidRequestException",
+        "ResourceNotFoundException",
+        "ResourceQuotaExceededException",
+        "ThrottlingException",
+        "UnsupportedOperationException"
+      ]
+    },
+    "application-signals": {
+      "credentialScope": "application-signals",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException"
+      ]
+    },
+    "applicationcostprofiler": {
+      "credentialScope": "application-cost-profiler",
+      "errors": []
+    },
+    "appmesh": {
+      "credentialScope": "appmesh",
+      "errors": []
+    },
+    "appmonetization": {
+      "credentialScope": "appmonetization",
+      "errors": []
+    },
+    "appsync": {
+      "credentialScope": "appsync",
+      "errors": []
+    },
+    "arc-zonal-shift": {
+      "credentialScope": "arc-zonal-shift",
+      "errors": []
+    },
+    "artifact": {
+      "credentialScope": "artifact",
+      "errors": []
+    },
+    "athena": {
+      "credentialScope": "athena",
+      "errors": [
+        "InternalServerException",
+        "InvalidRequestException",
+        "MetadataException",
+        "RangeNotSatisfiableException",
+        "ResourceNotFoundException",
+        "SessionAlreadyExistsException",
+        "TooManyRequestsException"
+      ]
+    },
+    "auditmanager": {
+      "credentialScope": "auditmanager",
+      "errors": []
+    },
+    "backup": {
+      "credentialScope": "backup",
+      "errors": [
+        "AlreadyExistsException",
+        "ConflictException",
+        "DependencyFailureException",
+        "InvalidParameterValueException",
+        "InvalidRequestException",
+        "InvalidResourceStateException",
+        "LimitExceededException",
+        "MissingParameterValueException",
+        "ResourceNotFoundException",
+        "ServiceUnavailableException"
+      ]
+    },
+    "backup-external": {
+      "credentialScope": "backup-external",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "backupsearch": {
+      "credentialScope": "backup-search",
+      "errors": []
+    },
+    "batch": {
+      "credentialScope": "batch",
+      "errors": []
+    },
+    "bedrock": {
+      "credentialScope": "bedrock",
+      "errors": []
+    },
+    "bedrock-agent": {
+      "credentialScope": "bedrock",
+      "errors": []
+    },
+    "bedrock-agent-runtime": {
+      "credentialScope": "bedrock",
+      "errors": []
+    },
+    "bedrock-agentcore": {
+      "credentialScope": "bedrock-agentcore",
+      "errors": []
+    },
+    "bedrock-agentcore-control": {
+      "credentialScope": "bedrock-agentcore",
+      "errors": []
+    },
+    "bedrock-data-automation": {
+      "credentialScope": "bedrock",
+      "errors": []
+    },
+    "bedrock-runtime": {
+      "credentialScope": "bedrock",
+      "errors": []
+    },
+    "billingconductor": {
+      "credentialScope": "billingconductor",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceLimitExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "braket": {
+      "credentialScope": "braket",
+      "errors": []
+    },
+    "chatbot": {
+      "credentialScope": "chatbot",
+      "errors": [
+        "CreateChimeWebhookConfigurationException",
+        "CreateSlackChannelConfigurationException",
+        "CreateTeamsChannelConfigurationException",
+        "DeleteChimeWebhookConfigurationException",
+        "DeleteMicrosoftTeamsUserIdentityException",
+        "DeleteSlackChannelConfigurationException",
+        "DeleteSlackUserIdentityException",
+        "DeleteSlackWorkspaceAuthorizationFault",
+        "DeleteTeamsChannelConfigurationException",
+        "DeleteTeamsConfiguredTeamException",
+        "DescribeChimeWebhookConfigurationsException",
+        "DescribeSlackChannelConfigurationsException",
+        "DescribeSlackUserIdentitiesException",
+        "DescribeSlackWorkspacesException",
+        "GetAccountPreferencesException",
+        "GetTeamsChannelConfigurationException",
+        "InternalServiceError",
+        "ListMicrosoftTeamsConfiguredTeamsException",
+        "ListMicrosoftTeamsUserIdentitiesException",
+        "ListTeamsChannelConfigurationsException",
+        "ResourceNotFoundException",
+        "UpdateAccountPreferencesException",
+        "UpdateChimeWebhookConfigurationException",
+        "UpdateSlackChannelConfigurationException",
+        "UpdateTeamsChannelConfigurationException"
+      ]
+    },
+    "chime": {
+      "credentialScope": "chime",
+      "errors": [
+        "AccessDeniedException",
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "NotFoundException",
+        "ResourceLimitExceededException",
+        "ServiceFailureException",
+        "ServiceUnavailableException",
+        "ThrottledClientException",
+        "UnauthorizedClientException",
+        "UnprocessableEntityException"
+      ]
+    },
+    "chime-sdk-identity": {
+      "credentialScope": "chime",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "NotFoundException",
+        "ResourceLimitExceededException",
+        "ServiceFailureException",
+        "ServiceUnavailableException",
+        "ThrottledClientException",
+        "UnauthorizedClientException"
+      ]
+    },
+    "chime-sdk-media-pipelines": {
+      "credentialScope": "chime",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "NotFoundException",
+        "ResourceLimitExceededException",
+        "ServiceFailureException",
+        "ServiceUnavailableException",
+        "ThrottledClientException",
+        "UnauthorizedClientException"
+      ]
+    },
+    "chime-sdk-meetings": {
+      "credentialScope": "chime",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "LimitExceededException",
+        "NotFoundException",
+        "ResourceNotFoundException",
+        "ServiceFailureException",
+        "ServiceUnavailableException",
+        "ThrottlingException",
+        "TooManyTagsException",
+        "UnauthorizedException",
+        "UnprocessableEntityException"
+      ]
+    },
+    "chime-sdk-messaging": {
+      "credentialScope": "chime",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "NotFoundException",
+        "ResourceLimitExceededException",
+        "ServiceFailureException",
+        "ServiceUnavailableException",
+        "ThrottledClientException",
+        "UnauthorizedClientException"
+      ]
+    },
+    "chime-sdk-voice": {
+      "credentialScope": "chime",
+      "errors": []
+    },
+    "cleanrooms": {
+      "credentialScope": "cleanrooms",
+      "errors": []
+    },
+    "cleanroomsml": {
+      "credentialScope": "cleanrooms-ml",
+      "errors": []
+    },
+    "clouddirectory": {
+      "credentialScope": "clouddirectory",
+      "errors": [
+        "AccessDeniedException",
+        "BatchWriteException",
+        "CannotListParentOfRootException",
+        "DirectoryAlreadyExistsException",
+        "DirectoryDeletedException",
+        "DirectoryNotDisabledException",
+        "DirectoryNotEnabledException",
+        "FacetAlreadyExistsException",
+        "FacetInUseException",
+        "FacetNotFoundException",
+        "FacetValidationException",
+        "IncompatibleSchemaException",
+        "IndexedAttributeMissingException",
+        "InternalServiceException",
+        "InvalidArnException",
+        "InvalidAttachmentException",
+        "InvalidFacetUpdateException",
+        "InvalidNextTokenException",
+        "InvalidRuleException",
+        "InvalidSchemaDocException",
+        "InvalidTaggingRequestException",
+        "LimitExceededException",
+        "LinkNameAlreadyInUseException",
+        "NotIndexException",
+        "NotNodeException",
+        "NotPolicyException",
+        "ObjectAlreadyDetachedException",
+        "ObjectNotDetachedException",
+        "ResourceNotFoundException",
+        "RetryableConflictException",
+        "SchemaAlreadyExistsException",
+        "SchemaAlreadyPublishedException",
+        "StillContainsLinksException",
+        "UnsupportedIndexTypeException",
+        "ValidationException"
+      ]
+    },
+    "cloudextensions": {
+      "credentialScope": "cloudextensions",
+      "errors": []
+    },
+    "cloudfront-keyvaluestore": {
+      "credentialScope": "cloudfront-keyvaluestore",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ValidationException"
+      ]
+    },
+    "cloudsearchdomain": {
+      "credentialScope": "cloudsearch",
+      "errors": []
+    },
+    "cloudtrail-data": {
+      "credentialScope": "cloudtrail-data",
+      "errors": []
+    },
+    "codeartifact": {
+      "credentialScope": "codeartifact",
+      "errors": []
+    },
+    "codecatalyst": {
+      "credentialScope": "codecatalyst",
+      "errors": []
+    },
+    "codeguru-reviewer": {
+      "credentialScope": "codeguru-reviewer",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "NotFoundException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "codeguru-security": {
+      "credentialScope": "codeguru-security",
+      "errors": []
+    },
+    "codeguruprofiler": {
+      "credentialScope": "codeguru-profiler",
+      "errors": []
+    },
+    "codestar-notifications": {
+      "credentialScope": "codestar-notifications",
+      "errors": [
+        "AccessDeniedException",
+        "ConcurrentModificationException",
+        "ConfigurationException",
+        "InvalidNextTokenException",
+        "LimitExceededException",
+        "ResourceAlreadyExistsException",
+        "ResourceNotFoundException",
+        "ValidationException"
+      ]
+    },
+    "cognito-sync": {
+      "credentialScope": "cognito-sync",
+      "errors": []
+    },
+    "connect": {
+      "credentialScope": "connect",
+      "errors": [
+        "AccessDeniedException",
+        "ConditionalOperationFailedException",
+        "ConflictException",
+        "ContactFlowNotPublishedException",
+        "ContactNotFoundException",
+        "ContactNotTerminatedException",
+        "DestinationNotAllowedException",
+        "DuplicateResourceException",
+        "IdempotencyException",
+        "InternalServiceException",
+        "InvalidActiveRegionException",
+        "InvalidParameterException",
+        "InvalidRequestException",
+        "LimitExceededException",
+        "MaximumResultReturnedException",
+        "OutboundContactNotPermittedException",
+        "OutputTypeNotFoundException",
+        "PropertyValidationException",
+        "ResourceConflictException",
+        "ResourceInUseException",
+        "ResourceNotFoundException",
+        "ResourceNotReadyException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "UserNotFoundException"
+      ]
+    },
+    "connect-contact-lens": {
+      "credentialScope": "connect",
+      "errors": [
+        "AccessDeniedException",
+        "InternalServiceException",
+        "InvalidRequestException",
+        "ResourceNotFoundException",
+        "ThrottlingException"
+      ]
+    },
+    "connectcampaigns": {
+      "credentialScope": "connect-campaigns",
+      "errors": []
+    },
+    "connectcampaignsv2": {
+      "credentialScope": "connect-campaigns",
+      "errors": []
+    },
+    "connectcases": {
+      "credentialScope": "cases",
+      "errors": []
+    },
+    "connecthealth": {
+      "credentialScope": "health-agent",
+      "errors": []
+    },
+    "connectparticipant": {
+      "credentialScope": "execute-api",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "connectscheduling": {
+      "credentialScope": "connect",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "continuum": {
+      "credentialScope": "continuum",
+      "errors": []
+    },
+    "controlcatalog": {
+      "credentialScope": "controlcatalog",
+      "errors": [
+        "AccessDeniedException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "controltower": {
+      "credentialScope": "controltower",
+      "errors": []
+    },
+    "credentialbroker": {
+      "credentialScope": "credentialbroker",
+      "errors": []
+    },
+    "credentialbroker-control": {
+      "credentialScope": "credentialbroker",
+      "errors": []
+    },
+    "customer-profiles": {
+      "credentialScope": "profile",
+      "errors": [
+        "AccessDeniedException",
+        "BadRequestException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException"
+      ]
+    },
+    "databrew": {
+      "credentialScope": "databrew",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ValidationException"
+      ]
+    },
+    "dataexchange": {
+      "credentialScope": "dataexchange",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceLimitExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "datazone": {
+      "credentialScope": "datazone",
+      "errors": []
+    },
+    "deadline": {
+      "credentialScope": "deadline",
+      "errors": []
+    },
+    "detective": {
+      "credentialScope": "detective",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "TooManyRequestsException",
+        "ValidationException"
+      ]
+    },
+    "devops-agent": {
+      "credentialScope": "aidevops",
+      "errors": []
+    },
+    "devops-guru": {
+      "credentialScope": "devops-guru",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "dlm": {
+      "credentialScope": "dlm",
+      "errors": [
+        "InternalServerException",
+        "InvalidRequestException",
+        "LimitExceededException",
+        "ResourceNotFoundException"
+      ]
+    },
+    "docdb-elastic": {
+      "credentialScope": "docdb-elastic",
+      "errors": []
+    },
+    "drs": {
+      "credentialScope": "drs",
+      "errors": []
+    },
+    "ds-data": {
+      "credentialScope": "ds-data",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "DirectoryUnavailableException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "dsql": {
+      "credentialScope": "dsql",
+      "errors": []
+    },
+    "ebs": {
+      "credentialScope": "ebs",
+      "errors": [
+        "AccessDeniedException",
+        "ConcurrentLimitExceededException",
+        "ConflictException",
+        "InternalServerException",
+        "RequestThrottledException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ValidationException"
+      ]
+    },
+    "efs": {
+      "credentialScope": "elasticfilesystem",
+      "errors": [
+        "AccessPointAlreadyExists",
+        "AccessPointLimitExceeded",
+        "AccessPointNotFound",
+        "AvailabilityZonesMismatch",
+        "BadRequest",
+        "ConflictException",
+        "DependencyTimeout",
+        "FileSystemAlreadyExists",
+        "FileSystemInUse",
+        "FileSystemLimitExceeded",
+        "FileSystemNotFound",
+        "IncorrectFileSystemLifeCycleState",
+        "IncorrectMountTargetState",
+        "InsufficientThroughputCapacity",
+        "InternalServerError",
+        "InvalidPolicyException",
+        "IpAddressInUse",
+        "MountTargetConflict",
+        "MountTargetNotFound",
+        "NetworkInterfaceLimitExceeded",
+        "NoFreeAddressesInSubnet",
+        "PolicyNotFound",
+        "ReplicationAlreadyExists",
+        "ReplicationNotFound",
+        "SecurityGroupLimitExceeded",
+        "SecurityGroupNotFound",
+        "SubnetNotFound",
+        "ThrottlingException",
+        "ThroughputLimitExceeded",
+        "TooManyRequests",
+        "UnsupportedAvailabilityZone",
+        "ValidationException"
+      ]
+    },
+    "eks": {
+      "credentialScope": "eks",
+      "errors": []
+    },
+    "eks-auth": {
+      "credentialScope": "eks-auth",
+      "errors": []
+    },
+    "elementalinference": {
+      "credentialScope": "elemental-inference",
+      "errors": []
+    },
+    "emr-containers": {
+      "credentialScope": "emr-containers",
+      "errors": []
+    },
+    "emr-serverless": {
+      "credentialScope": "emr-serverless",
+      "errors": []
+    },
+    "endusermessaging": {
+      "credentialScope": "end-user-messaging",
+      "errors": []
+    },
+    "entityresolution": {
+      "credentialScope": "entityresolution",
+      "errors": []
+    },
+    "es": {
+      "credentialScope": "es",
+      "errors": []
+    },
+    "fis": {
+      "credentialScope": "fis",
+      "errors": []
+    },
+    "gameliftstreams": {
+      "credentialScope": "gameliftstreams",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "StreamSessionAccessNotReadyException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "geo-maps": {
+      "credentialScope": "geo-maps",
+      "errors": []
+    },
+    "geo-places": {
+      "credentialScope": "geo-places",
+      "errors": []
+    },
+    "geo-routes": {
+      "credentialScope": "geo-routes",
+      "errors": []
+    },
+    "glacier": {
+      "credentialScope": "glacier",
+      "errors": []
+    },
+    "grafana": {
+      "credentialScope": "grafana",
+      "errors": []
+    },
+    "greengrass": {
+      "credentialScope": "greengrass",
+      "errors": [
+        "BadRequestException",
+        "InternalServerErrorException"
+      ]
+    },
+    "greengrassv2": {
+      "credentialScope": "greengrass",
+      "errors": []
+    },
+    "groundstation": {
+      "credentialScope": "groundstation",
+      "errors": []
+    },
+    "guardduty": {
+      "credentialScope": "guardduty",
+      "errors": []
+    },
+    "iam-toolbox": {
+      "credentialScope": "iam",
+      "errors": []
+    },
+    "imagebuilder": {
+      "credentialScope": "imagebuilder",
+      "errors": []
+    },
+    "inspector-scan": {
+      "credentialScope": "inspector-scan",
+      "errors": []
+    },
+    "inspector2": {
+      "credentialScope": "inspector2",
+      "errors": []
+    },
+    "internetmonitor": {
+      "credentialScope": "internetmonitor",
+      "errors": []
+    },
+    "iot": {
+      "credentialScope": "iot",
+      "errors": []
+    },
+    "iot-data": {
+      "credentialScope": "iotdata",
+      "errors": []
+    },
+    "iot-jobs-data": {
+      "credentialScope": "iot-jobs-data",
+      "errors": []
+    },
+    "iot-managed-integrations": {
+      "credentialScope": "iotmanagedintegrations",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalFailureException",
+        "InternalServerException",
+        "InvalidRequestException",
+        "LimitExceededException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ServiceUnavailableException",
+        "ThrottlingException",
+        "UnauthorizedException",
+        "ValidationException"
+      ]
+    },
+    "iotdeviceadvisor": {
+      "credentialScope": "iotdeviceadvisor",
+      "errors": []
+    },
+    "iotsitewise": {
+      "credentialScope": "iotsitewise",
+      "errors": []
+    },
+    "iottwinmaker": {
+      "credentialScope": "iottwinmaker",
+      "errors": []
+    },
+    "iotwireless": {
+      "credentialScope": "iotwireless",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "TooManyTagsException",
+        "ValidationException"
+      ]
+    },
+    "ivs": {
+      "credentialScope": "ivs",
+      "errors": []
+    },
+    "ivs-realtime": {
+      "credentialScope": "ivs",
+      "errors": []
+    },
+    "ivschat": {
+      "credentialScope": "ivschat",
+      "errors": []
+    },
+    "kafka": {
+      "credentialScope": "kafka",
+      "errors": []
+    },
+    "kafkaconnect": {
+      "credentialScope": "kafkaconnect",
+      "errors": []
+    },
+    "kinesis-video-archived-media": {
+      "credentialScope": "kinesisvideo",
+      "errors": [
+        "ClientLimitExceededException",
+        "InvalidArgumentException",
+        "InvalidCodecPrivateDataException",
+        "InvalidMediaFrameException",
+        "MissingCodecPrivateDataException",
+        "NoDataRetentionException",
+        "NotAuthorizedException",
+        "ResourceNotFoundException",
+        "UnsupportedStreamMediaTypeException"
+      ]
+    },
+    "kinesis-video-media": {
+      "credentialScope": "kinesisvideo",
+      "errors": [
+        "ClientLimitExceededException",
+        "ConnectionLimitExceededException",
+        "InvalidArgumentException",
+        "InvalidEndpointException",
+        "NotAuthorizedException",
+        "ResourceNotFoundException"
+      ]
+    },
+    "kinesis-video-signaling": {
+      "credentialScope": "kinesisvideo",
+      "errors": [
+        "ClientLimitExceededException",
+        "InvalidArgumentException",
+        "NotAuthorizedException",
+        "ResourceNotFoundException"
+      ]
+    },
+    "kinesis-video-webrtc-storage": {
+      "credentialScope": "kinesisvideo",
+      "errors": []
+    },
+    "kinesisvideo": {
+      "credentialScope": "kinesisvideo",
+      "errors": [
+        "AccessDeniedException",
+        "AccountChannelLimitExceededException",
+        "AccountStreamLimitExceededException",
+        "ClientLimitExceededException",
+        "DeviceStreamLimitExceededException",
+        "InvalidArgumentException",
+        "InvalidDeviceException",
+        "InvalidResourceFormatException",
+        "NoDataRetentionException",
+        "NotAuthorizedException",
+        "ResourceInUseException",
+        "ResourceNotFoundException",
+        "StreamEdgeConfigurationNotFoundException",
+        "TagsPerResourceExceededLimitException",
+        "VersionMismatchException"
+      ]
+    },
+    "lakeformation": {
+      "credentialScope": "lakeformation",
+      "errors": [
+        "AccessDeniedException",
+        "AlreadyExistsException",
+        "ConcurrentModificationException",
+        "ConflictException",
+        "EntityNotFoundException",
+        "ExpiredException",
+        "FederationSourceException",
+        "FederationSourceRetryableException",
+        "GlueEncryptionException",
+        "InternalServiceException",
+        "InvalidInputException",
+        "OperationTimeoutException",
+        "PermissionTypeMismatchException",
+        "ResourceNotReadyException",
+        "ResourceNumberLimitExceededException",
+        "StatisticsNotReadyYetException",
+        "ThrottledException",
+        "TransactionCanceledException",
+        "TransactionCommitInProgressException",
+        "TransactionCommittedException",
+        "WorkUnitsNotReadyYetException"
+      ]
+    },
+    "lambda": {
+      "credentialScope": "lambda",
+      "errors": [
+        "CallbackTimeoutException",
+        "CodeSigningConfigNotFoundException",
+        "CodeVerificationFailedException",
+        "DurableExecutionAlreadyStartedException",
+        "EC2AccessDeniedException",
+        "EC2ThrottledException",
+        "EC2UnexpectedException",
+        "EFSIOException",
+        "EFSMountConnectivityException",
+        "EFSMountFailureException",
+        "EFSMountTimeoutException",
+        "ENILimitReachedException",
+        "ENINotReadyException",
+        "InvalidCodeSignatureException",
+        "InvalidRuntimeException",
+        "InvalidSecurityGroupIDException",
+        "InvalidSubnetIDException",
+        "InvalidZipFileException",
+        "KMSAccessDeniedException",
+        "KMSDisabledException",
+        "KMSInvalidStateException",
+        "KMSNotFoundException",
+        "NoPublishedVersionException",
+        "PublicPolicyException",
+        "RecursiveInvocationException",
+        "ResourceInUseException",
+        "ResourceNotFoundException",
+        "S3FilesMountConnectivityException",
+        "S3FilesMountFailureException",
+        "S3FilesMountTimeoutException",
+        "ServiceException",
+        "ServiceQuotaExceededException",
+        "SnapStartException",
+        "SnapStartNotReadyException",
+        "SnapStartRegenerationFailureException",
+        "SnapStartTimeoutException",
+        "SubnetIPAddressLimitReachedException"
+      ]
+    },
+    "lambda-core": {
+      "credentialScope": "lambda",
+      "errors": [
+        "ResourceNotFoundException",
+        "ServiceException",
+        "ServiceQuotaExceededException"
+      ]
+    },
+    "lambda-microvms": {
+      "credentialScope": "lambda",
+      "errors": []
+    },
+    "lambda-web": {
+      "credentialScope": "lambda",
+      "errors": []
+    },
+    "launch-wizard": {
+      "credentialScope": "launchwizard",
+      "errors": []
+    },
+    "lex-models": {
+      "credentialScope": "lex",
+      "errors": []
+    },
+    "lex-runtime": {
+      "credentialScope": "lex",
+      "errors": [
+        "BadGatewayException",
+        "DependencyFailedException",
+        "LoopDetectedException"
+      ]
+    },
+    "lexv2-models": {
+      "credentialScope": "lex",
+      "errors": []
+    },
+    "lexv2-runtime": {
+      "credentialScope": "lex",
+      "errors": []
+    },
+    "license-manager-linux-subscriptions": {
+      "credentialScope": "license-manager-linux-subscriptions",
+      "errors": []
+    },
+    "license-manager-user-subscriptions": {
+      "credentialScope": "license-manager-user-subscriptions",
+      "errors": []
+    },
+    "location": {
+      "credentialScope": "geo",
+      "errors": []
+    },
+    "m2": {
+      "credentialScope": "m2",
+      "errors": []
+    },
+    "macie2": {
+      "credentialScope": "macie2",
+      "errors": []
+    },
+    "managedblockchain": {
+      "credentialScope": "managedblockchain",
+      "errors": [
+        "AccessDeniedException",
+        "IllegalActionException",
+        "InvalidRequestException",
+        "ResourceAlreadyExistsException",
+        "ResourceLimitExceededException",
+        "ResourceNotFoundException",
+        "ResourceNotReadyException",
+        "TooManyTagsException"
+      ]
+    },
+    "managedblockchain-query": {
+      "credentialScope": "managedblockchain-query",
+      "errors": []
+    },
+    "marketplace-catalog": {
+      "credentialScope": "aws-marketplace",
+      "errors": [
+        "AccessDeniedException",
+        "InternalServiceException",
+        "ResourceInUseException",
+        "ResourceNotFoundException",
+        "ResourceNotSupportedException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "marketplace-deployment": {
+      "credentialScope": "aws-marketplace",
+      "errors": []
+    },
+    "marketplace-discovery": {
+      "credentialScope": "aws-marketplace",
+      "errors": []
+    },
+    "marketplace-reporting": {
+      "credentialScope": "aws-marketplace",
+      "errors": []
+    },
+    "mediaconnect": {
+      "credentialScope": "mediaconnect",
+      "errors": []
+    },
+    "mediaconvert": {
+      "credentialScope": "mediaconvert",
+      "errors": []
+    },
+    "medialive": {
+      "credentialScope": "medialive",
+      "errors": []
+    },
+    "mediapackage": {
+      "credentialScope": "mediapackage",
+      "errors": []
+    },
+    "mediapackage-vod": {
+      "credentialScope": "mediapackage-vod",
+      "errors": []
+    },
+    "mediapackagev2": {
+      "credentialScope": "mediapackagev2",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "mediastore-data": {
+      "credentialScope": "mediastore",
+      "errors": [
+        "ContainerNotFoundException",
+        "InternalServerError",
+        "ObjectNotFoundException",
+        "RequestedRangeNotSatisfiableException"
+      ]
+    },
+    "mediatailor": {
+      "credentialScope": "mediatailor",
+      "errors": [
+        "BadRequestException"
+      ]
+    },
+    "medical-imaging": {
+      "credentialScope": "medical-imaging",
+      "errors": []
+    },
+    "mgn": {
+      "credentialScope": "mgn",
+      "errors": []
+    },
+    "migration-hub-refactor-spaces": {
+      "credentialScope": "refactor-spaces",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "InvalidResourcePolicyException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "migrationhuborchestrator": {
+      "credentialScope": "migrationhub-orchestrator",
+      "errors": []
+    },
+    "migrationhubstrategy": {
+      "credentialScope": "migrationhub-strategy",
+      "errors": []
+    },
+    "mpa": {
+      "credentialScope": "mpa",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "InvalidParameterException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "TooManyTagsException",
+        "ValidationException"
+      ]
+    },
+    "mq": {
+      "credentialScope": "mq",
+      "errors": []
+    },
+    "mwaa": {
+      "credentialScope": "airflow",
+      "errors": [
+        "AccessDeniedException"
+      ]
+    },
+    "neptune-graph": {
+      "credentialScope": "neptune-graph",
+      "errors": []
+    },
+    "neptunedata": {
+      "credentialScope": "neptune-db",
+      "errors": []
+    },
+    "network-security-manager": {
+      "credentialScope": "network-security-manager",
+      "errors": []
+    },
+    "networkflowmonitor": {
+      "credentialScope": "networkflowmonitor",
+      "errors": []
+    },
+    "networkmanager": {
+      "credentialScope": "networkmanager",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "CoreNetworkPolicyException",
+        "DryRunOperation",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "networkmonitor": {
+      "credentialScope": "networkmonitor",
+      "errors": []
+    },
+    "notifications": {
+      "credentialScope": "notifications",
+      "errors": []
+    },
+    "notificationscontacts": {
+      "credentialScope": "notifications-contacts",
+      "errors": []
+    },
+    "nova-act": {
+      "credentialScope": "nova-act",
+      "errors": []
+    },
+    "oam": {
+      "credentialScope": "oam",
+      "errors": [
+        "ConflictException",
+        "InternalServiceFault",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "TooManyTagsException",
+        "ValidationException"
+      ]
+    },
+    "observabilityadmin": {
+      "credentialScope": "observabilityadmin",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "InvalidStateException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "TooManyRequestsException",
+        "ValidationException"
+      ]
+    },
+    "omics": {
+      "credentialScope": "omics",
+      "errors": []
+    },
+    "opensearch": {
+      "credentialScope": "es",
+      "errors": []
+    },
+    "osis": {
+      "credentialScope": "osis",
+      "errors": []
+    },
+    "outposts": {
+      "credentialScope": "outposts",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "NotFoundException",
+        "ServiceQuotaExceededException",
+        "ValidationException"
+      ]
+    },
+    "partnercentral-analytics": {
+      "credentialScope": "partnercentral",
+      "errors": []
+    },
+    "payment-cryptography-data": {
+      "credentialScope": "payment-cryptography",
+      "errors": [
+        "AccessDeniedException",
+        "InternalServerException",
+        "ThrottlingException",
+        "VerificationFailedException"
+      ]
+    },
+    "pca-connector-ad": {
+      "credentialScope": "pca-connector-ad",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "pca-connector-scep": {
+      "credentialScope": "pca-connector-scep",
+      "errors": [
+        "AccessDeniedException",
+        "BadRequestException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "personalize-events": {
+      "credentialScope": "personalize",
+      "errors": []
+    },
+    "personalize-runtime": {
+      "credentialScope": "personalize",
+      "errors": []
+    },
+    "pinpoint": {
+      "credentialScope": "mobiletargeting",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "InternalServerErrorException",
+        "MethodNotAllowedException",
+        "NotFoundException",
+        "PayloadTooLargeException",
+        "TooManyRequestsException"
+      ]
+    },
+    "pinpoint-email": {
+      "credentialScope": "ses",
+      "errors": []
+    },
+    "pinpoint-sms-voice": {
+      "credentialScope": "sms-voice",
+      "errors": [
+        "AlreadyExistsException",
+        "BadRequestException",
+        "InternalServiceErrorException",
+        "LimitExceededException",
+        "NotFoundException",
+        "TooManyRequestsException"
+      ]
+    },
+    "pipes": {
+      "credentialScope": "pipes",
+      "errors": []
+    },
+    "polly": {
+      "credentialScope": "polly",
+      "errors": [
+        "AccessDeniedException"
+      ]
+    },
+    "pricing-plan-manager": {
+      "credentialScope": "pricingplanmanager",
+      "errors": []
+    },
+    "qapps": {
+      "credentialScope": "qapps",
+      "errors": []
+    },
+    "qbusiness": {
+      "credentialScope": "qbusiness",
+      "errors": []
+    },
+    "qconnect": {
+      "credentialScope": "wisdom",
+      "errors": []
+    },
+    "quicksight": {
+      "credentialScope": "quicksight",
+      "errors": [
+        "AccessDeniedException",
+        "ConcurrentUpdatingException",
+        "ConflictException",
+        "CustomerManagedKeyUnavailableException",
+        "DomainNotWhitelistedException",
+        "IdentityTypeNotSupportedException",
+        "InternalFailureException",
+        "InternalServerException",
+        "InvalidDataSetParameterValueException",
+        "InvalidNextTokenException",
+        "InvalidParameterException",
+        "InvalidParameterValueException",
+        "InvalidRequestException",
+        "LimitExceededException",
+        "PreconditionNotMetException",
+        "QuickSightUserNotFoundException",
+        "ResourceExistsException",
+        "ResourceNotFoundException",
+        "ResourceUnavailableException",
+        "SessionLifetimeInMinutesInvalidException",
+        "ThrottlingException",
+        "UnsupportedPricingPlanException",
+        "UnsupportedUserEditionException",
+        "ValidationException"
+      ]
+    },
+    "ram": {
+      "credentialScope": "ram",
+      "errors": []
+    },
+    "rbin": {
+      "credentialScope": "rbin",
+      "errors": [
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ValidationException"
+      ]
+    },
+    "rds-data": {
+      "credentialScope": "rds-data",
+      "errors": []
+    },
+    "repostspace": {
+      "credentialScope": "repostspace",
+      "errors": []
+    },
+    "resiliencehub": {
+      "credentialScope": "resiliencehub",
+      "errors": []
+    },
+    "resiliencehubv2": {
+      "credentialScope": "resiliencehub",
+      "errors": []
+    },
+    "resource-explorer-2": {
+      "credentialScope": "resource-explorer-2",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "UnauthorizedException",
+        "ValidationException"
+      ]
+    },
+    "resource-groups": {
+      "credentialScope": "resource-groups",
+      "errors": [
+        "BadRequestException",
+        "ForbiddenException",
+        "InternalServerErrorException",
+        "MethodNotAllowedException",
+        "NotFoundException",
+        "TooManyRequestsException",
+        "UnauthorizedException"
+      ]
+    },
+    "rolesanywhere": {
+      "credentialScope": "rolesanywhere",
+      "errors": []
+    },
+    "route53-recovery-control-config": {
+      "credentialScope": "route53-recovery-control-config",
+      "errors": []
+    },
+    "route53-recovery-readiness": {
+      "credentialScope": "route53-recovery-readiness",
+      "errors": []
+    },
+    "route53globalresolver": {
+      "credentialScope": "route53globalresolver",
+      "errors": []
+    },
+    "route53profiles": {
+      "credentialScope": "route53profiles",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServiceErrorException",
+        "InvalidNextTokenException",
+        "InvalidParameterException",
+        "LimitExceededException",
+        "ResourceExistsException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "rtbfabric": {
+      "credentialScope": "rtbfabric",
+      "errors": []
+    },
+    "rum": {
+      "credentialScope": "rum",
+      "errors": []
+    },
+    "s3files": {
+      "credentialScope": "s3files",
+      "errors": []
+    },
+    "s3outposts": {
+      "credentialScope": "s3-outposts",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "OutpostOfflineException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "s3tables": {
+      "credentialScope": "s3tables",
+      "errors": []
+    },
+    "s3vectors": {
+      "credentialScope": "s3vectors",
+      "errors": []
+    },
+    "sagemaker-a2i-runtime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "sagemaker-edge": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "InternalServiceException"
+      ]
+    },
+    "sagemaker-featurestore-runtime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "AccessForbidden",
+        "ConflictException",
+        "InternalFailure",
+        "ResourceNotFound",
+        "ServiceUnavailable",
+        "ValidationError"
+      ]
+    },
+    "sagemaker-gateway-runtime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "AccessDeniedException",
+        "BadGatewayException",
+        "GatewayTimeoutException",
+        "InternalServerException",
+        "InternalStreamFailure",
+        "ModelStreamError",
+        "PayloadTooLargeException",
+        "ResourceNotFoundException",
+        "ServiceUnavailableException",
+        "ThrottlingException"
+      ]
+    },
+    "sagemaker-geospatial": {
+      "credentialScope": "sagemaker-geospatial",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "sagemaker-inference-router-runtime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "AccessDeniedException",
+        "InternalDependencyException",
+        "InternalFailure",
+        "ModelError",
+        "ModelNotReadyException",
+        "RequestTimeoutException",
+        "ServiceUnavailableException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "sagemaker-metrics": {
+      "credentialScope": "sagemaker",
+      "errors": []
+    },
+    "sagemaker-runtime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "InternalDependencyException",
+        "InternalFailure",
+        "InternalStreamFailure",
+        "ModelError",
+        "ModelNotReadyException",
+        "ModelStreamError",
+        "ServiceUnavailable",
+        "ValidationError"
+      ]
+    },
+    "sagemakerjobruntime": {
+      "credentialScope": "sagemaker",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServiceError",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "sagemakertrainingsessionruntime": {
+      "credentialScope": "sagemaker",
+      "errors": []
+    },
+    "savingsplans": {
+      "credentialScope": "savingsplans",
+      "errors": []
+    },
+    "scheduler": {
+      "credentialScope": "scheduler",
+      "errors": [
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "schemas": {
+      "credentialScope": "schemas",
+      "errors": [
+        "BadRequestException",
+        "ConflictException",
+        "ForbiddenException",
+        "GoneException",
+        "InternalServerErrorException",
+        "NotFoundException",
+        "PreconditionFailedException",
+        "ServiceUnavailableException",
+        "TooManyRequestsException",
+        "UnauthorizedException"
+      ]
+    },
+    "security-ir": {
+      "credentialScope": "security-ir",
+      "errors": []
+    },
+    "securityagent": {
+      "credentialScope": "securityagent",
+      "errors": []
+    },
+    "securityhub": {
+      "credentialScope": "securityhub",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalException",
+        "InternalServerException",
+        "InvalidAccessException",
+        "InvalidInputException",
+        "LimitExceededException",
+        "OrganizationNotFoundException",
+        "OrganizationalUnitNotFoundException",
+        "ResourceConflictException",
+        "ResourceInUseException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "securitylake": {
+      "credentialScope": "securitylake",
+      "errors": []
+    },
+    "serverlessrepo": {
+      "credentialScope": "serverlessrepo",
+      "errors": []
+    },
+    "servicecatalog-appregistry": {
+      "credentialScope": "servicecatalog",
+      "errors": []
+    },
+    "sesv2": {
+      "credentialScope": "ses",
+      "errors": []
+    },
+    "signer": {
+      "credentialScope": "signer",
+      "errors": []
+    },
+    "signer-data": {
+      "credentialScope": "signer",
+      "errors": []
+    },
+    "signin": {
+      "credentialScope": "signin",
+      "errors": []
+    },
+    "simpledbv2": {
+      "credentialScope": "sdb",
+      "errors": []
+    },
+    "sms-voice": {
+      "credentialScope": "sms-voice",
+      "errors": [
+        "AlreadyExistsException",
+        "BadRequestException",
+        "InternalServiceErrorException",
+        "LimitExceededException",
+        "NotFoundException",
+        "TooManyRequestsException"
+      ]
+    },
+    "snow-device-management": {
+      "credentialScope": "snow-device-management",
+      "errors": []
+    },
+    "socialmessaging": {
+      "credentialScope": "social-messaging",
+      "errors": []
+    },
+    "ssm-guiconnect": {
+      "credentialScope": "ssm-guiconnect",
+      "errors": []
+    },
+    "ssm-incidents": {
+      "credentialScope": "ssm-incidents",
+      "errors": []
+    },
+    "ssm-quicksetup": {
+      "credentialScope": "ssm-quicksetup",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "ssm-sap": {
+      "credentialScope": "ssm-sap",
+      "errors": [
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "UnauthorizedException",
+        "ValidationException"
+      ]
+    },
+    "sso": {
+      "credentialScope": "awsssoportal",
+      "errors": []
+    },
+    "sso-oidc": {
+      "credentialScope": "sso-oauth",
+      "errors": []
+    },
+    "supplychain": {
+      "credentialScope": "scn",
+      "errors": []
+    },
+    "support-app": {
+      "credentialScope": "supportapp",
+      "errors": []
+    },
+    "supportauthz": {
+      "credentialScope": "supportauthz",
+      "errors": []
+    },
+    "sustainability": {
+      "credentialScope": "sustainability",
+      "errors": []
+    },
+    "synthetics": {
+      "credentialScope": "synthetics",
+      "errors": [
+        "AccessDeniedException",
+        "BadRequestException",
+        "ConflictException",
+        "InternalFailureException",
+        "InternalServerException",
+        "NotFoundException",
+        "RequestEntityTooLargeException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "TooManyRequestsException",
+        "ValidationException"
+      ]
+    },
+    "taxsettings": {
+      "credentialScope": "tax",
+      "errors": []
+    },
+    "trustedadvisor": {
+      "credentialScope": "trustedadvisor",
+      "errors": []
+    },
+    "uxc": {
+      "credentialScope": "uxc",
+      "errors": []
+    },
+    "vpc-lattice": {
+      "credentialScope": "vpc-lattice",
+      "errors": []
+    },
+    "wellarchitected": {
+      "credentialScope": "wellarchitected",
+      "errors": [
+        "AccessDeniedException",
+        "ConflictException",
+        "InternalServerException",
+        "ResourceNotFoundException",
+        "ServiceQuotaExceededException",
+        "ThrottlingException",
+        "ValidationException"
+      ]
+    },
+    "wickr": {
+      "credentialScope": "wickr",
+      "errors": []
+    },
+    "wisdom": {
+      "credentialScope": "wisdom",
+      "errors": []
+    },
+    "workdocs": {
+      "credentialScope": "workdocs",
+      "errors": [
+        "ConcurrentModificationException",
+        "ConflictingOperationException",
+        "CustomMetadataLimitExceededException",
+        "DocumentLockedForCommentsException",
+        "DraftUploadOutOfSyncException",
+        "EntityAlreadyExistsException",
+        "EntityNotExistsException",
+        "FailedDependencyException",
+        "IllegalUserStateException",
+        "InvalidArgumentException",
+        "InvalidCommentOperationException",
+        "InvalidOperationException",
+        "InvalidPasswordException",
+        "LimitExceededException",
+        "ProhibitedStateException",
+        "RequestedEntityTooLargeException",
+        "ResourceAlreadyCheckedOutException",
+        "ServiceUnavailableException",
+        "StorageLimitExceededException",
+        "StorageLimitWillExceedException",
+        "TooManyLabelsException",
+        "TooManySubscriptionsException",
+        "UnauthorizedResourceAccessException"
+      ]
+    },
+    "workmailmessageflow": {
+      "credentialScope": "workmailmessageflow",
+      "errors": []
+    },
+    "workspaces-thin-client": {
+      "credentialScope": "thinclient",
+      "errors": []
+    },
+    "workspaces-web": {
+      "credentialScope": "workspaces-web",
+      "errors": []
+    },
+    "xray": {
+      "credentialScope": "xray",
+      "errors": [
+        "InvalidPolicyRevisionIdException",
+        "InvalidRequestException",
+        "LockoutPreventionException",
+        "MalformedPolicyDocumentException",
+        "PolicyCountLimitExceededException",
+        "PolicySizeLimitExceededException",
+        "ResourceNotFoundException",
+        "RuleLimitExceededException",
+        "ThrottledException",
+        "TooManyTagsException"
+      ]
+    }
   }
 }

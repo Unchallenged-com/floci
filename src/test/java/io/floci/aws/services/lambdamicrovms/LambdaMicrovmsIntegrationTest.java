@@ -525,7 +525,7 @@ class LambdaMicrovmsIntegrationTest {
                         contains("subnet-0000000000000ver1", "subnet-0000000000000ver2"));
         given().when().get(CORE + "/network-connectors/" + arn + ":4")
                 .then().statusCode(404)
-                .body("message", equalTo("Network connector not found: " + arn + ":4"));
+                .body("Message", equalTo("Network connector not found: " + arn + ":4"));
         given().when().get(CORE + "/network-connectors/" + id + "/versions")
                 .then().statusCode(200)
                 .body("NetworkConnectorVersions.Version", contains(1, 2, 3))
@@ -557,7 +557,7 @@ class LambdaMicrovmsIntegrationTest {
                 .body("Configuration.VpcEgressConfiguration.SubnetIds", contains("subnet-0000000000000ver1"));
         given().when().get(CORE + "/network-connectors/" + id + ":1")
                 .then().statusCode(404)
-                .body("message", equalTo("Network connector not found: " + arn + ":1"));
+                .body("Message", equalTo("Network connector not found: " + arn + ":1"));
         given().when().get(CORE + "/network-connectors/" + id + "/versions")
                 .then().statusCode(200)
                 .body("NetworkConnectorVersions.Version", contains(2, 3));
@@ -568,6 +568,6 @@ class LambdaMicrovmsIntegrationTest {
                 .body("$", not(hasKey("Version")));
         given().when().get(CORE + "/network-connectors/" + id)
                 .then().statusCode(404)
-                .body("message", equalTo("Network connector not found: " + arn));
+                .body("Message", equalTo("Network connector not found: " + arn));
     }
 }
