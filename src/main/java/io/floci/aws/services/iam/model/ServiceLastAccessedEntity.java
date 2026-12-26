@@ -3,12 +3,17 @@ package io.floci.aws.services.iam.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
+import java.util.Map;
+import java.util.TreeMap;
+
 /**
  * One entity recorded in an Access Advisor report, carrying the {@code EntityInfo} members AWS
  * requires: {@code Arn}, {@code Name}, {@code Type} and {@code Id}, plus the optional {@code Path}.
  *
  * <p>Captured when the report is generated rather than resolved on read, so the report a completed
- * job returns does not change when the underlying entity is renamed, re-tagged or deleted.
+ * job returns does not change when the underlying entity is renamed, re-tagged or deleted. So are the
+ * entity's attempts to access the services the report covers, by namespace, which the report's
+ * {@code LastAuthenticated} members are read from.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -19,6 +24,7 @@ public class ServiceLastAccessedEntity {
     private String type;
     private String id;
     private String path;
+    private Map<String, ServiceAccess> serviceAccess = new TreeMap<>();
 
     public ServiceLastAccessedEntity() {}
 
@@ -44,4 +50,10 @@ public class ServiceLastAccessedEntity {
 
     public String getPath() { return path; }
     public void setPath(String path) { this.path = path; }
+
+    public Map<String, ServiceAccess> getServiceAccess() { return serviceAccess; }
+
+    public void setServiceAccess(Map<String, ServiceAccess> serviceAccess) {
+        this.serviceAccess = serviceAccess == null ? new TreeMap<>() : new TreeMap<>(serviceAccess);
+    }
 }

@@ -18,11 +18,9 @@ import java.util.UUID;
  * Access Advisor job registry behind {@code GenerateServiceLastAccessedDetails} and the two
  * {@code GetServiceLastAccessedDetails*} readers.
  *
- * <p>Floci records no service-access history: nothing populates {@code IamUser.passwordLastUsed},
- * and an access key's last use, which {@code GetAccessKeyLastUsed} answers, names one service, not
- * the history of each. A job therefore has no report to compute and is complete the moment it is
- * created; the service list it is read back with is derived from the entity's policies by
- * {@code IamQueryHandler}, not stored here.
+ * <p>A job has no work to defer and is complete the moment it is created: the service list it is
+ * read back with is derived from the entity's policies by {@code IamQueryHandler}, and each
+ * entity's attempts to access those services are what {@code IamService} recorded of its requests.
  *
  * <p>Jobs are never evicted. AWS documents no expiry for a {@code JobId}, so ageing them out would
  * mean inventing a retention window and failing a caller holding an ID that AWS would still

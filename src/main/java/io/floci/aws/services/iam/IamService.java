@@ -51,6 +51,7 @@ import io.floci.aws.services.iam.model.PolicySource;
 import io.floci.aws.services.iam.model.PolicyVersion;
 import io.floci.aws.services.iam.model.RoleLastUsed;
 import io.floci.aws.services.iam.model.ServerCertificate;
+import io.floci.aws.services.iam.model.ServiceAccess;
 import io.floci.aws.services.iam.model.ServiceSpecificCredential;
 import io.floci.aws.services.iam.model.SessionCredential;
 import io.floci.aws.services.iam.model.SigningCertificate;
@@ -102,6 +103,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -528,6 +530,13 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
     private final StorageBackend<String, RoleLastUsed> roleLastUsed;
     private final Object roleUseLock = new Object();
     /**
+     * Each user's and role's most recent attempt to access each service, keyed by the entity's ID and the
+     * service's namespace ({@link #serviceAccessKey}): a user or role deleted and created again under its name is a
+     * new entity.
+     */
+    private final StorageBackend<String, ServiceAccess> serviceAccess;
+    private final Object serviceAccessLock = new Object();
+    /**
      * Guards the check-then-act in enable and disable. Both answer an error when the feature is
      * already in the state asked for, so two racing enables must not both mint an issuer and both
      * report success.
@@ -716,6 +725,8 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                     new TypeReference<>() {}),
             // Written on every request a role's session signs, so journaled rather than rewritten whole.
             storageFactory.create("iam", "iam-role-last-used.json", new TypeReference<>() {}, WriteProfile.APPEND_HEAVY),
+            storageFactory.create("iam", "iam-service-last-accessed.json", new TypeReference<>() {},
+                    WriteProfile.APPEND_HEAVY),
             regionResolver,
             config.services().iam().seedDeployerPrincipal(),
             config.services().iam().seedDeployerAccessKeyId(),
@@ -970,11 +981,11 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                 loginProfiles, oidcProviders, serviceLinkedRoleDeletions, orgRootFeatures, credentialReports,
                 virtualMfaDevices, serverCertificates, signingCertificates, sshPublicKeys, serviceCredentials,
                 accountProperties, stsPreferences, outboundFederation, purgedAccessKeys, new InMemoryStorage<>(),
-                regionResolver, seedDeployerPrincipal, seededDeployerAccessKeyId, seededAccountAlias,
+                new InMemoryStorage<>(), regionResolver, seedDeployerPrincipal, seededDeployerAccessKeyId, seededAccountAlias,
                 outboundFederationIssuerId, partnerPermissionBoundaries, clock, servicePrincipalKeys);
     }
 
-    /** As the one above, with the store of each role's last use. */
+    /** As the one above, with the stores of each role's last use and of each entity's service access. */
     IamService(StorageBackend<String, IamUser> users,
                StorageBackend<String, IamGroup> groups,
                StorageBackend<String, IamRole> roles,
@@ -999,6 +1010,7 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                StorageBackend<String, OutboundWebIdentityFederation> outboundFederation,
                StorageBackend<String, String> purgedAccessKeys,
                StorageBackend<String, RoleLastUsed> roleLastUsed,
+               StorageBackend<String, ServiceAccess> serviceAccess,
                RegionResolver regionResolver,
                boolean seedDeployerPrincipal,
                String seededDeployerAccessKeyId,
@@ -1031,6 +1043,7 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
         this.outboundFederation = outboundFederation;
         this.purgedAccessKeys = purgedAccessKeys;
         this.roleLastUsed = roleLastUsed;
+        this.serviceAccess = serviceAccess;
         this.regionResolver = regionResolver;
         this.seedDeployerPrincipal = seedDeployerPrincipal;
         this.seededDeployerAccessKeyId = seededDeployerAccessKeyId;
@@ -3628,35 +3641,86 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
     }
 
     /**
-     * Records a request authenticated with an active long-term access key as the key's last use. The
-     * credential report says "When an access key is used more than once in a 15-minute span, only the
-     * first use is recorded", so a use within 15 minutes of the recorded one changes nothing, and is
-     * answered from one read: {@code serviceName} is worked out, and the lock taken, only for a use
-     * that is recorded. The key is read again under the lock that every other write to it holds, so a
-     * use recorded meanwhile, a status change or a delete is never undone.
+     * Records a request authenticated with an access key: as the key's last use, as the last use of
+     * the role whose session signed it, and as the signing user's or role's last attempt to access
+     * the service, which the Access Advisor reports answer ({@link #recordServiceAccess}).
+     *
+     * <p>The credential report says "When an access key is used more than once in a 15-minute span,
+     * only the first use is recorded", so a use within 15 minutes of the key's recorded one changes
+     * the key nothing. The key is read again under the lock that every other write to it holds, so a
+     * use recorded meanwhile, a status change or a delete is never undone. {@code serviceName} is
+     * worked out at most once, and only when a record needs it.
      *
      * <p>Temporary credentials, the {@code test} stand-in and an account-root key are no IAM access
      * key, and are not recorded as one; a role session's credentials are a use of its role
-     * ({@link #recordRoleUse}).
+     * ({@link #recordRoleUse}), and a {@code GetSessionToken} session's an attempt of the user whose
+     * key minted it.
      */
     public void recordAccessKeyUse(String accessKeyId, String region, Supplier<String> serviceName) {
         if (accessKeyId == null) {
             return;
         }
+        Supplier<String> service = once(serviceName);
         if (isTemporaryAccessKey(accessKeyId)) {
-            recordRoleUse(accessKeyId, region);
+            recordSessionUse(accessKeyId, region, service);
+            return;
+        }
+        Optional<AccessKey> active = accessKeys.get(accessKeyId)
+                .filter(key -> CREDENTIAL_STATUS_ACTIVE.equals(key.getStatus()));
+        if (active.isEmpty()) {
             return;
         }
         Instant now = clock.instant();
-        if (accessKeys.get(accessKeyId).filter(key -> startsAUseSpan(key, now)).isEmpty()) {
+        if (startsAUseSpan(active.get(), now)) {
+            String used = service.get();
+            synchronized (accessKeyLock) {
+                accessKeys.get(accessKeyId).filter(key -> startsAUseSpan(key, now)).ifPresent(key -> {
+                    key.setLastUsed(new AccessKeyLastUsed(now, region, used));
+                    accessKeys.put(accessKeyId, key);
+                });
+            }
+        }
+        if (LastAccessedTracking.tracks(region)) {
+            users.get(active.get().getUserName())
+                    .ifPresent(user -> recordServiceAccess(user.getArn(), user.getUserId(), service, region));
+        }
+    }
+
+    /** {@code supplier}, asked at most once. */
+    private static Supplier<String> once(Supplier<String> supplier) {
+        String[] answer = new String[1];
+        boolean[] asked = new boolean[1];
+        return () -> {
+            if (!asked[0]) {
+                answer[0] = supplier.get();
+                asked[0] = true;
+            }
+            return answer[0];
+        };
+    }
+
+    /**
+     * A request signed with a session's credentials: a role session's is a use of its role and an
+     * attempt of the role's, a {@code GetSessionToken} session's an attempt of the user whose key
+     * minted it, which acts as that user. A federated user, the account root and a delegation are no
+     * IAM user or role, and are not recorded.
+     */
+    private void recordSessionUse(String accessKeyId, String region, Supplier<String> service) {
+        if (!LastAccessedTracking.tracks(region)) {
             return;
         }
-        String service = serviceName.get();
-        synchronized (accessKeyLock) {
-            accessKeys.get(accessKeyId).filter(key -> startsAUseSpan(key, now)).ifPresent(key -> {
-                key.setLastUsed(new AccessKeyLastUsed(now, region, service));
-                accessKeys.put(accessKeyId, key);
+        Optional<SessionCredential> session = currentSession(accessKeyId);
+        if (session.isEmpty()) {
+            return;
+        }
+        if (isRoleSession(session.get())) {
+            roleFromArnOrName(session.get().getRoleArn()).ifPresent(role -> {
+                recordRoleUse(role, region);
+                recordServiceAccess(role.getArn(), role.getRoleId(), service, region);
             });
+        } else if (isSessionTokenSession(session.get()) && !issuedByRoot(session.get())) {
+            issuingUser(session.get())
+                    .ifPresent(user -> recordServiceAccess(user.getArn(), user.getUserId(), service, region));
         }
     }
 
@@ -3673,18 +3737,9 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
      * it, so a use within the second of the recorded one in the same Region changes nothing and
      * writes nothing: the role's sessions sign every call a workload makes.
      */
-    private void recordRoleUse(String accessKeyId, String region) {
-        if (!LastAccessedTracking.tracks(region)) {
-            return;
-        }
-        Optional<IamRole> role = currentSession(accessKeyId)
-                .filter(IamService::isRoleSession)
-                .flatMap(session -> roleFromArnOrName(session.getRoleArn()));
-        if (role.isEmpty()) {
-            return;
-        }
-        String accountId = AwsArnUtils.accountOrDefault(role.get().getArn(), regionResolver.getAccountId());
-        String roleId = role.get().getRoleId();
+    private void recordRoleUse(IamRole role, String region) {
+        String accountId = AwsArnUtils.accountOrDefault(role.getArn(), regionResolver.getAccountId());
+        String roleId = role.getRoleId();
         RoleLastUsed use = new RoleLastUsed(clock.instant().truncatedTo(ChronoUnit.SECONDS), region);
         synchronized (roleUseLock) {
             RoleLastUsed recorded = AccountAwareStorageBackend.getInAccount(roleLastUsed, accountId, roleId)
@@ -3694,6 +3749,55 @@ public class IamService implements SessionAccountLookup, ResourceProvider, Accou
                 AccountAwareStorageBackend.putInAccount(roleLastUsed, accountId, roleId, use);
             }
         }
+    }
+
+    /**
+     * Records a user's or role's attempt to access the service a request reaches, which the Access
+     * Advisor reports answer as {@code LastAuthenticated}: "The service last accessed data includes
+     * all attempts to access an AWS API, not just the successful attempts", in the IAM User Guide's
+     * "Things to know about last accessed information", so a request the entity's policies refuse
+     * counts as well. A request whose service is not worked out is not recorded. Kept to the second,
+     * as the reference's example gives {@code LastAuthenticated}, so a second attempt within the
+     * second of the recorded one in the same Region writes nothing.
+     */
+    private void recordServiceAccess(String entityArn, String entityId, Supplier<String> service, String region) {
+        String namespace = service.get();
+        if (namespace == null || namespace.isBlank()) {
+            return;
+        }
+        String accountId = AwsArnUtils.accountOrDefault(entityArn, regionResolver.getAccountId());
+        String key = serviceAccessKey(entityId, namespace);
+        ServiceAccess attempt = new ServiceAccess(namespace, clock.instant().truncatedTo(ChronoUnit.SECONDS), region);
+        synchronized (serviceAccessLock) {
+            ServiceAccess recorded = AccountAwareStorageBackend.getInAccount(serviceAccess, accountId, key)
+                    .orElse(null);
+            if (recorded == null || recorded.lastAuthenticated().isBefore(attempt.lastAuthenticated())
+                    || recorded.lastAuthenticated().equals(attempt.lastAuthenticated())
+                    && !recorded.region().equals(region)) {
+                AccountAwareStorageBackend.putInAccount(serviceAccess, accountId, key, attempt);
+            }
+        }
+    }
+
+    private static String serviceAccessKey(String entityId, String namespace) {
+        return entityId + "/" + namespace;
+    }
+
+    /**
+     * The most recent attempt of the user or role with {@code entityArn} and {@code entityId} to
+     * access each service, by namespace, within the tracking period ("at least 400 days").
+     */
+    public Map<String, ServiceAccess> findServiceAccess(String entityArn, String entityId) {
+        String accountId = AwsArnUtils.accountOrDefault(entityArn, regionResolver.getAccountId());
+        Instant now = clock.instant();
+        Map<String, ServiceAccess> found = new TreeMap<>();
+        for (ServiceAccess attempt : AccountAwareStorageBackend.scanInAccount(serviceAccess, accountId,
+                key -> key.startsWith(entityId + "/"))) {
+            if (LastAccessedTracking.reports(attempt.lastAuthenticated(), now)) {
+                found.put(attempt.serviceNamespace(), attempt);
+            }
+        }
+        return found;
     }
 
     /**

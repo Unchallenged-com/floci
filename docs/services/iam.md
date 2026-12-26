@@ -1508,13 +1508,30 @@ rather than written by hand, so a recording either way moves it in the generated
 | GenerateOrganizationsAccessReport | Starts a report of the services the SCPs along an Organizations entity path leave reachable, and returns its job ID. |
 | GetOrganizationsAccessReport | Returns the job's status and its report. |
 
-Floci does not record service access. Nothing populates a principal's usage history (an access key's
-last use, which `GetAccessKeyLastUsed` answers, is not one), so these actions reproduce what AWS
-answers for an entity with no recorded access: AWS lists every service an entity could reach through
-its permissions policies, and for a service with no access attempt it leaves `LastAuthenticated` and
-`TotalAuthenticatedEntities` null rather than dropping the service. So
-`GetServiceLastAccessedDetails` returns a real, policy-derived `ServicesLastAccessed` list in which
-every entry is that "no attempt" shape. The missing piece is the usage timestamps, not the list.
+Each request an IAM user or role signs is recorded as its attempt to access the service the request
+reaches: the time, to the second as the reference's example gives it, the Region the request was
+signed for, and the service's namespace, the one an access key's last use records. A user's access
+keys and the `GetSessionToken` sessions they mint are the user's attempts; a role session's are the
+role's. As the IAM User Guide's "Things to know about last accessed information" says, "The service
+last accessed data includes all attempts to access an AWS API, not just the successful attempts",
+so an attempt is recorded before IAM enforcement decides the request, and "does not include
+unauthenticated attempts". The same tracking rules as a role's last use apply (see Roles): attempts
+are reported for 400 days, none is recorded in a Region the guide's table does not list, and an
+attempt is reported at once rather than within the "four hours" the guide gives as a bound.
+
+`GenerateServiceLastAccessedDetails` captures, with the report, the attempts of the entities it
+covers on the services it lists, so a report does not change afterwards. AWS lists every service an
+entity could reach through its permissions policies, and for a service with no attempt it leaves
+`LastAuthenticated` and `TotalAuthenticatedEntities` null rather than dropping the service; a
+service attempted carries the most recent attempt, its Region, the entity that made it and the
+number of entities that attempted it. That entity is the reported user or role itself, the member
+of a group "that last attempted to access the service", and for a managed policy "the user or role
+that last used the policy". Floci counts a group member's or a policy holder's attempt on a service
+the group's or the policy's permissions grant as an attempt through them: AWS does not publish how it
+attributes an attempt to one of several policies granting the service.
+`GetServiceLastAccessedDetailsWithEntities` gives each entity's `LastAuthenticated`, "sorted by
+date, with the most recent access listed first", the entities that made no attempt last. A report
+generated with `Granularity=ACTION_LEVEL` carries no `TrackedActionsLastAccessed` yet.
 
 A grant that names no namespace is expanded against the vendored catalog of IAM service namespaces
 in `src/main/resources/aws/iam-service-namespaces.json`: an `Action` of `*` reaches every published

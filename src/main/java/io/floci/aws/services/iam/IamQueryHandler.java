@@ -38,6 +38,7 @@ import io.floci.aws.services.iam.model.PolicySource;
 import io.floci.aws.services.iam.model.PolicyVersion;
 import io.floci.aws.services.iam.model.SAMLProvider;
 import io.floci.aws.services.iam.model.ServerCertificate;
+import io.floci.aws.services.iam.model.ServiceAccess;
 import io.floci.aws.services.iam.model.ServiceLastAccessedEntity;
 import io.floci.aws.services.iam.model.ServiceLastAccessedJob;
 import io.floci.aws.services.iam.model.ServiceSpecificCredential;
@@ -2859,6 +2860,16 @@ public class IamQueryHandler {
         // Already sorted and expanded, including the wildcard and NotAction grants that name no
         // namespace of their own.
         List<String> granted = policyEvaluator.servicesGrantedBy(target.policyDocuments());
+        // Each entity's attempts are captured with the report, for the services it covers only: the
+        // report covers "services allowed by the role permissions policies", the user's, the group's
+        // or the policy's, and a group's or a policy's report the attempts of the entities that could
+        // have used them.
+        for (ServiceLastAccessedEntity entity : target.entities()) {
+            Map<String, ServiceAccess> attempts = new TreeMap<>(iamService.findServiceAccess(entity.getArn(),
+                    entity.getId()));
+            attempts.keySet().retainAll(granted);
+            entity.setServiceAccess(attempts);
+        }
         ServiceLastAccessedJob job = serviceLastAccessedService.generate(accountId, arn,
                 params.getFirst("Granularity"), granted, target.entities());
         return Response.ok(AwsQueryResponse.envelope("GenerateServiceLastAccessedDetails", AwsNamespaces.IAM,
@@ -2868,8 +2879,11 @@ public class IamQueryHandler {
     /**
      * AWS lists a service the entity could reach even when it was never used, leaving
      * {@code LastAuthenticated} and {@code TotalAuthenticatedEntities} null in that case rather
-     * than omitting the service. Floci records no access, so every entry here is that "no attempt"
-     * shape, over the service list captured when the job ran.
+     * than omitting the service. A service the report's entities attempted carries the most recent
+     * attempt, the entity that made it ("the user ARN" of a user report, "the group member (user)
+     * that last attempted to access the service" of a group's, "the user or role that last used the
+     * policy" of a policy's) and the number of entities that attempted it, from the attempts
+     * captured when the job ran.
      */
     private Response handleGetServiceLastAccessedDetails(MultivaluedMap<String, String> params,
                                                          String authorization) {
@@ -2889,8 +2903,20 @@ public class IamQueryHandler {
             // Floci has no mapping for, so the namespace stands in for it.
             xml.start("member")
                .elem("ServiceName", namespace)
-               .elem("ServiceNamespace", namespace)
-               .end("member");
+               .elem("ServiceNamespace", namespace);
+            List<ServiceLastAccessedEntity> attempted = job.getEntities().stream()
+                    .filter(entity -> entity.getServiceAccess().containsKey(namespace))
+                    .toList();
+            attempted.stream()
+                    .max(Comparator.comparing(entity -> entity.getServiceAccess().get(namespace).lastAuthenticated()))
+                    .ifPresent(last -> {
+                        ServiceAccess attempt = last.getServiceAccess().get(namespace);
+                        xml.elem("LastAuthenticated", isoDate(attempt.lastAuthenticated()))
+                           .elem("LastAuthenticatedEntity", last.getArn())
+                           .elem("LastAuthenticatedRegion", attempt.region())
+                           .elem("TotalAuthenticatedEntities", attempted.size());
+                    });
+            xml.end("member");
         }
         xml.end("ServicesLastAccessed");
         continuation(xml, page);
@@ -2921,9 +2947,9 @@ public class IamQueryHandler {
     /**
      * Retrieves a generated report. AWS lists a service account principals are allowed to reach
      * even when it was never used, and its own example gives such a service as a namespace and a
-     * zero count with no region, entity path or last-authenticated time. Floci records no access,
-     * so every entry takes that shape and {@code NumberOfServicesNotAccessed} equals
-     * {@code NumberOfServicesAccessible}.
+     * zero count with no region, entity path or last-authenticated time. This report is not fed
+     * from the attempts Floci records for the IAM reports above, so every entry takes that shape
+     * and {@code NumberOfServicesNotAccessed} equals {@code NumberOfServicesAccessible}.
      *
      * <p>A job that failed carries {@code ErrorDetails} and no report, which is where an entity
      * path naming something outside the organization lands, the operation publishing no
@@ -3125,8 +3151,9 @@ public class IamQueryHandler {
      * Lists the entities that could have reached the service through the reported ARN's
      * permissions, which AWS derives from policy content rather than from usage: a group report
      * yields the group's users, a policy report the users and roles it is attached to, and a user
-     * or role report that entity itself. {@code LastAuthenticated} stays absent throughout, since
-     * Floci records no access.
+     * or role report that entity itself. An entity that attempted the service carries
+     * {@code LastAuthenticated}; one that did not leaves it out, the member being "null if no IAM
+     * entities attempted to access the service within the tracking period".
      */
     private Response handleGetServiceLastAccessedDetailsWithEntities(MultivaluedMap<String, String> params,
                                                                      String authorization) {
@@ -3137,8 +3164,16 @@ public class IamQueryHandler {
                 accountResolver.resolve(authorization), jobId);
         requireReadableNamespace(namespace, job);
         // The report named the services it covers, so an entity is only reported for one of those.
+        // "By default, the list of associated entities is sorted by date, with the most recent
+        // access listed first"; an entity that made no attempt comes after, in the report's order.
         List<ServiceLastAccessedEntity> reported = job.getServiceNamespaces().contains(namespace)
-                ? job.getEntities() : List.of();
+                ? job.getEntities().stream()
+                        .sorted(Comparator.comparing((ServiceLastAccessedEntity entity) ->
+                                        Optional.ofNullable(entity.getServiceAccess().get(namespace))
+                                                .map(ServiceAccess::lastAuthenticated).orElse(Instant.MIN))
+                                .reversed())
+                        .toList()
+                : List.of();
         Page<ServiceLastAccessedEntity> page = paginate("GetServiceLastAccessedDetailsWithEntities", reported,
                 ServiceLastAccessedEntity::getArn, params);
         XmlBuilder xml = new XmlBuilder()
@@ -3153,7 +3188,12 @@ public class IamQueryHandler {
                .elem("Type", entity.getType())
                .elem("Id", entity.getId())
                .elem("Path", entity.getPath())
-               .end("EntityInfo").end("member");
+               .end("EntityInfo");
+            ServiceAccess attempt = entity.getServiceAccess().get(namespace);
+            if (attempt != null) {
+                xml.elem("LastAuthenticated", isoDate(attempt.lastAuthenticated()));
+            }
+            xml.end("member");
         }
         xml.end("EntityDetailsList");
         continuation(xml, page);

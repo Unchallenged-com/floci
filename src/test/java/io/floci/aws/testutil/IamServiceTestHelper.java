@@ -78,14 +78,15 @@ public final class IamServiceTestHelper {
             InMemoryStorage<String, AccessKey> accessKeys = new InMemoryStorage<>();
             accessKeys.put(accessKeyId, new AccessKey(accessKeyId, secretAccessKey, "test-user"));
 
+            // Every store but the keys empty, not null: recording a key's use also reads the user it belongs to.
             return constructor.newInstance(
-                    null,
-                    null,
-                    null,
-                    null,
+                    new InMemoryStorage<>(),
+                    new InMemoryStorage<>(),
+                    new InMemoryStorage<>(),
+                    new InMemoryStorage<>(),
                     accessKeys,
-                    null,
-                    null,
+                    new InMemoryStorage<>(),
+                    new InMemoryStorage<>(),
                     new RegionResolver("us-east-1", "123456789012")
             );
         } catch (ReflectiveOperationException e) {
@@ -122,7 +123,9 @@ public final class IamServiceTestHelper {
                     new AccountAwareStorageBackend<>(new InMemoryStorage<>(), null, defaultAccountId);
             accessKeys.putForAccount(accountId, accessKeyId, new AccessKey(accessKeyId, secretAccessKey, "test-user"));
 
-            return constructor.newInstance(null, null, null, null, accessKeys, null, null,
+            // Every store but the keys empty, not null: recording a key's use also reads the user it belongs to.
+            return constructor.newInstance(new InMemoryStorage<>(), new InMemoryStorage<>(), new InMemoryStorage<>(),
+                    new InMemoryStorage<>(), accessKeys, new InMemoryStorage<>(), new InMemoryStorage<>(),
                     new RegionResolver("us-east-1", defaultAccountId));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Failed to construct IamService test fixture", e);

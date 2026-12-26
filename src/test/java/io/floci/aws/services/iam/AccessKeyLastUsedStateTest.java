@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -51,12 +52,25 @@ class AccessKeyLastUsedStateTest {
     }
 
     @Test
-    void theServiceIsNotWorkedOutForAUseThatIsNotRecorded() {
+    void theServiceIsWorkedOutOnceForAUseThoughTheKeyAndTheUserBothRecordIt() {
         AccessKey key = keyOf("lazy");
-        iam.recordAccessKeyUse(key.getAccessKeyId(), "eu-west-1", () -> "sqs");
+        AtomicInteger asked = new AtomicInteger();
 
         iam.recordAccessKeyUse(key.getAccessKeyId(), "eu-west-1", () -> {
-            throw new AssertionError("resolved the service of a use within the span");
+            asked.incrementAndGet();
+            return "sqs";
+        });
+
+        assertEquals(1, asked.get());
+    }
+
+    @Test
+    void theServiceIsNotWorkedOutForAUseNothingRecords() {
+        AccessKey key = keyOf("untracked");
+        iam.recordAccessKeyUse(key.getAccessKeyId(), "eu-west-1", () -> "sqs");
+
+        iam.recordAccessKeyUse(key.getAccessKeyId(), "mx-central-1", () -> {
+            throw new AssertionError("resolved the service of a use within the span, in a Region IAM does not track");
         });
     }
 
