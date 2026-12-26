@@ -6,6 +6,7 @@ import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JacksonExceptions;
 import io.floci.aws.core.common.Pem;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.common.tls.TlsKeyAlgorithm;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
@@ -2585,8 +2586,8 @@ class IotMqttBrokerServiceTest {
                 mapper, recorder, broker, mock(SqsService.class), mock(SnsService.class),
                 mock(S3Service.class), mock(KinesisService.class),
                 new DynamoDbFacade(items, mock(DynamoDbTableAccess.class), new RegionResolver("us-east-1", "000000000000")),
-                mock(LambdaService.class), mock(FirehoseService.class), mock(CloudWatchLogsService.class), ca,
-                new IamPolicyEvaluator(mapper), null);
+                mock(LambdaService.class), mock(FirehoseService.class), mock(CloudWatchLogsService.class),
+                mock(ServiceCallAuthorizer.class), ca, new IamPolicyEvaluator(mapper), null);
         when(iotService.get()).thenReturn(service);
         service.createTopicRule("toTable", mapper.readTree("""
                 {"sql": "SELECT * FROM 'devices/+/metrics'",

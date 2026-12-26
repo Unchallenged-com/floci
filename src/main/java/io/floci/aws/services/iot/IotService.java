@@ -11,6 +11,7 @@ import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.Pem;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestScopes;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.common.SmithyValidationErrors;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
@@ -149,6 +150,7 @@ public class IotService {
     private final LambdaService lambdaService;
     private final FirehoseService firehoseService;
     private final CloudWatchLogsService cloudWatchLogsService;
+    private final ServiceCallAuthorizer serviceCalls;
     private final FlociCertificateAuthority certificateAuthority;
     private final IamPolicyEvaluator policyEvaluator;
     private final RuleSqlEvaluator ruleSqlEvaluator;
@@ -170,6 +172,7 @@ public class IotService {
                         LambdaService lambdaService,
                         FirehoseService firehoseService,
                         CloudWatchLogsService cloudWatchLogsService,
+                        ServiceCallAuthorizer serviceCalls,
                         FlociCertificateAuthority certificateAuthority,
                         IamPolicyEvaluator policyEvaluator,
                         Provider<IotFleetIndexingService> fleetIndexing) {
@@ -187,8 +190,8 @@ public class IotService {
                 storageFactory.create("iot", "iot-thing-groups.json", new TypeReference<Map<String, IotThingGroup>>() {}),
                 storageFactory.create("iot", "iot-thing-group-memberships.json", new TypeReference<Map<String, Set<String>>>() {}),
                 config, regionResolver, objectMapper, publishEventRecorder, mqttBrokerService, sqsService, snsService,
-                s3Service, kinesisService, dynamoDb, lambdaService, firehoseService, cloudWatchLogsService, certificateAuthority,
-                policyEvaluator, fleetIndexing);
+                s3Service, kinesisService, dynamoDb, lambdaService, firehoseService, cloudWatchLogsService, serviceCalls,
+                certificateAuthority, policyEvaluator, fleetIndexing);
     }
 
     IotService(StorageBackend<String, Thing> thingStore,
@@ -217,6 +220,7 @@ public class IotService {
                   LambdaService lambdaService,
                   FirehoseService firehoseService,
                   CloudWatchLogsService cloudWatchLogsService,
+                  ServiceCallAuthorizer serviceCalls,
                   FlociCertificateAuthority certificateAuthority,
                   IamPolicyEvaluator policyEvaluator,
                   Provider<IotFleetIndexingService> fleetIndexing) {
@@ -246,6 +250,7 @@ public class IotService {
         this.lambdaService = lambdaService;
         this.firehoseService = firehoseService;
         this.cloudWatchLogsService = cloudWatchLogsService;
+        this.serviceCalls = serviceCalls;
         this.certificateAuthority = certificateAuthority;
         this.policyEvaluator = policyEvaluator;
         this.ruleSqlEvaluator = new RuleSqlEvaluator(objectMapper, Clock.systemUTC());
@@ -2151,6 +2156,7 @@ public class IotService {
             case "lambda" -> {
                 String functionArn = JsonNodes.asText(action.path("functionArn"), null);
                 if (functionArn != null && !functionArn.isBlank()) {
+                    authorizeInvoke(rule.getRuleArn(), functionArn);
                     lambdaService.invoke(region, functionArn, payload, InvocationType.Event);
                 }
             }
@@ -2167,6 +2173,21 @@ public class IotService {
                 }
             }
             default -> LOG.debugv("Topic rule action {0} is not supported and was skipped", type);
+        }
+    }
+
+    /**
+     * The lambda action takes no role: "Lambda functions use resource-based policies, so you must attach the policy to
+     * the Lambda function itself" (AWS IoT developer guide, Lambda rule action), granting {@code lambda:InvokeFunction}
+     * to {@code iot.amazonaws.com} for the rule's ARN and account. With IAM enforcement on, a function whose policy does
+     * not fails the action before it is invoked, and the rule's error action receives the failure.
+     */
+    private void authorizeInvoke(String ruleArn, String functionArn) {
+        if (serviceCalls.enforces() && serviceCalls.authorize("iot", "lambda:InvokeFunction", functionArn, ruleArn,
+                AwsArnUtils.parse(ruleArn).accountId()) != IamPolicyEvaluator.Decision.ALLOW) {
+            throw new AwsException("AccessDeniedException", "AWS IoT is not authorized to perform:"
+                    + " lambda:InvokeFunction on resource: " + functionArn
+                    + " because no resource-based policy allows the lambda:InvokeFunction action", 403);
         }
     }
 

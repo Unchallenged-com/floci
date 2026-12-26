@@ -5,6 +5,7 @@ import io.floci.aws.config.FlociCertificateAuthority;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.services.acm.CertificateGenerator;
 import io.floci.aws.services.acm.model.KeyAlgorithm;
@@ -158,6 +159,7 @@ class IotServiceTest {
                 lambda,
                 firehose,
                 logs,
+                mock(ServiceCallAuthorizer.class),
                 inlineMock(FlociCertificateAuthority.class),
                 new IamPolicyEvaluator(mapper), null);
     }

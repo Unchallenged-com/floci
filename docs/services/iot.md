@@ -499,6 +499,12 @@ Floci holds on a policy, a topic rule, an authorizer, a domain configuration, a 
 rule's payload sent wrapped under `topicRulePayload`, which Floci also takes, is checked as the body AWS's wire form
 sends.
 
+A topic rule's `lambda` action invokes its function only where the function's resource policy grants
+`lambda:InvokeFunction` to `iot.amazonaws.com`, under the rule's ARN as `aws:SourceArn` and its account as
+`aws:SourceAccount` (`aws lambda add-permission --principal iot.amazonaws.com --source-arn <rule ARN>`). With
+enforcement on, a function whose policy does not fails the action before it is invoked, and the rule's `errorAction`
+receives the failure.
+
 The IoT Data plane signs as `iotdata` and the Jobs Data plane as `iot-jobs-data`, neither an IAM namespace, so each is
 checked under the namespace the Service Authorization Reference lists its actions in: the IoT Data plane's requests as
 `iot:` actions (`Publish` on its topic, a shadow on its thing), and the Jobs Data plane's as `iotjobsdata:` actions on

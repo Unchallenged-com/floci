@@ -7,6 +7,7 @@ import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.RequestContext;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.resource.SupportedResourceType;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.core.storage.StorageFactory;
@@ -202,7 +203,7 @@ class DynamoDbFacadeTest {
         return new IotService(storageFactory, config, regionResolver, mapper, new IotPublishEventRecorder(),
                 mock(IotMqttBrokerService.class), mock(SqsService.class), mock(SnsService.class),
                 mock(S3Service.class), mock(KinesisService.class), facade, mock(LambdaService.class),
-                mock(FirehoseService.class), mock(CloudWatchLogsService.class),
+                mock(FirehoseService.class), mock(CloudWatchLogsService.class), mock(ServiceCallAuthorizer.class),
                 inlineMock(FlociCertificateAuthority.class), new IamPolicyEvaluator(mapper), null);
     }
 }

@@ -4,6 +4,7 @@ import io.floci.aws.config.EmulatorConfig;
 import io.floci.aws.config.FlociCertificateAuthority;
 import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
+import io.floci.aws.core.common.ServiceCallAuthorizer;
 import io.floci.aws.core.storage.AccountAwareStorageBackend;
 import io.floci.aws.services.cloudwatch.logs.CloudWatchLogsService;
 import io.floci.aws.services.dynamodb.DynamoDbFacade;
@@ -81,6 +82,7 @@ final class IotServiceTestSupport {
                 mock(LambdaService.class),
                 mock(FirehoseService.class),
                 mock(CloudWatchLogsService.class),
+                mock(ServiceCallAuthorizer.class),
                 certificateAuthority,
                 new IamPolicyEvaluator(objectMapper), () -> fleetIndexing);
     }
