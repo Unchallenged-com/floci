@@ -28,6 +28,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -95,6 +96,8 @@ class AccountCloudTrailIntegrationTest {
 
         JsonNode put = only(records, "PutAlternateContact");
         assertThat(put.path("eventSource").asString(), equalTo("account.amazonaws.com"));
+        assertThat(put.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(put.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(put.path("readOnly").asBoolean(true), equalTo(false));
         JsonNode contact = put.path("requestParameters");
         assertThat(contact.path("alternateContactType").asString(), equalTo("SECURITY"));

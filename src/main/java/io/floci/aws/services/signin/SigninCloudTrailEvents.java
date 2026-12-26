@@ -1,9 +1,10 @@
 package io.floci.aws.services.signin;
 
+import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.signin.model.AuthorizationRequest;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
@@ -31,6 +32,12 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Floci's sign-in grants the account's root user, whose credentials the token call issues, so both records
  * are the root user's ({@code "type": "Root"}).
+ *
+ * <p>The calls are unsigned, so their Region is the one of the sign-in endpoint the client called: the guide's
+ * records of {@code us-east-1.signin.aws.amazon.com} are {@code "awsRegion": "us-east-1"}, CloudTrail's
+ * {@code awsRegion} being "the AWS Region that the request was made to"
+ * (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html).
+ * A name that carries no Region, such as Floci's own address, gives the default Region.
  */
 @ApplicationScoped
 public class SigninCloudTrailEvents {
@@ -78,9 +85,10 @@ public class SigninCloudTrailEvents {
         ObjectNode additional = mapper.createObjectNode().put("success", "true").put("x-amzn-vpce-id", "");
         RoutingContext context = currentRequest.getCurrent();
         HttpServerRequest http = context == null ? null : context.request();
-        cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, null,
-                null, parameters, null, true, http == null ? null : RequestSourceAddress.of(http),
-                http == null ? null : http.getHeader("User-Agent"), null, null, null, false, identity, additional,
-                null));
+        String region = http == null ? null : AwsEndpoints.regionOfHost(http.getHeader("Host"), "signin");
+        RequestOrigin origin = RequestOrigin.of(http);
+        cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName, region,
+                null, parameters, null, true, origin.sourceIp(), origin.userAgent(), null, null, null, false,
+                identity, additional, null));
     }
 }
