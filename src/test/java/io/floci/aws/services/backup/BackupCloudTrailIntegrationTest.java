@@ -120,6 +120,8 @@ class BackupCloudTrailIntegrationTest {
             JsonNode created = only(records, "CreateBackupVault");
             assertThat(created.path("eventSource").asString(), equalTo("backup.amazonaws.com"));
             assertThat(created.path("eventType").asString(), equalTo("AwsApiCall"));
+            assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+            assertThat(created.path("userAgent").asString(), containsString("aws-sdk-java"));
             assertThat(created.path("readOnly").asBoolean(true), equalTo(false));
             assertThat(created.path("requestParameters").path("backupVaultName").asString(), equalTo(vault));
             assertThat(created.path("requestParameters").has("backupVaultTags"), equalTo(false));
@@ -186,6 +188,8 @@ class BackupCloudTrailIntegrationTest {
             JsonNode missing = records.stream().filter(record -> "DescribeBackupVault".equals(
                     record.path("eventName").asString()) && record.has("errorCode")).findFirst().orElseThrow();
             assertThat(missing.path("errorCode").asString(), equalTo("ResourceNotFoundException"));
+            assertThat(missing.path("errorMessage").asString(), containsString(vault));
+            assertThat(missing.path("responseElements").isNull(), equalTo(true));
             assertThat(missing.path("requestParameters").path("backupVaultName").asString(), equalTo(vault));
         }
     }
