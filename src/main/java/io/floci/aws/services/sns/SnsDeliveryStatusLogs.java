@@ -142,8 +142,8 @@ public class SnsDeliveryStatusLogs {
                 + (delivery.succeeded() ? "" : "/Failure");
         // AWS names a topic's stream with a name-based UUID; one stream per log group takes every record.
         String stream = UUID.nameUUIDFromBytes(group.getBytes(StandardCharsets.UTF_8)).toString();
-        String groupArn = "arn:" + topic.partition() + ":logs:" + topic.region() + ":" + topic.accountId()
-                + ":log-group:" + group;
+        String groupArn = AwsArnUtils.Arn.of("logs", topic.region(), topic.accountId(), "log-group:" + group)
+                .toString();
         String streamArn = groupArn + ":log-stream:" + stream;
         String message = record(delivery).toString();
         RequestScopes.runAs(topic.accountId(), topic.region(), () -> {
