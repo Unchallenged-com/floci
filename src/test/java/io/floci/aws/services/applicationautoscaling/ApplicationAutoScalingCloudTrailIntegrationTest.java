@@ -32,8 +32,10 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -106,6 +108,8 @@ class ApplicationAutoScalingCloudTrailIntegrationTest {
         assertThat(registered.path("eventCategory").asString(), equalTo("Management"));
         assertThat(registered.path("managementEvent").asBoolean(), equalTo(true));
         assertThat(registered.path("readOnly").asBoolean(), equalTo(false));
+        assertThat(registered.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(registered.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(registered.path("awsRegion").asString(), equalTo(REGION));
         assertThat(registered.has("apiVersion"), equalTo(false));
         assertThat(registered.has("resources"), equalTo(false));
@@ -182,6 +186,8 @@ class ApplicationAutoScalingCloudTrailIntegrationTest {
         JsonNode refused = only(applicationAutoScalingRecords(account, bucket), "RegisterScalableTarget", null,
                 true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(),
                 containsString("application-autoscaling:RegisterScalableTarget"));
         assertThat(refusal.awsErrorDetails().errorMessage(),
