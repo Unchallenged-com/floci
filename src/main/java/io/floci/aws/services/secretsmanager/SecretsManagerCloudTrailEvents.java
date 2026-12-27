@@ -5,12 +5,12 @@ import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -172,11 +172,10 @@ public class SecretsManagerCloudTrailEvents implements ManagementEventSource {
                                                                 HttpServerRequest request, ObjectNode result,
                                                                 String errorCode, String errorMessage,
                                                                 ArrayNode resources) {
-        String sourceIp = request == null ? null : RequestSourceAddress.of(request);
-        String userAgent = request == null ? null : request.getHeader("User-Agent");
+        RequestOrigin origin = RequestOrigin.of(request);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region, accessKeyId,
-                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), sourceIp,
-                userAgent, null, errorCode, errorMessage, resources);
+                requestParameters, result, CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), origin.sourceIp(),
+                origin.userAgent(), null, errorCode, errorMessage, resources);
     }
 
     private static HttpServerRequest request(RoutingContext routingContext) {
