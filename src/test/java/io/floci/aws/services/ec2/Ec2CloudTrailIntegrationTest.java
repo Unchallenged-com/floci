@@ -33,8 +33,10 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 
@@ -96,6 +98,8 @@ class Ec2CloudTrailIntegrationTest {
 
         JsonNode run = only(records, "RunInstances");
         assertThat(run.path("eventSource").asString(), equalTo("ec2.amazonaws.com"));
+        assertThat(run.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(run.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(run.path("readOnly").asBoolean(), equalTo(false));
         JsonNode launch = run.path("requestParameters").path("instancesSet").path("items").get(0);
         assertThat(launch.path("imageId").asString(), equalTo(IMAGE));
@@ -362,6 +366,8 @@ class Ec2CloudTrailIntegrationTest {
 
         JsonNode refused = only(ec2Records(account, logs), "RunInstances");
         assertThat(refused.path("errorCode").asString(), equalTo("Client.UnauthorizedOperation"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), startsWith("You are not authorized to perform this operation."));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").path("instancesSet").path("items").get(0).path("maxCount").asInt(),
