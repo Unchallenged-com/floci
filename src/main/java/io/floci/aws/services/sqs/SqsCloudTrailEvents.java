@@ -132,11 +132,11 @@ public class SqsCloudTrailEvents implements ManagementEventSource {
             boolean answered = error == null && response != null && response.getStatus() < 400;
             ObjectNode result = answered && !isReadOnly(action) && response.getEntity() != null
                     ? shapes.result(action, mapper.valueToTree(response.getEntity())) : null;
-            HttpServerRequest current = request(currentRequest.getCurrent());
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
                     requestContext.getAccessKeyId(), hideMessages(action, shapes.requestParameters(action, request)),
-                    result, isReadOnly(action), current == null ? null : RequestSourceAddress.of(current),
-                    current == null ? null : current.getHeader("User-Agent"),
+                    result, isReadOnly(action), origin.sourceIp(),
+                    origin.userAgent(),
                     error == null ? null : error.jsonType(), error == null ? null : error.getMessage(),
                     List.of(queue(action, request, region)), null));
         } catch (RuntimeException e) {
