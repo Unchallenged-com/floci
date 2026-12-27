@@ -130,6 +130,61 @@ class FirehoseIntegrationTest {
             .body("__type", equalTo("ResourceNotFoundException"));
     }
 
+    /**
+     * A stream created with DeliveryStreamEncryptionConfigurationInput is encrypted from the start, and a create whose
+     * input StartDeliveryStreamEncryption would refuse creates no stream.
+     */
+    @Test
+    @Order(6)
+    void createDeliveryStreamWithEncryption() {
+        String encrypted = "created-encrypted-" + System.currentTimeMillis();
+        String keyArn = "arn:aws:kms:us-east-1:123456789012:key/created-key";
+        given()
+            .contentType("application/x-amz-json-1.1")
+            .header("X-Amz-Target", "Firehose_20150804.CreateDeliveryStream")
+            .body("{ \"DeliveryStreamName\": \"" + encrypted + "\", \"DeliveryStreamEncryptionConfigurationInput\": "
+                    + "{ \"KeyType\": \"CUSTOMER_MANAGED_CMK\", \"KeyARN\": \"" + keyArn + "\" } }")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(200);
+
+        given()
+            .contentType("application/x-amz-json-1.1")
+            .header("X-Amz-Target", "Firehose_20150804.DescribeDeliveryStream")
+            .body("{ \"DeliveryStreamName\": \"" + encrypted + "\" }")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(200)
+            .body("DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration.KeyType",
+                    equalTo("CUSTOMER_MANAGED_CMK"))
+            .body("DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration.KeyARN", equalTo(keyArn))
+            .body("DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration.Status", equalTo("ENABLED"));
+
+        String refused = "created-refused-" + System.currentTimeMillis();
+        given()
+            .contentType("application/x-amz-json-1.1")
+            .header("X-Amz-Target", "Firehose_20150804.CreateDeliveryStream")
+            .body("{ \"DeliveryStreamName\": \"" + refused + "\", \"DeliveryStreamEncryptionConfigurationInput\": "
+                    + "{ \"KeyType\": \"CUSTOMER_MANAGED_CMK\" } }")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("InvalidArgumentException"));
+
+        given()
+            .contentType("application/x-amz-json-1.1")
+            .header("X-Amz-Target", "Firehose_20150804.DescribeDeliveryStream")
+            .body("{ \"DeliveryStreamName\": \"" + refused + "\" }")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("ResourceNotFoundException"));
+    }
+
     @Test
     @Order(6)
     void startAndStopDeliveryStreamEncryption() {

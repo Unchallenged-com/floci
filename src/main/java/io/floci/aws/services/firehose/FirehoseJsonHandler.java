@@ -32,6 +32,32 @@ public class FirehoseJsonHandler {
         this.mapper = mapper;
     }
 
+    /** The key type and key ARN a request's {@code DeliveryStreamEncryptionConfigurationInput} gives. */
+    private record EncryptionInput(String keyType, String keyArn) {
+    }
+
+    /**
+     * What {@code request}'s {@code DeliveryStreamEncryptionConfigurationInput} gives, checked as
+     * StartDeliveryStreamEncryption checks it: the service-owned key where it gives none, and its {@code KeyType}
+     * required when it is present.
+     */
+    private static EncryptionInput encryptionInput(JsonNode request) {
+        JsonNode input = request.get("DeliveryStreamEncryptionConfigurationInput");
+        String keyType = null;
+        String keyArn = null;
+        if (input != null && !input.isNull()) {
+            keyType = input.has("KeyType") && !input.get("KeyType").isNull()
+                    ? JsonNodes.asText(input.get("KeyType")) : null;
+            keyArn = input.has("KeyARN") && !input.get("KeyARN").isNull()
+                    ? JsonNodes.asText(input.get("KeyARN")) : null;
+            if (keyType == null || keyType.isBlank()) {
+                throw new AwsException("InvalidArgumentException", "KeyType is required.", 400);
+            }
+        }
+        FirehoseService.enabledEncryption(keyType, keyArn);
+        return new EncryptionInput(keyType, keyArn);
+    }
+
     private String getDeliveryStreamName(JsonNode request) {
         if (request == null || !request.has("DeliveryStreamName") || request.get("DeliveryStreamName").isNull()) {
             throw new AwsException("InvalidArgumentException", "Delivery stream name must not be null or empty.", 400);
@@ -98,11 +124,18 @@ public class FirehoseJsonHandler {
                 KinesisStreamSource source = request.has("KinesisStreamSourceConfiguration")
                         ? mapper.treeToValue(request.get("KinesisStreamSourceConfiguration"), KinesisStreamSource.class)
                         : null;
+                EncryptionInput encryption = request.hasNonNull("DeliveryStreamEncryptionConfigurationInput")
+                        ? encryptionInput(request) : null;
                 String arn = httpEndpoint != null
                         ? firehoseService.createHttpEndpointDeliveryStream(
                                 region, name, httpEndpoint, tags, deliveryStreamType, source)
                         : firehoseService.createDeliveryStream(
                                 region, name, s3, redshift, tags, deliveryStreamType, source);
+                // A stream created with DeliveryStreamEncryptionConfigurationInput is encrypted
+                // from the start, as StartDeliveryStreamEncryption with the same input encrypts it.
+                if (encryption != null) {
+                    firehoseService.startDeliveryStreamEncryption(name, encryption.keyType(), encryption.keyArn());
+                }
                 yield Response.ok(Map.of("DeliveryStreamARN", arn)).build();
             }
             case "UpdateDestination" -> {
@@ -147,24 +180,12 @@ public class FirehoseJsonHandler {
                 yield Response.ok(Map.of()).build();
             }
             case "StartDeliveryStreamEncryption" -> {
-                String name = getDeliveryStreamName(request);
-                JsonNode input = request.get("DeliveryStreamEncryptionConfigurationInput");
                 // DeliveryStreamEncryptionConfigurationInput is optional (Required: No):
                 // omitting it is the documented way to enable SSE with the service-owned
-                // key (KeyType defaults to AWS_OWNED_CMK). KeyType is only required when
-                // the input object itself is present.
-                String keyType = null;
-                String keyArn = null;
-                if (input != null && !input.isNull()) {
-                    keyType = input.has("KeyType") && !input.get("KeyType").isNull()
-                            ? JsonNodes.asText(input.get("KeyType")) : null;
-                    keyArn = input.has("KeyARN") && !input.get("KeyARN").isNull()
-                            ? JsonNodes.asText(input.get("KeyARN")) : null;
-                    if (keyType == null || keyType.isBlank()) {
-                        throw new AwsException("InvalidArgumentException", "KeyType is required.", 400);
-                    }
-                }
-                firehoseService.startDeliveryStreamEncryption(name, keyType, keyArn);
+                // key (KeyType defaults to AWS_OWNED_CMK).
+                String name = getDeliveryStreamName(request);
+                EncryptionInput encryption = encryptionInput(request);
+                firehoseService.startDeliveryStreamEncryption(name, encryption.keyType(), encryption.keyArn());
                 yield Response.ok(Map.of()).build();
             }
             case "StopDeliveryStreamEncryption" -> {

@@ -800,6 +800,16 @@ public class FirehoseService implements ResourceProvider, StoredResourceArns {
 
     public void startDeliveryStreamEncryption(String name, String keyType, String keyArn) {
         DeliveryStreamDescription stream = describeDeliveryStream(name);
+        stream.setDeliveryStreamEncryptionConfiguration(enabledEncryption(keyType, keyArn));
+        streamPut(scopedKey(name), stream);
+    }
+
+    /**
+     * The encryption of a stream under the key {@code keyType} and {@code keyArn} give, the service-owned key where
+     * {@code keyType} is null, refused as StartDeliveryStreamEncryption refuses an invalid one.
+     */
+    static DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration enabledEncryption(String keyType,
+                                                                                        String keyArn) {
         String effectiveKeyType = keyType == null ? "AWS_OWNED_CMK" : keyType;
         if (!effectiveKeyType.equals("AWS_OWNED_CMK") && !effectiveKeyType.equals("CUSTOMER_MANAGED_CMK")) {
             throw new AwsException("InvalidArgumentException",
@@ -814,12 +824,8 @@ public class FirehoseService implements ResourceProvider, StoredResourceArns {
             throw new AwsException("InvalidArgumentException",
                     "KeyARN is not a valid KMS key ARN: " + keyArn, 400);
         }
-        stream.setDeliveryStreamEncryptionConfiguration(
-                new DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration(
-                        effectiveKeyType,
-                        effectiveKeyType.equals("CUSTOMER_MANAGED_CMK") ? keyArn : null,
-                        "ENABLED"));
-        streamPut(scopedKey(name), stream);
+        return new DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration(effectiveKeyType,
+                effectiveKeyType.equals("CUSTOMER_MANAGED_CMK") ? keyArn : null, "ENABLED");
     }
 
     public void stopDeliveryStreamEncryption(String name) {
