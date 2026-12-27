@@ -27,9 +27,11 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 
 /**
  * Kinesis Data Streams' management calls reach a trail's log files as the records of 2026 write them
@@ -88,6 +90,8 @@ class KinesisCloudTrailIntegrationTest {
         List<JsonNode> records = kinesisRecords(account, logs);
 
         JsonNode created = only(records, "CreateStream", false);
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
         assertThat(created.has("apiVersion"), equalTo(false));
         assertThat(created.path("requestParameters").toString(),
@@ -155,6 +159,8 @@ class KinesisCloudTrailIntegrationTest {
         // As 2026 records of refused AddTagsToStream calls: AccessDenied, no members, the stream named.
         JsonNode refused = only(kinesisRecords(account, logs), "AddTagsToStream", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
