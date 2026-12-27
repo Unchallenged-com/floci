@@ -132,9 +132,9 @@ class CloudWatchMetricsGzipJsonIntegrationTest {
         Map<String, String> signed = signedHeaders("PutMetricData", "gzip");
         given().headers(signed).headers(ROOT.headersFor("POST", endpoint, signed, plain))
                 .contentType(JSON_1_0).body(gzip(plain)).post(endpoint)
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo("com.amazon.coral.service#InvalidSignatureException"));
         request(ROOT.withSecret("wrong-secret"), "PutMetricData", new byte[]{1, 2, 3}, "gzip")
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo("com.amazon.coral.service#InvalidSignatureException"));
         assertAbsent(namespace);
     }
 

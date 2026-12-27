@@ -94,7 +94,10 @@ import static io.floci.aws.core.common.auth.SigV4RequestValidator.LEGACY_SECRET_
  *
  * <p>Errors follow the protocol the request used: a Query or REST-XML request (Route 53,
  * CloudFront, S3 Control) receives an {@code <ErrorResponse>}, a CBOR request a CBOR body, and
- * everything else JSON, which REST-JSON clients read through {@code X-Amzn-Errortype}. The codes
+ * everything else JSON, which REST-JSON clients read through {@code X-Amzn-Errortype}. An unknown
+ * key and a signature that does not verify on a Query, awsJson or CBOR call are answered as AWS's
+ * front end answers them ({@link ProtocolErrorResponses#invalidSignature}): 400 in awsJson, 403
+ * otherwise, the Query error in the service's namespace. The codes
  * use EC2's {@code Response/Errors/Error} envelope when the Query request identifies EC2.
  * The codes are AWS's: {@code IncompleteSignature} for a header that cannot be checked,
  * {@code InvalidClientTokenId} / {@code UnrecognizedClientException} for an access key Floci does
@@ -247,11 +250,11 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
                 ctx.abortWith(Ec2ErrorResponses.authFailure());
                 return;
             }
-            if (isRestXml(resource)) {
-                abort(ctx, resource, 403, "InvalidClientTokenId", "UnrecognizedClientException", INVALID_TOKEN_MESSAGE);
+            if (answeredByFrontEnd(ctx, resource)) {
+                ctx.abortWith(ProtocolErrorResponses.unrecognizedClient(ctx));
                 return;
             }
-            ctx.abortWith(ProtocolErrorResponses.unrecognizedClient(ctx));
+            abort(ctx, resource, 403, "InvalidClientTokenId", "UnrecognizedClientException", INVALID_TOKEN_MESSAGE);
             return;
         }
 
@@ -470,7 +473,25 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
     }
 
     private void signatureDoesNotMatch(ContainerRequestContext ctx, Class<?> resource, String message) {
+        if (answeredByFrontEnd(ctx, resource)) {
+            ctx.abortWith(ProtocolErrorResponses.invalidSignature(ctx, message));
+            return;
+        }
         abort(ctx, resource, 403, "SignatureDoesNotMatch", "InvalidSignatureException", message);
+    }
+
+    /**
+     * Whether the request is refused in the shape AWS's front end gives an RPC protocol
+     * ({@link ProtocolErrorResponses#invalidSignature}): a Query, awsJson or CBOR call outside EC2. A REST call keeps
+     * {@link #abort}'s answer, which REST-JSON clients read through {@code X-Amzn-Errortype}.
+     */
+    private boolean answeredByFrontEnd(ContainerRequestContext ctx, Class<?> resource) {
+        if (isRestXml(resource)
+                || resource == AwsQueryController.class && Ec2ErrorResponses.isEc2QueryRequest(ctx)) {
+            return false;
+        }
+        return ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim claim
+                && claim.protocol() != WireProtocol.REST;
     }
 
     /**
@@ -492,10 +513,12 @@ public class SigV4HeaderSignatureFilter implements ContainerRequestFilter {
                     CborErrorResponses.mediaTypeFor(contentType), ProtocolClaim.serviceOf(ctx)));
             return;
         }
+        ProtocolClaim claim = ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim c
+                ? c : null;
         if (isFormEncoded(ResteasyRequests.mediaType(ctx))
-                || ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim claim
-                && claim.protocol() == WireProtocol.AWS_QUERY) {
-            ctx.abortWith(AwsQueryResponse.error(queryCode, message, null, status));
+                || claim != null && claim.protocol() == WireProtocol.AWS_QUERY) {
+            ctx.abortWith(AwsQueryResponse.error(queryCode, message,
+                    claim == null || claim.service() == null ? null : claim.service().xmlNamespace(), status));
             return;
         }
         if (isRestXml(resource)) {

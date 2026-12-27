@@ -6203,7 +6203,7 @@ lazily-resolved `ScpProvider` exists to avoid.
 ## Unsigned requests
 
 With enforcement on, a request carrying no `Authorization` header is refused with
-`403 MissingAuthenticationToken` when its wire shape names a management operation: a JSON, CBOR or
+`MissingAuthenticationToken` when its wire shape names a management operation: a JSON, CBOR or
 Query request, identified by `X-Amz-Target`, an rpcv2 path or an `Action` parameter. A call routed
 to the JSON, CBOR, rpcv2 or Query endpoint is one whatever its `smithy-protocol` header or content
 type says: with `FLOCI_PROTOCOLS_STRICT_CLAIMING` off (the default), a request whose protocol
@@ -6226,8 +6226,13 @@ client whose route the request takes: the SSO portal's `ListAccounts`, SSO OIDC'
 `RegisterClient`, and Sign-In's `CreateOAuth2Token` are unsigned, while SSO OIDC's `CreateTokenWithIAM` is
 signed.
 
-The refusal arrives in the encoding the request used: XML for Query, CBOR for a CBOR request, JSON
-otherwise.
+The refusal arrives in the shape AWS's front end gives the request's protocol, as recorded on CloudWatch
+and CloudWatch Logs: Query `403 MissingAuthenticationToken` in the service's XML namespace; awsJson
+`400 MissingAuthenticationTokenException`, which CloudWatch names
+`com.amazon.coral.service#MissingAuthenticationTokenException`; Smithy RPC v2 CBOR `403`, in that Coral
+namespace; the other CBOR services `403 MissingAuthenticationTokenException`. The message is
+"Request is missing Authentication Token" for a Query service, CloudWatch included whatever protocol the
+call uses, and "Missing Authentication Token" for every other service.
 
 **A REST request is refused on a service's route.** An unsigned REST request whose route is an
 operation of a service's botocore model, as `src/main/resources/aws/rest-routes.json` vendors the routes,
@@ -6458,7 +6463,7 @@ the emulator cannot reason about:
 | Case | Behaviour |
 | --- | --- |
 | Unresolvable action | Allowed. An action the registry cannot resolve is not evaluated. The credential is still checked on an RPC call, as in the rows below. A REST request is left alone: a path no model's route takes, such as the API Gateway execute path or a Lambda function URL, is unsigned by design. One whose path a service's model gives with another method alone is **rejected** with `405 MethodNotAllowedException`: no operation is sent so, and no action covers it. |
-| No `Authorization` header, RPC protocol | **Rejected** with `403 MissingAuthenticationToken`, unless the operation is one AWS itself serves without credentials. |
+| No `Authorization` header, RPC protocol | **Rejected** with `MissingAuthenticationToken` in the shape [Unsigned requests](#unsigned-requests) describes (`400` in awsJson, `403` otherwise), unless the operation is one AWS itself serves without credentials. |
 | No `Authorization` header, REST protocol | **Rejected** with `403 MissingAuthenticationToken` on a route of a service's model, or a path of one sent with a method it does not give there, unless the operation is one AWS itself serves without credentials. Allowed for S3, which decides an anonymous request itself, and on the API Gateway execute path, Lambda function URLs, CloudFront serving and the Cognito OIDC endpoints, which are unsigned by design. |
 | `sts:GetCallerIdentity` | No policy is evaluated: AWS returns caller identity even when a policy denies it. The credential is still checked: a key that exists nowhere or is inactive, an expired session, or a header with no readable credential is refused as below. |
 | Access key that exists nowhere | **Rejected**, in each protocol's own shape: `403 InvalidAccessKeyId` for S3, `403 InvalidClientTokenId` for Query services in the service's XML namespace, `400 UnrecognizedClientException` for awsJson services (CloudWatch names it `com.amazon.coral.service#UnrecognizedClientException`), `403 com.amazon.coral.service#UnrecognizedClientException` for Smithy RPC v2 CBOR, and `403 UnrecognizedClientException` for REST-JSON and the other CBOR services. Allowing it would let any string authorize the request. A presigned POST is the exception: its credential is in the form body, so a key that exists nowhere, or a credential that cannot be read, is left to S3's own presigned-POST check, and uploads as an unsigned request would when that check is off. An inactive key or an expired session is refused there as everywhere else. |

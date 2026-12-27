@@ -31,6 +31,7 @@ import io.floci.aws.services.iam.IamService.CallerArns;
 import io.floci.aws.services.iam.IamService.PresignedScope;
 import io.floci.aws.services.iam.PassedRoleLookup;
 import io.floci.aws.services.iam.PrincipalOrganization;
+import io.floci.aws.services.iam.RequestBodyReader;
 import io.floci.aws.services.iam.RequestPrincipal;
 import io.floci.aws.services.iam.ResourceArnBuilder;
 import io.floci.aws.services.iam.ResourcePolicyProvider;
@@ -3938,17 +3939,27 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
     }
 
     /**
-     * AWS answers a request carrying no credentials with {@code MissingAuthenticationToken} at 403,
-     * "The request must contain a valid AWS access key ID or X.509 certificate." The JSON form of
-     * the name carries the {@code Exception} suffix, as {@code ApiGatewayExecuteController} already
-     * returns for the same failure on its own path.
+     * AWS answers a request carrying no credentials with {@code MissingAuthenticationToken}: EC2 at 403, "The
+     * request must contain a valid AWS access key ID or X.509 certificate.", in its own envelope; every other service
+     * in the shape {@link ProtocolErrorResponses#missingAuthenticationToken} gives.
      */
-    static Response missingAuthenticationTokenResponse(WireProtocol protocol, ContainerRequestContext ctx) {
+    private Response missingAuthenticationTokenResponse(WireProtocol protocol, ContainerRequestContext ctx) {
         if (protocol == WireProtocol.AWS_QUERY && Ec2ErrorResponses.isEc2QueryRequest(ctx)) {
             return Ec2ErrorResponses.of("MissingAuthenticationToken", MISSING_AUTHENTICATION_TOKEN, 403);
         }
-        return ProtocolErrorResponses.of(protocol, ctx, "MissingAuthenticationToken",
-                "MissingAuthenticationTokenException", MISSING_AUTHENTICATION_TOKEN, 403);
+        return ProtocolErrorResponses.missingAuthenticationToken(ctx, unsignedCallService(protocol, ctx));
+    }
+
+    /** The service an unsigned call is for: its claim's, or for a Query call the one its {@code Action} names. */
+    private ServiceDescriptor unsignedCallService(WireProtocol protocol, ContainerRequestContext ctx) {
+        ServiceDescriptor claimed = ProtocolClaim.serviceOf(ctx);
+        if (claimed != null || protocol != WireProtocol.AWS_QUERY) {
+            return claimed;
+        }
+        String action = queryOperation(ctx);
+        String service = action == null ? null
+                : queryServiceResolver.resolve(null, action, RequestBodyReader.formField(ctx, "Version"));
+        return service == null ? null : catalog.byExternalKey(service).orElse(null);
     }
 
     /**

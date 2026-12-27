@@ -116,7 +116,8 @@ class RpcV2CborEnforcementIntegrationTest {
                 .statusCode(403)
                 .extract().asByteArray();
 
-        assertEquals("MissingAuthenticationTokenException", CBOR_MAPPER.readTree(body).path("__type").asString());
+        assertEquals("com.amazon.coral.service#MissingAuthenticationTokenException",
+                CBOR_MAPPER.readTree(body).path("__type").asString());
     }
 
     /**

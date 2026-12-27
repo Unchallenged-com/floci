@@ -22,49 +22,95 @@ public final class ProtocolErrorResponses {
 
     private static final String UNRECOGNIZED_CLIENT = "UnrecognizedClientException";
     private static final String INVALID_SECURITY_TOKEN = "The security token included in the request is invalid.";
+    private static final String INVALID_SIGNATURE = "InvalidSignatureException";
+    private static final String MISSING_AUTHENTICATION_TOKEN = "MissingAuthenticationTokenException";
 
     private ProtocolErrorResponses() {
     }
 
     /**
-     * The refusal of an access key AWS does not know, outside S3 and EC2, as AWS's front end answers it before the
-     * service sees the request. Recorded on CloudWatch in its three protocols and on CloudWatch Logs in JSON and
-     * CBOR: Query answers {@code InvalidClientTokenId}, 403, in the service's namespace; awsJson answers
-     * {@code UnrecognizedClientException} with 400, CloudWatch naming it in the Coral namespace, Logs not; rpcv2Cbor
-     * answers it with 403, in the Coral namespace. A REST-JSON call, and a CBOR call routed by {@code X-Amz-Target},
-     * keep 403 and the bare name, which no record contradicts.
+     * The refusal of an access key AWS does not know, outside S3 and EC2: Query {@code InvalidClientTokenId}, the
+     * other protocols {@code UnrecognizedClientException}, in the shape {@link #frontEndRefusal} gives.
      */
     public static Response unrecognizedClient(ContainerRequestContext ctx) {
-        ProtocolClaim claim = ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim c
-                ? c : ProtocolClaim.rest();
-        WireProtocol protocol = claim.protocol();
-        ServiceDescriptor service = claim.service();
+        return frontEndRefusal(ctx, claim(ctx).service(), "InvalidClientTokenId", UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN);
+    }
+
+    /**
+     * The refusal of a signature that does not verify, or of a credential scoped to a region or service that is not
+     * the request's, outside S3 and EC2: Query {@code SignatureDoesNotMatch}, the other protocols
+     * {@code InvalidSignatureException}, in the shape {@link #frontEndRefusal} gives. A REST call is the caller's to
+     * answer: no record gives its shape.
+     */
+    public static Response invalidSignature(ContainerRequestContext ctx, String message) {
+        return frontEndRefusal(ctx, claim(ctx).service(), "SignatureDoesNotMatch", INVALID_SIGNATURE, message);
+    }
+
+    /**
+     * The refusal of an unsigned call on an RPC protocol, outside EC2: Query {@code MissingAuthenticationToken}, the
+     * other protocols {@code MissingAuthenticationTokenException}, in the shape {@link #frontEndRefusal} gives. The
+     * message is the service's, whatever protocol the call used: "Request is missing Authentication Token" on
+     * CloudWatch, a Query service, as on Route 53; "Missing Authentication Token" on CloudWatch Logs, a JSON service,
+     * as on Lambda's and API Gateway's REST APIs. Every Query service is given the first and every other service the
+     * second. {@code service} is the one the call is for, which an unsigned Query call's claim does not name: its
+     * {@code Action} does.
+     */
+    public static Response missingAuthenticationToken(ContainerRequestContext ctx, ServiceDescriptor service) {
+        boolean queryService = service != null
+                ? service.defaultProtocol() == ServiceProtocol.QUERY
+                : claim(ctx).protocol() == WireProtocol.AWS_QUERY;
+        String message = queryService ? "Request is missing Authentication Token" : "Missing Authentication Token";
+        return frontEndRefusal(ctx, service, "MissingAuthenticationToken", MISSING_AUTHENTICATION_TOKEN, message);
+    }
+
+    /**
+     * An authentication failure as AWS's front end answers it, before the service sees the request. Recorded on
+     * CloudWatch in its three protocols and on CloudWatch Logs in JSON and CBOR, for an unknown access key, a
+     * credential scoped to another service or region, and an unsigned call: Query answers {@code queryCode}, 403, in
+     * the service's namespace; awsJson answers {@code jsonCode} with 400, CloudWatch naming it in the Coral
+     * namespace, Logs not, with no error type header; rpcv2Cbor answers it with 403, in the Coral namespace. A
+     * REST-JSON call, and a CBOR call routed by {@code X-Amz-Target}, keep 403 and the bare name, which no record
+     * contradicts.
+     */
+    private static Response frontEndRefusal(ContainerRequestContext ctx, ServiceDescriptor service, String queryCode,
+                                            String jsonCode, String message) {
+        WireProtocol protocol = claim(ctx).protocol();
         if (protocol == WireProtocol.RPCV2_CBOR) {
-            return cbor(ctx, new AwsException(UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403) {
+            return cbor(ctx, new AwsException(jsonCode, message, 403) {
                 @Override
                 public String jsonType() {
-                    return CORAL_NAMESPACE + UNRECOGNIZED_CLIENT;
+                    return CORAL_NAMESPACE + jsonCode;
                 }
             });
         }
         if (isCbor(protocol)) {
-            return cbor(ctx, UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403);
+            return cbor(ctx, jsonCode, message, 403);
         }
         if (protocol == WireProtocol.AWS_QUERY || isFormEncoded(ResteasyRequests.mediaType(ctx))) {
-            return queryXml("InvalidClientTokenId", INVALID_SECURITY_TOKEN, 403, "Sender", AwsRequestIds.current(),
-                    service == null ? null : service.xmlNamespace());
+            return queryXml(queryCode, message, 403, "Sender", AwsRequestIds.current(), xmlNamespace(service));
         }
         if (protocol == WireProtocol.AWS_JSON_1_0 || protocol == WireProtocol.AWS_JSON_1_1) {
             String type = service != null && CORAL_NAMESPACED_JSON_SERVICES.contains(service.externalKey())
-                    ? CORAL_NAMESPACE + UNRECOGNIZED_CLIENT : UNRECOGNIZED_CLIENT;
-            return json(type, INVALID_SECURITY_TOKEN, 400);
+                    ? CORAL_NAMESPACE + jsonCode : jsonCode;
+            return json(type, message, 400);
         }
-        return json(UNRECOGNIZED_CLIENT, INVALID_SECURITY_TOKEN, 403);
+        return json(jsonCode, message, 403);
+    }
+
+    private static ProtocolClaim claim(ContainerRequestContext ctx) {
+        return ctx.getProperty(AwsProtocolClaimFilter.CLAIM_PROPERTY) instanceof ProtocolClaim c
+                ? c : ProtocolClaim.rest();
+    }
+
+    /** The XML namespace of the service the request claims, which a Query error names as its other errors do. */
+    private static String xmlNamespace(ServiceDescriptor service) {
+        return service == null ? null : service.xmlNamespace();
     }
 
     /**
      * An error outside S3 and EC2, in the shape the caller's protocol reads: a Query {@code ErrorResponse} for a
-     * form-encoded request, the request's own encoding for a CBOR call, and JSON otherwise. Query names some failures
+     * form-encoded request, in the claimed service's namespace, the request's own encoding for a CBOR call, and JSON
+     * otherwise. Query names some failures
      * without the {@code Exception} suffix, and some differently altogether, so it takes its own code.
      */
     public static Response of(WireProtocol protocol, ContainerRequestContext ctx, String queryCode,
@@ -73,7 +119,8 @@ public final class ProtocolErrorResponses {
             return cbor(ctx, code, message, status);
         }
         if (protocol == WireProtocol.AWS_QUERY || isFormEncoded(ResteasyRequests.mediaType(ctx))) {
-            return queryXml(queryCode, message, status);
+            return queryXml(queryCode, message, status, "Sender", AwsRequestIds.current(),
+                    xmlNamespace(claim(ctx).service()));
         }
         return json(code, message, status);
     }

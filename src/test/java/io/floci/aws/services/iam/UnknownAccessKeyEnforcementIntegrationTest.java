@@ -7,6 +7,7 @@ import io.quarkus.test.junit.TestProfile;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.dataformat.cbor.CBORMapper;
@@ -171,7 +172,7 @@ class UnknownAccessKeyEnforcementIntegrationTest {
         .when()
                 .post("/")
         .then()
-                .statusCode(403)
+                .statusCode(400)
                 .body(containsString("MissingAuthenticationToken"));
     }
 
@@ -378,5 +379,74 @@ class UnknownAccessKeyEnforcementIntegrationTest {
                 .get("/")
         .then()
                 .statusCode(200);
+    }
+
+    @Test
+    void cloudWatchQueryRefusesAnUnsignedCallInItsNamespace() {
+        // Recorded on CloudWatch: an ErrorResponse in the service's own namespace, as its other Query errors.
+        given()
+                .contentType("application/x-www-form-urlencoded")
+                .formParam("Action", "ListMetrics")
+                .formParam("Version", "2010-08-01")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(403)
+                .body(containsString("<ErrorResponse xmlns=\"http://monitoring.amazonaws.com/doc/2010-08-01/\">"))
+                .body("ErrorResponse.Error.Code", equalTo("MissingAuthenticationToken"))
+                .body("ErrorResponse.Error.Message", equalTo("Request is missing Authentication Token"));
+    }
+
+    @Test
+    void cloudWatchJsonRefusesAnUnsignedCallWith400InTheCoralNamespace() {
+        // Recorded on CloudWatch: 400, the type in the Coral namespace, the Query front end's message.
+        given()
+                .contentType("application/x-amz-json-1.0")
+                .header("X-Amz-Target", "GraniteServiceVersion20100801.ListMetrics")
+                .body("{}")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(400)
+                .body("__type", equalTo("com.amazon.coral.service#MissingAuthenticationTokenException"))
+                .body("message", equalTo("Request is missing Authentication Token"));
+    }
+
+    @Test
+    void cloudWatchLogsJsonRefusesAnUnsignedCallWith400() {
+        // Recorded on CloudWatch Logs: 400, the type without a namespace.
+        given()
+                .contentType("application/x-amz-json-1.1")
+                .header("X-Amz-Target", "Logs_20140328.DescribeLogGroups")
+                .body("{}")
+        .when()
+                .post("/")
+        .then()
+                .statusCode(400)
+                .body("__type", equalTo("MissingAuthenticationTokenException"))
+                .body("message", equalTo("Missing Authentication Token"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/service/GraniteServiceVersion20100801/operation/ListMetrics, Request is missing Authentication Token",
+            "/service/Logs_20140328/operation/DescribeLogGroups, Missing Authentication Token"})
+    void anRpcV2CborServiceRefusesAnUnsignedCallInTheCoralNamespace(String path, String message) throws Exception {
+        // Recorded on CloudWatch and CloudWatch Logs: 403, the type in the Coral namespace, each service's message.
+        byte[] body = given()
+                .contentType("application/cbor")
+                .accept("application/cbor")
+                .header("smithy-protocol", "rpc-v2-cbor")
+                .body(new byte[] {(byte) 0xa0})
+        .when()
+                .post(path)
+        .then()
+                .statusCode(403)
+                .contentType(containsString("cbor"))
+                .extract().asByteArray();
+
+        JsonNode error = new CBORMapper().readTree(body);
+        assertEquals("com.amazon.coral.service#MissingAuthenticationTokenException", error.path("__type").asString());
+        assertEquals(message, error.path("message").asString());
     }
 }

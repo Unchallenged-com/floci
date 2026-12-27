@@ -61,7 +61,7 @@ class UnclaimedRequestEnforcementIntegrationTest {
         .when()
                 .post("/")
         .then()
-                .statusCode(403)
+                .statusCode(400)
                 .body("__type", equalTo("MissingAuthenticationTokenException"));
     }
 
@@ -77,7 +77,7 @@ class UnclaimedRequestEnforcementIntegrationTest {
         .when()
                 .post("/")
         .then()
-                .statusCode(403)
+                .statusCode(400)
                 .body("__type", equalTo("MissingAuthenticationTokenException"));
     }
 

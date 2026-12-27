@@ -105,7 +105,7 @@ class SsmSessionApiIntegrationTest {
         RestAssured.given().contentType("application/x-amz-json-1.1")
                 .header("X-Amz-Target", "AmazonSSM.StartSession")
                 .body(("{\"Target\":\"" + target + "\"}").getBytes(StandardCharsets.UTF_8)).post(endpoint)
-                .then().statusCode(403)
+                .then().statusCode(400)
                 .body(containsString("MissingAuthenticationTokenException"));
         assertNoSessionsForTarget(target);
     }

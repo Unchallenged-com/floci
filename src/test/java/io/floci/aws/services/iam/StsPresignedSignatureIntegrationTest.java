@@ -281,10 +281,12 @@ class StsPresignedSignatureIntegrationTest {
             }
         }
         Response response = request.request(method, uri);
-        response.then().statusCode(forged ? 403 : 200);
+        response.then().statusCode(forged ? "json".equals(protocol) ? 400 : 403 : 200);
         if (forged) {
             if ("query".equals(protocol)) {
                 response.then().body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
+            } else if ("json".equals(protocol)) {
+                response.then().body("__type", equalTo("InvalidSignatureException"));
             } else {
                 response.then().header("X-Amzn-Errortype", equalTo("InvalidSignatureException"));
             }
@@ -323,11 +325,14 @@ class StsPresignedSignatureIntegrationTest {
         Instant before = Instant.now().plusSeconds(cutoffOffset).truncatedTo(ChronoUnit.SECONDS);
         Response response = request.request(method, uri);
         Instant after = Instant.now().plusSeconds(cutoffOffset).truncatedTo(ChronoUnit.SECONDS);
-        response.then().statusCode(403);
+        response.then().statusCode(queryProtocol || rest ? 403 : 400);
         String message;
         if (queryProtocol) {
             response.then().body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
             message = response.xmlPath().getString("ErrorResponse.Error.Message");
+        } else if (!rest) {
+            response.then().body("__type", equalTo("InvalidSignatureException"));
+            message = response.jsonPath().getString("message");
         } else {
             response.then().header("X-Amzn-Errortype", equalTo("InvalidSignatureException"));
             message = response.jsonPath().getString("message");

@@ -37,6 +37,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -97,7 +98,7 @@ class SigV4HeaderSignatureIntegrationTest {
         .when()
             .post("/")
         .then()
-            .statusCode(403)
+            .statusCode(400)
             .body("__type", equalTo("InvalidSignatureException"));
 
         given()
@@ -108,7 +109,7 @@ class SigV4HeaderSignatureIntegrationTest {
         .when()
             .post("/")
         .then()
-            .statusCode(403)
+            .statusCode(400)
             .body("__type", equalTo("InvalidSignatureException"));
     }
 
@@ -294,7 +295,7 @@ class SigV4HeaderSignatureIntegrationTest {
             .when()
                 .post("/")
             .then()
-                .statusCode(403)
+                .statusCode(400)
                 .body("__type", equalTo("InvalidSignatureException"));
         }
         SignedIamUsers.iam(endpoint, "GetUser", Map.of("UserName", userName)).then().statusCode(404);
@@ -324,13 +325,16 @@ class SigV4HeaderSignatureIntegrationTest {
             response.then().statusCode(200);
             return;
         }
-        response.then().statusCode(403);
+        response.then().statusCode(query || rest ? 403 : 400);
         String message;
         if (query) {
             response.then().body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
             message = response.xmlPath().getString("ErrorResponse.Error.Message");
-        } else {
+        } else if (rest) {
             response.then().header("X-Amzn-Errortype", equalTo("InvalidSignatureException"));
+            message = response.jsonPath().getString("message");
+        } else {
+            response.then().body("__type", equalTo("InvalidSignatureException"));
             message = response.jsonPath().getString("message");
         }
         DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
@@ -371,7 +375,7 @@ class SigV4HeaderSignatureIntegrationTest {
             .when()
                 .post("/")
             .then()
-                .statusCode(403)
+                .statusCode(400)
                 .body("__type", equalTo("InvalidSignatureException"));
         }
     }
@@ -440,7 +444,7 @@ class SigV4HeaderSignatureIntegrationTest {
         assertEquals(200, sendSqsListQueues(uri, auth, JSON_1_0, null, body).statusCode());
 
         HttpResponse<String> swapped = sendSqsListQueues(uri, auth, JSON_1_0 + "; charset=utf-8", JSON_1_0, body);
-        assertEquals(403, swapped.statusCode());
+        assertEquals(400, swapped.statusCode());
         assertTrue(swapped.body().contains("InvalidSignatureException"), swapped.body());
     }
 
@@ -659,5 +663,75 @@ class SigV4HeaderSignatureIntegrationTest {
         JsonNode error = new CBORMapper().readTree(body);
         assertEquals("com.amazon.coral.service#UnrecognizedClientException", error.path("__type").asString());
         assertEquals("The security token included in the request is invalid.", error.path("message").asString());
+    }
+
+    @Test
+    @Order(26)
+    void wrongSecretIsRefusedInCloudWatchQueryInItsNamespace() {
+        // Recorded on CloudWatch: SignatureDoesNotMatch, 403, in the service's own namespace.
+        given()
+            .filter(AwsRequestSigner.signedAs("test", "not-the-secret", "monitoring"))
+            .contentType(FORM)
+            .body("Action=ListMetrics&Version=2010-08-01")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(403)
+            .body(containsString("<ErrorResponse xmlns=\"http://monitoring.amazonaws.com/doc/2010-08-01/\">"))
+            .body("ErrorResponse.Error.Code", equalTo("SignatureDoesNotMatch"));
+    }
+
+    @Test
+    @Order(27)
+    void wrongSecretIsRefusedWith400InCloudWatchJsonInTheCoralNamespace() {
+        // Recorded on CloudWatch: 400, the type in the Coral namespace, no error type header.
+        given()
+            .filter(AwsRequestSigner.signedAs("test", "not-the-secret", "monitoring"))
+            .contentType(JSON_1_0)
+            .header("X-Amz-Target", "GraniteServiceVersion20100801.ListMetrics")
+            .body("{}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .header("X-Amzn-Errortype", nullValue())
+            .body("__type", equalTo("com.amazon.coral.service#InvalidSignatureException"));
+    }
+
+    @Test
+    @Order(28)
+    void wrongSecretIsRefusedWith400InCloudWatchLogsJson() {
+        // Recorded on CloudWatch Logs: 400, the type without a namespace.
+        given()
+            .filter(AwsRequestSigner.signedAs("test", "not-the-secret", "logs"))
+            .contentType(JSON_1_1)
+            .header("X-Amz-Target", "Logs_20140328.DescribeLogGroups")
+            .body("{}")
+        .when()
+            .post("/")
+        .then()
+            .statusCode(400)
+            .body("__type", equalTo("InvalidSignatureException"));
+    }
+
+    @Test
+    @Order(29)
+    void wrongSecretIsRefusedInRpcV2CborWithTheCoralNamespace() throws Exception {
+        // Recorded on CloudWatch: 403, the type in the Coral namespace.
+        byte[] body = given()
+            .filter(AwsRequestSigner.signedAs("test", "not-the-secret", "monitoring"))
+            .contentType("application/cbor")
+            .accept("application/cbor")
+            .header("smithy-protocol", "rpc-v2-cbor")
+            .body(new byte[] {(byte) 0xa0})
+        .when()
+            .post("/service/GraniteServiceVersion20100801/operation/ListMetrics")
+        .then()
+            .statusCode(403)
+            .contentType(containsString("cbor"))
+            .extract().asByteArray();
+
+        JsonNode error = new CBORMapper().readTree(body);
+        assertEquals("com.amazon.coral.service#InvalidSignatureException", error.path("__type").asString());
     }
 }

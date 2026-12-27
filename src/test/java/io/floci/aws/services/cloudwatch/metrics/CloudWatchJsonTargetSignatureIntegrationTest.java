@@ -35,6 +35,7 @@ class CloudWatchJsonTargetSignatureIntegrationTest {
 
     private static final String CURRENT_TARGET = "GraniteServiceVersion20100801.";
     private static final String CONSOLE_TARGET = "CloudWatchVersion20130116.";
+    private static final String CORAL = "com.amazon.coral.service#";
 
     @TestHTTPResource("/")
     URI endpoint;
@@ -51,7 +52,7 @@ class CloudWatchJsonTargetSignatureIntegrationTest {
         json(prefix, "ListMetrics").filter(root).post("/")
                 .then().statusCode(200).body("Metrics", notNullValue());
         json(prefix, "ListMetrics").filter(root.withSecret("wrong-secret")).post("/")
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo(CORAL + "InvalidSignatureException"));
     }
 
     @ParameterizedTest
@@ -64,14 +65,14 @@ class CloudWatchJsonTargetSignatureIntegrationTest {
                 .then().statusCode(200).body("Metrics", notNullValue());
         json(prefix, "ListMetrics").urlEncodingEnabled(false)
                 .post(root.withSecret("wrong-secret").presignedUri("POST", endpoint, Map.of(), body))
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo(CORAL + "InvalidSignatureException"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {CURRENT_TARGET, CONSOLE_TARGET})
     void unsignedRequestsAreRefused(String prefix) {
         json(prefix, "ListMetrics").post("/")
-                .then().statusCode(403).body("__type", equalTo("MissingAuthenticationTokenException"));
+                .then().statusCode(400).body("__type", equalTo(CORAL + "MissingAuthenticationTokenException"));
     }
 
     @ParameterizedTest
@@ -100,9 +101,9 @@ class CloudWatchJsonTargetSignatureIntegrationTest {
                 """.formatted(namespace);
         AwsRequestSigner root = AwsRequestSigner.signedAs("test", "test", "monitoring");
         json(prefix, "PutMetricData").body(body).post("/")
-                .then().statusCode(403).body("__type", equalTo("MissingAuthenticationTokenException"));
+                .then().statusCode(400).body("__type", equalTo(CORAL + "MissingAuthenticationTokenException"));
         json(prefix, "PutMetricData").body(body).filter(root.withSecret("wrong-secret")).post("/")
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo(CORAL + "InvalidSignatureException"));
 
         try (SignedIamUsers.User user = SignedIamUsers.createUser(endpoint, "cw-put-permissions-", "list-only", """
                 {"Version":"2012-10-17","Statement":[{

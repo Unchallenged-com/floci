@@ -102,7 +102,7 @@ class CloudWatchGzipIntegrationTest {
     @Test
     void authenticationRejectsMalformedCompressedBytesBeforeDecoding() throws Exception {
         request(ROOT.withSecret("wrong-secret"), "PutMetricData", new byte[]{1, 2, 3}, "gzip")
-                .then().statusCode(403).body("__type", equalTo("InvalidSignatureException"));
+                .then().statusCode(400).body("__type", equalTo("com.amazon.coral.service#InvalidSignatureException"));
     }
 
     @Test
