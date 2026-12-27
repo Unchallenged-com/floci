@@ -28,10 +28,12 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 
 /**
  * Route 53 calls reach a trail's log files as management events recorded in us-east-1, whatever Region the
@@ -113,6 +115,8 @@ class Route53CloudTrailIntegrationTest {
         assertThat(route53Records(account, regional), empty());
 
         JsonNode created = only(records, "CreateHostedZone");
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(created.path("requestParameters").path("name").asString(), equalTo(zoneName));
         assertThat(created.path("requestParameters").path("callerReference").asString(), equalTo(caller));
@@ -183,6 +187,8 @@ class Route53CloudTrailIntegrationTest {
         List<JsonNode> records = route53Records(account, logs);
         JsonNode create = only(records, "CreateHostedZone");
         assertThat(create.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("errorMessage").asString(), containsString("route53:CreateHostedZone"));
         assertThat(create.path("awsRegion").asString(), equalTo(RECORDED_REGION));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
