@@ -2,12 +2,12 @@ package io.floci.aws.services.route53resolver;
 
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.RequestContext;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -116,10 +116,10 @@ public class Route53ResolverCloudTrailEvents implements ManagementEventSource {
                                                                 HttpServerRequest request, ObjectNode result,
                                                                 String errorCode, String errorMessage) {
         CloudTrailEventCatalog catalog = CloudTrailEventCatalog.of(SERVICE);
+        RequestOrigin origin = RequestOrigin.of(request);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, catalog.eventName(action), region,
-                accessKeyId, requestParameters, result, catalog.isReadOnly(action),
-                request == null ? null : RequestSourceAddress.of(request),
-                request == null ? null : request.getHeader("User-Agent"), null, errorCode, errorMessage);
+                accessKeyId, requestParameters, result, catalog.isReadOnly(action), origin.sourceIp(),
+                origin.userAgent(), null, errorCode, errorMessage);
     }
 
     private static HttpServerRequest request(RoutingContext routingContext) {
