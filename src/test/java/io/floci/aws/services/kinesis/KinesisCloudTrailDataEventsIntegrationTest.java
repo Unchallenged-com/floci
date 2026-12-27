@@ -42,8 +42,10 @@ import java.util.concurrent.TimeUnit;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -128,6 +130,8 @@ class KinesisCloudTrailDataEventsIntegrationTest {
         // As records of 2026: the record's data and keys left out, the stream as an ARN, read-only.
         JsonNode put = only(records, "PutRecord", false);
         assertThat(put.path("eventCategory").asString(), equalTo("Data"));
+        assertThat(put.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(put.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(put.path("managementEvent").asBoolean(), equalTo(false));
         assertThat(put.path("readOnly").asBoolean(), equalTo(true));
         assertThat(put.has("apiVersion"), equalTo(false));
@@ -165,6 +169,8 @@ class KinesisCloudTrailDataEventsIntegrationTest {
         // A stream that is not there resolves to no ARN: records of 2026 write "null" for its account and name.
         JsonNode lost = only(records, "PutRecord", true);
         assertThat(lost.path("errorCode").asString(), equalTo("ResourceNotFoundException"));
+        assertThat(lost.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(lost.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(lost.path("errorMessage").asString(), equalTo(missing.awsErrorDetails().errorMessage()));
         assertThat(lost.path("requestParameters").toString(),
                 equalTo("{\"streamARN\":\"arn:aws:kinesis:" + REGION + ":null:stream/null\"}"));

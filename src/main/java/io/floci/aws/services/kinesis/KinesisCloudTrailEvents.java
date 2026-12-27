@@ -187,14 +187,11 @@ public class KinesisCloudTrailEvents implements ManagementEventSource {
                         resolved.equals(unresolved(region)) ? null : AwsArnUtils.accountOrDefault(resolved, ""),
                         STREAM_TYPE, resolved));
             }
-            HttpServerRequest current = currentRequest.getCurrent() == null ? null
-                    : currentRequest.getCurrent().request();
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region,
                     requestContext.getAccessKeyId(), requestParameters, null,
-                    CloudTrailEventCatalog.of(SERVICE).isReadOnly(action),
-                    current == null ? null : RequestSourceAddress.of(current),
-                    current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage, resources,
-                    null));
+                    CloudTrailEventCatalog.of(SERVICE).isReadOnly(action), origin.sourceIp(), origin.userAgent(),
+                    errorCode, errorMessage, resources, null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", action);
