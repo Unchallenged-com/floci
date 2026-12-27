@@ -98,6 +98,7 @@ class SqsQueueUrlPathRoutingIntegrationTest {
         postQueryWithoutQueueUrl(given().header("Authorization", SQS_AUTHORIZATION), path)
         .then()
             .statusCode(404)
+            .body(containsString("<ErrorResponse xmlns=\"http://queue.amazonaws.com/doc/2012-11-05/\">"))
             .body("ErrorResponse.Error.Code", equalTo("InvalidAddress"))
             .body("ErrorResponse.Error.Message", equalTo("The specified ID is invalid."));
     }

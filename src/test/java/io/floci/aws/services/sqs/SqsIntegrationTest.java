@@ -883,6 +883,7 @@ class SqsIntegrationTest {
         .then()
             .statusCode(400)
             .contentType(containsString("xml"))
+            .body(containsString("<ErrorResponse xmlns=\"http://queue.amazonaws.com/doc/2012-11-05/\">"))
             .body("ErrorResponse.Error.Type", equalTo("Sender"))
             .body("ErrorResponse.Error.Code", equalTo("AWS.SimpleQueueService.NonExistentQueue"))
             .body("ErrorResponse.Error.Message",

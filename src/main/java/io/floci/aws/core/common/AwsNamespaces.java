@@ -6,7 +6,8 @@ package io.floci.aws.core.common;
  */
 public final class AwsNamespaces {
 
-    public static final String SQS = "https://sqs.amazonaws.com/doc/2012-11-05/";
+    /** The namespace SQS's Query errors name, as AWS answers them. */
+    public static final String SQS = "http://queue.amazonaws.com/doc/2012-11-05/";
     public static final String SNS = "http://sns.amazonaws.com/doc/2010-03-31/";
     public static final String IAM = "https://iam.amazonaws.com/doc/2010-05-08/";
     public static final String STS = "https://sts.amazonaws.com/doc/2011-06-15/";

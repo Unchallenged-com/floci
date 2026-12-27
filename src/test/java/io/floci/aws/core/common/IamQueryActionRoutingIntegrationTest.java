@@ -28,7 +28,7 @@ import static org.hamcrest.Matchers.not;
 class IamQueryActionRoutingIntegrationTest {
 
     private static final String IAM_NAMESPACE = "iam.amazonaws.com/doc/2010-05-08";
-    private static final String SQS_NAMESPACE = "sqs.amazonaws.com/doc";
+    private static final String SQS_NAMESPACE = "queue.amazonaws.com/doc";
 
     private static void assertRoutesToIam(String action) {
         given().contentType("application/x-www-form-urlencoded")

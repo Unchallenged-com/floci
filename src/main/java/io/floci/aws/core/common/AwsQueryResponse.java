@@ -99,7 +99,7 @@ public final class AwsQueryResponse {
      * </ErrorResponse>
      * }</pre>
      *
-     * @param xmlns the namespace URI, or {@code null} for namespace-free error responses (e.g. SQS)
+     * @param xmlns the namespace URI, or {@code null} for namespace-free error responses
      */
     public static Response error(String code, String message, String xmlns, int status) {
         String type = status >= 500 ? "Receiver" : "Sender";
@@ -109,7 +109,7 @@ public final class AwsQueryResponse {
     /**
      * Builds a Query-protocol XML error response with an explicit error type and returns a JAX-RS {@link Response}.
      *
-     * @param xmlns the namespace URI, or {@code null} for namespace-free error responses (e.g. SQS)
+     * @param xmlns the namespace URI, or {@code null} for namespace-free error responses
      * @param type  the error type, typically "Sender" for 4xx or "Receiver" for 5xx
      */
     public static Response error(String code, String message, String xmlns, int status, String type) {
