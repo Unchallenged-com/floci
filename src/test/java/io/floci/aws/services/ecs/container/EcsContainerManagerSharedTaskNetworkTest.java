@@ -224,7 +224,7 @@ class EcsContainerManagerSharedTaskNetworkTest {
     }
 
     @Test
-    void theHelperHoldsTheEniAddressOnTheVpcNetwork() {
+    void theHelperHoldsTheEniAddressAndMacOnTheVpcNetwork() {
         Subnet subnet = new Subnet();
         subnet.setVpcId("vpc-1");
         when(ec2Service.describeSubnets(eq("us-east-1"), eq(List.of("subnet-1")), any())).thenReturn(List.of(subnet));
@@ -233,7 +233,7 @@ class EcsContainerManagerSharedTaskNetworkTest {
                 List.of(), "us-east-1");
 
         verify(ec2Service).attachContainerToVpc("000000000000", "us-east-1", "vpc-1", "subnet-1", "helper-id",
-                "10.0.0.10");
+                "10.0.0.10", "0e:9e:32:c7:48:85");
     }
 
     @Test
@@ -383,7 +383,7 @@ class EcsContainerManagerSharedTaskNetworkTest {
         Subnet subnet = new Subnet();
         subnet.setVpcId("vpc-1");
         when(ec2Service.describeSubnets(eq("us-east-1"), eq(List.of("subnet-1")), any())).thenReturn(List.of(subnet));
-        when(ec2Service.attachContainerToVpc(any(), any(), any(), any(), any(), any()))
+        when(ec2Service.attachContainerToVpc(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("VPC network is gone"));
 
         assertThrows(IllegalStateException.class, () -> manager.startTask(awsvpcTask(),

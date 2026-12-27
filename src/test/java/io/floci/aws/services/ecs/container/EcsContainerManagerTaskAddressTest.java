@@ -449,20 +449,22 @@ class EcsContainerManagerTaskAddressTest {
     }
 
     @Test
-    void awsvpcTaskGivesItsEniAddressToTheFirstContainerThatMapsAPort() {
+    void awsvpcTaskGivesItsEniAddressAndMacToTheFirstContainerThatMapsAPort() {
         manager.startTask(taskWithEni(), taskDefinition(NetworkMode.awsvpc,
                 container("sidecar", List.of()), container("web", List.of(new PortMapping(80, 80, "tcp")))),
                 List.of(), REGION);
 
-        verify(ec2Service).attachContainerToVpc("000000000000", REGION, "vpc-1", "subnet-1", "web-id", "10.0.0.10");
+        verify(ec2Service).attachContainerToVpc("000000000000", REGION, "vpc-1", "subnet-1", "web-id", "10.0.0.10",
+                "0e:9e:32:c7:48:85");
     }
 
     @Test
-    void awsvpcTaskWithoutPortMappingsGivesItsEniAddressToItsFirstContainer() {
+    void awsvpcTaskWithoutPortMappingsGivesItsEniAddressAndMacToItsFirstContainer() {
         manager.startTask(taskWithEni(), taskDefinition(NetworkMode.awsvpc,
                 container("sidecar", List.of()), container("web", List.of())), List.of(), REGION);
 
-        verify(ec2Service).attachContainerToVpc("000000000000", REGION, "vpc-1", "subnet-1", "sidecar-id", "10.0.0.10");
+        verify(ec2Service).attachContainerToVpc("000000000000", REGION, "vpc-1", "subnet-1", "sidecar-id", "10.0.0.10",
+                "0e:9e:32:c7:48:85");
     }
 
     @Test
@@ -473,7 +475,7 @@ class EcsContainerManagerTaskAddressTest {
         manager.startTask(task, taskDefinition(NetworkMode.bridge,
                 container("web", List.of(new PortMapping(80, 80, "tcp")))), List.of(), REGION);
 
-        verify(ec2Service, never()).attachContainerToVpc(any(), any(), any(), any(), any(), any());
+        verify(ec2Service, never()).attachContainerToVpc(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -503,7 +505,7 @@ class EcsContainerManagerTaskAddressTest {
         manager.cleanupStoppedTask(handle);
         manager.releaseTaskNetwork(task, REGION);
         assertTrue(manager.vpcForClient("10.0.0.5").isEmpty());
-        verify(ec2Service, never()).attachContainerToVpc(any(), any(), any(), any(), any(), any());
+        verify(ec2Service, never()).attachContainerToVpc(any(), any(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -550,6 +552,7 @@ class EcsContainerManagerTaskAddressTest {
         task.setNetworkConfiguration(network);
         task.setNetworkInterfaceId("eni-1");
         task.setPrivateIpAddress("10.0.0.10");
+        task.setMacAddress("0e:9e:32:c7:48:85");
         return task;
     }
 

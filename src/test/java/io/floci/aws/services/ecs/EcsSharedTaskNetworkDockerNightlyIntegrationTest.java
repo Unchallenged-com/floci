@@ -123,6 +123,14 @@ class EcsSharedTaskNetworkDockerNightlyIntegrationTest {
                     .getNetworkSettings().getNetworks().get(network);
             assertNotNull(onVpc, "the helper must join the VPC network " + network);
             assertEquals(address, onVpc.getIpAddress(), "the helper must hold the task's ENI address");
+            assertNotNull(described.getMacAddress(), "an awsvpc task must report its ENI's MAC address");
+            assertEquals(described.getMacAddress(), onVpc.getMacAddress(),
+                    "the helper must hold the task's ENI address with the ENI's MAC address");
+            ContainerExec.Result macs = ContainerExec.run(dockerClient, front.getDockerId(),
+                    new String[] {"sh", "-c", "cat /sys/class/net/*/address"}, 30);
+            assertEquals(0, macs.exitCode(), macs.summary());
+            assertTrue(macs.stdout().lines().anyMatch(described.getMacAddress()::equals),
+                    "a task container must see its ENI's MAC address on an interface: " + macs.stdout());
 
             // backend maps no port, so it would not hold the ENI address with a namespace of its own.
             probe = dockerClient.createContainerCmd(TestImages.BUSYBOX)

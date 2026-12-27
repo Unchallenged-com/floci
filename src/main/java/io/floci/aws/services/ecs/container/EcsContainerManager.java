@@ -1283,8 +1283,9 @@ public class EcsContainerManager implements DnsClientVpcSource {
     }
 
     /**
-     * Puts the task ENI address on an awsvpc task's VPC Docker network, so the address DescribeTasks
-     * reports answers. AWS gives the whole task that one address. A task sharing one namespace gives
+     * Puts the task ENI address on an awsvpc task's VPC Docker network, with the ENI's MAC address, so the
+     * address DescribeTasks reports answers, from the interface whose MAC address DescribeTasks and the task
+     * metadata report. AWS gives the whole task that one interface. A task sharing one namespace gives
      * it to the helper holding that namespace, so every container answers at it; otherwise it goes to
      * the first container that maps a port, else to the first container. Without Docker-backed VPC
      * networks, or for an ENI address outside the subnet's planned range, the containers keep only
@@ -1308,7 +1309,7 @@ public class EcsContainerManager implements DnsClientVpcSource {
         }
         ec2Service.attachContainerToVpc(AwsArnUtils.accountOrDefault(task.getTaskArn(), regionResolver.getAccountId()),
                 region, vpcId, task.getNetworkConfiguration().getAwsvpcConfiguration().getSubnets().getFirst(),
-                holderId, task.getPrivateIpAddress());
+                holderId, task.getPrivateIpAddress(), task.getMacAddress());
     }
 
     /**

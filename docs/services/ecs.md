@@ -424,7 +424,9 @@ not needed for the ENI itself.
 With Docker-backed VPC networks (`FLOCI_SERVICES_EC2_VPC_NETWORKS_ENABLED=true` and
 `FLOCI_SERVICES_EC2_MOCK=false`), a Docker-mode task also joins its VPC's Docker network at the ENI
 address, so an EC2 instance, a `VpcConfig` Lambda function or any other container on that network
-reaches the task at the `privateIPv4Address` that `DescribeTasks` reports. AWS gives the whole task
+reaches the task at the `privateIPv4Address` that `DescribeTasks` reports. Its interface on that
+network has the ENI's MAC address, the `macAddress` that `DescribeTasks` and the task metadata's
+`MACAddress` report (Docker Engine API 1.44 or later; an older engine picks its own). AWS gives the whole task
 that one address; Floci gives it to one container, the first in the task definition that maps a
 port, else the first, and the task's other containers do not answer at it. A task with
 [a shared task network](#same-task-localhost-for-awsvpc-tasks) gives it to the helper holding its

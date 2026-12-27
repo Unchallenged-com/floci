@@ -31,11 +31,15 @@ final class AwsvpcTaskFixtures {
         return task;
     }
 
-    /** {@link #awsvpcTaskWithoutEni()} as attachTaskNetwork leaves it for its containers: ENI {@code eni-1}. */
+    /**
+     * {@link #awsvpcTaskWithoutEni()} as attachTaskNetwork leaves it for its containers: ENI {@code eni-1}, its address
+     * and its MAC address.
+     */
     static EcsTask awsvpcTask() {
         EcsTask task = awsvpcTaskWithoutEni();
         task.setNetworkInterfaceId("eni-1");
         task.setPrivateIpAddress("10.0.0.10");
+        task.setMacAddress("0e:9e:32:c7:48:85");
         return task;
     }
 

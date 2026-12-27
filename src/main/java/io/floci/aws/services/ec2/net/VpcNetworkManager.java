@@ -762,6 +762,16 @@ public class VpcNetworkManager {
      */
     public Optional<String> attach(String accountId, String region, String vpcId, String subnetId,
                                    String containerId, String address) {
+        return attach(accountId, region, vpcId, subnetId, containerId, address, null);
+    }
+
+    /**
+     * {@link #attach(String, String, String, String, String, String)}, the container's endpoint on the network
+     * taking {@code macAddress} too when one is given: the network interface's whose address it holds, so the
+     * container's interface carries the MAC address EC2 reports for it. Without one, Docker picks it.
+     */
+    public Optional<String> attach(String accountId, String region, String vpcId, String subnetId,
+                                   String containerId, String address, String macAddress) {
         if (!enabled() || containerId == null || address == null) {
             return Optional.empty();
         }
@@ -783,11 +793,15 @@ public class VpcNetworkManager {
             return Optional.empty();
         }
         try {
+            ContainerNetwork endpoint = new ContainerNetwork()
+                    .withIpamConfig(new ContainerNetwork.Ipam().withIpv4Address(address));
+            if (macAddress != null && !macAddress.isBlank()) {
+                endpoint.withMacAddress(macAddress);
+            }
             dockerClient.connectToNetworkCmd()
                     .withContainerId(containerId)
                     .withNetworkId(networkName)
-                    .withContainerNetwork(new ContainerNetwork()
-                            .withIpamConfig(new ContainerNetwork.Ipam().withIpv4Address(address)))
+                    .withContainerNetwork(endpoint)
                     .exec();
             LOG.infov("Attached container {0} to VPC network {1} at {2}", containerId, networkName, address);
             return Optional.of(networkName);

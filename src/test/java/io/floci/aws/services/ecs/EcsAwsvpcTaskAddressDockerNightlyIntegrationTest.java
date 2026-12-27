@@ -37,7 +37,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * An awsvpc task answers at the address DescribeTasks reports for it, for a peer on its VPC's
- * Docker network: the stand-in for a Lambda function or an instance in the same VPC.
+ * Docker network: the stand-in for a Lambda function or an instance in the same VPC. It holds
+ * that address with the MAC address DescribeTasks reports, its ENI's.
  */
 @QuarkusTest
 @TestProfile(EcsAwsvpcTaskAddressDockerNightlyIntegrationTest.VpcNetworksProfile.class)
@@ -104,6 +105,9 @@ class EcsAwsvpcTaskAddressDockerNightlyIntegrationTest {
                     .getNetworkSettings().getNetworks().get(network);
             assertNotNull(onVpc, "the task container must join the VPC network " + network);
             assertEquals(address, onVpc.getIpAddress(), "the task container must hold its ENI address");
+            assertNotNull(described.getMacAddress(), "an awsvpc task must report its ENI's MAC address");
+            assertEquals(described.getMacAddress(), onVpc.getMacAddress(),
+                    "the task container must hold its ENI address with the ENI's MAC address");
 
             probe = dockerClient.createContainerCmd(TestImages.BUSYBOX)
                     .withHostConfig(HostConfig.newHostConfig().withNetworkMode(network))

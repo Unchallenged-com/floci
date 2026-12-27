@@ -619,11 +619,20 @@ public class Ec2Service implements ContainerTeardown, ResourceProvider, Resettab
     /** Attaches a container to the VPC's Docker network at {@code address}; empty when it stays off it. */
     public Optional<String> attachContainerToVpc(String accountId, String region, String vpcId, String subnetId,
                                                  String containerId, String address) {
+        return attachContainerToVpc(accountId, region, vpcId, subnetId, containerId, address, null);
+    }
+
+    /**
+     * Attaches a container to the VPC's Docker network at {@code address}, with {@code macAddress}, the MAC address of
+     * the network interface that address is, when given; empty when it stays off the network.
+     */
+    public Optional<String> attachContainerToVpc(String accountId, String region, String vpcId, String subnetId,
+                                                 String containerId, String address, String macAddress) {
         if (vpcNetworkManager == null) {
             return Optional.empty();
         }
         return RequestScopes.callAs(accountId, region, () -> vpcNetworkManager.attach(callerAccountId(), region,
-                vpcId, subnetId, containerId, address));
+                vpcId, subnetId, containerId, address, macAddress));
     }
 
     /**

@@ -46,6 +46,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -853,6 +854,34 @@ class VpcNetworkManagerTest {
         verify(docker.createNetworkCmd()).withIpam(ipam.capture());
         assertEquals("10.0.0.0/16", ipam.getValue().getConfig().get(0).getSubnet());
         verify(docker.connectToNetworkCmd()).withContainerId("container-1");
+    }
+
+    @Test
+    void attachesTheAddressWithItsInterfacesMacAddress() {
+        manager.declareVpc(ACCOUNT, REGION, "vpc-1", "10.0.0.0/16");
+        manager.declareSubnet(ACCOUNT, REGION, "vpc-1", "subnet-a", "10.0.1.0/24");
+        String address = manager.allocatePrivateIp(ACCOUNT, REGION, "subnet-a").orElseThrow();
+
+        assertTrue(manager.attach(ACCOUNT, REGION, "vpc-1", "subnet-a", "container-1", address,
+                "0e:9e:32:c7:48:85").isPresent());
+
+        ArgumentCaptor<ContainerNetwork> endpoint = ArgumentCaptor.forClass(ContainerNetwork.class);
+        verify(docker.connectToNetworkCmd()).withContainerNetwork(endpoint.capture());
+        assertEquals(address, endpoint.getValue().getIpamConfig().getIpv4Address());
+        assertEquals("0e:9e:32:c7:48:85", endpoint.getValue().getMacAddress());
+    }
+
+    @Test
+    void attachesTheAddressWithTheMacAddressDockerPicksWhenNoneIsGiven() {
+        manager.declareVpc(ACCOUNT, REGION, "vpc-1", "10.0.0.0/16");
+        manager.declareSubnet(ACCOUNT, REGION, "vpc-1", "subnet-a", "10.0.1.0/24");
+        String address = manager.allocatePrivateIp(ACCOUNT, REGION, "subnet-a").orElseThrow();
+
+        assertTrue(manager.attach(ACCOUNT, REGION, "vpc-1", "subnet-a", "container-1", address).isPresent());
+
+        ArgumentCaptor<ContainerNetwork> endpoint = ArgumentCaptor.forClass(ContainerNetwork.class);
+        verify(docker.connectToNetworkCmd()).withContainerNetwork(endpoint.capture());
+        assertNull(endpoint.getValue().getMacAddress());
     }
 
     @Test
