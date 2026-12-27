@@ -9,6 +9,12 @@ Floci supports both CloudWatch Logs and CloudWatch Metrics.
 **Protocol:** JSON 1.1 (`X-Amz-Target: Logs.*`)
 **Endpoint:** `POST http://localhost:4566/`
 
+An operation CloudWatch Logs' API does not define, such as `Logs_20140328.NoSuchOperation`, returns HTTP 400
+`UnknownOperationException` with no message, and HTTP 404 `com.amazon.coral.service#UnknownOperationException`
+over Smithy RPC v2 CBOR, before the request's credentials are read: an unsigned request, or one signed with an
+unknown key, gets the same answer, as on AWS. An operation the API defines that Floci does not implement returns
+HTTP 400 `UnsupportedOperation`.
+
 ### Supported Actions
 
 | Action | Description |
@@ -526,8 +532,17 @@ requests use the account and region in their credential scope.
 
 Use `Version=2010-08-01` for current GET operations. Omitting the version selects the
 legacy `2009-05-15` API, which supports only `ListMetrics` and `GetMetricStatistics`.
-An invalid version or action returns HTTP 404 `InvalidAction`; an absent action returns
-HTTP 404 `UnknownOperationException`. IAM policies use the `cloudwatch` action prefix.
+An invalid version or action, over GET or POST, returns HTTP 404 `InvalidAction`, `Could not find operation
+<action> for version <version>`, in the `http://webservices.amazon.com/AWSFault/2005-15-09` namespace; an absent
+action returns HTTP 404 `UnknownOperationException`. A POST that declares no version is read as `2010-08-01`.
+IAM policies use the `cloudwatch` action prefix.
+
+An operation CloudWatch's API does not define is answered before the request's credentials are read, so an
+unsigned request or an unknown key gets the same answer, as on AWS: over JSON 1.0
+(`GraniteServiceVersion20100801.`) and Smithy RPC v2 CBOR, HTTP 404
+`com.amazon.coral.service#UnknownOperationException` with no message; over Query, the `InvalidAction` above for a
+request Floci routes to CloudWatch: one signed for `monitoring`, or an unsigned one naming a CloudWatch action. An operation the API defines
+that Floci does not implement returns HTTP 400 `UnsupportedOperation`.
 
 With IAM enforcement on, each action is checked on the resources the AWS Service Authorization
 Reference lists for it, read from the request: an alarm by its `AlarmName` or each of its

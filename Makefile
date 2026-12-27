@@ -571,6 +571,7 @@ aws-data-sync-botocore: ## Regenerate only the AWS data derived from botocore, s
 	$(PYTHON) tools/aws/regen_emr_serverless_shapes.py
 	$(PYTHON) tools/aws/regen_rpcv2_cbor_shapes.py
 	$(PYTHON) tools/aws/regen_query_services.py
+	$(PYTHON) tools/aws/regen_rpc_service_operations.py
 	$(PYTHON) tools/aws/regen_eventbridgev2_universal_targets.py
 	$(PYTHON) tools/aws/regen_sdk_models.py
 	$(PYTHON) tools/aws/regen_rest_routes.py
@@ -876,6 +877,12 @@ aws-data-check-botocore: ## The AWS data derived from botocore must match a fres
 	@$(PYTHON) tools/aws/regen_query_services.py --check || { \
 		echo ""; \
 		echo "error: src/main/resources/aws/query-services.json is out of date."; \
+		echo "       Run 'make aws-data-sync' and commit the result."; \
+		exit 1; \
+	}
+	@$(PYTHON) tools/aws/regen_rpc_service_operations.py --check || { \
+		echo ""; \
+		echo "error: src/main/resources/aws/rpc-service-operations.json is out of date."; \
 		echo "       Run 'make aws-data-sync' and commit the result."; \
 		exit 1; \
 	}

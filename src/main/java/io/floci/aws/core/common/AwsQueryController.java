@@ -405,8 +405,6 @@ public class AwsQueryController {
                 "Operation " + action + " is not supported by Cognito via Query protocol.", 400);
     }
 
-    private static final String CLOUDWATCH_API_VERSION = "2010-08-01";
-
     private static final Set<String> COGNITO_ACTIONS = Set.of(
             "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminSetUserPassword",
             "AdminUpdateUserAttributes", "AdminUserGlobalSignOut", "ListUsers",
@@ -443,17 +441,7 @@ public class AwsQueryController {
             return Response.status(404).type(MediaType.APPLICATION_XML)
                     .entity("<UnknownOperationException/>").build();
         }
-        String version = queryParams.getFirst("Version");
-        version = version == null ? "2009-05-15" : version;
-        Set<String> actions = switch (version) {
-            case "2009-05-15" -> Set.of("ListMetrics", "GetMetricStatistics");
-            case CLOUDWATCH_API_VERSION -> QueryServiceModels.of("monitoring").operations();
-            default -> Set.of();
-        };
-        if (!actions.contains(action)) {
-            return xmlErrorResponse("InvalidAction", "Could not find operation " + action + " for version "
-                    + version, 404);
-        }
+        // An action its version does not have was answered by UnknownOperationFilter.
         return dispatch(IamEnforcementFilter.requestAuthorization(authorization, queryParams), queryParams);
     }
 
