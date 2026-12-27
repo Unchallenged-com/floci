@@ -24,6 +24,25 @@ Floci emulates Amazon Data Firehose for streaming data ingestion and delivery to
 | `ListTagsForDeliveryStream` | - |
 <!-- floci:actions:end -->
 
+## Customer managed KMS keys under IAM enforcement
+
+A stream created with a `DeliveryStreamEncryptionConfigurationInput` is encrypted from the start, as
+`StartDeliveryStreamEncryption` with the same input encrypts it.
+
+With IAM enforcement on, a stream encrypted under a `CUSTOMER_MANAGED_CMK` has its callers need that key too, through
+Firehose (`kms:ViaService` `firehose.<region>.amazonaws.com`), as the
+[Firehose developer guide](https://docs.aws.amazon.com/firehose/latest/dev/encryption.html) says: `PutRecord` and
+`PutRecordBatch` need `kms:GenerateDataKey` and `kms:Decrypt` on the key. No encryption context is checked: the
+guide says not to rely on the one Firehose sets. A stream whose encryption was stopped keeps reporting its key and
+needs nothing of it, and so does one under the AWS owned key.
+
+A refused call answers `InvalidKMSResourceException`, status 400, the error botocore gives these operations, with the
+message AWS KMS gives its own refusal ("User: ... is not authorized to perform: kms:GenerateDataKey on resource:
+..."). AWS's own response to this refusal has not been captured, so its message may differ.
+
+Floci checks the key on every call, as the guide says Firehose does ("Firehose validates these permissions when you
+call PutRecord or PutRecordBatch").
+
 ## How it works
 
 1. **Buffering**: Incoming records are buffered in memory.

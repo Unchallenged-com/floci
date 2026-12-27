@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -502,6 +503,18 @@ public class KinesisService implements ResourceProvider {
         Map<String, String> remaining = new HashMap<>(tags);
         removed.forEach(remaining::remove);
         return remaining;
+    }
+
+    /**
+     * The key the stream whose ARN is {@code streamArn} in {@code account} is encrypted under, as StartStreamEncryption
+     * recorded it, read where {@link #streamTagsInAccount} reads the stream; none when there is no such stream or it
+     * is not encrypted.
+     */
+    Optional<String> streamKeyInAccount(String account, String streamArn, String streamName) {
+        return AccountAwareStorageBackend.readInAccount(store, account,
+                        regionKey(AwsArnUtils.parse(streamArn).region(), streamName))
+                .filter(stream -> streamArn.equals(stream.getStreamArn()))
+                .map(KinesisStream::getKeyId).filter(key -> !key.isBlank());
     }
 
     /**

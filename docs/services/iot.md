@@ -517,7 +517,9 @@ or when the role may not make the calls the action makes, each checked as the sa
 
 Where the target is encrypted under a customer managed KMS key, the role also needs what the same request made
 directly needs of the key: the `s3` action `kms:GenerateDataKey` on the key the bucket's default encryption writes
-the object under, and the `dynamoDBv2` action `kms:Decrypt` on the key the table is encrypted with.
+the object under, the `dynamoDBv2` action `kms:Decrypt` on the key the table is encrypted with, the `kinesis` action
+`kms:GenerateDataKey` on the stream's key, and the `firehose` action `kms:GenerateDataKey` and `kms:Decrypt` on the
+delivery stream's key.
 
 The `errorAction` acts as its own role the same way, and a refused one is only logged. The `lambda` action takes no
 role. With enforcement off, no action's role is checked.

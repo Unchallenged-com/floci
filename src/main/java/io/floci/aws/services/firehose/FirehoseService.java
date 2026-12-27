@@ -1079,22 +1079,54 @@ public class FirehoseService implements ResourceProvider, StoredResourceArns {
             return Map.of();
         }
         AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
-        String account = parsed.accountId();
-        String region = parsed.region();
-        if (!account.equals(regionResolver.getAccountId()) || !parsed.resource().startsWith(STREAM_RESOURCE)) {
+        if (!parsed.accountId().equals(regionResolver.getAccountId())) {
             return Map.of();
         }
-        String name = parsed.resource().substring(STREAM_RESOURCE.length());
         Map<String, String> tags = new LinkedHashMap<>();
-        streamStore.getForAccount(account, logicalKeyFromScopedKey(scopedKey(account, region, name)))
-                .or(() -> streamStore.getForAccount(account, name))
-                .filter(stream -> belongsTo(account, region, stream) && arn.equals(stream.getDeliveryStreamARN()))
+        streamAt(arn)
                 .ifPresent(stream -> stream.getTags().forEach(tag -> {
                     if (tag.getKey() != null && tag.getValue() != null) {
                         tags.put(tag.getKey(), tag.getValue());
                     }
                 }));
         return tags;
+    }
+
+    /**
+     * The key the delivery stream whose ARN is {@code arn}, in the account the ARN names, encrypts its records under:
+     * the {@code KeyARN} of its {@code DeliveryStreamEncryptionConfiguration} while that is {@code ENABLED}. A stream
+     * whose encryption was stopped keeps reporting the key, but encrypts nothing under it. None for another member.
+     */
+    @Override
+    public Optional<String> recorded(String arn, String member) {
+        if (!"DeliveryStreamEncryptionConfiguration.KeyARN".equals(member)) {
+            return Optional.empty();
+        }
+        return streamAt(arn).map(DeliveryStreamDescription::getDeliveryStreamEncryptionConfiguration)
+                .filter(encryption -> "ENABLED".equals(encryption.getStatus()))
+                .map(DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration::getKeyArn)
+                .filter(key -> !key.isBlank());
+    }
+
+    /**
+     * The delivery stream whose ARN is {@code arn}, in the account the ARN names: read in place under the stream's key
+     * in the ARN's Region, or the account's key from before the key named the Region, as the handlers find it, and
+     * matched on the whole ARN.
+     */
+    private Optional<DeliveryStreamDescription> streamAt(String arn) {
+        if (!AwsArnUtils.isArnFor(arn, "firehose")) {
+            return Optional.empty();
+        }
+        AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
+        String account = parsed.accountId();
+        String region = parsed.region();
+        if (!parsed.resource().startsWith(STREAM_RESOURCE)) {
+            return Optional.empty();
+        }
+        String name = parsed.resource().substring(STREAM_RESOURCE.length());
+        return streamStore.getForAccount(account, logicalKeyFromScopedKey(scopedKey(account, region, name)))
+                .or(() -> streamStore.getForAccount(account, name))
+                .filter(stream -> belongsTo(account, region, stream) && arn.equals(stream.getDeliveryStreamARN()));
     }
 
     public List<DeliveryStreamDescription.Tag> listTagsForDeliveryStream(String name, String exclusiveStartTagKey, Integer limit) {

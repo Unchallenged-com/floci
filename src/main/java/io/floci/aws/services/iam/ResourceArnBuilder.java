@@ -239,10 +239,11 @@ public class ResourceArnBuilder {
      * A request an operation's service makes to another as the caller on what the record of a resource the operation
      * acts on holds: {@code forwarded}, not held when the action's service no longer acts on its target (a disabled
      * key, or one pending deletion); {@code use}, the table's entry for it; the Region and account of the resource
-     * whose record names the target; and {@code request}, the body the request sends.
+     * whose record names the target; {@code request}, the body the request sends; and {@code refusal}, the error the
+     * operation answers its refusal with, null where it answers as for its own action.
      */
     public record HeldRequest(RequestResources.Forwarded forwarded, IamAuthorizedActions.Forwarded use, String region,
-                              String accountId, JsonNode request) {
+                              String accountId, JsonNode request, IamAuthorizedActions.Refusal refusal) {
     }
 
     /**
@@ -280,7 +281,7 @@ public class ResourceArnBuilder {
                 }
                 requests.add(new HeldRequest(new RequestResources.Forwarded(use.action(), target.get(),
                         use.viaService(), use.endpoint(), service.usable(target.get())), use, arn.region(),
-                        arn.accountId(), held.request(holder.variables())));
+                        arn.accountId(), held.request(holder.arn(), holder.variables()), held.refusal()));
             }
         }
         return List.copyOf(requests);

@@ -1365,6 +1365,19 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
             Map<String, List<String>> context = !forwarded.held() ? Map.of() : new HashMap<>(conditionContextResolver
                     .forwardedConditions(held.use(), forwarded.resource(), held.region(), requestPartition(),
                             held.accountId(), held.request()));
+            if (held.refusal() != null && forwarded.held()) {
+                if (callerArns != null) {
+                    callerArns.putPrincipalKeys(context);
+                }
+                Denial denial = firstDenial(ctx, caller, principal, forwarded.action(), action, credentialScope,
+                        List.of(forwarded.resource()), List.of(context), region, accountId, null);
+                if (denial != null) {
+                    abortWithServiceRefusal(ctx, caller, denial, held.refusal(), credentialScope, region, accountId,
+                            akid);
+                    return true;
+                }
+                continue;
+            }
             if (abortIfForwardedRequestDenied(ctx, caller, principal, callerArns, forwarded, context, action,
                     credentialScope, region, accountId, akid)) {
                 return true;
@@ -1975,6 +1988,27 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                 .filter(each -> !denied.containsKey(each.getKey())).map(Map.Entry::getValue).toList(),
                 List.copyOf(oneOf.values())));
         return resources.stream().filter(resource -> !denied.containsKey(resource)).toList();
+    }
+
+    /**
+     * Aborts the request with the error its service answers when the service's own request for the caller is refused
+     * ({@code refusal}, Kinesis Data Streams' {@code KMSAccessDeniedException} where AWS KMS refuses the stream's key),
+     * with the message the refusing service gives: AWS KMS's "User: ... is not authorized to perform:
+     * kms:GenerateDataKey on resource: ...".
+     */
+    private void abortWithServiceRefusal(ContainerRequestContext ctx, CallerContext caller, Denial denial,
+                                         IamAuthorizedActions.Refusal refusal, String credentialScope, String region,
+                                         String accountId, String akid) {
+        String action = denial.action();
+        String callerArn = callerArn(caller, accountId, akid);
+        LOG.infov("IAM enforcement DENY: akid={0} caller={1} action={2} resource={3}", loggable(akid),
+                loggable(callerArn), loggable(action), loggable(denial.resource()));
+        String reason = AccessDeniedMessages.reason(denial.decided().refusal(), caller,
+                iamService.heldPolicies(akid).orElse(null), action);
+        abortIamAware(ctx, ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, refusal.code(), refusal.code(),
+                        AccessDeniedMessages.notAuthorized(callerArn, action, denial.resource(), reason),
+                        refusal.status()),
+                akid, action, credentialScope, region);
     }
 
     /** Aborts the request with AccessDenied for {@code denial}, naming its action, the permission that is missing. */

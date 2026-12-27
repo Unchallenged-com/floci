@@ -1223,12 +1223,55 @@ class IamAuthorizedActionsTest {
             assertEquals("KeyManager", decrypt.managerMember());
             assertEquals("CUSTOMER", decrypt.manager());
             assertEquals("{\"EncryptionContext\":{\"aws:dynamodb:tableName\":\"orders\","
-                    + "\"aws:dynamodb:subscriberId\":\"111122223333\"}}", decrypt.request(Map.of("Partition", "aws",
+                    + "\"aws:dynamodb:subscriberId\":\"111122223333\"}}", decrypt.request(
+                    "arn:aws:dynamodb:us-east-1:111122223333:table/orders", Map.of("Partition", "aws",
                     "Region", "us-east-1", "Account", "111122223333", "TableName", "orders")).toString());
+            assertNull(decrypt.refusal());
         }
         assertEquals(List.of(), IamAuthorizedActions.heldUses("dynamodb:DescribeTable"));
         assertEquals(List.of(), IamAuthorizedActions.heldUses("dynamodb:DescribeContributorInsights"));
         assertEquals(List.of(), IamAuthorizedActions.heldUses("dynamodb:UpdateTable"));
+    }
+
+    /**
+     * A write to, or a read of, a stream encrypted under a customer managed key has its service use the key as the
+     * caller, as each guide says, and is refused with the error botocore gives the operation for a refusal of AWS KMS;
+     * Kinesis Data Streams sends the stream's ARN as the encryption context, Firehose no context a caller may rely on.
+     */
+    @Test
+    void aWriteOrReadOfAStreamEncryptedUnderACustomerManagedKeyUsesTheKeyTheStreamRecords() {
+        record Expected(String operation, List<String> actions, String of, String held, String code) {
+        }
+        for (Expected expected : List.of(
+                new Expected("kinesis:PutRecord", List.of("kms:GenerateDataKey"), "stream", "KeyId",
+                        "KMSAccessDeniedException"),
+                new Expected("kinesis:PutRecords", List.of("kms:GenerateDataKey"), "stream", "KeyId",
+                        "KMSAccessDeniedException"),
+                new Expected("kinesis:GetRecords", List.of("kms:Decrypt"), "stream", "KeyId",
+                        "KMSAccessDeniedException"),
+                new Expected("firehose:PutRecordBatch", List.of("kms:GenerateDataKey", "kms:Decrypt"),
+                        "deliverystream", "DeliveryStreamEncryptionConfiguration.KeyARN",
+                        "InvalidKMSResourceException"))) {
+            List<IamAuthorizedActions.HeldUse> uses = IamAuthorizedActions.heldUses(expected.operation());
+            assertEquals(expected.actions(), uses.stream().map(use -> use.use().action()).toList(),
+                    expected.operation());
+            for (IamAuthorizedActions.HeldUse use : uses) {
+                assertEquals(expected.operation().substring(0, expected.operation().indexOf(':')),
+                        use.use().endpoint());
+                assertEquals(expected.of(), use.of());
+                assertEquals(expected.held(), use.held());
+                assertEquals("CUSTOMER", use.manager());
+                assertEquals(new IamAuthorizedActions.Refusal(expected.code(), 400), use.refusal());
+            }
+        }
+        IamAuthorizedActions.HeldUse put = IamAuthorizedActions.heldUses("kinesis:PutRecord").getFirst();
+        assertEquals("{\"EncryptionContext\":{\"aws:kinesis:arn\":"
+                        + "\"arn:aws:kinesis:us-east-1:111122223333:stream/orders\"}}",
+                put.request("arn:aws:kinesis:us-east-1:111122223333:stream/orders",
+                        Map.of("StreamName", "orders")).toString());
+        assertEquals("{}", IamAuthorizedActions.heldUses("firehose:PutRecord").getFirst()
+                .request("arn:aws:firehose:us-east-1:111122223333:deliverystream/orders", Map.of()).toString());
+        assertEquals(List.of(), IamAuthorizedActions.heldUses("kinesis:DescribeStream"));
     }
 
     /**

@@ -5654,6 +5654,150 @@
           }
         }
       ]
+    },
+    "kinesis": {
+      "GetRecords": [
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "kinesis",
+          "of": "stream",
+          "held": "KeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "context": {
+            "member": "EncryptionContext",
+            "pairs": {
+              "aws:kinesis:arn": "Arn"
+            }
+          },
+          "refusal": {
+            "code": "KMSAccessDeniedException",
+            "status": 400
+          }
+        }
+      ],
+      "PutRecord": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "kinesis",
+          "of": "stream",
+          "held": "KeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "context": {
+            "member": "EncryptionContext",
+            "pairs": {
+              "aws:kinesis:arn": "Arn"
+            }
+          },
+          "refusal": {
+            "code": "KMSAccessDeniedException",
+            "status": 400
+          }
+        }
+      ],
+      "PutRecords": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "kinesis",
+          "of": "stream",
+          "held": "KeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "context": {
+            "member": "EncryptionContext",
+            "pairs": {
+              "aws:kinesis:arn": "Arn"
+            }
+          },
+          "refusal": {
+            "code": "KMSAccessDeniedException",
+            "status": 400
+          }
+        }
+      ]
+    },
+    "firehose": {
+      "PutRecord": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "firehose",
+          "of": "deliverystream",
+          "held": "DeliveryStreamEncryptionConfiguration.KeyARN",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "InvalidKMSResourceException",
+            "status": 400
+          }
+        },
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "firehose",
+          "of": "deliverystream",
+          "held": "DeliveryStreamEncryptionConfiguration.KeyARN",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "InvalidKMSResourceException",
+            "status": 400
+          }
+        }
+      ],
+      "PutRecordBatch": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "firehose",
+          "of": "deliverystream",
+          "held": "DeliveryStreamEncryptionConfiguration.KeyARN",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "InvalidKMSResourceException",
+            "status": 400
+          }
+        },
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "firehose",
+          "of": "deliverystream",
+          "held": "DeliveryStreamEncryptionConfiguration.KeyARN",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "InvalidKMSResourceException",
+            "status": 400
+          }
+        }
+      ]
     }
   },
   "secretReferences": {

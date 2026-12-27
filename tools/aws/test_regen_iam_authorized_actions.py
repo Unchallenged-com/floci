@@ -7233,6 +7233,142 @@ def test_a_malformed_held_forwarded_request_is_refused(use):
     assert any("heldForwarded dynamodb:GetItem" in problem for problem in r.validate(document, []))
 
 
+# The Kinesis Data Streams and Firehose guides' callers, as tools/aws/fetch_data_key_permissions.py copies them, and
+# the models and reference documents they are read against.
+DATA_KEY = {"services": {
+    "kinesis": {"page": "p", "callers": [
+        {"caller": "consumer", "heading": "h", "sentence": "s", "kms": ["kms:Decrypt"],
+         "actions": ["kinesis:GetRecords", "kinesis:DescribeStream"]}],
+        "context": {"key": "aws:kinesis:arn", "arn": "arn:aws:kinesis:{{region}}:{{account-id}}:stream/{{name}}",
+                    "sentence": "s"}},
+    "firehose": {"page": "p", "callers": [
+        {"caller": "caller", "keyType": "CUSTOMER_MANAGED_CMK", "sentence": "s",
+         "kms": ["kms:GenerateDataKey", "kms:Decrypt"], "operations": ["PutRecord"]}],
+        "context": {"opaque": "s"}}}}
+DATA_KEY_MODELS = {
+    "kinesis": {"metadata": {"endpointPrefix": "kinesis"},
+                "operations": {"GetRecords": {"errors": [{"shape": "KMSAccessDeniedException"}]},
+                               "DescribeStream": {"errors": []}},
+                "shapes": {"KMSAccessDeniedException": {"type": "structure", "exception": True},
+                           "StreamDescriptionSummary": {"type": "structure", "members": {"KeyId": {"shape": "S"}}},
+                           "S": {"type": "string"}}},
+    "firehose": {"metadata": {"endpointPrefix": "firehose"},
+                 "operations": {"PutRecord": {"errors": [{"shape": "InvalidKMSResourceException"},
+                                                         {"shape": "InvalidArgumentException"}]}},
+                 "shapes": {"InvalidKMSResourceException": {
+                                "type": "structure", "exception": True,
+                                "documentation": "Firehose throws this exception when the KMS service throws one of "
+                                                 "the following exception types: AccessDeniedException, ..."},
+                            "InvalidArgumentException": {"type": "structure", "exception": True},
+                            "DeliveryStreamDescription": {"type": "structure", "members": {
+                                "DeliveryStreamEncryptionConfiguration": {"shape": "Encryption"}}},
+                            "Encryption": {"type": "structure", "members": {"KeyARN": {"shape": "S"}}},
+                            "S": {"type": "string"}}}}
+DATA_KEY_KMS_MODEL = {
+    "metadata": {"endpointPrefix": "kms"},
+    "operations": {"Decrypt": {}, "GenerateDataKey": {"input": {"shape": "GenerateDataKeyRequest"}}},
+    "shapes": {"GenerateDataKeyRequest": {"type": "structure", "members": {"EncryptionContext": {"shape": "M"}}},
+               "KeyMetadata": {"type": "structure", "members": {"KeyManager": {"shape": "KeyManagerType"}}},
+               "KeyManagerType": {"type": "string", "enum": ["AWS", "CUSTOMER"]}, "M": {"type": "map"}}}
+DATA_KEY_REFERENCE = [
+    {"Name": "kinesis", "Operations": [
+        {"Name": "GetRecords", "AuthorizedActions": [{"Name": "GetRecords", "Service": "kinesis"}]},
+        {"Name": "DescribeStream", "AuthorizedActions": [{"Name": "DescribeStream", "Service": "kinesis"}]}],
+     "Actions": [{"Name": "GetRecords", "Resources": [{"Name": "stream"}]},
+                 {"Name": "DescribeStream", "Resources": [{"Name": "stream"}]}],
+     "Resources": [{"Name": "stream", "ARNFormats": [
+         "arn:${Partition}:kinesis:${Region}:${Account}:stream/${StreamName}"]}]},
+    {"Name": "firehose", "Operations": [
+        {"Name": "PutRecord", "AuthorizedActions": [{"Name": "PutRecord", "Service": "firehose"}]}],
+     "Actions": [{"Name": "PutRecord", "Resources": [{"Name": "deliverystream"}]}],
+     "Resources": [{"Name": "deliverystream", "ARNFormats": [
+         "arn:${Partition}:firehose:${Region}:${Account}:deliverystream/${DeliveryStreamName}"]}]},
+    {"Name": "kms", "Operations": [], "Actions": [
+        {"Name": "Decrypt", "Resources": [{"Name": "key"}], "ActionConditionKeys": ["kms:ViaService"]},
+        {"Name": "GenerateDataKey", "Resources": [{"Name": "key"}], "ActionConditionKeys": ["kms:ViaService"]}]}]
+
+
+def data_key_use(action, endpoint, of, held, code, **more):
+    return {"action": action, "type": "key", "viaService": "kms:ViaService", "endpoint": endpoint, "of": of,
+            "held": held, "keyManager": {"member": "KeyManager", "value": "CUSTOMER"}, **more,
+            "refusal": {"code": code, "status": 400}}
+
+
+def data_key_held_forwarded(source=DATA_KEY, documents=DATA_KEY_REFERENCE, models=DATA_KEY_MODELS):
+    return r.data_key_held_forwarded(documents, source, models, DATA_KEY_KMS_MODEL)
+
+
+FIREHOSE_HELD = "DeliveryStreamEncryptionConfiguration.KeyARN"
+
+
+def test_a_write_or_read_of_an_encrypted_stream_uses_the_key_its_record_names_as_each_guide_says():
+    found = data_key_held_forwarded()
+    assert found == {
+        "kinesis": {"GetRecords": [data_key_use(
+            "kms:Decrypt", "kinesis", "stream", "KeyId", "KMSAccessDeniedException",
+            context={"member": "EncryptionContext", "pairs": {"aws:kinesis:arn": "Arn"}})]},
+        "firehose": {"PutRecord": [
+            data_key_use("kms:GenerateDataKey", "firehose", "deliverystream", FIREHOSE_HELD,
+                         "InvalidKMSResourceException"),
+            data_key_use("kms:Decrypt", "firehose", "deliverystream", FIREHOSE_HELD, "InvalidKMSResourceException")]}}
+    document = anchored()
+    document["heldForwarded"] = found
+    assert r.validate(document, []) == []
+    assert data_key_held_forwarded(documents=DATA_KEY_REFERENCE[:2]) == {}
+
+
+def test_the_vendored_file_has_each_write_and_read_of_an_encrypted_stream_use_its_key():
+    vendored = json.loads(r.OUTPUT.read_text())["heldForwarded"]
+    assert [use["action"] for use in vendored["firehose"]["PutRecordBatch"]] == ["kms:GenerateDataKey", "kms:Decrypt"]
+    assert vendored["kinesis"]["PutRecords"][0]["refusal"] == {"code": "KMSAccessDeniedException", "status": 400}
+    assert vendored["kinesis"]["PutRecords"][0]["context"]["pairs"] == {"aws:kinesis:arn": "Arn"}
+    assert "context" not in vendored["firehose"]["PutRecordBatch"][0]
+    assert "DescribeStream" not in vendored["kinesis"]
+
+
+def test_the_vendored_data_key_permissions_are_required(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        r.load_data_key_permissions(tmp_path / "data-key-permissions.json")
+
+
+def _data_key_models(service, **changed):
+    return {**DATA_KEY_MODELS, service: {**DATA_KEY_MODELS[service], **changed}}
+
+
+def _firehose_caller(**changed):
+    guide = DATA_KEY["services"]["firehose"]
+    return {"services": {"firehose": {**guide, "callers": [{**guide["callers"][0], **changed}]}}}
+
+
+@pytest.mark.parametrize("changed, message", [
+    ({"source": _firehose_caller(kms=["kms:Unwrap"])}, "no AWS KMS operation"),
+    ({"source": _firehose_caller(operations=["PutRecords"])}, "botocore does not have"),
+    ({"source": {"services": {"kinesis": {**DATA_KEY["services"]["kinesis"], "context": {
+        **DATA_KEY["services"]["kinesis"]["context"], "arn": "{{stream-name}}"}}}}}, "no ARN of a resource type"),
+    ({"models": _data_key_models("kinesis", shapes={**DATA_KEY_MODELS["kinesis"]["shapes"],
+                                                    "StreamDescriptionSummary": {"type": "structure"}})},
+     "no member KeyId"),
+    ({"models": _data_key_models("kinesis", operations={**DATA_KEY_MODELS["kinesis"]["operations"], "GetRecords": {
+        "errors": [{"shape": "KMSAccessDeniedException"}, {"shape": "KMSAccessDenied"}]}})}, "not one"),
+])
+def test_a_data_key_use_the_generator_cannot_read_fails_rather_than_dropping_a_check(changed, message):
+    with pytest.raises(ValueError, match=message):
+        data_key_held_forwarded(**changed)
+
+
+@pytest.mark.parametrize("refusal", [
+    {"code": "KMSAccessDeniedException"},
+    {"code": "KMSAccessDeniedException", "status": 500},
+    {"code": "kms access denied", "status": 400},
+])
+def test_a_malformed_refusal_of_a_held_forwarded_request_is_refused(refusal):
+    document = anchored()
+    document["heldForwarded"] = {"kinesis": {"GetRecords": [
+        {**data_key_use("kms:Decrypt", "kinesis", "stream", "KeyId", "KMSAccessDeniedException"),
+         "refusal": refusal}]}}
+    assert any("heldForwarded kinesis:GetRecords" in problem for problem in r.validate(document, []))
+
+
 # The DynamoDB developer guide's encryption at rest pages, as tools/aws/fetch_dynamodb_kms_permissions.py copies them,
 # and the models and reference documents they are read against.
 DYNAMODB_KMS_ACTIONS = ["kms:Encrypt", "kms:Decrypt", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:DescribeKey",

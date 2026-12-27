@@ -165,6 +165,23 @@ TPS over 10 will trigger the LimitExceededException"), independent of the ten-ca
 limit above. Floci does not simulate real-time request throttling for this or any other
 action, so that limit is intentionally unenforced here.
 
+## Customer managed KMS keys under IAM enforcement
+
+With IAM enforcement on, a stream encrypted under a customer managed key (`StartStreamEncryption` with
+`EncryptionType` `KMS`) has its producers and consumers need that key too, through Kinesis Data Streams
+(`kms:ViaService` `kinesis.<region>.amazonaws.com`), with the stream's ARN as the `aws:kinesis:arn` encryption
+context, as the [Kinesis Data Streams developer guide](https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.html)
+says: `PutRecord` and `PutRecords` need `kms:GenerateDataKey` on the key, and `GetRecords` needs `kms:Decrypt`.
+`DescribeStream` and `GetShardIterator` need nothing of the key, and neither does a stream under the AWS managed
+key `alias/aws/kinesis`. `SubscribeToShard` is not checked: the guide does not say what it needs.
+
+A refused call answers `KMSAccessDeniedException`, status 400, the error botocore gives these operations, with the
+message AWS KMS gives its own refusal ("User: ... is not authorized to perform: kms:GenerateDataKey on resource:
+..."). AWS's own response to this refusal has not been captured, so its message may differ.
+
+Floci checks the key on every call. AWS may reuse a data key it already holds across calls, so on AWS a removed key
+permission can take effect later than on Floci.
+
 ## Configuration
 
 | Variable | Default | Description |

@@ -1,0 +1,69 @@
+{
+  "_source": {
+    "pages": [
+      "https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.md",
+      "https://docs.aws.amazon.com/firehose/latest/dev/encryption.md"
+    ],
+    "fetcher": "tools/aws/fetch_data_key_permissions.py",
+    "retrieved": "2026-12-27",
+    "note": "Each guide's sentences on what a caller writing or reading a resource encrypted under a customer managed key needs of AWS KMS, with the example IAM policy each gives, the encryption context the service sends where the guide says, and its sentence on the AWS managed key, as they stand, their links as text."
+  },
+  "services": {
+    "kinesis": {
+      "page": "https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.md",
+      "callers": [
+        {
+          "caller": "producer",
+          "heading": "Example producer permissions",
+          "sentence": "Your Kinesis stream producers must have the `kms:GenerateDataKey` permission.",
+          "kms": [
+            "kms:GenerateDataKey"
+          ],
+          "actions": [
+            "kinesis:PutRecord",
+            "kinesis:PutRecords"
+          ]
+        },
+        {
+          "caller": "consumer",
+          "heading": "Example consumer permissions",
+          "sentence": "Your Kinesis stream consumers must have the `kms:Decrypt` permission.",
+          "kms": [
+            "kms:Decrypt"
+          ],
+          "actions": [
+            "kinesis:GetRecords",
+            "kinesis:DescribeStream"
+          ]
+        }
+      ],
+      "context": {
+        "key": "aws:kinesis:arn",
+        "arn": "arn:aws:kinesis:{{region}}:{{account-id}}:stream/{{stream-name}}",
+        "sentence": "Kinesis Data Streams uses the stream ARN as the encryption context in all AWS KMS calls."
+      },
+      "managedKey": "The use of the default service key for encryption does not require application of custom IAM permissions."
+    },
+    "firehose": {
+      "page": "https://docs.aws.amazon.com/firehose/latest/dev/encryption.md",
+      "callers": [
+        {
+          "caller": "caller",
+          "keyType": "CUSTOMER_MANAGED_CMK",
+          "sentence": "To successfully use `CUSTOMER_MANAGED_CMK`, both the caller's IAM policy and the KMS key policy must allow `kms:GenerateDataKey` and `kms:Decrypt` operations. Firehose validates these permissions when you call PutRecord or PutRecordBatch with `CUSTOMER_MANAGED_CMK` encryption.",
+          "kms": [
+            "kms:GenerateDataKey",
+            "kms:Decrypt"
+          ],
+          "operations": [
+            "PutRecord",
+            "PutRecordBatch"
+          ]
+        }
+      ],
+      "context": {
+        "opaque": "Your application should not make any assumptions about the format or content of the encryption context set by the Firehose service."
+      }
+    }
+  }
+}

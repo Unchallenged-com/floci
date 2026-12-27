@@ -39,6 +39,24 @@ public class KinesisStoredResourceArns implements StoredResourceArns {
     }
 
     /**
+     * The key the stream whose ARN is {@code arn}, in the account the ARN names, records as its {@code KeyId}, the key
+     * StartStreamEncryption encrypts its records under, as that request named it. None for another member, a
+     * consumer's ARN, or a stream not encrypted.
+     */
+    @Override
+    public Optional<String> recorded(String arn, String member) {
+        if (!"KeyId".equals(member) || !AwsArnUtils.isArnFor(arn, NAMESPACE)) {
+            return Optional.empty();
+        }
+        AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
+        String resource = parsed.resource();
+        if (!resource.startsWith(STREAM) || resource.contains(CONSUMER)) {
+            return Optional.empty();
+        }
+        return kinesis.streamKeyInAccount(parsed.accountId(), arn, resource.substring(STREAM.length()));
+    }
+
+    /**
      * The tags of the stream or the consumer whose ARN is {@code arn}, in the request's account, where the tag
      * handlers read: an ARN of another account names none. A consumer's ARN, a stream's with {@code /consumer/} and
      * the consumer after it, reads the consumer held under that ARN; a stream's reads the stream of its name, matched

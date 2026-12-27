@@ -77,6 +77,9 @@ public final class IamAuthorizedActions {
 
     static final String RESOURCE_NAME = "aws/iam-authorized-actions.json";
 
+    /** What a held request's context pair holds for the ARN of the resource whose record names its target. */
+    public static final String HELD_ARN = "Arn";
+
     /** What an S3 request's encryption context pair holds the ARN of: an object, or its bucket. */
     private static final Set<String> CONTEXT_ARNS = Set.of("object", "bucket");
     /** What the pair holds the ARN of where the service has one for each resource: the resource itself. */
@@ -560,18 +563,31 @@ public final class IamAuthorizedActions {
      * names that member of the record: a DynamoDB call on a table's items, {@code kms:Decrypt} on the key its table's
      * {@code SSEDescription.KMSMasterKeyArn} names. It is made only on a target whose record holds {@code manager} in
      * {@code managerMember} (a customer managed key's {@code KeyManager}), and sends {@code contextMember} holding,
-     * under each key of {@code pairs}, the value the resource's ARN gives the variable it names.
+     * under each key of {@code pairs}, the value the resource's ARN gives the variable it names, or the whole ARN for
+     * {@value #HELD_ARN} (Kinesis Data Streams' {@code aws:kinesis:arn}); no context where {@code contextMember} is
+     * null. A refusal of it is answered with {@code refusal} where the table gives one (Kinesis Data Streams'
+     * {@code KMSAccessDeniedException}), else as a refusal of the operation's own action.
      */
     public record HeldUse(Forwarded use, String of, String held, String managerMember, String manager,
-                          String contextMember, Map<String, String> pairs) {
+                          String contextMember, Map<String, String> pairs, Refusal refusal) {
 
-        /** The body of the request made for a resource whose ARN gives its format's variables {@code variables}. */
-        public ObjectNode request(Map<String, String> variables) {
+        /** The body of the request made for the resource {@code arn}, whose format gives it {@code variables}. */
+        public ObjectNode request(String arn, Map<String, String> variables) {
             ObjectNode request = JsonNodeFactory.instance.objectNode();
-            ObjectNode context = request.putObject(contextMember);
-            pairs.forEach((key, variable) -> context.put(key, variables.get(variable)));
+            if (contextMember != null) {
+                ObjectNode context = request.putObject(contextMember);
+                pairs.forEach((key, variable) -> context.put(key, HELD_ARN.equals(variable) ? arn
+                        : variables.get(variable)));
+            }
             return request;
         }
+    }
+
+    /**
+     * The error an operation answers a caller another service refuses with, as botocore gives it: its code and its
+     * HTTP status (Kinesis Data Streams' {@code KMSAccessDeniedException}, 400).
+     */
+    public record Refusal(String code, int status) {
     }
 
     /**
@@ -2787,18 +2803,22 @@ public final class IamAuthorizedActions {
         Map<String, String> pairs = new LinkedHashMap<>();
         use.path("context").path("pairs").properties()
                 .forEach(pair -> pairs.put(pair.getKey(), JsonNodes.asText(pair.getValue(), "")));
+        JsonNode refused = use.path("refusal");
+        Refusal refusal = refused.isMissingNode() ? null : new Refusal(JsonNodes.asText(refused.path("code"), null),
+                refused.path("status").asInt(0));
         if (!use.isObject() || of == null || held == null || managerMember == null || manager == null
-                || contextMember == null || pairs.isEmpty() || pairs.containsValue("")) {
+                || use.has("context") && (contextMember == null || pairs.isEmpty() || pairs.containsValue(""))
+                || refusal != null && (refusal.code() == null || refusal.status() < 400 || refusal.status() >= 500)) {
             throw new IllegalStateException(RESOURCE_NAME + " gives " + namespace + ":" + operation + " a request "
                     + use + " that is not made on what the record of a type holds, for a manager of its target, with "
-                    + "the context pairs it sends");
+                    + "the context pairs it sends and the error its refusal is answered with");
         }
         ObjectNode forwarded = (ObjectNode) use.deepCopy();
-        for (String field : List.of("of", "held", "keyManager", "context")) {
+        for (String field : List.of("of", "held", "keyManager", "context", "refusal")) {
             forwarded.remove(field);
         }
         return new HeldUse(forwardedUse(namespace, operation, forwarded), of, held, managerMember, manager,
-                contextMember, Collections.unmodifiableMap(pairs));
+                contextMember, Collections.unmodifiableMap(pairs), refusal);
     }
 
     /** The request {@code use} gives, which the service of {@code namespace} makes to another for the operation. */
