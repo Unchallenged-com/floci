@@ -85,6 +85,8 @@ class EventBridgeV2CloudTrailIntegrationTest {
 
             JsonNode created = only(records, "CreateEventBus", false);
             assertThat(created.path("eventSource").asString(), equalTo(EVENTS_V2));
+            assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+            assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
             assertThat(created.path("readOnly").asBoolean(), equalTo(false));
             assertThat(created.path("managementEvent").asBoolean(), equalTo(true));
             assertThat(created.path("eventCategory").asString(), equalTo("Management"));
@@ -138,6 +140,8 @@ class EventBridgeV2CloudTrailIntegrationTest {
         List<JsonNode> records = records(account, logs);
         JsonNode refused = only(records, "CreateEventBus", true);
         assertThat(refused.path("eventSource").asString(), equalTo(EVENTS_V2));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("readOnly").asBoolean(), equalTo(false));
