@@ -195,6 +195,8 @@ class KinesisCloudTrailIntegrationTest {
         JsonNode refused = only(kinesisRecords(account, logs), "AddTagsToStream", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.awsErrorDetails().errorMessage()));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
         assertThat(refused.path("resources").toString(), equalTo("[{\"type\":\"AWS::Kinesis::Stream\",\"ARN\":"
                 + "\"arn:aws:kinesis:" + REGION + ":" + stream + ":stream/null\"}]"));
