@@ -213,6 +213,8 @@ class Route53ResolverCloudTrailIntegrationTest {
 
         List<JsonNode> records = resolverRecords(account, logs);
         JsonNode create = only(records, "CreateFirewallRuleGroup");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("requestParameters").path("name").asString(), equalTo("frg-" + suffix));
         assertThat(create.path("requestParameters").path("tags").path(0).path("key").asString(), equalTo("team"));
@@ -286,6 +288,8 @@ class Route53ResolverCloudTrailIntegrationTest {
         List<JsonNode> records = resolverRecords(account, logs);
         JsonNode refusedDisassociation = only(records, "DisassociateFirewallRuleGroup");
         assertThat(refusedDisassociation.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refusedDisassociation.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refusedDisassociation.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refusedDisassociation.path("errorMessage").asString(),
                 containsString("route53resolver:DisassociateFirewallRuleGroup"));
         assertThat(refusedDisassociation.path("requestParameters").isNull(), equalTo(true));
