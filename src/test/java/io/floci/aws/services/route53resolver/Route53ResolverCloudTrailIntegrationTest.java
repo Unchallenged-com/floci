@@ -139,6 +139,8 @@ class Route53ResolverCloudTrailIntegrationTest {
 
         List<JsonNode> records = resolverRecords(account, logs);
         JsonNode create = only(records, "CreateResolverQueryLogConfig");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("requestParameters").path("destinationArn").asString(), equalTo(destination));
         assertThat(create.path("responseElements").path("resolverQueryLogConfig").path("id").asString(),
@@ -193,6 +195,8 @@ class Route53ResolverCloudTrailIntegrationTest {
         List<JsonNode> records = resolverRecords(account, logs);
         JsonNode refusedLogging = only(records, "DeleteResolverQueryLogConfig");
         assertThat(refusedLogging.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refusedLogging.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refusedLogging.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refusedLogging.path("errorMessage").asString(),
                 containsString("route53resolver:DeleteResolverQueryLogConfig"));
         assertThat(refusedLogging.path("requestParameters").isNull(), equalTo(true));
