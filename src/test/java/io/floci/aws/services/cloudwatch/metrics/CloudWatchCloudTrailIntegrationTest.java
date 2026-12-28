@@ -33,8 +33,10 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -93,6 +95,8 @@ class CloudWatchCloudTrailIntegrationTest {
 
         JsonNode put = only(records, "PutMetricAlarm");
         assertThat(put.path("eventSource").asString(), equalTo("monitoring.amazonaws.com"));
+        assertThat(put.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(put.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(put.path("readOnly").asBoolean(true), equalTo(false));
         JsonNode parameters = put.path("requestParameters");
         assertThat(parameters.path("alarmName").asString(), equalTo(alarm));
@@ -172,6 +176,8 @@ class CloudWatchCloudTrailIntegrationTest {
 
         JsonNode refused = only(cloudWatchRecords(account, logs), "DeleteAlarms");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
     }
