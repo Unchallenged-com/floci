@@ -5,14 +5,13 @@ import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -114,10 +113,10 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
             if (result != null && result.has(TOKEN_VALUE)) {
                 result.put(TOKEN_VALUE, TOKEN_HIDDEN);
             }
-            HttpServerRequest caller = request(currentRequest.getCurrent());
+            RequestOrigin caller = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region,
                     accounts.extractAccessKeyId(authorization), shapes.requestParameters(action, request, STYLE),
-                    result, catalog.isReadOnly(action), sourceIp(caller), userAgent(caller), null, errorCode,
+                    result, catalog.isReadOnly(action), caller.sourceIp(), caller.userAgent(), null, errorCode,
                     errorMessage, false, null, null, resources(action, answered)));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
@@ -142,9 +141,9 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
-        HttpServerRequest caller = request(routingContext);
+        RequestOrigin caller = RequestOrigin.of(routingContext);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
-                catalog.isReadOnly(operation), sourceIp(caller), userAgent(caller), null, REFUSED,
+                catalog.isReadOnly(operation), caller.sourceIp(), caller.userAgent(), null, REFUSED,
                 refusalMessage(refusal));
     }
 
@@ -161,17 +160,5 @@ public class SsmCloudTrailEvents implements ManagementEventSource {
             }
         }
         return resources;
-    }
-
-    private static HttpServerRequest request(RoutingContext context) {
-        return context == null ? null : context.request();
-    }
-
-    private static String sourceIp(HttpServerRequest request) {
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(HttpServerRequest request) {
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }

@@ -110,6 +110,7 @@ class SsmCloudTrailIntegrationTest {
         assertThat(put.path("readOnly").asBoolean(), equalTo(false));
         assertThat(put.path("awsRegion").asString(), equalTo(REGION));
         assertThat(put.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(put.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(put.path("requestParameters").path("type").asString(), equalTo("SecureString"));
         assertThat(put.path("requestParameters").path("value").asString(), equalTo(HIDDEN));
         assertThat(put.path("responseElements").path("version").isIntegralNumber(), equalTo(true));
@@ -272,6 +273,8 @@ class SsmCloudTrailIntegrationTest {
         List<JsonNode> records = ssmRecords(logs, user);
         JsonNode refused = only(records, "GetParameter", r -> true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("errorMessage").asString(), containsString("ssm:GetParameter"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
