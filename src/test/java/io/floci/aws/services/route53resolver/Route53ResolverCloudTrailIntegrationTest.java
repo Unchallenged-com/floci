@@ -27,8 +27,10 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 
 /**
  * Route 53 Resolver calls reach a trail's log files as management events of the Region they were made in, a
@@ -83,6 +85,8 @@ class Route53ResolverCloudTrailIntegrationTest {
         }
 
         JsonNode create = only(records, "CreateFirewallDomainList");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("requestParameters").path("creatorRequestId").asString(), equalTo(suffix));
         assertThat(create.path("requestParameters").path("name").asString(), equalTo(name));
@@ -135,6 +139,8 @@ class Route53ResolverCloudTrailIntegrationTest {
 
         List<JsonNode> records = resolverRecords(account, logs);
         JsonNode create = only(records, "CreateResolverQueryLogConfig");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("requestParameters").path("destinationArn").asString(), equalTo(destination));
         assertThat(create.path("responseElements").path("resolverQueryLogConfig").path("id").asString(),
@@ -285,12 +291,16 @@ class Route53ResolverCloudTrailIntegrationTest {
         assertThat(refusedDisassociation.path("requestParameters").isNull(), equalTo(true));
         JsonNode refusedLogging = only(records, "DeleteResolverQueryLogConfig");
         assertThat(refusedLogging.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refusedLogging.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refusedLogging.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refusedLogging.path("errorMessage").asString(),
                 containsString("route53resolver:DeleteResolverQueryLogConfig"));
         assertThat(refusedLogging.path("requestParameters").isNull(), equalTo(true));
 
         JsonNode refused = only(records, "DeleteFirewallDomainList");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), containsString("route53resolver:DeleteFirewallDomainList"));
         assertThat(refused.path("awsRegion").asString(), equalTo(REGION));
         assertThat(refused.path("readOnly").asBoolean(true), equalTo(false));
