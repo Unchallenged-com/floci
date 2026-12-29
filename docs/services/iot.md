@@ -518,8 +518,12 @@ or when the role may not make the calls the action makes, each checked as the sa
 Where the target is encrypted under a customer managed KMS key, the role also needs what the same request made
 directly needs of the key: the `s3` action `kms:GenerateDataKey` on the key the bucket's default encryption writes
 the object under, the `dynamoDBv2` action `kms:Decrypt` on the key the table is encrypted with, the `kinesis` action
-`kms:GenerateDataKey` on the stream's key, and the `firehose` action `kms:GenerateDataKey` and `kms:Decrypt` on the
-delivery stream's key.
+`kms:GenerateDataKey` on the stream's key, the `firehose` action `kms:GenerateDataKey` and `kms:Decrypt` on the
+delivery stream's key, the `sqs` action `kms:Decrypt` and `kms:GenerateDataKey` on the queue's key, and the `sns`
+action `kms:GenerateDataKey` and `kms:Decrypt` on the topic's key, as the SQS and SNS actions' pages say: "If you use
+an AWS KMS customer managed AWS KMS key to encrypt data at rest in Amazon SQS, the service must have permission to use
+the AWS KMS key on the caller's behalf". A key that is disabled, pending deletion or gone fails the action whatever the
+role's policies say.
 
 The `errorAction` acts as its own role the same way, and a refused one is only logged. The `lambda` action takes no
 role. With enforcement off, no action's role is checked.

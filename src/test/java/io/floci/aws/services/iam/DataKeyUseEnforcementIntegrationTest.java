@@ -100,6 +100,46 @@ class DataKeyUseEnforcementIntegrationTest {
         }
     }
 
+    /**
+     * KMS refuses a disabled key whatever the policies say, and the stream's service answers with its own error for
+     * it: botocore gives PutRecord KMSDisabledException.
+     */
+    @Test
+    void aDisabledStreamKeyRefusesThePutWhateverThePolicies() {
+        String key = streamKey();
+        String stream = stream(key);
+        String put = statement("Allow", "kinesis:PutRecord", streamArn(stream));
+        try (KmsClient kms = client(KmsClient.builder(), ACCOUNT_ID);
+             KinesisClient allowed = client(KinesisClient.builder(), user(put + ","
+                     + statement("Allow", "kms:GenerateDataKey", key)))) {
+            kms.disableKey(r -> r.keyId(key));
+            assertKmsDenied("KMSDisabledException", "is disabled", key,
+                    () -> allowed.putRecord(r -> r.streamName(stream).partitionKey("p").data(data())));
+            kms.enableKey(r -> r.keyId(key));
+            allowed.putRecord(r -> r.streamName(stream).partitionKey("p").data(data()));
+        }
+    }
+
+    /**
+     * Firehose answers every refusal of AWS KMS with InvalidKMSResourceException, which botocore says it throws "when
+     * the KMS service throws one of the following exception types: AccessDeniedException, InvalidStateException,
+     * DisabledException, or NotFoundException".
+     */
+    @Test
+    void aDisabledFirehoseKeyRefusesThePutAsAnInvalidKmsResource() {
+        String key = key();
+        String stream = deliveryStream(key);
+        String put = statement("Allow", "firehose:PutRecord",
+                "arn:aws:firehose:us-east-1:000000000000:deliverystream/" + stream);
+        try (KmsClient kms = client(KmsClient.builder(), ACCOUNT_ID);
+             FirehoseClient allowed = client(FirehoseClient.builder(), user(put + ","
+                     + statement("Allow", List.of("kms:GenerateDataKey", "kms:Decrypt"), key)))) {
+            kms.disableKey(r -> r.keyId(key));
+            assertKmsDenied("InvalidKMSResourceException", "is disabled", key,
+                    () -> allowed.putRecord(r -> r.deliveryStreamName(stream).record(x -> x.data(data()))));
+        }
+    }
+
     @Test
     void aStreamNotEncryptedNeedsNothingOfKms() {
         String stream = EnforcementFixtures.uniqueName("data-key");

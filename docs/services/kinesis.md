@@ -177,7 +177,9 @@ key `alias/aws/kinesis`. `SubscribeToShard` is not checked: the guide does not s
 
 A refused call answers `KMSAccessDeniedException`, status 400, the error botocore gives these operations, with the
 message AWS KMS gives its own refusal ("User: ... is not authorized to perform: kms:GenerateDataKey on resource:
-..."). AWS's own response to this refusal has not been captured, so its message may differ.
+..."). A disabled key answers `KMSDisabledException`, one pending deletion or import `KMSInvalidStateException`, and a
+key that is gone `KMSNotFoundException`, each with AWS KMS's message for it, whatever the policies say. AWS's own
+response to these refusals has not been captured, so its message may differ.
 
 Floci checks the key on every call. AWS may reuse a data key it already holds across calls, so on AWS a removed key
 permission can take effect later than on Floci.

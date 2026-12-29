@@ -7320,10 +7320,95 @@ def test_a_write_or_read_of_an_encrypted_stream_uses_the_key_its_record_names_as
 def test_the_vendored_file_has_each_write_and_read_of_an_encrypted_stream_use_its_key():
     vendored = json.loads(r.OUTPUT.read_text())["heldForwarded"]
     assert [use["action"] for use in vendored["firehose"]["PutRecordBatch"]] == ["kms:GenerateDataKey", "kms:Decrypt"]
-    assert vendored["kinesis"]["PutRecords"][0]["refusal"] == {"code": "KMSAccessDeniedException", "status": 400}
+    assert vendored["kinesis"]["PutRecords"][0]["refusal"] == {"code": "KMSAccessDeniedException", "status": 400, "kms": {
+        "NotFoundException": {"code": "KMSNotFoundException", "status": 400},
+        "DisabledException": {"code": "KMSDisabledException", "status": 400},
+        "KMSInvalidStateException": {"code": "KMSInvalidStateException", "status": 400}}}
+    assert {each["code"] for each in vendored["firehose"]["PutRecord"][0]["refusal"]["kms"].values()} == {
+        "InvalidKMSResourceException"}
+    assert [use["action"] for use in vendored["sqs"]["SendMessageBatch"]] == ["kms:Decrypt", "kms:GenerateDataKey"]
+    assert [use["action"] for use in vendored["sqs"]["ReceiveMessage"]] == ["kms:Decrypt"]
+    assert vendored["sqs"]["SendMessage"][0]["held"] == "KmsMasterKeyId"
+    assert vendored["sqs"]["SendMessage"][0]["refusal"]["kms"]["DisabledException"]["code"] == "KmsDisabled"
+    assert vendored["sns"]["Publish"][0]["refusal"]["code"] == "KMSAccessDenied"
+    assert vendored["sns"]["Publish"][0]["refusal"]["kms"]["NotFoundException"]["code"] == "KMSNotFound"
     assert vendored["kinesis"]["PutRecords"][0]["context"]["pairs"] == {"aws:kinesis:arn": "Arn"}
     assert "context" not in vendored["firehose"]["PutRecordBatch"][0]
     assert "DescribeStream" not in vendored["kinesis"]
+
+
+# An SQS-like queue whose key is an attribute its enum lists, and an SNS-like topic whose key is an attribute its
+# GetTopicAttributes documentation lists, each with the errors botocore gives for AWS KMS's refusals.
+ATTRIBUTE_KEY = {"services": {
+    "sqs": {"page": "p", "callers": [{"caller": "consumer", "heading": "h", "sentence": "s", "kms": ["kms:Decrypt"],
+                                      "actions": ["sqs:ReceiveMessage"]}]},
+    "sns": {"page": "p", "callers": [{"caller": "publisher", "heading": "h", "sentence": "s",
+                                      "kms": ["kms:GenerateDataKey*"], "actions": ["sns:Publish"]}]}}}
+
+
+def _kms_errors(names, trait=None):
+    return {name: {"type": "structure", "exception": True, **({"error": {"code": trait(name), "httpStatusCode": 400}}
+                                                              if trait else {})} for name in names}
+
+
+ATTRIBUTE_KEY_MODELS = {
+    "sqs": {"metadata": {"endpointPrefix": "sqs"},
+            "operations": {"ReceiveMessage": {"errors": [{"shape": name} for name in (
+                "KmsAccessDenied", "KmsNotFound", "KmsDisabled", "KmsInvalidState", "KmsThrottled")]}},
+            "shapes": {**_kms_errors(["KmsAccessDenied", "KmsNotFound", "KmsDisabled", "KmsInvalidState",
+                                      "KmsThrottled"]),
+                       "QueueAttributeName": {"type": "string", "enum": ["Policy", "KmsMasterKeyId"]}}},
+    "sns": {"metadata": {"endpointPrefix": "sns"},
+            "operations": {"Publish": {"errors": [{"shape": "KMSAccessDeniedException"},
+                                                  {"shape": "KMSDisabledException"}]},
+                           "GetTopicAttributes": {"output": {"shape": "GetTopicAttributesResponse"}}},
+            "shapes": {**_kms_errors(["KMSAccessDeniedException", "KMSDisabledException"],
+                                     lambda name: name.removesuffix("Exception")),
+                       "GetTopicAttributesResponse": {"type": "structure", "members": {"Attributes": {
+                           "shape": "M", "documentation": "<ul><li><p><code>KmsMasterKeyId</code> - the key.</p></li>"
+                                                          "</ul>"}}},
+                       "M": {"type": "map"}}}}
+ATTRIBUTE_KEY_REFERENCE = [
+    {"Name": "sqs", "Operations": [
+        {"Name": "ReceiveMessage", "AuthorizedActions": [{"Name": "ReceiveMessage", "Service": "sqs"}]}],
+     "Actions": [{"Name": "ReceiveMessage", "Resources": [{"Name": "queue"}]}], "Resources": []},
+    {"Name": "sns", "Operations": [
+        {"Name": "Publish", "AuthorizedActions": [{"Name": "Publish", "Service": "sns"}]}],
+     "Actions": [{"Name": "Publish", "Resources": [{"Name": "topic"}]}], "Resources": []},
+    DATA_KEY_REFERENCE[2]]
+
+
+def test_a_key_held_as_an_attribute_is_used_with_the_errors_botocore_gives_each_refusal_of_aws_kms():
+    found = data_key_held_forwarded(ATTRIBUTE_KEY, ATTRIBUTE_KEY_REFERENCE, ATTRIBUTE_KEY_MODELS)
+    assert found == {
+        "sqs": {"ReceiveMessage": [{**data_key_use("kms:Decrypt", "sqs", "queue", "KmsMasterKeyId", "KmsAccessDenied"),
+                                    "refusal": {"code": "KmsAccessDenied", "status": 400, "kms": {
+                                        "NotFoundException": {"code": "KmsNotFound", "status": 400},
+                                        "DisabledException": {"code": "KmsDisabled", "status": 400},
+                                        "KMSInvalidStateException": {"code": "KmsInvalidState", "status": 400}}}}]},
+        "sns": {"Publish": [{**data_key_use("kms:GenerateDataKey", "sns", "topic", "KmsMasterKeyId", "KMSAccessDenied"),
+                             "refusal": {"code": "KMSAccessDenied", "status": 400, "kms": {
+                                 "DisabledException": {"code": "KMSDisabled", "status": 400}}}}]}}
+    document = anchored()
+    document["heldForwarded"] = found
+    assert r.validate(document, []) == []
+
+
+def test_an_error_documented_for_aws_kms_exceptions_answers_each_of_them():
+    models = _data_key_models("firehose", shapes={**DATA_KEY_MODELS["firehose"]["shapes"], "InvalidKMSResourceException": {
+        "type": "structure", "exception": True,
+        "documentation": "This happens when the KMS service throws one of the following exception types: "
+                         "AccessDeniedException, InvalidStateException, DisabledException, or NotFoundException."}})
+    refusal = data_key_held_forwarded(models=models)["firehose"]["PutRecord"][0]["refusal"]
+    assert refusal["kms"] == {name: {"code": "InvalidKMSResourceException", "status": 400}
+                              for name in ("NotFoundException", "DisabledException", "KMSInvalidStateException")}
+
+
+def test_a_key_attribute_botocore_does_not_list_fails_rather_than_dropping_a_check():
+    models = {**ATTRIBUTE_KEY_MODELS, "sqs": {**ATTRIBUTE_KEY_MODELS["sqs"], "shapes": {
+        **ATTRIBUTE_KEY_MODELS["sqs"]["shapes"], "QueueAttributeName": {"type": "string", "enum": ["Policy"]}}}}
+    with pytest.raises(ValueError, match="lists no attribute KmsMasterKeyId"):
+        data_key_held_forwarded(ATTRIBUTE_KEY, ATTRIBUTE_KEY_REFERENCE, models)
 
 
 def test_the_vendored_data_key_permissions_are_required(tmp_path):
@@ -7360,6 +7445,9 @@ def test_a_data_key_use_the_generator_cannot_read_fails_rather_than_dropping_a_c
     {"code": "KMSAccessDeniedException"},
     {"code": "KMSAccessDeniedException", "status": 500},
     {"code": "kms access denied", "status": 400},
+    {"code": "KMSAccessDeniedException", "status": 400, "kms": {}},
+    {"code": "KMSAccessDeniedException", "status": 400, "kms": {"ThrottlingException": {"code": "K", "status": 400}}},
+    {"code": "KMSAccessDeniedException", "status": 400, "kms": {"DisabledException": {"code": "KMSDisabledException"}}},
 ])
 def test_a_malformed_refusal_of_a_held_forwarded_request_is_refused(refusal):
     document = anchored()

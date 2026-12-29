@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Vendor what the Amazon Kinesis Data Streams and Amazon Data Firehose guides say a caller needs of the customer
-managed key its stream is encrypted with into tools/aws/sources/data-key-permissions.json, a source of the IAM tables.
+"""Vendor what the Amazon Kinesis Data Streams, Amazon Data Firehose, Amazon SQS and Amazon SNS guides say a caller needs
+of the customer managed key its stream, queue or topic is encrypted with into
+tools/aws/sources/data-key-permissions.json, a source of the IAM tables.
 
 Each of those services asks AWS KMS for a data key, or to decrypt one, as the caller writing or reading the resource,
 and neither the Service Reference nor botocore says so. Each guide does:
@@ -15,9 +16,17 @@ and neither the Service Reference nor botocore says so. Each guide does:
 
     https://docs.aws.amazon.com/firehose/latest/dev/encryption.md
 
+    Therefore, the producer must have the kms:Decrypt and kms:GenerateDataKey permissions for the KMS key.
+
+    https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.md
+
+    The publisher must have the kms:GenerateDataKey* and kms:Decrypt permissions for the AWS KMS key.
+
+    https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.md
+
 This script copies, by the namespace of each guide's service:
 
-- each caller the guide names (a producer, a consumer, the caller of the operations it names), with the
+- each caller the guide names (a producer, a consumer, a publisher, the caller of the operations it names), with the
   sentence naming the AWS KMS actions it needs and either the example IAM policy following it, its AWS KMS actions and
   the actions of the service it allows beside them, or the operations the sentence names;
 - the encryption context the service sends, where the guide gives it: its key and the ARN its value is, or the
@@ -45,6 +54,8 @@ from fetch_eks_conditions import fetch_url
 PAGES = {
     "kinesis": "https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.md",
     "firehose": "https://docs.aws.amazon.com/firehose/latest/dev/encryption.md",
+    "sqs": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.md",
+    "sns": "https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.md",
 }
 SOURCES = tuple(PAGES.values())
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -56,8 +67,11 @@ LINK_RE = re.compile(r"\[(?P<text>[^\]]*)\]\([^)]*\)")
 HEADING_RE = re.compile(r"^#{2,3} (?P<heading>.+)$", re.M)
 BLOCK_RE = re.compile(r"```json\n(?P<body>.*?)```", re.S | re.I)
 KMS_ACTION = r"`kms:[A-Z][A-Za-z]+\*?`"
-# A caller's sentence: "Your Kinesis stream consumers must have the `kms:Decrypt` permission".
-CALLER_RE = re.compile(r"(?:^|(?<=\. ))Your [A-Za-z ]+? (?P<caller>producers|consumers) must have the "
+# A caller's sentence: "Your Kinesis stream consumers must have the `kms:Decrypt` permission", "Therefore, the
+# producer must have the `kms:Decrypt` and `kms:GenerateDataKey` permissions for the KMS key" (SQS), "The publisher
+# must have the `kms:GenerateDataKey*` and `kms:Decrypt` permissions for the AWS KMS key" (SNS).
+CALLER_RE = re.compile(r"(?:^|(?<=\. ))(?:Your [A-Za-z ]+? (?P<callers>producers|consumers)|(?:Therefore, the|The) "
+                       r"(?P<caller>producer|consumer|publisher)) must have the "
                        r"(?P<actions>" + KMS_ACTION + r"(?: and " + KMS_ACTION + r")?) permissions?\b[^.]*\.", re.M)
 # Firehose's sentences: the key type, the actions, and the operations they are checked on.
 OPERATIONS_RE = re.compile(r"To successfully use `(?P<keyType>[A-Z_]+)`, both the caller's IAM policy and the KMS key "
@@ -69,7 +83,8 @@ CONTEXT_PAIR_RE = re.compile(r'"encryptionContext": \{\s*"(?P<key>[a-z0-9-]+:[a-
 OPAQUE_RE = re.compile(r"Your application should not make any assumptions about the format or content of the "
                        r"encryption context set by the Firehose service\.")
 MANAGED_RE = re.compile(r"The use of the default service key for encryption does not require application of custom IAM "
-                        r"permissions\.")
+                        r"permissions\.|The policy for this KMS key includes permissions for all principals in the "
+                        r"account \(that are authorized to use Amazon SQS\) to use encrypted queues\.")
 
 
 def _actions(said: str) -> list[str]:
@@ -136,7 +151,7 @@ def _service(namespace: str, raw: str) -> dict:
         kms, actions = _example(namespace, url, heading, body)
         if sorted(_actions(said[0].group("actions"))) != sorted(kms):
             raise ValueError(f"{url} names under '{heading}' other AWS KMS actions than its example allows")
-        caller = said[0].group("caller")
+        caller = said[0].group("callers") or said[0].group("caller")
         callers.append({"caller": caller.rstrip("s"), "heading": heading, "sentence": said[0].group(0),
                         "kms": kms, "actions": actions})
     for match in OPERATIONS_RE.finditer(page):
@@ -189,7 +204,7 @@ def stale(vendored: dict, pages: dict[str, str]) -> bool:
 
 def main(argv: list[str] | None = None, fetch=fetch_url) -> int:
     return vendored_sources.run(argv, __doc__, __file__, OUTPUT, SOURCES, FIELDS, fetch, build,
-                                "the Kinesis Data Streams and Firehose guides", "iam-authorized-actions-sync",
+                                "the Kinesis Data Streams, Firehose, SQS and SNS guides", "iam-authorized-actions-sync",
                                 lambda built: f"{sum(len(each['callers']) for each in built['services'].values())} "
                                               f"callers")
 

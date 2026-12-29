@@ -10,11 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** IAM's lookup of the tags SNS holds on a topic, for the {@code sns} namespace. */
+/**
+ * IAM's lookups of what SNS holds on a topic, for the {@code sns} namespace: its tags, and the KMS key it is encrypted
+ * with, which a publish asks KMS to use as the caller.
+ */
 @ApplicationScoped
 public class SnsStoredResourceArns implements StoredResourceArns {
 
     private static final String NAMESPACE = "sns";
+    private static final String KMS_MASTER_KEY_ID = "KmsMasterKeyId";
 
     private final SnsService sns;
     private final RegionResolver regionResolver;
@@ -34,6 +38,19 @@ public class SnsStoredResourceArns implements StoredResourceArns {
     @Override
     public Optional<String> find(String type, List<String> names, String region) {
         return Optional.empty();
+    }
+
+    /**
+     * The {@code KmsMasterKeyId} of the topic whose ARN is {@code arn}, read in the topic's account: the key a publish
+     * uses. None for another member, or a topic without one.
+     */
+    @Override
+    public Optional<String> recorded(String arn, String member) {
+        if (!KMS_MASTER_KEY_ID.equals(member) || !AwsArnUtils.isArnFor(arn, NAMESPACE)) {
+            return Optional.empty();
+        }
+        String account = AwsArnUtils.parse(arn).accountId();
+        return account.isBlank() ? Optional.empty() : sns.topicKmsKeyInAccount(account, arn);
     }
 
     /**

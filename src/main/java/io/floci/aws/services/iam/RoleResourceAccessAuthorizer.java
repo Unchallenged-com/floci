@@ -115,7 +115,9 @@ public class RoleResourceAccessAuthorizer {
      * what the record of a resource one of {@code checks} is on holds ({@link ResourceArnBuilder#heldRequests}), as
      * the enforcement filter checks it for a signed request: a DynamoDB call on a table's items, {@code kms:Decrypt}
      * on the customer managed key the table is encrypted under. One on a target its service no longer acts on (a
-     * disabled key) is refused whatever the policies say, as the operation's service refuses it.
+     * disabled key), or, where the operation answers that with an error of its own, on a value naming nothing that
+     * service holds (an SQS queue's key since deleted), is refused whatever the policies say, as the operation's
+     * service refuses it, with that service's message.
      */
     private Optional<String> heldRefusal(String roleArn, String operation, List<RequestChecks.Check> checks,
                                          String partition) {
@@ -124,8 +126,10 @@ public class RoleResourceAccessAuthorizer {
         for (ResourceArnBuilder.HeldRequest held : resourceArns.heldRequests(operation, resources)) {
             RequestResources.Forwarded forwarded = held.forwarded();
             Optional<String> refused = !forwarded.held()
-                    ? Optional.of(denied(roleArn, forwarded.action(), forwarded.resource(),
-                            "its service does not act on " + forwarded.resource()))
+                    ? Optional.of(held.unusableAnswer()
+                            .map(answer -> answer.getErrorCode() + ": " + answer.getMessage())
+                            .orElseGet(() -> denied(roleArn, forwarded.action(), forwarded.resource(),
+                                    "its service does not act on " + forwarded.resource())))
                     : refusal(roleArn, forwarded.action(), forwarded.resource(), held.region(),
                             conditionContext.forwardedConditions(held.use(), forwarded.resource(), held.region(),
                                     partition, held.accountId(), held.request()), held.request());

@@ -1235,23 +1235,32 @@ class IamAuthorizedActionsTest {
 
     /**
      * A write to, or a read of, a stream encrypted under a customer managed key has its service use the key as the
-     * caller, as each guide says, and is refused with the error botocore gives the operation for a refusal of AWS KMS;
-     * Kinesis Data Streams sends the stream's ARN as the encryption context, Firehose no context a caller may rely on.
+     * caller, as each guide says, and is refused with the error botocore gives the operation for a refusal of AWS KMS,
+     * and for a key AWS KMS does not act on (disabled here) with the error botocore gives it for that; Kinesis Data
+     * Streams sends the stream's ARN as the encryption context, Firehose no context a caller may rely on. An SQS queue
+     * and an SNS topic hold the key in their KmsMasterKeyId attribute, and SNS answers with its Query error codes.
      */
     @Test
     void aWriteOrReadOfAStreamEncryptedUnderACustomerManagedKeyUsesTheKeyTheStreamRecords() {
-        record Expected(String operation, List<String> actions, String of, String held, String code) {
+        record Expected(String operation, List<String> actions, String of, String held, String code,
+                        String disabled) {
         }
         for (Expected expected : List.of(
                 new Expected("kinesis:PutRecord", List.of("kms:GenerateDataKey"), "stream", "KeyId",
-                        "KMSAccessDeniedException"),
+                        "KMSAccessDeniedException", "KMSDisabledException"),
                 new Expected("kinesis:PutRecords", List.of("kms:GenerateDataKey"), "stream", "KeyId",
-                        "KMSAccessDeniedException"),
+                        "KMSAccessDeniedException", "KMSDisabledException"),
                 new Expected("kinesis:GetRecords", List.of("kms:Decrypt"), "stream", "KeyId",
-                        "KMSAccessDeniedException"),
+                        "KMSAccessDeniedException", "KMSDisabledException"),
                 new Expected("firehose:PutRecordBatch", List.of("kms:GenerateDataKey", "kms:Decrypt"),
                         "deliverystream", "DeliveryStreamEncryptionConfiguration.KeyARN",
-                        "InvalidKMSResourceException"))) {
+                        "InvalidKMSResourceException", "InvalidKMSResourceException"),
+                new Expected("sqs:SendMessage", List.of("kms:Decrypt", "kms:GenerateDataKey"), "queue",
+                        "KmsMasterKeyId", "KmsAccessDenied", "KmsDisabled"),
+                new Expected("sqs:ReceiveMessage", List.of("kms:Decrypt"), "queue", "KmsMasterKeyId",
+                        "KmsAccessDenied", "KmsDisabled"),
+                new Expected("sns:PublishBatch", List.of("kms:GenerateDataKey", "kms:Decrypt"), "topic",
+                        "KmsMasterKeyId", "KMSAccessDenied", "KMSDisabled"))) {
             List<IamAuthorizedActions.HeldUse> uses = IamAuthorizedActions.heldUses(expected.operation());
             assertEquals(expected.actions(), uses.stream().map(use -> use.use().action()).toList(),
                     expected.operation());
@@ -1261,7 +1270,10 @@ class IamAuthorizedActionsTest {
                 assertEquals(expected.of(), use.of());
                 assertEquals(expected.held(), use.held());
                 assertEquals("CUSTOMER", use.manager());
-                assertEquals(new IamAuthorizedActions.Refusal(expected.code(), 400), use.refusal());
+                assertEquals(expected.code(), use.refusal().code());
+                assertEquals(400, use.refusal().status());
+                assertEquals(Optional.of(expected.disabled()), use.refusal().forKms("DisabledException")
+                        .map(IamAuthorizedActions.Refusal::code));
             }
         }
         IamAuthorizedActions.HeldUse put = IamAuthorizedActions.heldUses("kinesis:PutRecord").getFirst();
@@ -1272,6 +1284,7 @@ class IamAuthorizedActionsTest {
         assertEquals("{}", IamAuthorizedActions.heldUses("firehose:PutRecord").getFirst()
                 .request("arn:aws:firehose:us-east-1:111122223333:deliverystream/orders", Map.of()).toString());
         assertEquals(List.of(), IamAuthorizedActions.heldUses("kinesis:DescribeStream"));
+        assertEquals(List.of(), IamAuthorizedActions.heldUses("sqs:GetQueueAttributes"));
     }
 
     /**

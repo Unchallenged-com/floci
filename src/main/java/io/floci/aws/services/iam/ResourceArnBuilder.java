@@ -1,6 +1,7 @@
 package io.floci.aws.services.iam;
 
 import io.floci.aws.core.common.AwsArnUtils;
+import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JacksonConfig;
@@ -239,11 +240,20 @@ public class ResourceArnBuilder {
      * A request an operation's service makes to another as the caller on what the record of a resource the operation
      * acts on holds: {@code forwarded}, not held when the action's service no longer acts on its target (a disabled
      * key, or one pending deletion); {@code use}, the table's entry for it; the Region and account of the resource
-     * whose record names the target; {@code request}, the body the request sends; and {@code refusal}, the error the
-     * operation answers its refusal with, null where it answers as for its own action.
+     * whose record names the target; {@code request}, the body the request sends; {@code refusal}, the error the
+     * operation answers its refusal with, null where it answers as for its own action; and {@code unusable}, the error
+     * the action's service answers the request with whatever the policies say (KMS's {@code DisabledException}), where
+     * the operation answers that with an error of its own ({@link IamAuthorizedActions.Refusal#forKms}), else null.
      */
     public record HeldRequest(RequestResources.Forwarded forwarded, IamAuthorizedActions.Forwarded use, String region,
-                              String accountId, JsonNode request, IamAuthorizedActions.Refusal refusal) {
+                              String accountId, JsonNode request, IamAuthorizedActions.Refusal refusal,
+                              AwsException unusable) {
+
+        /** The operation's own error for {@link #unusable}, with the message of the service that refused it. */
+        public Optional<AwsException> unusableAnswer() {
+            return Optional.ofNullable(unusable).flatMap(refused -> refusal.forKms(refused.getErrorCode())
+                    .map(answer -> new AwsException(answer.code(), refused.getMessage(), answer.status())));
+        }
     }
 
     /**
@@ -254,7 +264,10 @@ public class ResourceArnBuilder {
      * the table's name and account in the encryption context. Each such resource once. None for one its service does
      * not hold or whose record holds nothing there (a table not encrypted under a KMS key), for a value naming nothing
      * the action's service holds, or for a target whose record holds another manager (an AWS managed key), none of
-     * which the service decides for its caller.
+     * which the service decides for its caller. Where the operation answers what the action's service refuses whatever
+     * the policies say with its own error ({@link IamAuthorizedActions.Refusal#kms}), a value naming nothing that
+     * service holds gives a request it refuses too, as SQS answers a send to a queue whose key is gone with
+     * {@code KmsNotFound}.
      */
     public List<HeldRequest> heldRequests(String operation, List<String> resources) {
         List<HeldRequest> requests = new ArrayList<>();
@@ -271,17 +284,30 @@ public class ResourceArnBuilder {
                 StoredResourceArns stored = storedResourceArns(arn.service());
                 List<String> named = stored == null ? List.of() : stored
                         .recordedValues(holder.arn(), List.of(held.held())).getOrDefault(held.held(), List.of());
-                Optional<String> target = named.stream().findFirst()
-                        .flatMap(value -> service.findInAccount(use.type(), List.of(value), arn.accountId(),
-                                arn.region()))
-                        .filter(found -> service.recorded(found, held.managerMember()).filter(held.manager()::equals)
-                                .isPresent());
+                Optional<String> value = named.stream().findFirst();
+                Optional<String> found = value.flatMap(each -> service.findInAccount(use.type(), List.of(each),
+                        arn.accountId(), arn.region()));
+                boolean answersRefusals = held.refusal() != null && !held.refusal().kms().isEmpty();
+                if (found.isEmpty() && value.isPresent() && answersRefusals) {
+                    service.forwardedRefusal(use.type(), value.get(), arn.accountId(), arn.region())
+                            .ifPresent(refused -> requests.add(new HeldRequest(new RequestResources.Forwarded(
+                                    use.action(), value.get(), use.viaService(), use.endpoint(), false), use,
+                                    arn.region(), arn.accountId(), held.request(holder.arn(), holder.variables()),
+                                    held.refusal(), refused)));
+                    continue;
+                }
+                Optional<String> target = found.filter(key -> service.recorded(key, held.managerMember())
+                        .filter(held.manager()::equals).isPresent());
                 if (target.isEmpty()) {
                     continue;
                 }
+                boolean usable = service.usable(target.get());
+                AwsException unusable = usable || !answersRefusals ? null
+                        : service.forwardedRefusal(use.type(), target.get(), arn.accountId(), arn.region())
+                                .orElse(null);
                 requests.add(new HeldRequest(new RequestResources.Forwarded(use.action(), target.get(),
-                        use.viaService(), use.endpoint(), service.usable(target.get())), use, arn.region(),
-                        arn.accountId(), held.request(holder.arn(), holder.variables()), held.refusal()));
+                        use.viaService(), use.endpoint(), usable), use, arn.region(),
+                        arn.accountId(), held.request(holder.arn(), holder.variables()), held.refusal(), unusable));
             }
         }
         return List.copyOf(requests);

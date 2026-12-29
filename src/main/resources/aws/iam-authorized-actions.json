@@ -5676,7 +5676,21 @@
           },
           "refusal": {
             "code": "KMSAccessDeniedException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFoundException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabledException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidStateException",
+                "status": 400
+              }
+            }
           }
         }
       ],
@@ -5700,7 +5714,21 @@
           },
           "refusal": {
             "code": "KMSAccessDeniedException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFoundException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabledException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidStateException",
+                "status": 400
+              }
+            }
           }
         }
       ],
@@ -5724,7 +5752,21 @@
           },
           "refusal": {
             "code": "KMSAccessDeniedException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFoundException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabledException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidStateException",
+                "status": 400
+              }
+            }
           }
         }
       ]
@@ -5744,7 +5786,21 @@
           },
           "refusal": {
             "code": "InvalidKMSResourceException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              }
+            }
           }
         },
         {
@@ -5760,7 +5816,21 @@
           },
           "refusal": {
             "code": "InvalidKMSResourceException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              }
+            }
           }
         }
       ],
@@ -5778,7 +5848,21 @@
           },
           "refusal": {
             "code": "InvalidKMSResourceException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              }
+            }
           }
         },
         {
@@ -5794,7 +5878,305 @@
           },
           "refusal": {
             "code": "InvalidKMSResourceException",
-            "status": 400
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "InvalidKMSResourceException",
+                "status": 400
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sqs": {
+      "ReceiveMessage": [
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sqs",
+          "of": "queue",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KmsAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KmsNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KmsDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KmsInvalidState",
+                "status": 400
+              }
+            }
+          }
+        }
+      ],
+      "SendMessage": [
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sqs",
+          "of": "queue",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KmsAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KmsNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KmsDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KmsInvalidState",
+                "status": 400
+              }
+            }
+          }
+        },
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sqs",
+          "of": "queue",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KmsAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KmsNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KmsDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KmsInvalidState",
+                "status": 400
+              }
+            }
+          }
+        }
+      ],
+      "SendMessageBatch": [
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sqs",
+          "of": "queue",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KmsAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KmsNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KmsDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KmsInvalidState",
+                "status": 400
+              }
+            }
+          }
+        },
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sqs",
+          "of": "queue",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KmsAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KmsNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KmsDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KmsInvalidState",
+                "status": 400
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sns": {
+      "Publish": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sns",
+          "of": "topic",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KMSAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidState",
+                "status": 400
+              }
+            }
+          }
+        },
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sns",
+          "of": "topic",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KMSAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidState",
+                "status": 400
+              }
+            }
+          }
+        }
+      ],
+      "PublishBatch": [
+        {
+          "action": "kms:GenerateDataKey",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sns",
+          "of": "topic",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KMSAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidState",
+                "status": 400
+              }
+            }
+          }
+        },
+        {
+          "action": "kms:Decrypt",
+          "type": "key",
+          "viaService": "kms:ViaService",
+          "endpoint": "sns",
+          "of": "topic",
+          "held": "KmsMasterKeyId",
+          "keyManager": {
+            "member": "KeyManager",
+            "value": "CUSTOMER"
+          },
+          "refusal": {
+            "code": "KMSAccessDenied",
+            "status": 400,
+            "kms": {
+              "NotFoundException": {
+                "code": "KMSNotFound",
+                "status": 400
+              },
+              "DisabledException": {
+                "code": "KMSDisabled",
+                "status": 400
+              },
+              "KMSInvalidStateException": {
+                "code": "KMSInvalidState",
+                "status": 400
+              }
+            }
           }
         }
       ]

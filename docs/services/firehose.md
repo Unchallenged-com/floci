@@ -38,7 +38,10 @@ needs nothing of it, and so does one under the AWS owned key.
 
 A refused call answers `InvalidKMSResourceException`, status 400, the error botocore gives these operations, with the
 message AWS KMS gives its own refusal ("User: ... is not authorized to perform: kms:GenerateDataKey on resource:
-..."). AWS's own response to this refusal has not been captured, so its message may differ.
+..."). A key that is disabled, pending deletion or import, or gone answers the same error, whatever the policies say,
+as botocore says Firehose does "when the KMS service throws one of the following exception types:
+AccessDeniedException, InvalidStateException, DisabledException, or NotFoundException", with AWS KMS's message for it.
+AWS's own response to these refusals has not been captured, so its message may differ.
 
 Floci checks the key on every call, as the guide says Firehose does ("Firehose validates these permissions when you
 call PutRecord or PutRecordBatch").

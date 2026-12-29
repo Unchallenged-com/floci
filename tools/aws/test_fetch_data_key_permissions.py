@@ -55,7 +55,43 @@ FIREHOSE = f"""## Server-side encryption
 
 {OPAQUE}
 """
-PAGES = {f.PAGES["kinesis"]: KINESIS, f.PAGES["firehose"]: FIREHOSE}
+SQS_PRODUCER = ("Therefore, the producer must have the `kms:Decrypt` and `kms:GenerateDataKey` permissions for the "
+                "KMS key.")
+SQS_CONSUMER = ("Therefore, the consumer must have the `kms:Decrypt` permission for any KMS key that is used to encrypt "
+                "the messages in the specified queue.")
+SQS_MANAGED = ("The policy for this KMS key includes permissions for all principals in the account (that are authorized "
+               "to use Amazon SQS) to use encrypted queues.")
+SQS_SERVICE_POLICY = "```json\n" + json.dumps({"Statement": [{
+    "Effect": "Allow", "Principal": {"Service": "{{service}}.amazonaws.com"},
+    "Action": ["kms:Decrypt", "kms:GenerateDataKey"], "Resource": "*"}]}) + "\n```\n"
+SQS = f"""## Configuring AWS KMS permissions
+
+Every KMS key must have a key policy. {SQS_MANAGED}
+
+### Configure KMS permissions for AWS services
+
+{SQS_SERVICE_POLICY}
+### Configure AWS KMS permissions for producers
+
+The producer's next call also triggers calls to AWS KMS. {SQS_PRODUCER}
+
+{_policy(["kms:Decrypt", "kms:GenerateDataKey"], ["sqs:SendMessage"])}
+### Configure AWS KMS permissions for consumers
+
+The consumer's next call also triggers a call. {SQS_CONSUMER}
+
+{_policy(["kms:Decrypt"], ["sqs:ReceiveMessage"])}
+"""
+SNS_PUBLISHER = "The publisher must have the `kms:GenerateDataKey*` and `kms:Decrypt` permissions for the AWS KMS key."
+SNS = f"""## Configuring AWS KMS permissions
+
+### Allow a user to send messages to a topic with SSE
+
+{SNS_PUBLISHER}
+
+{_policy(["kms:GenerateDataKey*", "kms:Decrypt"], ["sns:Publish"])}
+"""
+PAGES = {f.PAGES["kinesis"]: KINESIS, f.PAGES["firehose"]: FIREHOSE, f.PAGES["sqs"]: SQS, f.PAGES["sns"]: SNS}
 
 
 def test_each_caller_is_copied_with_its_example_policy_or_the_operations_its_sentence_names():
@@ -72,6 +108,14 @@ def test_each_caller_is_copied_with_its_example_policy_or_the_operations_its_sen
         "caller": "caller", "keyType": "CUSTOMER_MANAGED_CMK", "sentence": FIREHOSE_CALLER,
         "kms": ["kms:GenerateDataKey", "kms:Decrypt"], "operations": ["PutRecord", "PutRecordBatch"]}]
     assert built["firehose"]["context"] == {"opaque": OPAQUE}
+    assert [(caller["caller"], caller["kms"], caller["actions"]) for caller in built["sqs"]["callers"]] == [
+        ("producer", ["kms:Decrypt", "kms:GenerateDataKey"], ["sqs:SendMessage"]),
+        ("consumer", ["kms:Decrypt"], ["sqs:ReceiveMessage"])]
+    assert built["sqs"]["callers"][1]["sentence"] == SQS_CONSUMER
+    assert built["sqs"]["managedKey"] == SQS_MANAGED
+    assert "context" not in built["sqs"]
+    assert [(caller["caller"], caller["kms"], caller["actions"]) for caller in built["sns"]["callers"]] == [
+        ("publisher", ["kms:GenerateDataKey*", "kms:Decrypt"], ["sns:Publish"])]
 
 
 @pytest.mark.parametrize("page, said, changed", [
@@ -84,6 +128,10 @@ def test_each_caller_is_copied_with_its_example_policy_or_the_operations_its_sen
     (KINESIS, CONTEXT, CONTEXT + " " + CONTEXT),
     (KINESIS, '"aws:kinesis:arn"', '"kinesis-arn"'),
     (FIREHOSE, FIREHOSE_CALLER, FIREHOSE_CALLER.replace("validates", "checks")),
+    (SQS, SQS_PRODUCER, SQS_PRODUCER.replace("must have", "needs")),
+    (SQS, SQS_CONSUMER, SQS_CONSUMER.replace("`kms:Decrypt`", "`kms:Encrypt`")),
+    (SQS, '"sqs:SendMessage"', '"sqs:SendMessage", "kms:Encrypt"'),
+    (SNS, SNS_PUBLISHER, SNS_PUBLISHER + " " + SNS_PUBLISHER),
 ])
 def test_a_page_in_another_form_fails_rather_than_dropping_a_check(page, said, changed):
     assert said in page

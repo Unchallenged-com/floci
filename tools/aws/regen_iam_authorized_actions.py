@@ -2072,8 +2072,8 @@ def load_dynamodb_kms_permissions(source: Path = DYNAMODB_KMS_PERMISSIONS) -> di
 
 
 def load_data_key_permissions(source: Path = DATA_KEY_PERMISSIONS) -> dict:
-    """The vendored Kinesis Data Streams and Firehose guides' sentences on what a caller writing or reading a stream
-    encrypted under a customer managed key needs of AWS KMS. The file is required: without it such a write or read
+    """The vendored Kinesis Data Streams, Firehose, SQS and SNS guides' sentences on what a caller writing or reading a
+    stream, a queue or a topic encrypted under a customer managed key needs of AWS KMS. The file is required: without it such a write or read
     would need nothing beside its operation's own action."""
     return json.loads(source.read_text(encoding="utf-8"))
 
@@ -5509,22 +5509,35 @@ def dynamodb_held_forwarded(documents: list[dict], source: dict, model: dict | N
 
 
 # Where each service's record of a resource holds the key it is encrypted with, as botocore names the member path of
-# the record's shape.
+# the record's shape, or, for a resource botocore records as a map of attributes, the attribute as the enum of its
+# names lists it (SQS's QueueAttributeName) or the documentation of its Get<Type>Attributes response's Attributes
+# member does (SNS's GetTopicAttributes).
 DATA_KEY_RECORDS = {
     "kinesis": {"record": "StreamDescriptionSummary", "member": "KeyId"},
     "firehose": {"record": "DeliveryStreamDescription", "member": "DeliveryStreamEncryptionConfiguration.KeyARN"},
+    "sqs": {"attributes": "QueueAttributeName", "member": "KmsMasterKeyId"},
+    "sns": {"attributesOf": "GetTopicAttributes", "member": "KmsMasterKeyId"},
 }
+# The errors AWS KMS answers a request for a data key, or to decrypt one, with when it does not act on the key whatever
+# the policies say, as the operations of botocore's AWS KMS model name them, each with the word the errors other
+# services give for it are named by (SQS's KmsNotFound) and the exception a service's documentation names it by
+# (Firehose's InvalidStateException).
+DATA_KEY_KMS_REFUSALS = {"NotFoundException": ("NotFound", "NotFoundException"),
+                         "DisabledException": ("Disabled", "DisabledException"),
+                         "KMSInvalidStateException": ("InvalidState", "InvalidStateException")}
 # A guide's name for the keys its callers' requests are made on, and the value of the key record's manager member.
 DATA_KEY_KIND = ("customer managed key", "CUSTOMER")
 
 
 def data_key_held_forwarded(documents: list[dict], source: dict, models: dict[str, dict] | None = None,
                             kms_model: dict | None = None) -> dict[str, dict[str, list[dict]]]:
-    """The requests an operation writing or reading a stream encrypted under a customer managed key has its service make
-    to AWS KMS as the caller, from each service's guide (`source`, `load_data_key_permissions`): "Your Kinesis stream
-    producers must have the kms:GenerateDataKey permission", with the example IAM policy allowing it beside
-    kinesis:PutRecord and kinesis:PutRecords, or "Firehose validates these permissions when you call PutRecord or
-    PutRecordBatch". As `dynamodb_held_forwarded`'s do, each use carries the one resource type the Service
+    """The requests an operation writing or reading a stream, a queue or a topic encrypted under a customer managed key
+    has its service make to AWS KMS as the caller, from each service's guide (`source`, `load_data_key_permissions`):
+    "Your Kinesis stream producers must have the kms:GenerateDataKey permission", with the example IAM policy allowing
+    it beside kinesis:PutRecord and kinesis:PutRecords, or "Firehose validates these permissions when you call
+    PutRecord or PutRecordBatch", "Therefore, the producer must have the kms:Decrypt and kms:GenerateDataKey permissions for the KMS
+    key" (SQS), "The publisher must have the kms:GenerateDataKey* and kms:Decrypt permissions for the AWS KMS key"
+    (SNS). As `dynamodb_held_forwarded`'s do, each use carries the one resource type the Service
     Reference gives the action, its `ViaService` key and the endpoint prefix of the service's botocore model, the type
     of the resource whose record names the key (`of`, the type the Service Reference gives the caller's actions), the
     member holding it (`held`, `DATA_KEY_RECORDS`), and `keyManager`, the member of botocore's AWS KMS key record
@@ -5608,9 +5621,20 @@ def _data_key_manager(kms_model: dict) -> dict:
 
 def _data_key_held(namespace: str, model: dict) -> str:
     """The member of `namespace`'s record holding a resource's key (`DATA_KEY_RECORDS`), checked against botocore as
-    a path of members of the record's shape."""
+    a path of members of the record's shape, or as an attribute botocore lists for the resource."""
     record = DATA_KEY_RECORDS[namespace]
     shapes = model["shapes"]
+    if "attributes" in record or "attributesOf" in record:
+        if "attributes" in record:
+            listed = shapes.get(record["attributes"], {}).get("enum") or []
+        else:
+            output = ((model["operations"].get(record["attributesOf"]) or {}).get("output") or {}).get("shape")
+            documented = (((shapes.get(output) or {}).get("members") or {}).get("Attributes") or {}).get(
+                "documentation", "")
+            listed = re.findall(r"<code>([A-Za-z][A-Za-z0-9]*)</code>", documented)
+        if record["member"] not in listed:
+            raise ValueError(f"botocore's {namespace} model lists no attribute {record['member']}")
+        return record["member"]
     shape = shapes.get(record["record"], {})
     for step in record["member"].split("."):
         shape = shapes.get(((shape.get("members") or {}).get(step) or {}).get("shape"), {})
@@ -5666,22 +5690,44 @@ def _data_key_context(namespace: str, document: dict, context: dict | None, kms_
 
 
 def _data_key_refusal(namespace: str, model: dict, operation: str) -> dict | None:
-    """The error botocore gives `operation` for a caller AWS KMS refuses, with its HTTP status; none where it gives
-    none."""
-    found = []
-    for error in model["operations"][operation].get("errors") or []:
-        shape = model["shapes"].get(error["shape"], {})
-        name = error["shape"]
-        if "KMS" in name.upper() and ("ACCESSDENIED" in name.upper()
-                                      or "AccessDeniedException" in shape.get("documentation", "")):
-            found.append((name, shape.get("error") or {}))
+    """The error botocore gives `operation` for a caller AWS KMS refuses, its code (the error trait's, as a Query
+    protocol answers it: SNS's KMSAccessDenied, else the shape's name) and its HTTP status; none where it gives none.
+    `kms` gives, for each error AWS KMS answers a key it does not act on with (`DATA_KEY_KMS_REFUSALS`), the error the
+    operation answers it with: the one named for AWS KMS and the same word (SQS's KmsDisabled for DisabledException),
+    else the one documented as thrown for that exception (Firehose's InvalidKMSResourceException, "when the KMS service
+    throws one of the following exception types: AccessDeniedException, InvalidStateException, DisabledException, or
+    NotFoundException"). An error botocore gives the operation none for is answered as the access denial."""
+    errors = [(error["shape"], model["shapes"].get(error["shape"], {}))
+              for error in model["operations"][operation].get("errors") or []]
+
+    def answer(name: str, shape: dict) -> dict:
+        trait = shape.get("error") or {}
+        return {"code": trait.get("code", name), "status": trait.get("httpStatusCode", 400)}
+
+    def word(name: str) -> str:
+        return re.sub(r"^KMS|EXCEPTION$", "", name.upper())
+
+    found = [(name, shape) for name, shape in errors
+             if "KMS" in name.upper() and ("ACCESSDENIED" in name.upper()
+                                           or "AccessDeniedException" in shape.get("documentation", ""))]
     if not found:
         return None
     if len(found) != 1:
         raise ValueError(f"botocore gives {namespace} {operation} {len(found)} errors for a refusal of AWS KMS, "
                          f"not one")
-    name, trait = found[0]
-    return {"code": name, "status": trait.get("httpStatusCode", 400)}
+    refusal = answer(*found[0])
+    kms: dict[str, dict] = {}
+    for refused, (named_by, documented_as) in DATA_KEY_KMS_REFUSALS.items():
+        named = [(name, shape) for name, shape in errors if "KMS" in name.upper() and word(name) == named_by.upper()]
+        documented = [(name, shape) for name, shape in errors if "KMS" in name.upper()
+                      and re.search(r"\b" + documented_as + r"\b", shape.get("documentation", ""))]
+        each = named or documented
+        if len(each) > 1:
+            raise ValueError(f"botocore gives {namespace} {operation} {len(each)} errors for AWS KMS's {refused}, "
+                             f"not one")
+        if each:
+            kms[refused] = answer(*each[0])
+    return {**refusal, **({"kms": kms} if kms else {})}
 
 
 def _led_operations(led: list[dict], action: str, namespace: str, model: dict) -> list[str]:
@@ -7594,11 +7640,16 @@ def _held_context_holds(context) -> bool:
                 and re.fullmatch(r"[A-Z][A-Za-z]+", str(value)) is not None for key, value in context["pairs"].items())
 
 
-def _held_refusal_holds(refusal) -> bool:
-    """Whether a held forwarded request's refusal is the error code and the HTTP status it answers."""
-    return isinstance(refusal, dict) and set(refusal) == {"code", "status"} \
+def _held_refusal_holds(refusal, nested: bool = False) -> bool:
+    """Whether a held forwarded request's refusal is the error code and the HTTP status it answers, with, for each error
+    AWS KMS answers a key it does not act on with, the error code and status it answers that with."""
+    return isinstance(refusal, dict) and {"code", "status"} <= set(refusal) \
+        and set(refusal) <= ({"code", "status"} if nested else {"code", "status", "kms"}) \
         and re.fullmatch(r"[A-Z][A-Za-z.]+", str(refusal["code"])) is not None \
-        and isinstance(refusal["status"], int) and 400 <= refusal["status"] < 500
+        and isinstance(refusal["status"], int) and 400 <= refusal["status"] < 500 \
+        and ("kms" not in refusal or isinstance(refusal["kms"], dict) and refusal["kms"]
+             and all(name in DATA_KEY_KMS_REFUSALS and _held_refusal_holds(each, True)
+                     for name, each in refusal["kms"].items()))
 
 
 def _companion_forwarded_holds(action: str, use) -> bool:
@@ -8887,7 +8938,7 @@ def main(argv: list[str] | None = None) -> int:
                         (load_dynamodb_kms_permissions(), fetch_dynamodb_kms_permissions, DYNAMODB_KMS_PERMISSIONS,
                          "DynamoDB developer guide"),
                         (load_data_key_permissions(), fetch_data_key_permissions, DATA_KEY_PERMISSIONS,
-                         "Kinesis Data Streams and Firehose guides")):
+                         "Kinesis Data Streams, Firehose, SQS and SNS guides")):
                     if fetcher.stale(vendored_source, fetcher.fetch_all()):
                         print(f"error: {path.relative_to(REPO_ROOT)} no longer says what the {authority} does (run "
                               f"tools/aws/{fetcher.__name__}.py)", file=sys.stderr)

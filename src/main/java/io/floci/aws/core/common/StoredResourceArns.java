@@ -359,6 +359,17 @@ public interface StoredResourceArns {
     }
 
     /**
+     * The error the service answers a request another service forwards to it as the caller on the resource of
+     * {@code type} that {@code name} names in {@code account} and {@code region}, whatever the policies say, or empty
+     * when it acts on it: KMS's {@code NotFoundException} for a key id, alias or ARN naming no key,
+     * {@code DisabledException} for a disabled key and {@code KMSInvalidStateException} for one pending deletion or
+     * import, as KMS answers a cryptographic request on it. Empty for any other.
+     */
+    default Optional<AwsException> forwardedRefusal(String type, String name, String account, String region) {
+        return Optional.empty();
+    }
+
+    /**
      * As {@link #findByMembers}, for a resource another account owns that the request names by that account, which its
      * service lets the caller reach when the resource's policy allows it (a Redshift Serverless snapshot shared by its
      * owner): the ARN that account's resource is stored under; empty when there is none, or the service finds none

@@ -2,10 +2,12 @@
   "_source": {
     "pages": [
       "https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.md",
-      "https://docs.aws.amazon.com/firehose/latest/dev/encryption.md"
+      "https://docs.aws.amazon.com/firehose/latest/dev/encryption.md",
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.md",
+      "https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.md"
     ],
     "fetcher": "tools/aws/fetch_data_key_permissions.py",
-    "retrieved": "2026-12-27",
+    "retrieved": "2026-12-28",
     "note": "Each guide's sentences on what a caller writing or reading a resource encrypted under a customer managed key needs of AWS KMS, with the example IAM policy each gives, the encryption context the service sends where the guide says, and its sentence on the AWS managed key, as they stand, their links as text."
   },
   "services": {
@@ -64,6 +66,52 @@
       "context": {
         "opaque": "Your application should not make any assumptions about the format or content of the encryption context set by the Firehose service."
       }
+    },
+    "sqs": {
+      "page": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.md",
+      "callers": [
+        {
+          "caller": "producer",
+          "heading": "Configure AWS KMS permissions for producers",
+          "sentence": "Therefore, the producer must have the `kms:Decrypt` and `kms:GenerateDataKey` permissions for the KMS key.",
+          "kms": [
+            "kms:Decrypt",
+            "kms:GenerateDataKey"
+          ],
+          "actions": [
+            "sqs:SendMessage"
+          ]
+        },
+        {
+          "caller": "consumer",
+          "heading": "Configure AWS KMS permissions for consumers",
+          "sentence": "Therefore, the consumer must have the `kms:Decrypt` permission for any KMS key that is used to encrypt the messages in the specified queue.",
+          "kms": [
+            "kms:Decrypt"
+          ],
+          "actions": [
+            "sqs:ReceiveMessage"
+          ]
+        }
+      ],
+      "managedKey": "The policy for this KMS key includes permissions for all principals in the account (that are authorized to use Amazon SQS) to use encrypted queues."
+    },
+    "sns": {
+      "page": "https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.md",
+      "callers": [
+        {
+          "caller": "publisher",
+          "heading": "Allow a user to send messages to a topic with SSE",
+          "sentence": "The publisher must have the `kms:GenerateDataKey*` and `kms:Decrypt` permissions for the AWS KMS key.",
+          "kms": [
+            "kms:GenerateDataKey*",
+            "kms:Decrypt"
+          ],
+          "actions": [
+            "sns:Publish"
+          ]
+        }
+      ]
     }
   }
 }

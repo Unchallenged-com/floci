@@ -245,6 +245,40 @@ not read yet, and it stays checked as `sqs:CancelMessageMoveTask` as before. A `
 `DestinationArn`, which moves the messages back to their original source queues, is not checked for
 `sqs:SendMessage` on them, and the KMS permissions the guide gives for an encrypted queue are not checked either.
 
+## Queues encrypted with a KMS key under IAM enforcement
+
+With `floci.services.iam.enforcement-enabled` on, a queue whose `KmsMasterKeyId` names a customer managed KMS key
+needs that key's permissions of the caller as well, through SQS (`kms:ViaService` `sqs.<region>.amazonaws.com`), as
+[Amazon SQS Key management](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html)
+says:
+
+- `SendMessage` and `SendMessageBatch` need `kms:Decrypt` and `kms:GenerateDataKey` on the key: "the producer must
+  have the kms:Decrypt and kms:GenerateDataKey permissions for the KMS key".
+- `ReceiveMessage` needs `kms:Decrypt` on it: "the consumer must have the kms:Decrypt permission for any KMS key that
+  is used to encrypt the messages in the specified queue".
+
+The key is the one the attribute names in the queue's account and Region (a key id, an alias, or a key or alias ARN).
+The AWS managed key `alias/aws/sqs` needs no permission of the caller's: "The policy for this KMS key includes
+permissions for all principals in the account (that are authorized to use Amazon SQS) to use encrypted queues" (same
+page). A queue encrypted with SQS's own keys (`SqsManagedSseEnabled`), or not at all, needs none either. A topic rule's
+`sqs` action needs the same of its role.
+
+A refused request fails as a whole, before any message is sent or received, with the error botocore gives these
+operations, HTTP 400, and the message AWS KMS gives its own refusal:
+
+| Refusal | Error | Message |
+|---|---|---|
+| The caller's or the key's policies do not allow an action | `KmsAccessDenied` | "User: ... is not authorized to perform: kms:Decrypt on resource: ..." |
+| No such key | `KmsNotFound` | "Alias ... is not found." or "Key '...' does not exist" |
+| The key is disabled | `KmsDisabled` | "... is disabled." |
+| The key is pending deletion or pending import | `KmsInvalidState` | "... is pending deletion." |
+
+AWS's own messages for these refusals have not been captured, so they may differ. AWS calls KMS only when a data key's
+reuse period (`KmsDataKeyReusePeriodSeconds`, 5 minutes by default) has ended, so a permission revoked or a key
+disabled there may take that long to refuse a caller. Floci checks every request. It also checks a `ReceiveMessage` on
+an empty queue, and does not check `kms:Decrypt` on the source queue's key for the consumer of a dead-letter queue,
+which the guide also asks. The encryption context is not checked: the guide gives none.
+
 ## Storage write failures
 
 When the message backend reports a failed write, the queue retains its previously acknowledged

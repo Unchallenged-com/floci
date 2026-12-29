@@ -2879,6 +2879,31 @@ public class KmsService implements ResourceProvider {
     }
 
     /**
+     * The error KMS answers a cryptographic request on the key {@code keyIdOrArn} names in {@code account} and
+     * {@code region} with, whoever is calling and whatever the policies say: {@code NotFoundException} where it names
+     * no key, else what a GenerateDataKey or a Decrypt on the key fails with (a key pending deletion or import, or
+     * disabled); empty for a key KMS uses.
+     */
+    public Optional<AwsException> cryptographicRefusal(String keyIdOrArn, String account, String region) {
+        Optional<String> keyArn = findKeyArnOfAccount(keyIdOrArn, account, region);
+        if (keyArn.isEmpty()) {
+            String id = AwsArnUtils.isArnFor(keyIdOrArn, "kms") ? AwsArnUtils.parse(keyIdOrArn).resource()
+                    : keyIdOrArn;
+            if (id.startsWith("alias/")) {
+                return Optional.of(aliasNotFound(id, region));
+            }
+            return Optional.of(keyNotFound(keyIdOrArn, id.startsWith("key/") ? id.substring("key/".length()) : id,
+                    region));
+        }
+        try {
+            keyAt(keyArn.get()).ifPresent(KmsService::validateKeyIsUsableForCryptoOperations);
+            return Optional.empty();
+        } catch (AwsException refused) {
+            return Optional.of(refused);
+        }
+    }
+
+    /**
      * Whether the key {@code keyArn} names, read in the account and Region of the ARN, is one KMS uses for a
      * cryptographic request: enabled, neither disabled nor pending deletion, which KMS refuses one with.
      */

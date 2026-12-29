@@ -26,6 +26,9 @@ import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
 import software.amazon.awssdk.services.kms.KmsClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
@@ -46,7 +49,7 @@ import static org.hamcrest.Matchers.equalTo;
  * With IAM enforcement on, a topic rule action's role needs what the same request made directly needs of a customer
  * managed KMS key its target is encrypted with, as each action's page of the AWS IoT developer guide says: the s3
  * action's PutObject the key the bucket's default encryption writes under, the dynamoDBv2 action's PutItem the key
- * the table is encrypted with.
+ * the table is encrypted with, the sqs action's SendMessage the queue's key and the sns action's Publish the topic's.
  */
 @QuarkusTest
 @TestProfile(IamEnforcementProfile.class)
@@ -71,6 +74,8 @@ class IotTopicRuleKmsIntegrationTest {
     private KmsClient kms;
     private S3Client s3;
     private DynamoDbClient dynamoDb;
+    private SqsClient sqs;
+    private SnsClient sns;
     private String keyArn;
 
     @BeforeEach
@@ -80,6 +85,8 @@ class IotTopicRuleKmsIntegrationTest {
         kms = AwsTestClients.create(KmsClient.builder(), ACCOUNT, REGION);
         s3 = AwsTestClients.create(S3Client.builder().forcePathStyle(true), ACCOUNT, REGION);
         dynamoDb = AwsTestClients.create(DynamoDbClient.builder(), ACCOUNT, REGION);
+        sqs = AwsTestClients.create(SqsClient.builder(), ACCOUNT, REGION);
+        sns = AwsTestClients.create(SnsClient.builder(), ACCOUNT, REGION);
         keyArn = kms.createKey(r -> r.description("iot rule action")).keyMetadata().arn();
     }
 
@@ -90,6 +97,8 @@ class IotTopicRuleKmsIntegrationTest {
         kms.close();
         s3.close();
         dynamoDb.close();
+        sqs.close();
+        sns.close();
     }
 
     @Test
@@ -146,6 +155,92 @@ class IotTopicRuleKmsIntegrationTest {
         assertThat(errors.receive(), empty());
     }
 
+    @Test
+    void sqsActionRoleWithoutTheQueueKeyFailsTheAction() throws Exception {
+        String url = encryptedQueue();
+        String role = role(allow("sqs:SendMessage", queueArn(url)));
+        String rule = rule(sqsAction(role, url));
+
+        publish(rule, "{\"reading\":3}");
+
+        JsonNode failure = errors.awaitJson(WAIT).path("failures").get(0);
+        assertThat(failure.path("failedAction").asString(), equalTo("SqsAction"));
+        assertThat(failure.path("errorMessage").asString(), containsString(keyArn));
+        assertThat(sqs.receiveMessage(r -> r.queueUrl(url)).messages(), empty());
+    }
+
+    @Test
+    void sqsActionRoleAllowedTheQueueKeySendsTheMessage() throws Exception {
+        String url = encryptedQueue();
+        String role = role(allow("sqs:SendMessage", queueArn(url), "kms:GenerateDataKey", keyArn,
+                "kms:Decrypt", keyArn));
+        String rule = rule(sqsAction(role, url));
+
+        publish(rule, "{\"reading\":4}");
+
+        await().atMost(WAIT).until(() -> !sqs.receiveMessage(r -> r.queueUrl(url)).messages().isEmpty());
+        assertThat(errors.receive(), empty());
+    }
+
+    @Test
+    void snsActionRoleWithoutTheTopicKeyFailsTheAction() throws Exception {
+        String topic = encryptedTopic();
+        SqsTestQueue subscriber = subscriber(topic);
+        String role = role(allow("sns:Publish", topic));
+        String rule = rule(snsAction(role, topic));
+
+        publish(rule, "{\"reading\":5}");
+
+        JsonNode failure = errors.awaitJson(WAIT).path("failures").get(0);
+        assertThat(failure.path("failedAction").asString(), equalTo("SnsAction"));
+        assertThat(failure.path("errorMessage").asString(), containsString(keyArn));
+        assertThat(subscriber.receive(), empty());
+    }
+
+    @Test
+    void snsActionRoleAllowedTheTopicKeyPublishes() throws Exception {
+        String topic = encryptedTopic();
+        SqsTestQueue subscriber = subscriber(topic);
+        String role = role(allow("sns:Publish", topic, "kms:GenerateDataKey", keyArn, "kms:Decrypt", keyArn));
+        String rule = rule(snsAction(role, topic));
+
+        publish(rule, "{\"reading\":6}");
+
+        assertThat(subscriber.awaitJson(WAIT).path("Message").asString(), containsString("reading"));
+        assertThat(errors.receive(), empty());
+    }
+
+    private String encryptedQueue() {
+        String url = sqs.createQueue(r -> r.queueName("iot-kms-" + UUID.randomUUID().toString().substring(0, 8))
+                .attributes(Map.of(QueueAttributeName.KMS_MASTER_KEY_ID, keyArn))).queueUrl();
+        cleanup.register(() -> sqs.deleteQueue(r -> r.queueUrl(url)));
+        return url;
+    }
+
+    private String queueArn(String url) {
+        return sqs.getQueueAttributes(r -> r.queueUrl(url).attributeNames(QueueAttributeName.QUEUE_ARN))
+                .attributes().get(QueueAttributeName.QUEUE_ARN);
+    }
+
+    private String encryptedTopic() {
+        String topic = sns.createTopic(r -> r.name("iot-kms-" + UUID.randomUUID().toString().substring(0, 8))
+                .attributes(Map.of("KmsMasterKeyId", keyArn))).topicArn();
+        cleanup.register(() -> sns.deleteTopic(r -> r.topicArn(topic)));
+        return topic;
+    }
+
+    /** A queue subscribed to {@code topic} with raw delivery off, whose policy lets SNS send to it. */
+    private SqsTestQueue subscriber(String topic) {
+        SqsTestQueue queue = SqsTestQueue.create(sqsService, ACCOUNT, REGION.id(), "iot-kms-subscriber-");
+        cleanup.register(queue::delete);
+        String arn = queue.arn();
+        queue.setPolicy("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":"
+                + "{\"Service\":\"sns.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"" + arn
+                + "\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":\"" + topic + "\"}}}]}");
+        sns.subscribe(r -> r.topicArn(topic).protocol("sqs").endpoint(arn));
+        return queue;
+    }
+
     private String encryptedBucket() {
         String bucket = "iot-kms-" + UUID.randomUUID().toString().substring(0, 8);
         s3.createBucket(r -> r.bucket(bucket));
@@ -176,6 +271,14 @@ class IotTopicRuleKmsIntegrationTest {
 
     private static String s3Action(String role, String bucket) {
         return "{\"s3\":{\"roleArn\":\"" + role + "\",\"bucketName\":\"" + bucket + "\",\"key\":\"reading\"}}";
+    }
+
+    private static String sqsAction(String role, String url) {
+        return "{\"sqs\":{\"roleArn\":\"" + role + "\",\"queueUrl\":\"" + url + "\"}}";
+    }
+
+    private static String snsAction(String role, String topic) {
+        return "{\"sns\":{\"roleArn\":\"" + role + "\",\"targetArn\":\"" + topic + "\"}}";
     }
 
     private static String dynamoDbAction(String role, String table) {

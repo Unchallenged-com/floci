@@ -1,5 +1,6 @@
 package io.floci.aws.services.kms;
 
+import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.core.common.StoredResourceArns;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -51,6 +52,17 @@ public class KmsStoredResourceArns implements StoredResourceArns {
     @Override
     public boolean usable(String arn) {
         return kms.isEnabledKey(arn);
+    }
+
+    /**
+     * What KMS answers a request another service forwards as the caller on the key {@code name} names
+     * ({@link KmsService#cryptographicRefusal}): "Key states of AWS KMS keys"
+     * (https://docs.aws.amazon.com/kms/latest/developerguide/key-state.html) has GenerateDataKey and Decrypt fail
+     * with {@code DisabledException} on a disabled key and {@code KMSInvalidStateException} on one pending import.
+     */
+    @Override
+    public Optional<AwsException> forwardedRefusal(String type, String name, String account, String region) {
+        return "key".equals(type) ? kms.cryptographicRefusal(name, account, region) : Optional.empty();
     }
 
     /**

@@ -2023,6 +2023,17 @@ public class SnsService implements Resettable, ResourceProvider, AccountPurgeabl
                 .map(Topic::getTags).orElse(Map.of());
     }
 
+    /**
+     * The KMS key the topic {@code topicArn} of {@code account} is encrypted with, its {@code KmsMasterKeyId} as set,
+     * read in place in the ARN's Region; none for a topic without one or no such topic.
+     */
+    Optional<String> topicKmsKeyInAccount(String account, String topicArn) {
+        return AccountAwareStorageBackend.readInAccount(topicStore, account,
+                        topicKey(AwsArnUtils.parse(topicArn).region(), topicArn))
+                .map(Topic::getAttributes).filter(Objects::nonNull)
+                .map(attributes -> attributes.get("KmsMasterKeyId")).filter(keyId -> keyId != null && !keyId.isBlank());
+    }
+
     public Map<String, String> listTagsForResource(String resourceArn, String region) {
         String key = topicKey(region, resourceArn);
         Topic topic = topicStore.get(key)

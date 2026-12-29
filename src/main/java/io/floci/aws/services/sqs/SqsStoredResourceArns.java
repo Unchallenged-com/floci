@@ -12,13 +12,15 @@ import java.util.Optional;
 
 /**
  * IAM's lookups of what SQS holds, for the {@code sqs} namespace: the queue a request names by its URL, which the
- * generated request-resource table asks SQS to find, and the tags of a queue.
+ * generated request-resource table asks SQS to find, the tags of a queue, and the KMS key a queue is encrypted with,
+ * which a send or a receive asks KMS to use as the caller.
  */
 @ApplicationScoped
 public class SqsStoredResourceArns implements StoredResourceArns {
 
     private static final String NAMESPACE = "sqs";
     private static final String QUEUE = "queue";
+    private static final String KMS_MASTER_KEY_ID = "KmsMasterKeyId";
 
     private final SqsService sqs;
 
@@ -62,6 +64,23 @@ public class SqsStoredResourceArns implements StoredResourceArns {
             case "DestinationArn" -> task.destinationArn();
             default -> null;
         });
+    }
+
+    /**
+     * The {@code KmsMasterKeyId} of the queue whose ARN is {@code arn}, read in the queue's account and Region: the key
+     * a send or a receive uses. None for another member, or a queue without one, encrypted by SQS's own keys or not at
+     * all, which needs no KMS permission.
+     */
+    @Override
+    public Optional<String> recorded(String arn, String member) {
+        if (!KMS_MASTER_KEY_ID.equals(member) || !AwsArnUtils.isArnFor(arn, NAMESPACE)) {
+            return Optional.empty();
+        }
+        AwsArnUtils.Arn parsed = AwsArnUtils.parse(arn);
+        if (parsed.accountId().isBlank() || parsed.region().isBlank()) {
+            return Optional.empty();
+        }
+        return sqs.queueKmsKeyInAccount(parsed.accountId(), parsed.region(), parsed.resource());
     }
 
     /**

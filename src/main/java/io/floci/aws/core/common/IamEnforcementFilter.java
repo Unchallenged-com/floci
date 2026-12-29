@@ -1354,7 +1354,10 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
      * nothing the action's service holds, or for a target whose record holds another manager (an AWS managed key),
      * none of which the service decides for its caller. A target the action's service holds but no longer acts on (a
      * disabled key, or one pending deletion) is refused, as DynamoDB refuses a call on a table whose key KMS will not
-     * use, whatever the policies say. Returns true when the request was aborted.
+     * use, whatever the policies say; where the operation answers that with an error of its own, so is a value naming
+     * nothing the action's service holds, each with that error and the message of the service refusing it: SQS's
+     * {@code KmsNotFound}, {@code KmsDisabled} or {@code KmsInvalidState} for a queue whose key is gone, disabled or
+     * pending deletion. Returns true when the request was aborted.
      */
     private boolean abortIfHeldUseDenied(ContainerRequestContext ctx, CallerContext caller, RequestPrincipal principal,
                                          CallerArns callerArns, String action, String operation,
@@ -1362,6 +1365,19 @@ public class IamEnforcementFilter implements ContainerRequestFilter {
                                          String accountId, String akid) {
         for (ResourceArnBuilder.HeldRequest held : arnBuilder.heldRequests(operation, resources)) {
             RequestResources.Forwarded forwarded = held.forwarded();
+            Optional<AwsException> unusable = held.unusableAnswer();
+            if (unusable.isPresent()) {
+                // The action's service refuses the request whatever the policies say, and the operation answers that
+                // with an error of its own: SQS's KmsDisabled for a queue whose key is disabled.
+                LOG.infov("IAM enforcement DENY: akid={0} action={1} resource={2}, which its service refuses ({3})",
+                        loggable(akid), loggable(forwarded.action()), loggable(forwarded.resource()),
+                        loggable(held.unusable().getErrorCode()));
+                AwsException answer = unusable.get();
+                abortIamAware(ctx, ProtocolErrorResponses.of(claimedProtocol(ctx), ctx, answer.getErrorCode(),
+                        answer.getErrorCode(), answer.getMessage(), answer.getHttpStatus()), akid, forwarded.action(),
+                        credentialScope, region);
+                return true;
+            }
             Map<String, List<String>> context = !forwarded.held() ? Map.of() : new HashMap<>(conditionContextResolver
                     .forwardedConditions(held.use(), forwarded.resource(), held.region(), requestPartition(),
                             held.accountId(), held.request()));

@@ -585,9 +585,28 @@ public final class IamAuthorizedActions {
 
     /**
      * The error an operation answers a caller another service refuses with, as botocore gives it: its code and its
-     * HTTP status (Kinesis Data Streams' {@code KMSAccessDeniedException}, 400).
+     * HTTP status (Kinesis Data Streams' {@code KMSAccessDeniedException}, 400). {@code kms} gives, by the error AWS
+     * KMS answers a key it does not act on with whatever the policies say ({@code NotFoundException},
+     * {@code DisabledException}, {@code KMSInvalidStateException}), the error the operation answers that with (SQS's
+     * {@code KmsDisabled}); empty where botocore gives the operation none.
      */
-    public record Refusal(String code, int status) {
+    public record Refusal(String code, int status, Map<String, Refusal> kms) {
+
+        /** The error the operation answers AWS KMS's {@code kmsError} with, if botocore gives it one. */
+        public Optional<Refusal> forKms(String kmsError) {
+            return Optional.ofNullable(kms.get(kmsError));
+        }
+
+        boolean holds() {
+            return code != null && status >= 400 && status < 500 && kms.values().stream().allMatch(Refusal::holds);
+        }
+
+        static Refusal of(JsonNode refused) {
+            Map<String, Refusal> kms = new LinkedHashMap<>();
+            refused.path("kms").properties().forEach(each -> kms.put(each.getKey(), of(each.getValue())));
+            return new Refusal(JsonNodes.asText(refused.path("code"), null), refused.path("status").asInt(0),
+                    Collections.unmodifiableMap(kms));
+        }
     }
 
     /**
@@ -2804,11 +2823,10 @@ public final class IamAuthorizedActions {
         use.path("context").path("pairs").properties()
                 .forEach(pair -> pairs.put(pair.getKey(), JsonNodes.asText(pair.getValue(), "")));
         JsonNode refused = use.path("refusal");
-        Refusal refusal = refused.isMissingNode() ? null : new Refusal(JsonNodes.asText(refused.path("code"), null),
-                refused.path("status").asInt(0));
+        Refusal refusal = refused.isMissingNode() ? null : Refusal.of(refused);
         if (!use.isObject() || of == null || held == null || managerMember == null || manager == null
                 || use.has("context") && (contextMember == null || pairs.isEmpty() || pairs.containsValue(""))
-                || refusal != null && (refusal.code() == null || refusal.status() < 400 || refusal.status() >= 500)) {
+                || refusal != null && !refusal.holds()) {
             throw new IllegalStateException(RESOURCE_NAME + " gives " + namespace + ":" + operation + " a request "
                     + use + " that is not made on what the record of a type holds, for a manager of its target, with "
                     + "the context pairs it sends and the error its refusal is answered with");
