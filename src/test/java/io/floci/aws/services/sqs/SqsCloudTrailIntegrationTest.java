@@ -149,6 +149,8 @@ class SqsCloudTrailIntegrationTest {
         // AWS records a refusal as AccessDenied, with the message the refusal answered with.
         JsonNode refused = only(sqsRecords(logs, suffix), "CreateQueue", credentials.accessKeyId());
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("errorMessage").asString(), containsString("sqs:CreateQueue"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
