@@ -6,13 +6,11 @@ import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.AwsRegions;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
-import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
@@ -108,12 +106,10 @@ public class CognitoIdentityCloudTrailEvents {
                 result = identityId == null ? null : mapper.createObjectNode().put("identityId", identityId);
             }
             String accessKeyId = requestContext.getAccessKeyId();
-            RoutingContext context = currentRequest.getCurrent();
-            HttpServerRequest current = context == null ? null : context.request();
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitDataEvent(new CloudTrailService.DataEventInput(EVENT_SOURCE, action, region, accessKeyId,
-                    requestParameters(request), result, false,
-                    current == null ? null : RequestSourceAddress.of(current),
-                    current == null ? null : current.getHeader("User-Agent"), errorCode, errorMessage,
+                    requestParameters(request), result, false, origin.sourceIp(), origin.userAgent(), errorCode,
+                    errorMessage,
                     List.of(identityPool(request, region)), null,
                     accessKeyId == null ? mapper.createObjectNode().put("type", "Unknown") : null));
         } catch (RuntimeException e) {

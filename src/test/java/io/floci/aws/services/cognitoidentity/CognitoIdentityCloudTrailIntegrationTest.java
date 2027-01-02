@@ -24,8 +24,10 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 
 /**
  * Amazon Cognito identity pools' data plane calls reach a trail's log files as CloudTrail data events when an
@@ -87,6 +89,8 @@ class CognitoIdentityCloudTrailIntegrationTest {
 
         // The guide's GetId example: an unsigned caller, the pool in resources, the identity it answered.
         JsonNode getId = only(records, "GetId", false);
+        assertThat(getId.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(getId.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(getId.path("userIdentity").toString(), equalTo("{\"type\":\"Unknown\"}"));
         assertThat(getId.path("eventSource").asString(), equalTo("cognito-identity.amazonaws.com"));
         assertThat(getId.path("eventType").asString(), equalTo("AwsApiCall"));
@@ -114,6 +118,8 @@ class CognitoIdentityCloudTrailIntegrationTest {
         // A refused call keeps its parameters, the logins hidden, and answers nothing.
         JsonNode refused = only(records, "GetId", true);
         assertThat(refused.path("errorCode").asString(), equalTo(refusal));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("requestParameters").path("logins").toString(),
                 equalTo("{\"" + DEVELOPER_PROVIDER + "\":\"" + HIDDEN + "\"}"));
         assertThat(refused.path("responseElements").isNull(), equalTo(true));
