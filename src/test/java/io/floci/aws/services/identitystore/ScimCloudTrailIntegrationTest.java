@@ -26,6 +26,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -133,6 +134,8 @@ class ScimCloudTrailIntegrationTest {
         }
 
         JsonNode created = only(records, "CreateUser");
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         JsonNode body = created.path("requestParameters").path("httpBody");
         assertThat(body.path("schemas").path(0).asString(), equalTo(USER_SCHEMA));
         assertThat(body.path("active").asBoolean(), equalTo(true));
@@ -211,6 +214,8 @@ class ScimCloudTrailIntegrationTest {
                 .filter(record -> "CreateGroup".equals(record.path("eventName").asString()) && record.has("errorCode"))
                 .findFirst().orElseThrow();
         assertThat(duplicate.path("errorCode").asString(), equalTo("ConflictException"));
+        assertThat(duplicate.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(duplicate.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(duplicate.path("errorMessage").asString(), equalTo("Duplicate GroupDisplayName"));
         assertThat(duplicate.path("userIdentity").path("type").asString(), equalTo("Unknown"));
         assertThat(duplicate.path("userIdentity").path("accountId").asString(),

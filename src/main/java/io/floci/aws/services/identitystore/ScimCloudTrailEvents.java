@@ -3,10 +3,10 @@ package io.floci.aws.services.identitystore;
 import io.floci.aws.core.common.AwsEndpoints;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -123,10 +123,10 @@ public class ScimCloudTrailEvents {
             identity.put("accountId", regions.getAccountId());
             HttpServerRequest request = request(currentRequest.getCurrent());
             String region = request == null ? null : AwsEndpoints.regionOfHost(request.getHeader("Host"), "scim");
+            RequestOrigin origin = RequestOrigin.of(request);
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, eventName,
-                    region, null, requestParameters, responseElements, readOnly,
-                    request == null ? null : RequestSourceAddress.of(request),
-                    request == null ? null : request.getHeader("User-Agent"), null,
+                    region, null, requestParameters, responseElements, readOnly, origin.sourceIp(),
+                    origin.userAgent(), null,
                     error == null ? null : error.getErrorCode(), error == null ? null : error.getMessage(),
                     false, identity, null, null));
         } catch (RuntimeException e) {
