@@ -29,6 +29,7 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -98,6 +99,8 @@ class RdsCloudTrailIntegrationTest {
 
         JsonNode create = only(records, "CreateDBInstance");
         assertThat(create.path("eventSource").asString(), equalTo("rds.amazonaws.com"));
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         JsonNode created = create.path("requestParameters");
         assertThat(created.path("dBInstanceIdentifier").asString(), equalTo(instance));
@@ -146,6 +149,8 @@ class RdsCloudTrailIntegrationTest {
                 equalTo(instance + "-missing"));
         // RDS answers DBInstanceNotFound; the record names the error shape the operation declares.
         assertThat(failed.path("errorCode").asString(), equalTo("DBInstanceNotFoundFault"));
+        assertThat(failed.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(failed.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(failed.path("errorMessage").asString().isEmpty(), equalTo(false));
         assertThat(failed.path("responseElements").isNull(), equalTo(true));
     }
