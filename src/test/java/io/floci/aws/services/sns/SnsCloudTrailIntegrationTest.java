@@ -30,8 +30,10 @@ import java.util.UUID;
 import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -94,6 +96,8 @@ class SnsCloudTrailIntegrationTest {
         List<JsonNode> records = snsRecords(account, logs);
 
         JsonNode create = only(records, "CreateTopic");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("eventSource").asString(), equalTo("sns.amazonaws.com"));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(create.path("requestParameters").path("name").asString(), equalTo(topic));
@@ -172,6 +176,8 @@ class SnsCloudTrailIntegrationTest {
 
         JsonNode refused = only(snsRecords(account, logs), "DeleteTopic");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(message));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
