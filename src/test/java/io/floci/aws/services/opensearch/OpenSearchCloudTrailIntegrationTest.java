@@ -33,6 +33,7 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -106,6 +107,8 @@ class OpenSearchCloudTrailIntegrationTest {
         assertThat(records.toString(), not(containsString("admin-" + suffix)));
 
         JsonNode create = only(records, "CreateDomain");
+        assertThat(create.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(create.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(create.path("eventType").asString(), equalTo("AwsApiCall"));
         assertThat(create.path("eventCategory").asString(), equalTo("Management"));
         assertThat(create.path("readOnly").asBoolean(true), equalTo(false));
@@ -263,6 +266,8 @@ class OpenSearchCloudTrailIntegrationTest {
 
         JsonNode delete = only(openSearchRecords(account, logs), "DeleteDomain");
         assertThat(delete.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(delete.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(delete.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(delete.path("errorMessage").asString(), containsString("es:DeleteDomain"));
         assertThat(delete.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(delete.path("readOnly").asBoolean(true), equalTo(false));

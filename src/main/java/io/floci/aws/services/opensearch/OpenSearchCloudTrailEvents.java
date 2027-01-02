@@ -4,15 +4,14 @@ import io.floci.aws.core.common.AccountResolver;
 import io.floci.aws.core.common.IamConditionContextResolver;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.iam.IamActionRegistry;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -148,11 +147,11 @@ public class OpenSearchCloudTrailEvents implements ContainerRequestFilter, Conta
             ObjectNode result = errorCode != null || readOnly ? null
                     : call.shapes().result(operation, answer, STYLE);
             String authorization = request.getHeaderString(HttpHeaders.AUTHORIZATION);
-            RoutingContext context = currentRequest.getCurrent();
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE,
                     catalog.eventName(operation), regions.resolveRegionFromAuth(authorization),
                     accounts.extractAccessKeyId(authorization), parameters, result, readOnly,
-                    sourceIp(context), userAgent(context), null, errorCode, errorMessage));
+                    origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
             LOG.warnv(e, "Failed to record CloudTrail call {0}", call.operation());
@@ -176,9 +175,10 @@ public class OpenSearchCloudTrailEvents implements ContainerRequestFilter, Conta
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
+        RequestOrigin origin = RequestOrigin.of(routingContext);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, catalog.eventName(operation), region,
-                accessKeyId, null, null, catalog.isReadOnly(operation), sourceIp(routingContext),
-                userAgent(routingContext), null, REFUSED, refusalMessage(refusal));
+                accessKeyId, null, null, catalog.isReadOnly(operation), origin.sourceIp(),
+                origin.userAgent(), null, REFUSED, refusalMessage(refusal));
     }
 
     /** The JSON a controller answered with, whatever form its entity takes; null when it answered nothing. */
@@ -213,15 +213,5 @@ public class OpenSearchCloudTrailEvents implements ContainerRequestFilter, Conta
     /** Whether a request is signed for OpenSearch Service, whose routes other services' requests may also take. */
     private static boolean signedForOpenSearch(String authorization) {
         return authorization != null && authorization.contains("/" + SERVICE + "/aws4_request");
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
