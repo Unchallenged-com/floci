@@ -99,6 +99,35 @@ class OrganizationsPolicyTypeConditionKeyIntegrationTest {
         refused(call(session, "DeletePolicy", policy(scp)), "DeletePolicy");
     }
 
+    @Test
+    void aTaggingRequestCarriesTheTypeOfThePolicyItNames() {
+        OrganizationsFixture organizations = new OrganizationsFixture();
+        organizations.request(OWNER, "CreateOrganization", "{\"FeatureSet\":\"ALL\"}").post("/").then()
+                .statusCode(200);
+        cleanup.register(organizations::cleanup);
+        String root = organizations.request(OWNER, "ListRoots", "{}").post("/").then().statusCode(200)
+                .extract().path("Roots[0].Id");
+        for (String type : new String[] {"TAG_POLICY", "SERVICE_CONTROL_POLICY"}) {
+            organizations.request(OWNER, "EnablePolicyType",
+                    "{\"RootId\":\"" + root + "\",\"PolicyType\":\"" + type + "\"}").post("/").then().statusCode(200);
+        }
+        String tag = createPolicy(organizations, "tags", "TAG_POLICY", TAG_POLICY_CONTENT);
+        String scp = createPolicy(organizations, "scp", "SERVICE_CONTROL_POLICY", SCP_CONTENT);
+        String roleArn = EnforcementFixtures.createRole(cleanup, baseUri.getPort(), OWNER, "/",
+                "policy-type-tags-" + Long.toString(System.nanoTime(), 36), TAG_POLICIES_ONLY);
+        Session session = EnforcementFixtures.assumeRole(baseUri.getPort(), OWNER, roleArn);
+
+        call(session, "TagResource", tagging(tag)).statusCode(200);
+        refused(call(session, "TagResource", tagging(scp)), "TagResource");
+        refused(call(session, "TagResource", tagging(root)), "TagResource");
+        call(session, "ListTagsForResource", resource(tag)).statusCode(200).body("Tags[0].Key", equalTo("team"));
+        refused(call(session, "ListTagsForResource", resource(scp)), "ListTagsForResource");
+        refused(call(session, "ListTagsForResource", resource("p-FullAWSAccess")), "ListTagsForResource");
+        call(session, "UntagResource", "{\"ResourceId\":\"" + tag + "\",\"TagKeys\":[\"team\"]}").statusCode(200);
+        refused(call(session, "UntagResource", "{\"ResourceId\":\"" + scp + "\",\"TagKeys\":[\"team\"]}"),
+                "UntagResource");
+    }
+
     private String createPolicy(OrganizationsFixture organizations, String name, String type, String content) {
         String id = organizations.request(OWNER, "CreatePolicy", creation(name, type, content)).post("/").then()
                 .statusCode(200).extract().path("Policy.PolicySummary.Id");
@@ -113,6 +142,14 @@ class OrganizationsPolicyTypeConditionKeyIntegrationTest {
 
     private static String policy(String id) {
         return "{\"PolicyId\":\"" + id + "\"}";
+    }
+
+    private static String resource(String id) {
+        return "{\"ResourceId\":\"" + id + "\"}";
+    }
+
+    private static String tagging(String id) {
+        return "{\"ResourceId\":\"" + id + "\",\"Tags\":[{\"Key\":\"team\",\"Value\":\"blue\"}]}";
     }
 
     private static String attachment(String policy, String target) {

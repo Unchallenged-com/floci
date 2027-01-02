@@ -202,8 +202,8 @@ caller's organization names no resource, and the request is checked on the other
 `*`. An `aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or
 resource policy. `organizations:PolicyType` holds the type a `CreatePolicy` creates or a
 `ListPolicies` or `ListPoliciesForTarget` lists, and the type of the policy an `AttachPolicy`,
-`DetachPolicy`, `DescribePolicy`, `UpdatePolicy`, `DeletePolicy` or `ListTargetsForPolicy` names
-(see [IAM](iam.md)).
+`DetachPolicy`, `DescribePolicy`, `UpdatePolicy`, `DeletePolicy`, `ListTargetsForPolicy`,
+`TagResource`, `UntagResource` or `ListTagsForResource` names (see [IAM](iam.md)).
 
 ## Configuration
 
