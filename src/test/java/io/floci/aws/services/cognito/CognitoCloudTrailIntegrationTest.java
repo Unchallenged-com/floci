@@ -29,9 +29,11 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 
 /**
  * Cognito user pools calls reach a trail's log files as the records of 2026 write them
@@ -98,6 +100,8 @@ class CognitoCloudTrailIntegrationTest {
         List<JsonNode> records = cognitoRecords(ACCOUNT, logs, pool, client, sub);
 
         JsonNode createdPool = only(records, "CreateUserPool", false);
+        assertThat(createdPool.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(createdPool.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(createdPool.path("eventSource").asString(), equalTo("cognito-idp.amazonaws.com"));
         assertThat(createdPool.path("responseElements").path("userPool").path("creationDate").asString(),
                 matchesPattern(ISO_TIMESTAMP));
@@ -257,6 +261,8 @@ class CognitoCloudTrailIntegrationTest {
         // As 2026 records of refused CreateGroup calls: AccessDenied, without the request's members.
         JsonNode refused = only(cognitoRecords(account, logs, null, null, null), "CreateGroup", true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("requestParameters").isNull(), equalTo(true));
     }
