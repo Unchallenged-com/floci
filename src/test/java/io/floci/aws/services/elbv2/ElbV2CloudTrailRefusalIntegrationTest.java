@@ -32,8 +32,10 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -95,6 +97,8 @@ class ElbV2CloudTrailRefusalIntegrationTest {
         assertThat(record.path("apiVersion").asString(), equalTo("2015-12-01"));
         assertThat(record.path("readOnly").asBoolean(true), equalTo(false));
         assertThat(record.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(record.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(record.path("errorMessage").asString(), containsString("elasticloadbalancing:DeleteLoadBalancer"));
         assertThat(record.path("userIdentity").path("userName").asString(), equalTo(user));
         assertThat(record.path("requestParameters").isNull(), equalTo(true));

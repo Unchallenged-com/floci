@@ -34,9 +34,11 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -115,6 +117,8 @@ class ElbV2CloudTrailIntegrationTest {
         }
 
         JsonNode targetGroup = only(records, "CreateTargetGroup");
+        assertThat(targetGroup.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(targetGroup.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(targetGroup.path("readOnly").asBoolean(true), equalTo(false));
         JsonNode targetGroupRequest = targetGroup.path("requestParameters");
         assertThat(targetGroupRequest.path("name").asString(), equalTo(name));
