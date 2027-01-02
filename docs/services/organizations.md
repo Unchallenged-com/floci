@@ -191,14 +191,19 @@ resources belong to its management account, so a member's request on one is judg
 the organization's resource policy (`PutResourcePolicy`) deciding beside the member's own policies.
 That policy gives only the actions the Organizations User Guide lists for a delegation policy, so a
 handshake's recipient accepts or declines it on its own policies alone, whatever the policy grants,
-while describing it, one of the listed actions, is judged across accounts like any other. `TagResource`, `UntagResource` and `ListTagsForResource`, and the calls naming a
-parent or a target by its id (`ListChildren`, `ListPoliciesForTarget`), are checked on `*`, and
-`AttachPolicy` and `DetachPolicy` on the policy alone, as the generated table reads them. An
-`aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or resource
-policy. `organizations:PolicyType` holds the type a `CreatePolicy` creates or a `ListPolicies` or
-`ListPoliciesForTarget` lists, and the type of the policy an `AttachPolicy`, `DetachPolicy`,
-`DescribePolicy`, `UpdatePolicy`, `DeletePolicy` or `ListTargetsForPolicy` names (see
-[IAM](iam.md)).
+while describing it, one of the listed actions, is judged across accounts like any other. A request
+naming a parent, a child, a target or a tagged resource by an id that may be of several kinds
+(`ParentId`, `ChildId`, `TargetId`, `ResourceId`) is checked on the ARN of the one the id names,
+told apart by its prefix as the id's pattern gives it (`r-` a root, `ou-` an OU, `p-` a policy,
+`rp-` the resource policy, twelve digits an account), beside the other resources the request names:
+`AttachPolicy` and `DetachPolicy` on the policy and its target, `MoveAccount` on the account and
+both its parents, `CreateOrganizationalUnit` on its parent too. An id naming nothing in the
+caller's organization names no resource, and the request is checked on the others alone, or on
+`*`. An `aws:ResourceTag` condition reads the tags Floci keeps on an account, root, OU, policy or
+resource policy. `organizations:PolicyType` holds the type a `CreatePolicy` creates or a
+`ListPolicies` or `ListPoliciesForTarget` lists, and the type of the policy an `AttachPolicy`,
+`DetachPolicy`, `DescribePolicy`, `UpdatePolicy`, `DeletePolicy` or `ListTargetsForPolicy` names
+(see [IAM](iam.md)).
 
 ## Configuration
 
