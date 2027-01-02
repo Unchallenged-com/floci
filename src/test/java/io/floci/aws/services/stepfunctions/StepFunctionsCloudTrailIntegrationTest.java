@@ -33,9 +33,11 @@ import static io.floci.aws.testing.EnforcementFixtures.auth;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -101,6 +103,8 @@ class StepFunctionsCloudTrailIntegrationTest {
             List<JsonNode> records = sfnRecords(account, bucket);
 
             JsonNode created = only(records, "CreateStateMachine", name, false);
+            assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+            assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
             assertThat(created.path("eventCategory").asString(), equalTo("Management"));
             assertThat(created.path("managementEvent").asBoolean(), equalTo(true));
             assertThat(created.path("readOnly").asBoolean(), equalTo(false));
@@ -175,6 +179,8 @@ class StepFunctionsCloudTrailIntegrationTest {
 
         JsonNode refused = only(sfnRecords(account, bucket), "DeleteStateMachine", null, true);
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), containsString("states:DeleteStateMachine"));
         assertThat(refusal.awsErrorDetails().errorMessage(), containsString("states:DeleteStateMachine"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
