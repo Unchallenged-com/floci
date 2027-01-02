@@ -4,15 +4,14 @@ import io.floci.aws.core.common.AwsErrorResponse;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RequestContext;
-import io.floci.aws.core.common.RequestSourceAddress;
 import io.floci.aws.core.common.ServicePrincipals;
 import io.floci.aws.services.cloudtrail.CloudTrailEventCatalog;
 import io.floci.aws.services.cloudtrail.CloudTrailService;
 import io.floci.aws.services.cloudtrail.CloudTrailShapes;
 import io.floci.aws.services.cloudtrail.ManagementEventSource;
+import io.floci.aws.services.cloudtrail.RequestOrigin;
 import io.floci.aws.services.cognito.model.CognitoUser;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
-import io.vertx.core.http.HttpServerRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -138,10 +137,10 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
                     : answeredSub(answer) != null ? answeredSub(answer) : sub(request);
             ObjectNode additional = sub == null ? null : mapper.createObjectNode().put("sub", sub);
             String accessKeyId = requestContext.getAccessKeyId();
-            RoutingContext context = currentRequest.getCurrent();
+            RequestOrigin origin = RequestOrigin.of(currentRequest.getCurrent());
             cloudTrail.emitManagementEvent(new CloudTrailService.ManagementEventInput(EVENT_SOURCE, action, region,
                     accessKeyId, shapes.requestParameters(action, request, STYLE), result, catalog.isReadOnly(action),
-                    sourceIp(context), userAgent(context), null, errorCode, errorMessage, false,
+                    origin.sourceIp(), origin.userAgent(), null, errorCode, errorMessage, false,
                     accessKeyId == null ? anonymous() : null, additional, null));
         } catch (RuntimeException e) {
             // The call is answered either way; a record that could not be written is logged, not raised.
@@ -166,9 +165,10 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
         if (!catalog.isManagementEvent(operation)) {
             return null;
         }
+        RequestOrigin origin = RequestOrigin.of(routingContext);
         return new CloudTrailService.ManagementEventInput(EVENT_SOURCE, operation, region, accessKeyId, null, null,
-                catalog.isReadOnly(operation), sourceIp(routingContext), userAgent(routingContext), null,
-                REFUSED, refusalMessage(refusal));
+                catalog.isReadOnly(operation), origin.sourceIp(), origin.userAgent(), null, REFUSED,
+                refusalMessage(refusal));
     }
 
     /**
@@ -219,15 +219,5 @@ public class CognitoCloudTrailEvents implements ManagementEventSource {
         }
         String value = JsonNodes.asText(node.path(member), null);
         return value == null || value.isEmpty() ? null : value;
-    }
-
-    private static String sourceIp(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : RequestSourceAddress.of(request);
-    }
-
-    private static String userAgent(RoutingContext context) {
-        HttpServerRequest request = context == null ? null : context.request();
-        return request == null ? null : request.getHeader("User-Agent");
     }
 }
