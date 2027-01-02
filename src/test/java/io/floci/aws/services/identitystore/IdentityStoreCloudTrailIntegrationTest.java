@@ -98,6 +98,8 @@ class IdentityStoreCloudTrailIntegrationTest {
         assertThat(records.toString(), not(containsString(suffix)));
 
         JsonNode user = only(records, "CreateUser");
+        assertThat(user.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(user.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(user.path("eventSource").asString(), equalTo("identitystore.amazonaws.com"));
         assertThat(user.path("eventCategory").asString(), equalTo("Management"));
         assertThat(user.path("readOnly").asBoolean(), equalTo(false));
@@ -154,6 +156,8 @@ class IdentityStoreCloudTrailIntegrationTest {
 
         JsonNode refused = only(identityStoreRecords(logs, credentials.accessKeyId()), "CreateGroup");
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("errorMessage").asString(), containsString("identitystore:CreateGroup"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));

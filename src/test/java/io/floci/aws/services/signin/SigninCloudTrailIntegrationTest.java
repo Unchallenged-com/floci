@@ -170,6 +170,7 @@ class SigninCloudTrailIntegrationTest {
         assertThat(record.path("additionalEventData").path("success").asString(), equalTo("true"));
         assertThat(record.path("additionalEventData").has("x-amzn-vpce-id"), equalTo(true));
         assertThat(record.path("additionalEventData").path("x-amzn-vpce-id").asString(), equalTo(""));
+        assertThat(record.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
         assertThat(record.path("userAgent").asString(), equalTo(userAgent));
         JsonNode identity = record.path("userIdentity");
         assertThat(identity.path("type").asString(), equalTo("Root"));

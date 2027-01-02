@@ -92,7 +92,8 @@ class SsoAdminCloudTrailIntegrationTest {
         assertThat(created.path("eventCategory").asString(), equalTo("Management"));
         assertThat(created.path("readOnly").asBoolean(), equalTo(false));
         assertThat(created.path("awsRegion").asString(), equalTo(REGION));
-        assertThat(created.path("sourceIPAddress").asString(), not(emptyOrNullString()));
+        assertThat(created.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(created.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(created.path("requestParameters").path("instanceArn").asString(), equalTo(instanceArn));
         assertThat(created.path("requestParameters").path("name").asString(), equalTo(name));
         assertThat(created.path("requestParameters").path("sessionDuration").asString(), equalTo("PT2H"));
@@ -182,6 +183,8 @@ class SsoAdminCloudTrailIntegrationTest {
         JsonNode refused = only(ssoRecords(logs, credentials.accessKeyId()), "CreatePermissionSet");
         assertThat(refused.path("eventSource").asString(), equalTo("sso.amazonaws.com"));
         assertThat(refused.path("errorCode").asString(), equalTo("AccessDenied"));
+        assertThat(refused.path("sourceIPAddress").asString(), equalTo("127.0.0.1"));
+        assertThat(refused.path("userAgent").asString(), not(emptyOrNullString()));
         assertThat(refused.path("errorMessage").asString(), equalTo(answer.getString("message")));
         assertThat(refused.path("errorMessage").asString(), containsString("sso:CreatePermissionSet"));
         assertThat(refused.path("userIdentity").path("userName").asString(), equalTo(user));
